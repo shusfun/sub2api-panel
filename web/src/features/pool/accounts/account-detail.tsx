@@ -13,6 +13,7 @@ import {
   DetailSkeleton,
   ErrorLine,
   InlineStack,
+  scrollElementIntoView,
   InsetGroup,
   InsetRow,
   MeterBar,
@@ -110,14 +111,12 @@ function AccountDetailPage({
     const targetID = initialSectionFromTab(initialTab);
     if (targetID === "sec-config") return;
     setActiveSec(targetID);
-    const el = document.getElementById(targetID);
-    if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+    scrollElementIntoView(document.getElementById(targetID));
   }, [initialTab, detail?.value?.id]);
 
   function jumpToSection(secID: DetailSectionID) {
     setActiveSec(secID);
-    const el = document.getElementById(secID);
-    if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+    scrollElementIntoView(document.getElementById(secID));
   }
 
   return (
@@ -205,7 +204,7 @@ function AccountDetailPage({
 
                   <section id="sec-ledger" className="acct-detail-section">
                     <h3 className="acct-detail-sec-title">上游账本</h3>
-                    <AccountLedger account={acc} revision={revision} onChanged={onChanged} />
+                    <AccountLedger account={acc} revision={revision} autoExpandConnect={initialTab === "ledger"} onChanged={onChanged} />
                   </section>
 
                   <section id="sec-probe" className="acct-detail-section acct-detail-card">

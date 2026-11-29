@@ -7,7 +7,7 @@ import {balanceHistoryRow, empty, userRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, ConfirmDialog, DetailHeader, DetailSkeleton, EmptyState, ErrorLine, GroupDialog,
-  IdentityBadge, InlineStack, InsetGroup, InsetRow, RemoteTable, Resource, Status, toast, useGroups,
+  IdentityBadge, InlineStack, InsetGroup, InsetRow, RemoteTable, Resource, scrollElementIntoView, Status, toast, useGroups,
 } from "@/ui";
 import {AffiliateUserPane} from "../affiliates";
 import {AssignSubscriptionDialog} from "./user-dialogs";
@@ -60,14 +60,12 @@ export function UserDetailWorkspace({
     const targetID = initialUserSection(initialTab);
     if (targetID === "sec-user-subs") return;
     setActiveSec(targetID);
-    const el = document.getElementById(targetID);
-    if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+    scrollElementIntoView(document.getElementById(targetID));
   }, [initialTab, detail?.value?.id]);
 
   function jumpToSection(secID: UserSectionID) {
     setActiveSec(secID);
-    const el = document.getElementById(secID);
-    if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+    scrollElementIntoView(document.getElementById(secID));
   }
 
   const finish = (message: string) => {

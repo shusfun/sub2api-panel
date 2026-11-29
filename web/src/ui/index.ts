@@ -8,6 +8,7 @@ export {PasswordInput} from "./primitives/password-input";
 export {OtpInput} from "./primitives/otp-input";
 export {MeterBar} from "./primitives/progress";
 export {InlineStack, RowActions, SecondaryTableAction, Section, Stack, Toolbar, WorkspaceContent} from "./primitives/layout";
+export {scrollElementIntoView} from "./primitives/scroll-area";
 export {Segmented} from "./primitives/segmented";
 export {Select} from "./primitives/select";
 export {Switch} from "./primitives/switch";

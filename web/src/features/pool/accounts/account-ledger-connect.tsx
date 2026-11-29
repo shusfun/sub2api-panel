@@ -17,14 +17,14 @@ const newApiScopes = ["profile:read", "usage:read", "wallet:read"];
 //   2. PUT  /admin/accounts/{id}/balance-settings {enabled, provider, base_url, api_key, access_token, upstream_user_id}：
 //      后端先试采一次，失败返回 502 且不保存；provider 与地址未变时，密钥和访问令牌留空沿用旧值；
 //   3. POST /admin/accounts/{id}/balance-settings：立即查询。
-export function AccountLedgerConnect({account: acc, connection, revision, onChanged}: {account: AccountRow; connection: LedgerAccountSeries["connection"]; revision: number; onChanged: () => void}) {
+export function AccountLedgerConnect({account: acc, connection, revision, autoExpand, onChanged}: {account: AccountRow; connection: LedgerAccountSeries["connection"]; revision: number; autoExpand?: boolean; onChanged: () => void}) {
   const path = `/admin/accounts/${acc.id}/balance-settings`;
   const settings = useResource(() => api(path, balanceSettingsSchema), path, true, revision);
-  return <Resource state={settings}>{value => <ConnectEditor key={revision} path={path} value={value} account={acc} connection={connection} onChanged={onChanged} />}</Resource>;
+  return <Resource state={settings}>{value => <ConnectEditor key={revision} path={path} value={value} account={acc} connection={connection} autoExpand={autoExpand} onChanged={onChanged} />}</Resource>;
 }
 
-function ConnectEditor({value, path, account: acc, connection, onChanged}: {value: z.infer<typeof balanceSettingsSchema>; path: string; account: AccountRow; connection: LedgerAccountSeries["connection"]; onChanged: () => void}) {
-  const [enabled, setEnabled] = useState(value.enabled);
+function ConnectEditor({value, path, account: acc, connection, autoExpand, onChanged}: {value: z.infer<typeof balanceSettingsSchema>; path: string; account: AccountRow; connection: LedgerAccountSeries["connection"]; autoExpand?: boolean; onChanged: () => void}) {
+  const [enabled, setEnabled] = useState(value.enabled || Boolean(autoExpand && !value.configured));
   const [provider, setProvider] = useState(value.provider || connection.provider || (balancePlatforms.has(acc.platform) ? acc.platform : "sub2api"));
   const [address, setAddress] = useState(value.base_url || connection.base_url);
   const [key, setKey] = useState("");

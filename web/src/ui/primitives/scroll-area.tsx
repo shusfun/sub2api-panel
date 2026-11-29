@@ -88,5 +88,17 @@ function ScrollBar({ orientation }: { orientation: "vertical" | "horizontal" }) 
   );
 }
 
-export { ScrollArea };
+// 仅滚动最近的内层 ScrollArea 视口，避免原生 scrollIntoView 误滚外层锁定容器。
+function scrollElementIntoView(el: HTMLElement | null, offset = 16) {
+  if (!el) return;
+  const viewport = el.closest<HTMLElement>("[data-slot='scroll-area-viewport'], .weir-scroll-viewport");
+  if (viewport) {
+    const top = viewport.scrollTop + el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
+    viewport.scrollTo({ top: Math.max(0, top), behavior: "smooth" });
+    return;
+  }
+  el.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+export { ScrollArea, scrollElementIntoView };
 export type { ScrollAreaProps };

@@ -41,7 +41,7 @@ function LedgerCurves({value, granularity}: {value: LedgerAccountSeries; granula
 }
 
 // 详情「账本」标签：GET /admin/ledger/accounts/{id}?granularity=hour|day。
-export function AccountLedger({account: acc, revision, onChanged}: {account: AccountRow; revision: number; onChanged: () => void}) {
+export function AccountLedger({account: acc, revision, autoExpandConnect, onChanged}: {account: AccountRow; revision: number; autoExpandConnect?: boolean; onChanged: () => void}) {
   const [granularity, setGranularity] = useState<Granularity>("day");
   const series = useResource(
     () => api(`/admin/ledger/accounts/${acc.id}?granularity=${granularity}`, ledgerAccountSeries),
@@ -79,7 +79,7 @@ export function AccountLedger({account: acc, revision, onChanged}: {account: Acc
             <LedgerCurves value={value} granularity={granularity} />
             {value.tracked && <AccountLedgerEvents accountID={acc.id} events={value.events} onChanged={onChanged} />}
             {acc.type === "apikey" ? (
-              <AccountLedgerConnect account={acc} connection={value.connection} revision={revision} onChanged={onChanged} />
+              <AccountLedgerConnect account={acc} connection={value.connection} revision={revision} autoExpand={autoExpandConnect} onChanged={onChanged} />
             ) : (
               <InsetGroup title="接入上游账本">
                 <InsetRow label="暂不可接入"><span className="muted">仅 API Key 类型的账号可以接入余额查询，OAuth、Setup Token 等类型没有可查询的上游余额接口。</span></InsetRow>

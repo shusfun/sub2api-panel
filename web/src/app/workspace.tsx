@@ -73,6 +73,7 @@ const ChannelsWorkspace = lazy(() => import("@/features/pool/channels").then(m =
 const UpstreamRulesWorkspace = lazy(() => import("@/features/pool/upstream-rules").then(m => ({default: m.UpstreamRulesWorkspace})));
 const AffiliatesWorkspace = lazy(() => import("@/features/users/affiliates").then(m => ({default: m.AffiliatesWorkspace})));
 const LedgerAlertBell = lazy(() => import("@/features/pool/accounts/ledger-bell").then(m => ({default: m.LedgerAlertBell})));
+const RailUpdatePill = lazy(() => import("@/features/system/settings/panel-update").then(m => ({default: m.RailUpdatePill})));
 
 type NavItem = {
   id: WorkspaceID;
@@ -243,7 +244,10 @@ export function Workspace({
     <div className="workspace" data-collapsed={collapsed || undefined}>
       <aside className="rail" data-open={mobile} id="panel-nav">
         <div className="rail-head">
-          <Brand name={siteName} logo={config.site_logo || undefined} />
+          <div className="rail-brand-row">
+            <Brand name={siteName} logo={config.site_logo || undefined} />
+            {session.admin && <Suspense fallback={null}><RailUpdatePill /></Suspense>}
+          </div>
           <Button
             className="rail-search"
             variant="ghost"

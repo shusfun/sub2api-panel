@@ -1,8 +1,9 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {navigatePath} from "@/lib/navigation";
 import {useAction, useResource} from "@/lib/requests";
-import {Badge, Button, Feedback, InlineStack, InsetRow, RefreshButton, StepUpDialog} from "@/ui";
+import {Badge, Button, Feedback, InlineStack, InsetGroup, InsetRow, Overlay, RefreshButton, StepUpDialog} from "@/ui";
 
 const endpoint = "/admin/settings-tools/panel-update";
 const phaseNames = ["queued", "download", "maintenance", "backup", "migrate", "switching", "starting", "recovering", "succeeded", "failed", "rolled_back", "intervention"] as const;
@@ -38,6 +39,10 @@ const releaseSchema = z.object({
   migration: z.boolean(),
 });
 const checkSchema = z.object({release: releaseSchema.optional()});
+const panelVersionSchema = z.object({
+  panel_version: z.string(),
+  panel_commit: z.string(),
+});
 
 const blockReasons = {
   unverified: "发布包缺少可验证的更新文件",
@@ -49,10 +54,10 @@ function running(job: z.infer<typeof jobSchema> | undefined) {
   return job !== undefined && !["succeeded", "failed", "rolled_back", "intervention"].includes(job.phase);
 }
 
-export function PanelUpdateRows({version, commit}: {version: string; commit: string}) {
+export function PanelUpdateRows({version, commit, initialCheck}: {version: string; commit: string; initialCheck?: z.infer<typeof checkSchema>}) {
   const [revision, refresh] = useState(0);
   const [submitted, setSubmitted] = useState<z.infer<typeof jobSchema>>();
-  const [checked, setChecked] = useState<z.infer<typeof checkSchema>>();
+  const [checked, setChecked] = useState<z.infer<typeof checkSchema> | undefined>(initialCheck);
   const [target, setTarget] = useState<z.infer<typeof releaseSchema>>();
   const check = useAction();
   const submit = useAction();
@@ -129,4 +134,91 @@ export function PanelUpdateRows({version, commit}: {version: string; commit: str
       })}
     />}
   </>;
+}
+
+// 左上角品牌旁的版本与更新推送入口：静默检查一次新版本，有更新时高亮提示，点击弹出更新面板。
+export function RailUpdatePill() {
+  const [open, setOpen] = useState(false);
+  const [revision, refresh] = useState(0);
+  const [checked, setChecked] = useState<z.infer<typeof checkSchema>>();
+  const autoChecked = useRef(false);
+  const versionInfo = useResource(() => api("/admin/settings-tools/system", panelVersionSchema), "rail-panel-version", true);
+  const status = useResource(() => api(endpoint, statusSchema), "panel-update-status", true, revision);
+  const job = status?.value?.job;
+  const active = running(job);
+  const configured = Boolean(status?.value?.configured);
+
+  useEffect(() => {
+    if (!configured || active || autoChecked.current) return;
+    autoChecked.current = true;
+    void api(endpoint + "/release", checkSchema).then(setChecked).catch(() => {});
+  }, [configured, active]);
+
+  useEffect(() => {
+    if (!active || status?.loading) return;
+    const timer = window.setTimeout(() => refresh(value => value + 1), 3000);
+    return () => window.clearTimeout(timer);
+  }, [active, status?.loading, revision]);
+
+  const release = checked?.release;
+  const version = versionInfo?.value?.panel_version ?? "";
+  const commit = versionInfo?.value?.panel_commit ?? "";
+  if (!version && !release && !active && job?.phase !== "intervention") return null;
+
+  const tone = job?.phase === "intervention" ? "bad" : active || release ? "accent" : "muted";
+  const label = job?.phase === "intervention"
+    ? "需维护"
+    : active
+      ? "更新中"
+      : release
+        ? `新版本 ${release.version}`
+        : `v${version}`;
+  const title = job?.phase === "intervention"
+    ? "面板更新需要运维介入处理，点击查看详情"
+    : active
+      ? `正在更新面板：${phases[job!.phase]}`
+      : release
+        ? `发现新版本 ${release.version}，点击查看更新`
+        : `当前面板版本 ${version}，点击检查更新`;
+
+  return (
+    <>
+      <Button
+        size="xs"
+        variant="ghost"
+        className="rail-update-pill"
+        data-tone={tone}
+        title={title}
+        aria-label={title}
+        onClick={() => setOpen(true)}
+      >
+        {(release || active || job?.phase === "intervention") && <span className="rail-update-dot" aria-hidden="true" />}
+        <span className="rail-update-text">{label}</span>
+      </Button>
+      <Overlay
+        open={open}
+        onClose={() => setOpen(false)}
+        title="面板版本与更新"
+        footer={
+          <InlineStack justify="between">
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setOpen(false);
+                navigatePath("/admin/settings?section=connection");
+              }}
+            >
+              前往系统设置
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => setOpen(false)}>关闭</Button>
+          </InlineStack>
+        }
+      >
+        <InsetGroup title="面板更新">
+          <PanelUpdateRows version={version || "未知"} commit={commit} initialCheck={checked} />
+        </InsetGroup>
+      </Overlay>
+    </>
+  );
 }

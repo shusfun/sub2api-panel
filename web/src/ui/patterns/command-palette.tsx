@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useRef, useState} from "react";
 import {Dialog} from "@base-ui/react/dialog";
-import {Activity, CreditCard, Gauge, Images, KeyRound, Layers3, Network, Puzzle, Search, Server, Settings, ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, X} from "lucide-react";
+import {Activity, CreditCard, Gauge, Images, KeyRound, Layers3, Network, Puzzle, Search, Server, Settings, ShieldCheck, Share2, SlidersHorizontal, Sparkles, Tag, Ticket, UsersRound, Waypoints, X} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {entityHref, navigatePath} from "@/lib/navigation";
@@ -81,7 +81,8 @@ export function CommandPalette({
           {id: "nav-affiliates", section: "工作台", label: "推广返利", meta: "推广 · 返利 · 邀请 · 转账", icon: Share2, run: () => go("/admin/affiliates")},
           {id: "nav-risk", section: "工作台", label: "风控与审计", meta: "内容风控 · 提示词审计", icon: ShieldCheck, run: () => go("/admin/risk-control")},
           {id: "nav-plugins", section: "工作台", label: "插件生态", meta: "LM 指纹 · 外部市场与沙箱页", icon: Puzzle, run: () => go("/admin/plugins")},
-          {id: "nav-site-settings", section: "工作台", label: "站点设置", meta: "站点 · 上游账本 · 对账", icon: SlidersHorizontal, run: () => go("/admin/settings")},
+          {id: "nav-site-settings", section: "工作台", label: "站点设置", meta: "站点 · 面板连接 · 上游账本 · 对账", icon: SlidersHorizontal, run: () => go("/admin/settings")},
+          {id: "nav-panel-update", section: "工作台", label: "系统信息与更新", meta: "面板版本 · 检查更新 · 在线升级 · 官方上游版本", icon: Sparkles, run: () => go("/admin/settings?section=connection")},
           {id: "nav-keys", section: "账户", label: "我的密钥", meta: "个人余额 · 兑换 · API Key 导入客户端", icon: KeyRound, run: () => go("/keys")},
           {id: "nav-batch-image", section: "账户", label: "批量生图", meta: "生图 · 批量", icon: Images, run: () => go("/batch-image")},
           {id: "nav-settings", section: "账户", label: "账户设置", meta: "密码 · 两步验证 · 主题 · 通知", icon: Settings, run: () => go("/settings")},

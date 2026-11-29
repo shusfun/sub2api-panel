@@ -35,6 +35,14 @@ export function describeError(error: unknown) {
 
 let csrf = "";
 let privateKey: CryptoKey | undefined;
+let clockOffsetMs = 0;
+
+function syncServerClock(response: Response) {
+  const header = response.headers.get("Date");
+  if (!header) return;
+  const serverMs = Date.parse(header);
+  if (!Number.isNaN(serverMs)) clockOffsetMs = serverMs - Date.now();
+}
 
 export function setSession(session?: SessionInfo) {
   csrf = session?.csrf ?? "";
@@ -85,7 +93,7 @@ async function sign(headers: Headers, key: CryptoKey, method: string, url: URL, 
   const input = body instanceof Blob ? await body.arrayBuffer() : bytes.encode(body ?? "");
   const digest = "sha-256=:" + base64(await crypto.subtle.digest("SHA-256", input)) + ":";
   const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
-  const params = '("@method" "@target-uri" "content-digest");created=' + Math.floor(Date.now() / 1000) + ';nonce="' + nonce + '"';
+  const params = '("@method" "@target-uri" "content-digest");created=' + Math.floor((Date.now() + clockOffsetMs) / 1000) + ';nonce="' + nonce + '"';
   const fields = ['"@method": ' + method, '"@target-uri": ' + url.href, '"content-digest": ' + digest, '"@signature-params": ' + params];
   const signature = await crypto.subtle.sign({name: "ECDSA", hash: "SHA-256"}, key, bytes.encode(fields.join("\n")));
   headers.set("Signature-Input", "panel=" + params);
@@ -127,6 +135,7 @@ async function request(path: string, method: string, input?: object, proof?: Cry
     if (signal?.aborted) throw signal.reason;
     throw new Error("连接失败，请检查网络后重试。");
   }
+  syncServerClock(response);
   if (!response.ok) {
     const problem = errorSchema.safeParse(await response.json().catch(() => null));
     const error = new ApiError(

@@ -269,12 +269,17 @@ var (
 	// PatrolPoliciesColumns holds the columns for the "patrol_policies" table.
 	PatrolPoliciesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
-		{Name: "group_id", Type: field.TypeInt64, Unique: true},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "target_type", Type: field.TypeString, Default: "group"},
+		{Name: "group_id", Type: field.TypeInt64, Default: 0},
 		{Name: "group_name", Type: field.TypeString, Default: ""},
+		{Name: "account_id", Type: field.TypeInt64, Default: 0},
+		{Name: "account_name", Type: field.TypeString, Default: ""},
 		{Name: "platform", Type: field.TypeString, Default: ""},
 		{Name: "rate_multiplier", Type: field.TypeFloat64, Default: 1},
 		{Name: "enabled", Type: field.TypeBool, Default: true},
 		{Name: "public_visible", Type: field.TypeBool, Default: true},
+		{Name: "active_only", Type: field.TypeBool, Default: true},
 		{Name: "engine", Type: field.TypeString, Default: "lmfpd"},
 		{Name: "template_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "model", Type: field.TypeString, Default: ""},
@@ -303,20 +308,33 @@ var (
 			{
 				Name:    "patrolpolicy_enabled_next_check_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[5], PatrolPoliciesColumns[23]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[9], PatrolPoliciesColumns[28]},
 			},
 			{
 				Name:    "patrolpolicy_public_visible",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[6]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[10]},
+			},
+			{
+				Name:    "patrolpolicy_target_type_group_id",
+				Unique:  false,
+				Columns: []*schema.Column{PatrolPoliciesColumns[2], PatrolPoliciesColumns[3]},
+			},
+			{
+				Name:    "patrolpolicy_target_type_account_id",
+				Unique:  false,
+				Columns: []*schema.Column{PatrolPoliciesColumns[2], PatrolPoliciesColumns[5]},
 			},
 		},
 	}
 	// PatrolRunsColumns holds the columns for the "patrol_runs" table.
 	PatrolRunsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
-		{Name: "group_id", Type: field.TypeInt64},
+		{Name: "policy_id", Type: field.TypeInt, Nullable: true},
+		{Name: "group_id", Type: field.TypeInt64, Default: 0},
 		{Name: "group_name", Type: field.TypeString, Default: ""},
+		{Name: "account_id", Type: field.TypeInt64, Default: 0},
+		{Name: "account_name", Type: field.TypeString, Default: ""},
 		{Name: "trigger", Type: field.TypeString, Default: "scheduled"},
 		{Name: "verdict", Type: field.TypeString, Default: "unknown"},
 		{Name: "engine", Type: field.TypeString, Default: ""},
@@ -344,14 +362,19 @@ var (
 		PrimaryKey: []*schema.Column{PatrolRunsColumns[0]},
 		Indexes: []*schema.Index{
 			{
+				Name:    "patrolrun_policy_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{PatrolRunsColumns[1], PatrolRunsColumns[24]},
+			},
+			{
 				Name:    "patrolrun_group_id_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolRunsColumns[1], PatrolRunsColumns[21]},
+				Columns: []*schema.Column{PatrolRunsColumns[2], PatrolRunsColumns[24]},
 			},
 			{
 				Name:    "patrolrun_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolRunsColumns[21]},
+				Columns: []*schema.Column{PatrolRunsColumns[24]},
 			},
 		},
 	}

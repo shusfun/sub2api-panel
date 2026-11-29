@@ -11,10 +11,16 @@ const (
 	Label = "patrol_run"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldPolicyID holds the string denoting the policy_id field in the database.
+	FieldPolicyID = "policy_id"
 	// FieldGroupID holds the string denoting the group_id field in the database.
 	FieldGroupID = "group_id"
 	// FieldGroupName holds the string denoting the group_name field in the database.
 	FieldGroupName = "group_name"
+	// FieldAccountID holds the string denoting the account_id field in the database.
+	FieldAccountID = "account_id"
+	// FieldAccountName holds the string denoting the account_name field in the database.
+	FieldAccountName = "account_name"
 	// FieldTrigger holds the string denoting the trigger field in the database.
 	FieldTrigger = "trigger"
 	// FieldVerdict holds the string denoting the verdict field in the database.
@@ -60,8 +66,11 @@ const (
 // Columns holds all SQL columns for patrolrun fields.
 var Columns = []string{
 	FieldID,
+	FieldPolicyID,
 	FieldGroupID,
 	FieldGroupName,
+	FieldAccountID,
+	FieldAccountName,
 	FieldTrigger,
 	FieldVerdict,
 	FieldEngine,
@@ -94,10 +103,18 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultGroupID holds the default value on creation for the "group_id" field.
+	DefaultGroupID int64
 	// GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
 	GroupIDValidator func(int64) error
 	// DefaultGroupName holds the default value on creation for the "group_name" field.
 	DefaultGroupName string
+	// DefaultAccountID holds the default value on creation for the "account_id" field.
+	DefaultAccountID int64
+	// AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	AccountIDValidator func(int64) error
+	// DefaultAccountName holds the default value on creation for the "account_name" field.
+	DefaultAccountName string
 	// DefaultTrigger holds the default value on creation for the "trigger" field.
 	DefaultTrigger string
 	// DefaultVerdict holds the default value on creation for the "verdict" field.
@@ -160,6 +177,11 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
 }
 
+// ByPolicyID orders the results by the policy_id field.
+func ByPolicyID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPolicyID, opts...).ToFunc()
+}
+
 // ByGroupID orders the results by the group_id field.
 func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupID, opts...).ToFunc()
@@ -168,6 +190,16 @@ func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 // ByGroupName orders the results by the group_name field.
 func ByGroupName(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupName, opts...).ToFunc()
+}
+
+// ByAccountID orders the results by the account_id field.
+func ByAccountID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAccountID, opts...).ToFunc()
+}
+
+// ByAccountName orders the results by the account_name field.
+func ByAccountName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAccountName, opts...).ToFunc()
 }
 
 // ByTrigger orders the results by the trigger field.

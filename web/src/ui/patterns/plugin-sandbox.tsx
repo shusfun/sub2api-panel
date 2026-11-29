@@ -1,4 +1,8 @@
-import {useEffect, useRef} from "react";
+import {useEffect, useRef, useState} from "react";
+
+function isDarkRoot() {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+}
 
 export function PluginSandboxFrame({
   pluginId,
@@ -12,7 +16,16 @@ export function PluginSandboxFrame({
   onReadScope?: (scope: string, params: Record<string, unknown>) => Promise<unknown>;
 }) {
   const frameRef = useRef<HTMLIFrameElement>(null);
-  const dark = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
+  const [dark, setDark] = useState(isDarkRoot);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const sync = () => setDark(root.classList.contains("dark"));
+    const observer = new MutationObserver(sync);
+    observer.observe(root, {attributes: true, attributeFilter: ["class"]});
+    return () => observer.disconnect();
+  }, []);
+
   const src = `/api/plugins/frame/${encodeURIComponent(pluginId)}?theme=${dark ? "dark" : "light"}`;
 
   useEffect(() => {

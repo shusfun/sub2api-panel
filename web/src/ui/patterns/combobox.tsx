@@ -13,6 +13,8 @@ export type SelectOption = {
   value: string;
   label: string;
   meta?: string;
+  swatch?: string;
+  icon?: ReactNode;
 };
 
 export function SearchSelect({
@@ -132,7 +134,13 @@ export function SearchSelect({
           title={value ? displayValue ?? selected?.label : undefined}
           className={cn(selectTriggerClass, value && "is-active")}
         >
-          {icon && <span className="obs-combobox-icon" aria-hidden>{icon}</span>}
+          {selected?.icon ? (
+            <span className="obs-combobox-icon" aria-hidden>{selected.icon}</span>
+          ) : selected?.swatch ? (
+            <span className="obs-swatch-dot" style={{background: selected.swatch}} aria-hidden />
+          ) : (
+            icon && <span className="obs-combobox-icon" aria-hidden>{icon}</span>
+          )}
           <span className="obs-combobox-value">
             {currentLabel}
           </span>
@@ -198,6 +206,7 @@ export function SearchSelect({
                   className={cn("obs-popover-item", value === item.value && "is-selected")}
                   onClick={() => choose(item.value)}
                 >
+                  {item.icon ? <span className="obs-option-icon" aria-hidden>{item.icon}</span> : item.swatch && <span className="obs-swatch-dot" style={{background: item.swatch}} aria-hidden />}
                   <span className="obs-popover-item-main">
                     <span className="obs-popover-item-label">{item.label}</span>
                     {item.meta && <span className="obs-popover-item-meta">{item.meta}</span>}

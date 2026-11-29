@@ -310,10 +310,10 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
               <Field label="自定义时长（分钟）">
                 <Input type="number" min="1" max="43200" required value={silenceMinutes} onChange={e => setSilenceMinutes(e.target.value)} />
               </Field>
-              <Field label="限定平台（可选）">
-                <PlatformSelect value={silencePlatform} onChange={setSilencePlatform} />
-              </Field>
             </FormGrid>
+            <Field label="限定平台（可选）">
+              <PlatformSelect variant="cards" value={silencePlatform} onChange={setSilencePlatform} />
+            </Field>
             <Field label="静默原因">
               <Input maxLength={200} value={silenceReason} onChange={e => setSilenceReason(e.target.value)} placeholder="例如：上游维护期间临时静默" />
             </Field>
@@ -388,16 +388,16 @@ function OpsSettingsForm({bundle, savedNotice, onSaved}: {bundle: z.infer<typeof
     >
       <div className="split-grid-2">
         <FormSection title="监控红线阈值与邮件告警">
-          <InsetRow label="启用邮件告警通知" hint="达到规则阈值时自动向收件人发送通知"><Switch label="启用邮件告警" checked={emailEnabled} onChange={setEmailEnabled} /></InsetRow>
+          <InsetGroup>
+            <InsetRow label="启用邮件告警通知" hint="达到规则阈值时自动向收件人发送通知"><Switch label="启用邮件告警" checked={emailEnabled} onChange={setEmailEnabled} /></InsetRow>
+          </InsetGroup>
           <Field label="告警收件邮箱（逗号分隔）"><Input value={recipients} onChange={e => setRecipients(e.target.value)} placeholder="ops@example.com" /></Field>
-          <Field label="最低 SLA 红线 (%)"><div className="row-field"><Input type="number" step="0.1" value={slaMin} onChange={e => setSlaMin(e.target.value)} /></div></Field>
-          <Field label="TTFT P99 上限 (ms)"><div className="row-field"><Input type="number" value={ttftMax} onChange={e => setTtftMax(e.target.value)} /></div></Field>
-          <FormSection title="请求 / 上游错误率红线 (%)">
-            <FormGrid>
-              <Field label="请求错误率红线"><Input type="number" step="0.1" value={reqErrMax} onChange={e => setReqErrMax(e.target.value)} aria-label="请求错误率红线" /></Field>
-              <Field label="上游错误率红线"><Input type="number" step="0.1" value={upErrMax} onChange={e => setUpErrMax(e.target.value)} aria-label="上游错误率红线" /></Field>
-            </FormGrid>
-          </FormSection>
+          <FormGrid>
+            <Field label="最低 SLA 红线 (%)"><Input type="number" step="0.1" value={slaMin} onChange={e => setSlaMin(e.target.value)} /></Field>
+            <Field label="TTFT P99 上限 (ms)"><Input type="number" value={ttftMax} onChange={e => setTtftMax(e.target.value)} /></Field>
+            <Field label="请求错误率红线 (%)"><Input type="number" step="0.1" value={reqErrMax} onChange={e => setReqErrMax(e.target.value)} aria-label="请求错误率红线" /></Field>
+            <Field label="上游错误率红线 (%)"><Input type="number" step="0.1" value={upErrMax} onChange={e => setUpErrMax(e.target.value)} aria-label="上游错误率红线" /></Field>
+          </FormGrid>
         </FormSection>
 
         <FormSection title="运行时日志与噪音过滤">
@@ -425,9 +425,11 @@ function OpsSettingsForm({bundle, savedNotice, onSaved}: {bundle: z.infer<typeof
               </Button>
             </InlineStack>
           </Field>
-          <InsetRow label="忽略客户端主动断开 (Context Canceled)" hint="不计入 SLA 故障统计"><Switch label="忽略客户端取消" checked={ignoreCanceled} onChange={setIgnoreCanceled} /></InsetRow>
-          <InsetRow label="忽略无效 API Key 请求" hint="401 鉴权拒绝不计入网关故障"><Switch label="忽略无效 Key" checked={ignoreInvalidKey} onChange={setIgnoreInvalidKey} /></InsetRow>
-          <InsetRow label="忽略用户余额不足拦截" hint="402/403 余额耗尽不触发渠道告警"><Switch label="忽略余额不足" checked={ignoreNoBalance} onChange={setIgnoreNoBalance} /></InsetRow>
+          <InsetGroup>
+            <InsetRow label="忽略客户端主动断开 (Context Canceled)" hint="不计入 SLA 故障统计"><Switch label="忽略客户端取消" checked={ignoreCanceled} onChange={setIgnoreCanceled} /></InsetRow>
+            <InsetRow label="忽略无效 API Key 请求" hint="401 鉴权拒绝不计入网关故障"><Switch label="忽略无效 Key" checked={ignoreInvalidKey} onChange={setIgnoreInvalidKey} /></InsetRow>
+            <InsetRow label="忽略用户余额不足拦截" hint="402/403 余额耗尽不触发渠道告警"><Switch label="忽略余额不足" checked={ignoreNoBalance} onChange={setIgnoreNoBalance} /></InsetRow>
+          </InsetGroup>
         </FormSection>
       </div>
 

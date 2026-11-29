@@ -1,0 +1,131 @@
+schema = 1
+
+[[platforms]]
+id = "openai"
+label = "OpenAI"
+short = "O"
+color_light = "#3f9a7d"
+color_dark = "#5fbf9f"
+account_types = ["apikey", "oauth", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "anthropic"
+label = "Anthropic"
+short = "A"
+color_light = "#c7754a"
+color_dark = "#e3946d"
+account_types = ["apikey", "oauth", "setup-token", "bedrock", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "gemini"
+label = "Gemini"
+short = "G"
+color_light = "#4f7fd6"
+color_dark = "#7da5ee"
+account_types = ["apikey", "oauth", "service_account", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "antigravity"
+label = "Antigravity"
+short = "A"
+color_light = "#7c5cc4"
+color_dark = "#a98ff0"
+account_types = ["oauth", "apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "deepseek"
+label = "DeepSeek"
+short = "D"
+color_light = "#5e6ad2"
+color_dark = "#929af3"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "grok"
+label = "Grok"
+short = "X"
+color_light = "#7d828b"
+color_dark = "#a7acb5"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "kimi"
+label = "Kimi"
+short = "K"
+color_light = "#2f8f9d"
+color_dark = "#54bcc9"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "zhipu"
+label = "智谱 GLM"
+short = "Z"
+color_light = "#3b76c4"
+color_dark = "#6ea3e6"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "minimax"
+label = "MiniMax"
+short = "M"
+color_light = "#c4567b"
+color_dark = "#e381a1"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "opencode_go"
+label = "OpenCode Go"
+short = "O"
+color_light = "#4b8b6f"
+color_dark = "#72b899"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "command_code"
+label = "Command Code"
+short = "C"
+color_light = "#8a6d3b"
+color_dark = "#c9a76a"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "cline"
+label = "Cline"
+short = "C"
+color_light = "#6c709e"
+color_dark = "#9ea3d1"
+account_types = ["apikey", "upstream"]
+allow_account = true
+allow_group = true
+
+[[platforms]]
+id = "composite"
+label = "复合路由"
+short = "C"
+color_light = "#5e6ad2"
+color_dark = "#929af3"
+account_types = []
+allow_account = false
+allow_group = true

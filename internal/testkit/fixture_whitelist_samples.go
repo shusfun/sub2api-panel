@@ -65,7 +65,7 @@ func (f *fixture) serveWhitelistSamples(w http.ResponseWriter, r *http.Request, 
 	case path == "/admin/affiliates/users" && get:
 		officialSuccess(w, page(map[string]any{"user_id": 2, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "aff_code_custom": false,
 			"aff_rebate_rate_percent": 10, "aff_count": 1, "password_hash": fixtureLeak, "balance": fixtureLeak}))
-	case path == "/admin/affiliates/users/2/overview" && get:
+	case strings.HasPrefix(path, "/admin/affiliates/users/") && strings.HasSuffix(path, "/overview") && get:
 		officialSuccess(w, map[string]any{"user_id": 2, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "rebate_rate_percent": 10,
 			"invited_count": 1, "rebated_invitee_count": 1, "available_quota": 3, "history_quota": 5, "api_key": fixtureLeak})
 	case path == "/admin/risk-control/status" && get:

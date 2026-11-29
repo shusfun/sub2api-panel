@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"sub2api-panel/internal/platform"
 )
 
 func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, path, role string) bool {
@@ -308,11 +310,40 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 			"extra": map[string]any{"codex_5h_used_percent": 10, "private": fixtureLeak},
 		})
 		return true
-	case path == "/admin/accounts/5/temp-unschedulable":
+	case strings.HasPrefix(path, "/admin/accounts/") && strings.HasSuffix(path, "/temp-unschedulable"):
 		officialSuccess(w, map[string]any{})
 		return true
-	case path == "/admin/accounts/5/stats":
+	case strings.HasPrefix(path, "/admin/accounts/") && strings.HasSuffix(path, "/stats"):
 		officialSuccess(w, map[string]any{"summary": map[string]any{"total_requests": 84, "total_tokens": 120000, "total_cost": 3.4, "secret": fixtureLeak}})
+		return true
+	case strings.HasPrefix(path, "/admin/accounts/") && strings.HasSuffix(path, "/scheduled-test-plans"):
+		platform.WriteJSON(w, 200, []any{})
+		return true
+	case path == "/admin/scheduled-test-plans" && r.Method == "POST":
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		in["id"] = 1
+		if _, ok := in["enabled"]; !ok {
+			in["enabled"] = true
+		}
+		if _, ok := in["max_results"]; !ok {
+			in["max_results"] = 20
+		}
+		platform.WriteJSON(w, 201, in)
+		return true
+	case strings.HasPrefix(path, "/admin/scheduled-test-plans/"):
+		if strings.HasSuffix(path, "/results") {
+			platform.WriteJSON(w, 200, []any{})
+			return true
+		}
+		if r.Method == "DELETE" {
+			platform.WriteJSON(w, 200, map[string]any{})
+			return true
+		}
+		var in map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&in)
+		in["id"] = 1
+		platform.WriteJSON(w, 200, in)
 		return true
 	case path == "/admin/accounts/today-stats/batch" && r.Method == "POST":
 		officialSuccess(w, map[string]any{"stats": map[string]any{
@@ -334,8 +365,15 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 			"balances": []any{map[string]any{"currency": "CNY", "balance": 88.5, "raw": fixtureLeak}},
 		})
 		return true
-	case path == "/admin/accounts/5/models":
-		officialSuccess(w, []any{map[string]any{"id": "gpt-5.2", "display_name": "GPT 5.2"}})
+	case strings.HasPrefix(path, "/admin/accounts/") && strings.HasSuffix(path, "/models"):
+		officialSuccess(w, []any{
+			map[string]any{"id": "claude-opus-4-6", "display_name": "Claude Opus 4.6"},
+			map[string]any{"id": "claude-sonnet-4-6", "display_name": "Claude Sonnet 4.6"},
+			map[string]any{"id": "gpt-5.4", "display_name": "GPT-5.4"},
+			map[string]any{"id": "gpt-5.2", "display_name": "GPT-5.2"},
+			map[string]any{"id": "gemini-2.5-pro", "display_name": "Gemini 2.5 Pro"},
+			map[string]any{"id": "deepseek-r1", "display_name": "DeepSeek R1"},
+		})
 		return true
 	case path == "/admin/accounts/bulk-update" || path == "/admin/accounts/batch-clear-error" || path == "/admin/accounts/batch-refresh":
 		officialSuccess(w, map[string]any{"success": 1, "failed": 0})
@@ -379,7 +417,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		_ = json.NewDecoder(r.Body).Decode(&in)
 		officialSuccess(w, map[string]any{"id": 9, "role": "user", "email": in["email"], "balance": 0, "status": "active", "concurrency": 5})
 		return true
-	case path == "/admin/users/2/balance-history":
+	case strings.HasPrefix(path, "/admin/users/") && strings.HasSuffix(path, "/balance-history"):
 		officialPage(w, map[string]any{"id": 1, "type": "admin_balance", "value": 50.0, "status": "used", "notes": "管理员调额", "used_at": "2026-11-21T10:00:00Z", "created_at": "2026-11-21T10:00:00Z", "code": fixtureLeak})
 		return true
 	case path == "/admin/users/batch-limits" || path == "/admin/users/batch-disable" || path == "/admin/users/batch-enable":
@@ -458,6 +496,8 @@ func sampleOpsErrorWire() map[string]any {
 		"user_id": 2, "user_email": "user@example.test", "api_key_id": 4, "api_key_name": "Demo",
 		"account_id": 5, "account_name": "Demo upstream", "group_id": 8, "group_name": "Example",
 		"stream": true, "auth_latency_ms": 4, "routing_latency_ms": 7, "upstream_latency_ms": 390, "time_to_first_token_ms": 390,
+		"upstream_error_message": "Rate limit exceeded for model gpt-5.2",
+		"upstream_error_detail":  `{"code":"rate_limit_exceeded","message":"Rate limit exceeded for model gpt-5.2"}`,
 		"error_body": fixtureLeak, "message": fixtureLeak, "upstream_errors": fixtureLeak, "api_key_prefix": fixtureLeak,
 	}
 }

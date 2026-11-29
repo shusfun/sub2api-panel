@@ -7,11 +7,11 @@ import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Button,
+  CardGridSkeleton,
   ConfirmDialog,
   DataTable,
   EmptyState,
   EntityGrid,
-  Inspector,
   PLATFORM_OPTIONS,
   RemoteTable,
   WorkspaceStage,
@@ -43,7 +43,7 @@ import {
   type QuotaDisplay,
   type UsageWindow,
 } from "./account-helpers";
-import {AccountModelsDialog, AccountSummary, BulkBindAccountsDialog} from "./account-overlays";
+import {AccountModelsDialog, BulkBindAccountsDialog} from "./account-overlays";
 
 export {AccountDetailWorkspace} from "./account-detail";
 
@@ -79,10 +79,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     cardWindows,
   });
   const [platformCounts, setPlatformCounts] = useState<Record<string, number>>({});
-  const [inspect, setInspect] = useState<number | undefined>(() => {
-    const id = Number(initial.get("inspect") ?? 0);
-    return id > 0 ? id : undefined;
-  });
   const [modelsAccount, setModelsAccount] = useState<AccountRow>();
   const [results, setResults] = useState<Record<number, EntityCardResult>>({});
   const [busyID, setBusyID] = useState<number>();
@@ -114,8 +110,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     setTypeFilter(params.get("type") ?? "");
     setSearch(params.get("search") ?? "");
     setSort(sortOptions.find(option => option.value === params.get("sort"))?.value ?? "priority");
-    const id = Number(params.get("inspect") ?? 0);
-    setInspect(id > 0 ? id : undefined);
   }, [queryString]);
 
   const groups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "account-groups", true, revision);
@@ -240,8 +234,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     ];
   }, [platform, platformCounts, totals]);
 
-  const columns = buildAccountColumns({inspectorOpen: !!inspect, results, balanceMap, groupsOf, accountRecovery, scheduleSwitch, rowActions, rowMore});
-  const index = inspect ? rows.findIndex(row => row.id === inspect) : -1;
+  const columns = buildAccountColumns({results, balanceMap, groupsOf, accountRecovery, scheduleSwitch, rowActions, rowMore});
   const emptyState = (
     <EmptyState
       title={filtered ? "没有符合筛选条件的账号" : "还没有上游账号"}
@@ -278,11 +271,11 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
         cachedWin={cachedWin}
         statBusy={win !== "1" && Boolean(loadingStats[statKey])}
         selected={selected.includes(row.id)}
-        active={inspect === row.id}
+        active={false}
         groups={groupsOf(row)}
         result={results[row.id]}
         onSelect={next => setSelected(next ? [...selected, row.id] : selected.filter(id => id !== row.id))}
-        onOpen={() => setInspect(row.id)}
+        onOpen={() => openAccount(row.id)}
         onModeChange={next => {
           setCardModes(prev => ({...prev, [row.id]: next}));
           if (next === "usage" && (win === "7" || win === "30")) void ensureWindowStats(row.id, win);
@@ -301,22 +294,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
 
   return (
     <>
-      <WorkspaceStage
-        flush
-        inspectorOpen={!!inspect}
-        inspector={
-          <Inspector
-            open={!!inspect}
-            title={rows[index]?.name ?? "上游账号"}
-            subtitle={inspect ? `上游账号 · #${inspect}` : undefined}
-            onClose={() => setInspect(undefined)}
-            onPrev={index > 0 ? () => setInspect(rows[index - 1].id) : undefined}
-            onNext={index >= 0 && index < rows.length - 1 ? () => setInspect(rows[index + 1].id) : undefined}
-          >
-            {inspect && <AccountSummary id={inspect} row={rows[index]} revision={revision} onShowModels={acc => setModelsAccount(acc)} onSaved={refresh} />}
-          </Inspector>
-        }
-      >
+      <WorkspaceStage flush>
         <AccountWorkspaceHeader
           totals={totals}
           ledgerTotals={ledgerHeader?.totals}
@@ -378,6 +356,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
             onLiveStatus={setLiveStatus}
             holdLiveUpdates={rowInteraction || rowMenuOpen || selected.length > 0 || addOpen || bulkBindOpen || crsOpen || !!accountData || !!batchTargets || !!modelsAccount || !!deleting || busyID !== undefined || batchAction.busy}
             empty={emptyState}
+            fallback={view === "card" ? <CardGridSkeleton /> : undefined}
             renderItems={(items, stale) => {
               const activityAvailable = liveStatus !== "reconnecting" && liveStatus !== "denied";
               const visible = attentionOnly ? items.filter(needsAttention) : items;
@@ -385,7 +364,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
               return <ReorderMotion key={view} order={ordered.map(item => item.id).join(",")}>
                 {view === "list" ? (
                   <DataTable label="上游账号" rows={ordered} columns={columns} rowID={row => row.id}
-                    activeRowID={inspect} onRowClick={row => setInspect(row.id)} selection={{selected, onChange: setSelected}}
+                    onRowClick={row => openAccount(row.id)} selection={{selected, onChange: setSelected}}
                     stale={stale} motion pinActions />
                 ) : (
                   <EntityGrid label="上游账号">{ordered.map(renderCard)}</EntityGrid>
@@ -407,7 +386,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
         defaultGroupID={groupFilter ? Number(groupFilter) : undefined}
         defaultProxyID={proxyFilter ? Number(proxyFilter) : undefined}
         onClose={() => setAddOpen(false)}
-        onCreated={createdID => { setAddOpen(false); refresh(); if (createdID) setInspect(createdID); }}
+        onCreated={createdID => { setAddOpen(false); refresh(); if (createdID) openAccount(createdID); }}
         onInlineResourceCreated={refresh}
       />
 
@@ -439,7 +418,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
               setSelected([]);
             } else if (deleting) {
               await api(`/admin/accounts/${deleting.id}`, empty, "DELETE");
-              if (inspect === deleting.id) setInspect(undefined);
             }
             setDeleting(undefined);
             refresh();

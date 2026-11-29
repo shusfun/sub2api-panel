@@ -5,7 +5,7 @@ import {api} from "@/lib/http";
 import {date} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {
-  Button, ErrorLine, Feedback, Field, Form, FormGrid, Input, Overlay, RefreshButton, RemoteTable, Status, toast, type Column,
+  Button, DatePicker, ErrorLine, Feedback, Field, Form, FormGrid, Input, Overlay, RefreshButton, RemoteTable, Status, rangeEndPresets, rangeStartPresets, toast, type Column,
 } from "@/ui";
 
 const base = "/admin/usage/cleanup-tasks";
@@ -102,8 +102,8 @@ function CreateDialog({onClose, onCreated}: {onClose: () => void; onCreated: () 
       }}>
         <Feedback>清理会永久删除所选区间内的用量记录，无法恢复。上游账本中依赖这些记录的本站侧统计会随之重算，历史金额可能变化。</Feedback>
         <FormGrid>
-          <Field label="开始日期"><Input name="start_date" type="date" required /></Field>
-          <Field label="结束日期（含）"><Input name="end_date" type="date" required /></Field>
+          <Field label="开始日期"><DatePicker name="start_date" presets={rangeStartPresets} required /></Field>
+          <Field label="结束日期（含）"><DatePicker name="end_date" presets={rangeEndPresets} required /></Field>
           <Field label="用户 ID（可选）"><Input name="user_id" type="number" min="1" /></Field>
           <Field label="API Key ID（可选）"><Input name="api_key_id" type="number" min="1" /></Field>
           <Field label="上游账号 ID（可选）"><Input name="account_id" type="number" min="1" /></Field>

@@ -4,6 +4,7 @@ import {mountedPluginsSchema, type Config, type SessionInfo} from "@/schemas";
 import {useResource} from "@/lib/requests";
 import {navigatePublic, type PublicPageID} from "@/app/route";
 import {Badge, Button, InlineStack, PlatformBadge, PluginSandboxFrame, PublicLayout, Stack, StatusDot} from "@/ui";
+import {readPluginScope} from "@/lib/plugin-bridge";
 import {PublicPatrolSection} from "@/features/observe/patrol";
 
 const homeProviders = ["anthropic", "openai", "gemini", "grok", "deepseek", "kimi", "zhipu", "minimax"] as const;
@@ -146,7 +147,7 @@ export function PublicHome({
       <PublicLayout {...layoutProps}>
         <PublicPatrolSection publicMode />
         {patrolPlugins.map(plug => (
-          <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} />
+          <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} permissions={plug.permissions} onReadScope={readPluginScope} />
         ))}
       </PublicLayout>
     );
@@ -189,7 +190,7 @@ export function PublicHome({
         </section>
         {config.patrol_home_visible && <PublicPatrolSection publicMode />}
         {homePlugins.map(plug => (
-          <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} />
+          <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} permissions={plug.permissions} onReadScope={readPluginScope} />
         ))}
       </PublicLayout>
     );

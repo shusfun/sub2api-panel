@@ -1,9 +1,13 @@
-import {useCallback, useState} from "react";
-import {ChevronLeft} from "lucide-react";
+import {useCallback, useMemo, useState} from "react";
+import {
+  Bell, ChevronLeft, CreditCard, FileText, Globe, HardDrive, Key, KeyRound, Lock, Mail,
+  Scale, Settings, Share2, ShieldCheck, Sliders, Sparkles, UserCheck, UserPlus, UserRound,
+} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useResource} from "@/lib/requests";
-import {Button, ConfirmDialog, InsetGroup, InsetRow} from "@/ui";
+import {navigateTo} from "@/app/route";
+import {Badge, Button, ConfirmDialog, InlineStack, SearchInput, Segmented, StatusDot} from "@/ui";
 import {PersonalSection, personalSections} from "./personal";
 import {SettingSection} from "./section";
 import {SectionTools} from "./tools";
@@ -11,14 +15,36 @@ import {LedgerSettingsSection, ledgerSettingsSection} from "./ledger";
 
 const sectionsSchema = z.object({items: z.array(z.object({id: z.string(), title: z.string(), hint: z.string().optional(), step_up: z.boolean()}))});
 
+function sectionIcon(id: string) {
+  const key = id.toLowerCase();
+  if (key.includes("site") || key.includes("brand") || key.includes("general")) return Globe;
+  if (key.includes("signup") || key.includes("register")) return UserPlus;
+  if (key.includes("security") || key.includes("totp") || key.includes("risk")) return ShieldCheck;
+  if (key.includes("oauth") || key.includes("sso")) return KeyRound;
+  if (key.includes("access") || key.includes("key") || key.includes("passkey")) return Key;
+  if (key.includes("mail") || key.includes("smtp")) return Mail;
+  if (key.includes("pay") || key.includes("billing") || key.includes("order")) return CreditCard;
+  if (key.includes("aff") || key.includes("invite") || key.includes("referral")) return Share2;
+  if (key.includes("feature") || key.includes("module") || key.includes("switch")) return Sliders;
+  if (key.includes("agree") || key.includes("terms") || key.includes("legal")) return FileText;
+  if (key.includes("ledger") || key.includes("reconcile")) return Scale;
+  if (key.includes("backup") || key.includes("storage") || key.includes("image")) return HardDrive;
+  if (key.includes("notify") || key.includes("alert")) return Bell;
+  if (key.includes("profile") || key.includes("account")) return UserRound;
+  if (key.includes("password") || key.includes("auth")) return UserCheck;
+  if (key.includes("update") || key.includes("panel")) return Sparkles;
+  return Settings;
+}
+
 // 设置：左侧分区、右侧内容。
 // scope=personal（/settings）只渲染个人分区；scope=site（/admin/settings）渲染后端下发的站点分区，再加上面板自有的“上游账本”。
-export function SettingsWorkspace({scope, section, onSection}: {scope: "personal" | "site"; section: string; onSection: (id: string) => void}) {
+export function SettingsWorkspace({scope, admin = false, section, onSection}: {scope: "personal" | "site"; admin?: boolean; section: string; onSection: (id: string) => void}) {
   const site = scope === "site";
   const catalog = useResource(() => api("/admin/settings", sectionsSchema), "setting-sections", site);
   const siteSections = site ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
   const sections = site ? siteSections : personalSections;
   const active = sections.find(item => item.id === section) ?? sections[0];
+  const [navSearch, setNavSearch] = useState("");
   const [dirty, setDirty] = useState(false);
   const [sectionDraft, setSectionDraft] = useState<Record<string, unknown>>({});
   const [leaving, setLeaving] = useState<string>();
@@ -26,24 +52,88 @@ export function SettingsWorkspace({scope, section, onSection}: {scope: "personal
   const go = (id: string) => dirty && id !== active?.id ? setLeaving(id) : onSection(id);
   const title = site ? "站点设置" : "账户设置";
 
+  const filteredSections = useMemo(() => {
+    const q = navSearch.trim().toLowerCase();
+    if (!q) return sections;
+    return sections.filter(item => {
+      const hint = "hint" in item && typeof item.hint === "string" ? item.hint : "";
+      return `${item.title} ${hint} ${item.id}`.toLowerCase().includes(q);
+    });
+  }, [navSearch, sections]);
+  const activeHint = active && "hint" in active && typeof active.hint === "string" ? active.hint : "";
+
   return (
     <div className="settings-layout" data-detail={section ? "" : undefined}>
       <nav className="settings-nav" aria-label={title}>
-        <InsetGroup title={title} footer={site ? catalog?.error || undefined : undefined}>
-          {sections.map(item => <InsetRow key={item.id} label={item.title} active={item.id === active?.id} onClick={() => go(item.id)} />)}
-          {site && !catalog?.value && <InsetRow label={catalog?.error ? "读不到站点设置" : "正在加载…"} />}
-        </InsetGroup>
+        {admin && (
+          <Segmented
+            label="设置范围"
+            value={scope}
+            options={[["site", "站点设置"], ["personal", "账户设置"]] as const}
+            onChange={next => navigateTo(next === "site" ? "site-settings" : "settings")}
+          />
+        )}
+        {sections.length > 5 && (
+          <SearchInput value={navSearch} onChange={setNavSearch} placeholder="快速筛选设置项…" ariaLabel="筛选设置分区" />
+        )}
+        <div className="settings-nav-list" role="list">
+          {filteredSections.map(item => {
+            const Icon = sectionIcon(item.id);
+            const isActive = item.id === active?.id;
+            const stepUp = "step_up" in item && Boolean(item.step_up);
+            return (
+              <div
+                key={item.id}
+                role="button"
+                tabIndex={0}
+                className={`settings-nav-item${isActive ? " is-active" : ""}`}
+                onClick={() => go(item.id)}
+                onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(item.id); } }}
+              >
+                <span className="settings-nav-lead">
+                  <Icon className="settings-nav-icon" aria-hidden />
+                  <span>{item.title}</span>
+                </span>
+                <span className="settings-nav-end">
+                  {isActive && dirty && <StatusDot tone="warn" />}
+                  {stepUp && <Lock className="settings-nav-lock" aria-hidden />}
+                </span>
+              </div>
+            );
+          })}
+          {site && !catalog?.value && (
+            <div className="muted text-fine">{catalog?.error ? "读不到站点设置" : "正在加载设置分区…"}</div>
+          )}
+          {filteredSections.length === 0 && sections.length > 0 && (
+            <div className="muted text-fine">没有匹配的设置分区</div>
+          )}
+        </div>
       </nav>
-      {active && <section className="settings-body" aria-label={active.title}>
-        <Button variant="ghost" className="settings-back" onClick={() => go("")}><ChevronLeft aria-hidden />{title}</Button>
-        <h2 className="settings-title">{active.title}</h2>
-        {!site ? <PersonalSection key={active.id} id={active.id} />
-          : active.id === ledgerSettingsSection.id ? <LedgerSettingsSection key={active.id} onDirty={markDirty} />
-          : <>
-            {active.id !== "access-keys" && <SettingSection key={active.id} id={active.id} onDirty={markDirty} onDraftChange={setSectionDraft} />}
-            <SectionTools id={active.id} draft={sectionDraft} />
-          </>}
-      </section>}
+      {active && (
+        <section className="settings-body" aria-label={active.title}>
+          <div className="settings-body-inner">
+            <Button variant="ghost" className="settings-back" onClick={() => go("")}><ChevronLeft aria-hidden />{title}</Button>
+            <div className="settings-header">
+              <div className="settings-header-text">
+                <h2 className="settings-title">{active.title}</h2>
+                {activeHint && <p className="settings-hint">{activeHint}</p>}
+              </div>
+              <InlineStack density="compact" wrap>
+                {dirty && <Badge variant="soft" tone="warn">有未保存改动</Badge>}
+                {"step_up" in active && active.step_up && (
+                  <Badge variant="soft" tone="info"><Lock aria-hidden />保存需二次验证</Badge>
+                )}
+              </InlineStack>
+            </div>
+            {!site ? <PersonalSection key={active.id} id={active.id} />
+              : active.id === ledgerSettingsSection.id ? <LedgerSettingsSection key={active.id} onDirty={markDirty} />
+              : <>
+                {active.id !== "access-keys" && <SettingSection key={active.id} id={active.id} onDirty={markDirty} onDraftChange={setSectionDraft} />}
+                <SectionTools id={active.id} draft={sectionDraft} />
+              </>}
+          </div>
+        </section>
+      )}
       <ConfirmDialog open={leaving !== undefined} title="放弃未保存的改动" description="这个分区有改动还没保存，离开后会丢失。" confirm="放弃改动" busy={false} error=""
         onClose={() => setLeaving(undefined)} onConfirm={() => { const next = leaving ?? ""; setLeaving(undefined); setDirty(false); onSection(next); }} />
     </div>

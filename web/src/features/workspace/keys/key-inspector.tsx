@@ -5,8 +5,8 @@ import {useAction} from "@/lib/requests";
 import {empty} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
-  Button, CollapsibleSection, ErrorLine, Field, Form, FormActions, FormSection,
-  GroupSelect, Input, InsetGroup, InsetRow, Switch, Textarea,
+  Button, CollapsibleSection, DatePicker, ErrorLine, Field, Form, FormActions, FormSection,
+  GroupSelect, Input, InsetGroup, InsetRow, Switch, Textarea, expiryDatePresets,
 } from "@/ui";
 import type {KeyItem} from "./index";
 
@@ -72,7 +72,7 @@ export function KeyInspectorForm({row, admin, onSaved}: {row: KeyItem; admin: bo
           <Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} />
         </Field>
         <Field label="调用分组">
-          <GroupSelect admin={false} value={groupID} placeholder="不绑定特定分组" onChange={setGroupID} />
+          <GroupSelect variant="cards" admin={false} value={groupID} placeholder="不绑定特定分组" onChange={setGroupID} />
         </Field>
       </FormSection>
 
@@ -90,7 +90,7 @@ export function KeyInspectorForm({row, admin, onSaved}: {row: KeyItem; admin: bo
           <div className="row-field"><Input type="number" min="0" step="0.01" value={limit7d} onChange={e => setLimit7d(e.target.value)} /></div>
         </Field>
         <Field label="到期日期（留空永不过期）">
-          <div className="row-field"><Input type="date" value={expiresAt} onChange={e => setExpiresAt(e.target.value)} /></div>
+          <div className="row-field"><DatePicker value={expiresAt} placeholder="永不过期" presets={expiryDatePresets} onChange={setExpiresAt} /></div>
         </Field>
         <InsetRow label="保存时清零累计已用额度">
           <Switch label="重置总额度计数" checked={resetQuota} onChange={setResetQuota} />

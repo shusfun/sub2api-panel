@@ -3,6 +3,7 @@ package observe
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -173,6 +174,7 @@ func fetchOpsOverview(s *core.Server, ctx context.Context, token string, params 
 		LatencyBuckets:    []opsLatencyBucket{},
 		ErrorDistribution: []opsErrorDistributionItem{},
 	}
+	normalizeOpsOverviewRates(&view.Overview)
 	if view.ThroughputPoints == nil {
 		view.ThroughputPoints = []opsThroughputPoint{}
 	}
@@ -190,6 +192,31 @@ func fetchOpsOverview(s *core.Server, ctx context.Context, token string, params 
 		view.ErrorDistribution = dist.Items
 	}
 	return view, nil
+}
+
+// normalizeOpsOverviewRates 在信任边界统一上游返回口径：部分官方版本返回 0~1 比率，部分返回 0~100 百分数。
+func normalizeOpsOverviewRates(ov *opsOverviewSummary) {
+	if ov == nil {
+		return
+	}
+	if ov.SLA > 0 && ov.SLA <= 1 {
+		if ov.RequestCountTotal == 0 || (ov.SuccessCount > 0 && float64(ov.SuccessCount)/float64(ov.RequestCountTotal) > 0.02) {
+			ov.SLA *= 100
+		}
+	}
+	if ov.ErrorRate > 0 && ov.ErrorRate <= 1 && ov.RequestCountTotal > 0 {
+		ratio := float64(ov.ErrorCountTotal) / float64(ov.RequestCountTotal)
+		if math.Abs(ov.ErrorRate-ratio) < math.Abs(ov.ErrorRate-ratio*100) {
+			ov.ErrorRate *= 100
+		}
+	}
+	if ov.UpstreamErrorRate > 0 && ov.UpstreamErrorRate <= 1 && ov.RequestCountTotal > 0 {
+		upErrs := ov.UpstreamExcl429529 + ov.Upstream429Count + ov.Upstream529Count
+		ratio := float64(upErrs) / float64(ov.RequestCountTotal)
+		if ratio > 0 && math.Abs(ov.UpstreamErrorRate-ratio) < math.Abs(ov.UpstreamErrorRate-ratio*100) {
+			ov.UpstreamErrorRate *= 100
+		}
+	}
 }
 
 func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {

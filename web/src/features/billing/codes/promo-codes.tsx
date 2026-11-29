@@ -6,9 +6,9 @@ import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  Button, ConfirmDialog, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
+  Button, ConfirmDialog, DatePicker, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
   Input, MaskedSecret, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
-  Select, Switch, Textarea, WorkspaceStage, toast, type Column,
+  Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, type Column,
 } from "@/ui";
 
 const base = "/admin/promo-codes";
@@ -156,7 +156,7 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
       <FormGrid>
         <Field label="赠送余额"><Input type="number" name="bonus_amount" suffix="USD" step="any" min={row ? 0 : 0.000001} defaultValue={row?.bonus_amount} required /></Field>
         <Field label="使用次数上限" hint="0 表示不限次数"><Input type="number" name="max_uses" suffix="次" min={0} defaultValue={row?.max_uses ?? 0} required /></Field>
-        <Field label="到期时间" hint="留空长期有效"><Input type="datetime-local" step={1} name="expires_at" defaultValue={dateTimeInputValue(row?.expires_at)} /></Field>
+        <Field label="到期时间" hint="留空长期有效"><DatePicker mode="datetime" withSeconds name="expires_at" defaultValue={dateTimeInputValue(row?.expires_at)} presets={expiryDateTimePresets} /></Field>
         {row && <Field label="状态"><Select name="status" defaultValue={row.status === "disabled" ? "disabled" : "active"}>
           <option value="active">已启用</option><option value="disabled">已停用</option>
         </Select></Field>}

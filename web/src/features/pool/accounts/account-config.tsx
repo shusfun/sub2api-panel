@@ -5,6 +5,7 @@ import {account} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Button,
+  CollapsibleSection,
   ConfirmDialog,
   ErrorLine,
   Field,
@@ -25,7 +26,46 @@ import {
   toast,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
-import {balancePlatforms} from "./account-helpers";
+import {resolveAccountJumpURL} from "./account-helpers";
+
+type ConfigFieldErrors = Partial<Record<
+  "name" | "consoleURL" | "concurrency" | "priority" | "multiplier" | "baseURL" | "mapping" | "customHeaders",
+  string
+>>;
+
+function validateConsoleURL(raw: string): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  if (value.length > 512) return "跳转路径不能超过 512 个字符";
+  if (/[\r\n\t]/.test(value)) return "跳转路径不能包含换行或制表符";
+  if (value.startsWith("/")) {
+    if (value.startsWith("//") || value.includes("\\")) return "相对路径请以单个 / 开头，且不能包含反斜杠";
+    return undefined;
+  }
+  try {
+    const parsed = new URL(value);
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
+      return "请填写以 / 开头的相对路径（如 /console），或完整的 http(s):// 网址";
+    }
+    return undefined;
+  } catch {
+    return "请填写以 / 开头的相对路径（如 /console），或完整的 http(s):// 网址";
+  }
+}
+
+function validateHttpURL(raw: string): string | undefined {
+  const value = raw.trim();
+  if (!value) return undefined;
+  try {
+    const parsed = new URL(value);
+    if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
+      return "请输入有效的 http:// 或 https:// 地址";
+    }
+    return undefined;
+  } catch {
+    return "请输入有效的 http:// 或 https:// 地址";
+  }
+}
 
 export function AccountConfigForm({
   acc,
@@ -40,6 +80,7 @@ export function AccountConfigForm({
 }) {
   const save = useAction();
   const [name, setName] = useState(acc.name);
+  const [consoleURL, setConsoleURL] = useState(acc.console_url ?? "");
   const [notes, setNotes] = useState(acc.notes);
   const [proxyID, setProxyID] = useState(acc.proxy_id ? String(acc.proxy_id) : "");
   const [groupIDs, setGroupIDs] = useState<number[]>(acc.group_ids);
@@ -65,8 +106,63 @@ export function AccountConfigForm({
   const [mapping, setMapping] = useState(Object.entries(acc.model_mapping ?? {}).map(([from, to]) => from + " = " + to).join("\n"));
   const mappingText = Object.entries(acc.model_mapping ?? {}).map(([from, to]) => from + " = " + to).join("\n");
   const [mixedRiskMsg, setMixedRiskMsg] = useState<string>();
+  const [fieldErrors, setFieldErrors] = useState<ConfigFieldErrors>({});
+
+  function clearFieldError(key: keyof ConfigFieldErrors) {
+    setFieldErrors(prev => (prev[key] ? {...prev, [key]: undefined} : prev));
+  }
+
+  function validateForm(): ConfigFieldErrors {
+    const next: ConfigFieldErrors = {};
+    const trimmedName = name.trim();
+    if (!trimmedName) next.name = "请填写账号名称";
+    else if (trimmedName.length > 100) next.name = "账号名称不能超过 100 个字符";
+
+    const consoleErr = validateConsoleURL(consoleURL);
+    if (consoleErr) next.consoleURL = consoleErr;
+
+    const concNum = Number(concurrency === "" ? 0 : concurrency);
+    if (!Number.isInteger(concNum) || concNum < 0 || concNum > 10000) {
+      next.concurrency = "请输入 0–10000 之间的整数";
+    }
+
+    const prioNum = Number(priority === "" ? 0 : priority);
+    if (!Number.isInteger(prioNum) || prioNum < -1000 || prioNum > 10000) {
+      next.priority = "请输入 -1000–10000 之间的整数";
+    }
+
+    const multNum = Number(multiplier === "" ? 1 : multiplier);
+    if (!Number.isFinite(multNum) || multNum < 0) {
+      next.multiplier = "倍率不能小于 0";
+    }
+
+    if (acc.type === "apikey" || acc.type === "upstream") {
+      const urlErr = validateHttpURL(baseURL);
+      if (urlErr) next.baseURL = urlErr;
+    }
+
+    if (mapping !== mappingText) {
+      const entries = mapping.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => line.split("=").map(value => value.trim()));
+      if (entries.some(pair => pair.length !== 2 || !pair[0] || !pair[1]) || new Set(entries.map(pair => pair[0])).size !== entries.length) {
+        next.mapping = "每行填写一个不重复的模型映射，格式为「请求模型 = 上游模型」";
+      }
+    }
+
+    if (customHeadersText !== initialHeadersText) {
+      const lines = customHeadersText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.some(line => line.indexOf("=") <= 0)) {
+        next.customHeaders = "每行格式需为「HeaderName = Value」（留空值则保留原密文）";
+      }
+    }
+    return next;
+  }
 
   async function submitAccount(confirmMixedRisk = false) {
+    const errors = validateForm();
+    setFieldErrors(errors);
+    if (Object.values(errors).some(Boolean)) {
+      throw new Error("请先修正标红字段后再保存");
+    }
     const credentials: Record<string, unknown> = {};
     if (newApiKey.trim()) credentials.api_key = newApiKey.trim();
     if (baseURL.trim() !== (acc.base_url ?? "")) credentials.base_url = baseURL.trim();
@@ -89,7 +185,6 @@ export function AccountConfigForm({
     }
     if (mapping !== mappingText) {
       const entries = mapping.split(/\r?\n/).map(line => line.trim()).filter(Boolean).map(line => line.split("=").map(value => value.trim()));
-      if (entries.some(pair => pair.length !== 2 || !pair[0] || !pair[1]) || new Set(entries.map(pair => pair[0])).size !== entries.length) throw new Error("每行填写一个不重复的模型映射，格式为「请求模型 = 上游模型」");
       credentials.model_mapping = Object.fromEntries(entries);
     }
     if (!confirmMixedRisk && groupIDs.length > 0 && groupIDs.join(",") !== acc.group_ids.join(",")) {
@@ -112,6 +207,7 @@ export function AccountConfigForm({
       concurrency: Number(concurrency || 0),
       priority: Number(priority || 0),
       rate_multiplier: Number(multiplier || 1),
+      ...(consoleURL.trim() !== (acc.console_url ?? "") ? {console_url: consoleURL.trim()} : {}),
       ...(Object.keys(credentials).length ? {credentials} : {}),
       ...(confirmMixedRisk ? {confirm_mixed_channel_risk: true} : {}),
     });
@@ -120,8 +216,12 @@ export function AccountConfigForm({
     setSessionToken("");
     setSaJSON("");
     setMixedRiskMsg(undefined);
+    setFieldErrors({});
     onSaved();
   }
+
+  const previewJump = resolveAccountJumpURL({name, base_url: baseURL, console_url: consoleURL});
+  const hasAdvancedRouting = mapping.trim().length > 0 || customHeadersText.trim().length > 0 || Boolean(fieldErrors.mapping || fieldErrors.customHeaders);
 
   return (
     <>
@@ -133,33 +233,92 @@ export function AccountConfigForm({
         <InsetRow label="账号启用状态">
           <Switch label="账号启用" checked={enabled} onChange={setEnabled} />
         </InsetRow>
-        <Field label="账号名称">
-          <Input required value={name} onChange={e => setName(e.target.value)} />
-        </Field>
-        <Field label="挂载代理出口">
-          <ProxySelect value={proxyID} revision={revision} onChange={setProxyID} />
-        </Field>
+        <FormGrid>
+          <Field label="账号名称" error={fieldErrors.name}>
+            <Input
+              required
+              value={name}
+              onChange={e => { setName(e.target.value); clearFieldError("name"); }}
+            />
+          </Field>
+          <Field
+            label="控制台跳转路径"
+            hint={!fieldErrors.consoleURL ? (previewJump ? `点击标题将打开：${previewJump}` : "可填完整 URL 或相对路径（如 /console），留空自动识别") : undefined}
+            error={fieldErrors.consoleURL}
+          >
+            <Input
+              value={consoleURL}
+              onChange={e => { setConsoleURL(e.target.value); clearFieldError("consoleURL"); }}
+              onBlur={() => {
+                const err = validateConsoleURL(consoleURL);
+                setFieldErrors(prev => ({...prev, consoleURL: err}));
+              }}
+              placeholder="https://... 或 /console"
+            />
+          </Field>
+        </FormGrid>
+        <FormGrid>
+          <Field label="挂载代理出口">
+            <ProxySelect value={proxyID} revision={revision} onChange={setProxyID} />
+          </Field>
+          <Field label="运维备注">
+            <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="选填备注" />
+          </Field>
+        </FormGrid>
         <Field label="所属调度分组">
           <MultiGroupSelect value={groupIDs} platform={acc.platform} revision={revision} onChange={setGroupIDs} />
         </Field>
       </FormSection>
 
-      <FormSection title="并发、权重与轮换凭据">
-        <Field label="最大并发连接">
-          <div className="row-field"><Input type="number" min="0" value={concurrency} onChange={e => setConcurrency(e.target.value)} /></div>
-        </Field>
-        <Field label="调度优先级">
-          <div className="row-field"><Input type="number" value={priority} onChange={e => setPriority(e.target.value)} /></div>
-        </Field>
-        <Field label="账号成本倍率">
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={multiplier} onChange={e => setMultiplier(e.target.value)} /></div>
-        </Field>
-        {(acc.type === "apikey" || acc.type === "upstream") && <>
-          <Field label="上游地址 (Base URL)"><Input type="url" value={baseURL} onChange={event => setBaseURL(event.target.value)} /></Field>
-          <Field label="更新上游 API Key（留空不改）">
-            <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="已加密保存，仅在需要轮换时输入" />
+      <FormSection title="调度权重与上游凭据">
+        <FormGrid cols={3}>
+          <Field label="最大并发连接" error={fieldErrors.concurrency}>
+            <Input
+              type="number"
+              min="0"
+              max="10000"
+              value={concurrency}
+              onChange={e => { setConcurrency(e.target.value); clearFieldError("concurrency"); }}
+            />
           </Field>
-        </>}
+          <Field label="调度优先级" error={fieldErrors.priority}>
+            <Input
+              type="number"
+              min="-1000"
+              max="10000"
+              value={priority}
+              onChange={e => { setPriority(e.target.value); clearFieldError("priority"); }}
+            />
+          </Field>
+          <Field label="账号成本倍率" error={fieldErrors.multiplier}>
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={multiplier}
+              onChange={e => { setMultiplier(e.target.value); clearFieldError("multiplier"); }}
+            />
+          </Field>
+        </FormGrid>
+        {(acc.type === "apikey" || acc.type === "upstream") && (
+          <FormGrid>
+            <Field label="上游地址 (Base URL)" error={fieldErrors.baseURL}>
+              <Input
+                type="url"
+                value={baseURL}
+                onChange={event => { setBaseURL(event.target.value); clearFieldError("baseURL"); }}
+                onBlur={() => {
+                  const err = validateHttpURL(baseURL);
+                  setFieldErrors(prev => ({...prev, baseURL: err}));
+                }}
+                placeholder="https://api.example.com"
+              />
+            </Field>
+            <Field label="更新上游 API Key（留空不改）">
+              <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="已加密保存，仅在需要轮换时输入" />
+            </Field>
+          </FormGrid>
+        )}
         {acc.platform === "openai" && (
           <FormGrid>
             <Field label="OpenAI Organization"><Input value={org} onChange={e => setOrg(e.target.value)} placeholder="org-..." /></Field>
@@ -181,11 +340,20 @@ export function AccountConfigForm({
             <Field label="Service Account JSON（留空不改）"><Textarea rows={3} value={saJSON} onChange={e => setSaJSON(e.target.value)} placeholder="仅在需要更新密钥时粘贴 JSON" /></Field>
           </FormGrid>
         )}
-        <Field label="模型映射" hint="每行一个，请求模型 = 上游模型"><Textarea rows={4} value={mapping} onChange={event => setMapping(event.target.value)} /></Field>
-        <Field label="自定义请求头 (custom_headers)" hint="每行一个 HeaderName = Value，值留空保留原密文"><Textarea rows={3} value={customHeadersText} onChange={event => setCustomHeadersText(event.target.value)} placeholder="X-Custom-Auth = " /></Field>
-        <Field label="运维备注">
-          <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="选填备注" />
-        </Field>
+        <CollapsibleSection
+          title="模型映射与自定义请求头"
+          summary={fieldErrors.mapping || fieldErrors.customHeaders ? "有格式错误" : hasAdvancedRouting ? "已配置" : "选填"}
+          defaultOpen={hasAdvancedRouting}
+        >
+          <div className="acct-detail-fold-body">
+            <Field label="模型映射" hint="每行一个，请求模型 = 上游模型" error={fieldErrors.mapping}>
+              <Textarea rows={4} value={mapping} onChange={event => { setMapping(event.target.value); clearFieldError("mapping"); }} />
+            </Field>
+            <Field label="自定义请求头 (custom_headers)" hint="每行一个 HeaderName = Value，值留空保留原密文" error={fieldErrors.customHeaders}>
+              <Textarea rows={3} value={customHeadersText} onChange={event => { setCustomHeadersText(event.target.value); clearFieldError("customHeaders"); }} placeholder="X-Custom-Auth = " />
+            </Field>
+          </div>
+        </CollapsibleSection>
       </FormSection>
 
       <ErrorLine value={save.error} />

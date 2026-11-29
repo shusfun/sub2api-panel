@@ -1,0 +1,2 @@
+user default on nopass ~* &* +@all
+user panel on >panel-dev-only ~sub2api-panel:* &sub2api-panel:* -@all +ping +hello +get +set +del +getdel +incr +expire +scan +eval +evalsha +script|load +pttl +unlink +client|setinfo +publish +subscribe +unsubscribe

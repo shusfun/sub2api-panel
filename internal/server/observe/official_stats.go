@@ -66,6 +66,35 @@ func ObserveGroupTraffic(ctx context.Context, s *core.Server, groupID int64, win
 	return 0, 0
 }
 
+func ObserveAccountTraffic(ctx context.Context, s *core.Server, accountID int64, windowMinutes int) (activeUsers int, requests int64) {
+	if windowMinutes < 1 {
+		windowMinutes = 15
+	}
+	if s.OfficialDB != nil && accountID > 0 {
+		since := time.Now().Add(-time.Duration(windowMinutes) * time.Minute)
+		var rows []struct {
+			UserID *int64 `json:"user_id"`
+			Count  int64  `json:"count"`
+		}
+		if err := s.OfficialDB.UsageLog.Query().
+			Where(usagelog.AccountIDEQ(accountID), usagelog.CreatedAtGTE(since)).
+			GroupBy(usagelog.FieldUserID).
+			Aggregate(officialent.Count()).
+			Scan(ctx, &rows); err == nil {
+			users := 0
+			var total int64
+			for _, r := range rows {
+				total += r.Count
+				if r.UserID != nil && *r.UserID > 0 {
+					users++
+				}
+			}
+			return users, total
+		}
+	}
+	return 0, 0
+}
+
 // officialUsageModelSeries 在配置了官方只读库时直接按时间桶与模型聚合 usage_logs，免去 HTTP 分页搬运。
 func officialUsageModelSeries(ctx context.Context, s *core.Server, filter UsageFilter, target int64, result *UsageSummary) (bool, error) {
 	if s.OfficialDB == nil || filter.Start.IsZero() || filter.End.Before(filter.Start) {

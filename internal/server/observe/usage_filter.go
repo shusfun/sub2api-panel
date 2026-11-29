@@ -254,6 +254,14 @@ type UsageSnapshotWire struct {
 	Models []UsageModelWire `json:"models"`
 }
 
+type UsageUserRank struct {
+	UserID   int64   `json:"user_id"`
+	Email    string  `json:"email"`
+	Requests int64   `json:"requests"`
+	Tokens   int64   `json:"total_tokens"`
+	Cost     float64 `json:"actual_cost"`
+}
+
 type UsageSummary struct {
 	Timezone    string                          `json:"timezone"`
 	Start       string                          `json:"start_date"`
@@ -265,6 +273,7 @@ type UsageSummary struct {
 	Buckets     []UsageBucket                   `json:"buckets"`
 	Ranking     []UsageModel                    `json:"ranking"`
 	ModelSeries UsageModelSeries                `json:"model_series"`
+	UserRanking []UsageUserRank                 `json:"user_ranking,omitempty"`
 	expected    map[string]UsageTotals
 }
 

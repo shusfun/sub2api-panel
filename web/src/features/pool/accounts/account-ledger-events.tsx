@@ -4,7 +4,7 @@ import {empty} from "@/schemas";
 import {type LedgerEvent} from "@/schemas/ledger";
 import {useAction} from "@/lib/requests";
 import {date, smartMoney} from "@/lib/format";
-import {Badge, Button, ConfirmDialog, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, Input, InsetGroup, InsetRow, Select, toast} from "@/ui";
+import {Badge, Button, ConfirmDialog, DatePicker, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow, Select, pastDateTimePresets, toast} from "@/ui";
 
 export const eventKindLabels: Record<string, string> = {
   recharge: "充值",
@@ -82,8 +82,8 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
                 <Button size="xs" variant="ghost" onClick={() => setEditing(undefined)}>取消</Button>
               </span>
             ) : (
-              <span className="weir-digits">
-                {smartMoney(event.amount_usd)}
+              <InlineStack>
+                <span className="weir-digits">{smartMoney(event.amount_usd)}</span>
                 {event.status !== "confirmed" && <Badge variant="soft" tone={event.status === "pending" ? "warn" : "neutral"}>{event.status === "pending" ? "待确认" : "已作废"}</Badge>}
                 {event.status === "pending" && event.kind === "recharge_inferred" && (
                   <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
@@ -94,7 +94,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
                 )}
                 {event.status !== "void" && <Button size="xs" variant="ghost" onClick={() => startEdit(event)}>修正</Button>}
                 {event.status !== "void" && <Button size="xs" variant="ghost" onClick={() => { voidAction.clearError(); setVoiding(event); }}>作废</Button>}
-              </span>
+              </InlineStack>
             )}
           </InsetRow>
         ))}
@@ -120,7 +120,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
               </Select>
             </Field>
             <Field label="金额 (USD)"><Input type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></Field>
-            <Field label="发生时间"><Input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} /></Field>
+            <Field label="发生时间"><DatePicker mode="datetime" required value={when} presets={pastDateTimePresets} onChange={setWhen} /></Field>
             <Field label="备注"><Input value={note} onChange={event => setNote(event.target.value)} /></Field>
           </FormGrid>
           <FormActions><Button type="submit" size="sm" busy={action.busy}>记入账本</Button></FormActions>

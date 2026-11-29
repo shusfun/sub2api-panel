@@ -188,6 +188,31 @@ func servePreviewComposite(w http.ResponseWriter, r *http.Request, id int64, end
 	return true
 }
 
+func previewModelMatchesPlatform(model, platform string, known []string) bool {
+	if slices.Contains(known, model) {
+		return true
+	}
+	lower := strings.ToLower(model)
+	switch platform {
+	case "anthropic":
+		return strings.HasPrefix(lower, "claude")
+	case "openai":
+		return strings.HasPrefix(lower, "gpt") || strings.HasPrefix(lower, "o1") || strings.HasPrefix(lower, "o3") || strings.HasPrefix(lower, "o4") || strings.Contains(lower, "codex")
+	case "gemini":
+		return strings.HasPrefix(lower, "gemini") || strings.HasPrefix(lower, "imagen")
+	case "deepseek":
+		return strings.HasPrefix(lower, "deepseek")
+	case "antigravity":
+		return strings.HasPrefix(lower, "gemini") || strings.HasPrefix(lower, "claude")
+	case "qwen":
+		return strings.HasPrefix(lower, "qwen")
+	case "composite":
+		return true
+	default:
+		return false
+	}
+}
+
 func (f *fixture) previewAccountWindowStats(accountID int64, days int) (requests, tokens int64, cost float64) {
 	index, ok := previewEntryIndex(accountID, previewAccountBase, f.preview.Accounts)
 	if !ok || len(f.usageRows) == 0 {
@@ -209,7 +234,7 @@ func (f *fixture) previewAccountWindowStats(accountID int64, days int) (requests
 	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -(days - 1))
 	models := previewModelIDs(platformName)
 	for _, row := range f.usageRows {
-		if row.created.Before(start) || !slices.Contains(models, row.model) {
+		if row.created.Before(start) || !previewModelMatchesPlatform(row.model, platformName, models) {
 			continue
 		}
 		if int(row.id)%len(samePlatform) != slot {
@@ -403,7 +428,7 @@ func (f *fixture) previewRanking(r *http.Request) []mockOverviewUserRank {
 			continue
 		}
 		rank := ranked[row.user]
-		rank.UserID, rank.Email = row.user, previewEmail(row.user)
+		rank.UserID, rank.Email = row.user, f.previewUserEmail(row.user)
 		rank.Requests++
 		rank.Tokens += row.Input + row.Output + row.CacheRead + row.CacheWrite
 		rank.Cost += row.cost

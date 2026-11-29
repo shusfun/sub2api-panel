@@ -3,15 +3,37 @@
  * 只动 transform / opacity / 路径；不做常驻循环动画。减少动态效果由 theme.css 的全局规则统一压到 1ms。
  */
 @layer components {
-  .weir-copy-icon path, .weir-theme-icon path, .weir-morph-icon path, .weir-eye-icon path {
+  .weir-copy-icon path, .weir-theme-icon path, .weir-morph-icon path {
     transition: d var(--weir-mid) var(--weir-ease);
   }
-  .weir-eye-icon circle {
+  .weir-eye-icon {
+    transform-origin: center;
+    transition: scale var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease);
+  }
+  .weir-eye-icon .weir-eye-body,
+  .weir-eye-icon .weir-eye-pupil {
     transform-box: fill-box;
     transform-origin: center;
-    transition: scale var(--weir-mid) var(--weir-ease), opacity var(--weir-fast) var(--weir-ease);
+    transition: scale var(--weir-mid) var(--weir-ease);
   }
-  .weir-eye-icon[data-closed] circle { scale: 0.45; opacity: 0.35; }
+  .weir-eye-icon .weir-eye-slash,
+  .weir-eye-icon .weir-eye-slash-cut {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+    opacity: 0;
+    transition: stroke-dashoffset var(--weir-mid) var(--weir-ease), opacity var(--weir-fast) var(--weir-ease), translate var(--weir-fast) var(--weir-ease);
+  }
+  .weir-eye-icon[data-closed] .weir-eye-slash,
+  .weir-eye-icon[data-closed] .weir-eye-slash-cut {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  .weir-eye-icon[data-closed] .weir-eye-pupil { scale: 0.88; }
+  :is(.weir-button, .weir-btn):not(:disabled):is(:hover, :focus-visible) .weir-eye-icon .weir-eye-body { scale: 1.05; }
+  :is(.weir-button, .weir-btn):not(:disabled):is(:hover, :focus-visible) .weir-eye-icon:not([data-closed]) .weir-eye-pupil { scale: 1.15; }
+  :is(.weir-button, .weir-btn):not(:disabled):is(:hover, :focus-visible) .weir-eye-icon[data-closed] .weir-eye-slash,
+  :is(.weir-button, .weir-btn):not(:disabled):is(:hover, :focus-visible) .weir-eye-icon[data-closed] .weir-eye-slash-cut { translate: 0.4px 0.4px; }
+  :is(.weir-button, .weir-btn):not(:disabled):active .weir-eye-icon { scale: 0.92; }
   .weir-refresh-icon {
     transform-origin: center;
     transition: rotate var(--weir-mid) var(--weir-ease);

@@ -13,9 +13,10 @@ import (
 )
 
 type mountedPluginView struct {
-	PluginID string `json:"plugin_id"`
-	Title    string `json:"title"`
-	Mount    string `json:"mount"`
+	PluginID    string   `json:"plugin_id"`
+	Title       string   `json:"title"`
+	Mount       string   `json:"mount"`
+	Permissions []string `json:"permissions,omitempty"`
 }
 
 func (h *handler) mountedPlugins(includeAdmin bool) []mountedPluginView {
@@ -31,9 +32,10 @@ func (h *handler) mountedPlugins(includeAdmin bool) []mountedPluginView {
 		}
 		if mount == "home" || mount == "patrol" || mount == "nav:user" || (includeAdmin && mount == "nav:admin") {
 			out = append(out, mountedPluginView{
-				PluginID: item.ID,
-				Title:    item.Page.Title,
-				Mount:    mount,
+				PluginID:    item.ID,
+				Title:       item.Page.Title,
+				Mount:       mount,
+				Permissions: item.Permissions,
 			})
 		}
 	}
@@ -284,6 +286,9 @@ func (h *handler) adminInvokePluginTool(w http.ResponseWriter, r *http.Request, 
 	if !ok {
 		return platform.Fail(400, "not_allowed")
 	}
+	if !pluginAllowsTool(target, strings.TrimSpace(input.Tool)) {
+		return platform.Fail(403, "not_allowed")
+	}
 	slog.Info("plugin tool invoked", "trace_id", platform.Meta(r.Context()).Trace, "plugin_id", target.ID, "tool", input.Tool)
 	platform.WriteJSON(w, 200, struct {
 		PluginID string `json:"plugin_id"`
@@ -291,4 +296,21 @@ func (h *handler) adminInvokePluginTool(w http.ResponseWriter, r *http.Request, 
 		Status   string `json:"status"`
 	}{target.ID, input.Tool, "accepted"})
 	return nil
+}
+
+func pluginAllowsTool(entry extplugin.PluginView, tool string) bool {
+	if tool == "" {
+		return false
+	}
+	for _, item := range entry.Tools {
+		if item.Name == tool {
+			return true
+		}
+	}
+	for _, item := range entry.Actions {
+		if item.ID == tool {
+			return true
+		}
+	}
+	return false
 }

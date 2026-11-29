@@ -38,8 +38,17 @@ export {CommandPalette} from "./patterns/command-palette";
 export {CopyButton} from "./patterns/copy-button";
 export {CopyValue} from "./patterns/copy-value";
 export {CronField, type CronPreset} from "./patterns/cron-field";
+export {
+  DatePicker,
+  expiryDatePresets,
+  expiryDateTimePresets,
+  pastDateTimePresets,
+  rangeEndPresets,
+  rangeStartPresets,
+  type DatePreset,
+} from "./patterns/date-picker";
 export {DateRange} from "./patterns/date-range";
-export {ChartSkeleton, EmptyState, ErrorLine, Feedback, Resource, Skeleton, StatsSkeleton, TableSkeleton, WorkspaceErrorBoundary} from "./patterns/feedback";
+export {CardGridSkeleton, CardsPageSkeleton, ChartSkeleton, DashboardSkeleton, DetailSkeleton, EmptyState, ErrorLine, Feedback, FormSkeleton, GroupCardsSkeleton, PageSkeleton, Resource, SettingsSkeleton, Skeleton, StatsSkeleton, TableSkeleton, WorkspaceErrorBoundary} from "./patterns/feedback";
 export {Field} from "./patterns/field";
 export {FilePicker} from "./patterns/file-picker";
 export {FilterBar, FilterChips, FilterSlot, QuickPills, SearchInput, ViewToggle, type FilterChip, type ViewMode} from "./patterns/filter-bar";
@@ -76,7 +85,7 @@ export {DataTable, PagedTable, type Column, type TableSelection, type TableSort}
 export {Pagination} from "./data/pagination";
 export {RemoteTable} from "./data/remote-table";
 
-export {EntityLink, PlatformBadge, platformLabel, TraceId} from "./domain/entity";
+export {EntityLink, PlatformBadge, PlatformDot, PlatformMark, PlatformMonogram, platformLabel, TraceId} from "./domain/entity";
 export {EntityCard, EntityGrid, EntityMeters, EntityMetrics, EntityResult, MiniPills, type EntityCardResult} from "./domain/entity-card";
 export {
   AccountSelect,

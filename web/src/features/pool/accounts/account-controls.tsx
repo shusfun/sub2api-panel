@@ -17,6 +17,7 @@ import {
   MenuSeparator,
   MetricStrip,
   MoreActions,
+  PlatformSelect,
   ProxySelect,
   QuickPills,
   RefreshButton,
@@ -35,13 +36,10 @@ import {AccountPrivacyAction, ShadowAccountAction} from "./account-privacy";
 
 const accountStatusPills = [
   {value: "", label: "全部"},
-  {value: "active", label: "正常"},
-  {value: "rate_limited", label: "限流"},
-  {value: "overloaded", label: "过载"},
-  {value: "unschedulable", label: "不可调度"},
-  {value: "expired", label: "已到期"},
   {value: "error", label: "异常"},
-  {value: "inactive", label: "已停用"},
+  {value: "rate_limited", label: "限流"},
+  {value: "unschedulable", label: "已停调度"},
+  {value: "active", label: "正常"},
 ];
 
 const accountTypeOptions = [
@@ -151,15 +149,16 @@ export function AccountWorkspaceHeader({
         items={[
           {id: "total", label: "账号总数", value: totals ? count.format(totals.total) : null, onClick: onResetFilters},
           {id: "normal", label: "可调度", value: totals ? count.format(totals.normal) : null, tone: "ok", onClick: () => onSetStatus("active")},
-          ...(totals && (totals.rate_limited > 0 || totals.error > 0 || totals.overloaded > 0)
-            ? [
-                {id: "limited", label: "限流中", value: count.format(totals.rate_limited), tone: (totals.rate_limited ? "warn" : "neutral") as "warn" | "neutral", onClick: () => onSetStatus("rate_limited")},
-                {id: "error", label: "异常", value: count.format(totals.error), tone: (totals.error ? "bad" : "neutral") as "bad" | "neutral", onClick: () => onSetStatus("error")},
-                {id: "overloaded", label: "过载", value: count.format(totals.overloaded), tone: (totals.overloaded ? "warn" : "neutral") as "warn" | "neutral", onClick: () => onSetStatus("overloaded")},
-              ]
-            : [
-                {id: "health", label: "异常与限流", value: totals ? "无异常" : null, hint: totals ? "限流 · 报错 · 过载均为 0" : undefined, tone: "ok" as const},
-              ]),
+          {
+            id: "health",
+            label: "异常 / 限流",
+            value: totals ? count.format(totals.error + totals.rate_limited + totals.overloaded) : null,
+            hint: totals && (totals.error + totals.rate_limited + totals.overloaded) > 0
+              ? `异常 ${totals.error} · 限流 ${totals.rate_limited} · 过载 ${totals.overloaded}`
+              : "运行正常",
+            tone: totals && totals.error > 0 ? "bad" : totals && (totals.rate_limited + totals.overloaded) > 0 ? "warn" : "ok",
+            onClick: () => onSetStatus(totals && totals.error > 0 ? "error" : "rate_limited"),
+          },
           ...(ledgerTotals
             ? [
                 {id: "balance", label: "总余额", value: smartMoney(ledgerTotals.balance_usd)},
@@ -167,14 +166,12 @@ export function AccountWorkspaceHeader({
                 ...(showProfit && ledgerTotals.profit_today_usd != null
                   ? [{id: "profit", label: "今日毛利", value: smartMoney(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
                   : []),
-                {id: "attention", label: "需处理账号", value: count.format(ledgerTotals.attention_accounts), tone: (ledgerTotals.attention_accounts ? "warn" : "neutral") as "warn" | "neutral", onClick: onToggleAttention},
               ]
             : []),
         ]}
       />
       <FilterBar sticky>
         <div className="obs-filter-row">
-          <QuickPills label="上游平台" value={platform} options={providerPills} onChange={value => onUpdateQuery({platform: value})} />
           <QuickPills label="状态筛选" value={status} options={accountStatusPills} onChange={value => onUpdateQuery({status: value})} />
           <Button size="sm" variant={attentionOnly ? "outline" : "ghost"} aria-pressed={attentionOnly} onClick={onToggleAttention}>需要处理</Button>
           <div className="obs-filter-spacer">
@@ -205,11 +202,19 @@ export function AccountWorkspaceHeader({
               }}
             />
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新账号" onClick={onRefresh} />
+            <MoreActions label="导入导出与批量">
+              <MenuItem onSelect={() => onAccountData("import")}>导入配置</MenuItem>
+              <MenuItem onSelect={() => onAccountData("export")}>导出配置</MenuItem>
+              <MenuSeparator />
+              <MenuItem onSelect={onCRSOpen}>同步 CRS</MenuItem>
+              <MenuItem disabled={batchBusy} onSelect={onBatchFiltered}>批量处理筛选结果</MenuItem>
+            </MoreActions>
             <Button ref={addTrigger} onClick={onAddOpen}><Plus aria-hidden />添加账号</Button>
           </div>
         </div>
         <div className="obs-filter-row">
           <SearchInput value={search} onChange={onSearchChange} placeholder="搜索名称或备注" ariaLabel="搜索上游账号" />
+          <FilterSlot><PlatformSelect value={platform} onChange={value => onUpdateQuery({platform: value})} /></FilterSlot>
           <FilterSlot><GroupSelect value={groupFilter} placeholder="全部分组" onChange={value => onUpdateQuery({group: value})} /></FilterSlot>
           <FilterSlot><ProxySelect value={proxyFilter} placeholder="全部代理" onChange={value => onUpdateQuery({proxy: value})} /></FilterSlot>
           <FilterSlot>
@@ -222,12 +227,6 @@ export function AccountWorkspaceHeader({
               {sortOptions.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
             </Select>
           </FilterSlot>
-          <div className="obs-filter-spacer">
-            <Button size="sm" variant="ghost" onClick={onCRSOpen}>同步 CRS</Button>
-            <Button size="sm" variant="ghost" onClick={() => onAccountData("import")}>导入配置</Button>
-            <Button size="sm" variant="ghost" onClick={() => onAccountData("export")}>导出配置</Button>
-            <Button size="sm" variant="outline" busy={batchBusy} onClick={onBatchFiltered}>批量处理筛选结果</Button>
-          </div>
         </div>
         <ErrorLine value={batchError} />
       </FilterBar>
@@ -314,32 +313,13 @@ export function createAccountRowControls({
     </Button>
   );
 
-  const rowActions = (row: AccountRow, card = false) => {
+  const rowActions = (row: AccountRow, _card = false) => {
     const busy = busyID === row.id;
     const blocked = busyID !== undefined && !busy;
     return (
-      <>
-        {card && (
-          <Button size="sm" variant="ghost" disabled={blocked} onClick={() => setModelsAccount(row)}>
-            <Boxes aria-hidden />模型
-          </Button>
-        )}
-        <Button size="icon-sm" variant="ghost" title="测活" aria-label={`测活 ${row.name}`} busy={busy} disabled={blocked} onClick={() => void probe(row)}>
-          <Zap />
-        </Button>
-        {card && (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            title={canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}
-            aria-label={`刷新 ${row.name}`}
-            disabled={busyID !== undefined}
-            onClick={() => void refreshCardTelemetry(row)}
-          >
-            <RefreshMorphIcon />
-          </Button>
-        )}
-      </>
+      <Button size="icon-sm" variant="ghost" title="测活" aria-label={`测活 ${row.name}`} busy={busy} disabled={blocked} onClick={() => void probe(row)}>
+        <Zap />
+      </Button>
     );
   };
 
@@ -352,16 +332,16 @@ export function createAccountRowControls({
     );
     return (
       <>
-        {card ? detail : <SecondaryTableAction>{detail}</SecondaryTableAction>}
+        {!card && <SecondaryTableAction>{detail}</SecondaryTableAction>}
         <MoreActions keepMounted onOpenChange={(open, trigger) => {
           setRowMenuOpen(open);
           if (open) deletionTrigger.current = trigger;
         }} label={`${row.name} 的更多操作`}>
-          {!card && <>
-            <MenuItem onSelect={() => openAccount(row.id)}><PanelRight aria-hidden />打开详情</MenuItem>
-            <MenuItem onSelect={() => setModelsAccount(row)}>查看模型</MenuItem>
-            <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshCardTelemetry(row)}>{canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}</MenuItem>
-          </>}
+          <MenuItem onSelect={() => openAccount(row.id)}><PanelRight aria-hidden />打开详情</MenuItem>
+          <MenuItem onSelect={() => setModelsAccount(row)}><Boxes aria-hidden />查看模型</MenuItem>
+          <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshCardTelemetry(row)}>
+            <RefreshMorphIcon />{canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}
+          </MenuItem>
           <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "凭据已刷新", () => post(row, "refresh"))}>刷新凭据</MenuItem>
           {problem && problem.action !== "recover" && problem.action !== "edit" && <MenuItem disabled={busyID !== undefined} onSelect={() => recoverAccount(row)}>{recoveryLabel(row)}</MenuItem>}
           <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "已清错并恢复", () => post(row, "recover"))}><Wrench aria-hidden />清错并恢复</MenuItem>

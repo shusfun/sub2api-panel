@@ -1,4 +1,4 @@
-import type {CSSProperties} from "react";
+import {useId, type CSSProperties} from "react";
 
 const chevronPaths = {
   closed: "M 9 6 L 15 12 L 9 18",
@@ -125,40 +125,52 @@ export function FilterMorphIcon({active = false}: {active?: boolean}) {
   );
 }
 
-// 眼睛显隐连续形变：同一三次贝塞尔拓扑下上眼睑压平闭拢，斜杠从中心点伸展为遮挡线，禁止双图标切换。
-const eyeUpperLid = {
-  open: "M 2 12 C 5.5 6 18.5 6 22 12",
-  closed: "M 2 12 C 6.5 14.5 17.5 14.5 22 12",
-};
-const eyeLowerLid = {
-  open: "M 2 12 C 5.5 18 18.5 18 22 12",
-  closed: "M 2 12 C 6.5 16.5 17.5 16.5 22 12",
-};
-const eyeSlash = {
-  open: "M 12 12 L 12 12",
-  closed: "M 4 4 L 20 20",
-};
-
+// 流行极简眼睛显隐形变（Lucide / SF Symbols 风格）：保持经典对称杏仁轮廓与居中瞳孔，
+// 隐藏态以带负空间镂空遮罩的对角斜杠平滑绘制，避免双图标生硬替换。
 export function EyeMorphIcon({open}: {open: boolean}) {
-  const upper = open ? eyeUpperLid.open : eyeUpperLid.closed;
-  const lower = open ? eyeLowerLid.open : eyeLowerLid.closed;
-  const slash = open ? eyeSlash.open : eyeSlash.closed;
+  const maskID = useId();
   return (
     <svg
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
-      strokeWidth="1.8"
+      strokeWidth="1.85"
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden
       data-closed={!open || undefined}
       className="weir-eye-icon"
     >
-      <path d={upper} style={{d: `path('${upper}')`} as CSSProperties} />
-      <path d={lower} style={{d: `path('${lower}')`} as CSSProperties} />
-      <circle cx="12" cy="12" r="2.7" />
-      <path d={slash} style={{d: `path('${slash}')`} as CSSProperties} />
+      <defs>
+        <mask id={maskID}>
+          <rect x="0" y="0" width="24" height="24" fill="white" />
+          <line
+            x1="3.5"
+            y1="3.5"
+            x2="20.5"
+            y2="20.5"
+            pathLength={1}
+            stroke="black"
+            strokeWidth="4.6"
+            strokeLinecap="round"
+            className="weir-eye-slash-cut"
+          />
+        </mask>
+      </defs>
+      <g mask={`url(#${maskID})`} className="weir-eye-body">
+        <path d="M 2.5 12 C 4.8 7.2 8.2 5.5 12 5.5 C 15.8 5.5 19.2 7.2 21.5 12 C 19.2 16.8 15.8 18.5 12 18.5 C 8.2 18.5 4.8 16.8 2.5 12 Z" />
+        <circle cx="12" cy="12" r="3" className="weir-eye-pupil" />
+      </g>
+      <line
+        x1="3.5"
+        y1="3.5"
+        x2="20.5"
+        y2="20.5"
+        pathLength={1}
+        className="weir-eye-slash"
+      />
     </svg>
   );
 }

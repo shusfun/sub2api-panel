@@ -23,8 +23,13 @@ type patrolBarItem struct {
 }
 
 type patrolGroupBoardRow struct {
+	PolicyID       int64           `json:"policy_id"`
+	PlanName       string          `json:"plan_name,omitempty"`
+	TargetType     string          `json:"target_type"`
 	GroupID        int64           `json:"group_id"`
 	GroupName      string          `json:"group_name"`
+	AccountID      int64           `json:"account_id,omitempty"`
+	AccountName    string          `json:"account_name,omitempty"`
 	Platform       string          `json:"platform"`
 	RateMultiplier float64         `json:"rate_multiplier"`
 	Engine         string          `json:"engine"`
@@ -32,6 +37,7 @@ type patrolGroupBoardRow struct {
 	Effort         string          `json:"effort,omitempty"`
 	Enabled        bool            `json:"enabled"`
 	PublicVisible  bool            `json:"public_visible"`
+	ActiveOnly     bool            `json:"active_only"`
 	LatestVerdict  string          `json:"latest_verdict"`
 	HealthyRate    *float64        `json:"healthy_rate"`
 	ValidCount     int             `json:"valid_count"`
@@ -93,12 +99,18 @@ type patrolRunDetailView struct {
 }
 
 type patrolPolicyView struct {
+	ID                  int64   `json:"id"`
+	Name                string  `json:"name"`
+	TargetType          string  `json:"target_type"`
 	GroupID             int64   `json:"group_id"`
 	GroupName           string  `json:"group_name"`
+	AccountID           int64   `json:"account_id"`
+	AccountName         string  `json:"account_name"`
 	Platform            string  `json:"platform"`
 	RateMultiplier      float64 `json:"rate_multiplier"`
 	Enabled             bool    `json:"enabled"`
 	PublicVisible       bool    `json:"public_visible"`
+	ActiveOnly          bool    `json:"active_only"`
 	Engine              string  `json:"engine"`
 	TemplateID          *int64  `json:"template_id,omitempty"`
 	Model               string  `json:"model"`
@@ -134,13 +146,23 @@ type probeTemplateView struct {
 }
 
 func projectPatrolPolicy(row *ent.PatrolPolicy) patrolPolicyView {
+	targetType := row.TargetType
+	if targetType != "account" {
+		targetType = "group"
+	}
 	return patrolPolicyView{
+		ID:                  int64(row.ID),
+		Name:                row.Name,
+		TargetType:          targetType,
 		GroupID:             row.GroupID,
 		GroupName:           row.GroupName,
+		AccountID:           row.AccountID,
+		AccountName:         row.AccountName,
 		Platform:            row.Platform,
 		RateMultiplier:      row.RateMultiplier,
 		Enabled:             row.Enabled,
 		PublicVisible:       row.PublicVisible,
+		ActiveOnly:          row.ActiveOnly,
 		Engine:              row.Engine,
 		TemplateID:          row.TemplateID,
 		Model:               row.Model,
@@ -223,9 +245,9 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 	}
 	q := s.Database.PatrolPolicy.Query()
 	if publicOnly {
-		q = q.Where(patrolpolicy.EnabledEQ(true), patrolpolicy.PublicVisibleEQ(true))
+		q = q.Where(patrolpolicy.EnabledEQ(true), patrolpolicy.PublicVisibleEQ(true), patrolpolicy.TargetTypeEQ("group"))
 	}
-	policies, err := q.Order(ent.Asc(patrolpolicy.FieldGroupID)).All(ctx)
+	policies, err := q.Order(ent.Asc(patrolpolicy.FieldID)).All(ctx)
 	if err != nil {
 		return board, err
 	}
@@ -245,12 +267,21 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 	var minNext int64
 	for _, pol := range policies {
 		runs, rErr := s.Database.PatrolRun.Query().
-			Where(patrolrun.GroupIDEQ(pol.GroupID)).
+			Where(patrolrun.PolicyIDEQ(pol.ID)).
 			Order(ent.Desc(patrolrun.FieldCreatedAt)).
 			Limit(60).
 			All(ctx)
 		if rErr != nil {
 			continue
+		}
+		if len(runs) == 0 && pol.TargetType != "account" && pol.GroupID > 0 {
+			if fallback, fErr := s.Database.PatrolRun.Query().
+				Where(patrolrun.GroupIDEQ(pol.GroupID), patrolrun.PolicyIDIsNil()).
+				Order(ent.Desc(patrolrun.FieldCreatedAt)).
+				Limit(60).
+				All(ctx); fErr == nil {
+				runs = fallback
+			}
 		}
 		bars := make([]patrolBarItem, 0, len(runs))
 		validCnt, okCnt, failCnt := 0, 0, 0
@@ -319,9 +350,26 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		if pol.Enabled && pol.NextCheckAt > now.Unix() && (minNext == 0 || pol.NextCheckAt < minNext) {
 			minNext = pol.NextCheckAt
 		}
+		targetType := pol.TargetType
+		if targetType != "account" {
+			targetType = "group"
+		}
+		displayName := pol.Name
+		if displayName == "" {
+			if targetType == "account" {
+				displayName = pol.AccountName
+			} else {
+				displayName = pol.GroupName
+			}
+		}
 		board.Groups = append(board.Groups, patrolGroupBoardRow{
+			PolicyID:       int64(pol.ID),
+			PlanName:       displayName,
+			TargetType:     targetType,
 			GroupID:        pol.GroupID,
 			GroupName:      pol.GroupName,
+			AccountID:      pol.AccountID,
+			AccountName:    pol.AccountName,
 			Platform:       pol.Platform,
 			RateMultiplier: pol.RateMultiplier,
 			Engine:         pol.Engine,
@@ -329,6 +377,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			Effort:         pol.Effort,
 			Enabled:        pol.Enabled,
 			PublicVisible:  pol.PublicVisible,
+			ActiveOnly:     pol.ActiveOnly,
 			LatestVerdict:  latestVerdict,
 			HealthyRate:    rate,
 			ValidCount:     validCnt,

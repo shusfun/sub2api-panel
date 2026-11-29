@@ -44,7 +44,7 @@ function TableHead({ className, ...props }: ComponentProps<"th">) {
   return (
     <th
       data-slot="table-head"
-      className={cn("h-[var(--weir-tap)] px-[var(--weir-table-cell-padding)] align-middle text-fine font-normal text-[var(--weir-ink-3)] whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+      className={cn("h-[var(--weir-tap)] px-[var(--weir-table-cell-padding)] align-middle text-fine font-normal text-[var(--weir-ink-3)] whitespace-nowrap", className)}
       {...props}
     />
   );
@@ -54,7 +54,7 @@ function TableCell({ className, ...props }: ComponentProps<"td">) {
   return (
     <td
       data-slot="table-cell"
-      className={cn("h-[var(--weir-row)] px-[var(--weir-table-cell-padding)] py-[var(--weir-gap-5)] align-middle whitespace-nowrap [&:has([role=checkbox])]:pr-0", className)}
+      className={cn("h-[var(--weir-row)] px-[var(--weir-table-cell-padding)] py-[var(--weir-gap-5)] align-middle whitespace-nowrap", className)}
       {...props}
     />
   );

@@ -102,7 +102,7 @@
 .field-action-row { display: flex; align-items: center; flex-wrap: wrap; gap: var(--weir-space-2); min-inline-size: 0; }
 .field-action-row > :is(.obs-combobox, input, .obs-select-wrap) { flex: 1 1 min(100%, var(--weir-field-column)); min-inline-size: 0; }
 
-.field { display: grid; gap: var(--weir-gap-5); min-width: 0; color: var(--weir-ink-2); font-size: var(--weir-text-fine); line-height: var(--weir-leading-fine); }
+.field { display: grid; align-content: start; gap: var(--weir-gap-5); min-width: 0; color: var(--weir-ink-2); font-size: var(--weir-text-fine); line-height: var(--weir-leading-fine); }
 .field-label { font-size: var(--weir-text-meta); font-weight: var(--weir-weight-medium); color: var(--weir-ink-2); }
 .field-label:has(> .sr-only:only-child) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
 .form-actions { min-inline-size: 0; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: var(--weir-space-2); }
@@ -131,21 +131,34 @@
   .overlay { inset: 0; translate: 0; width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; }
 }
 
-.form-fields { display: grid; min-width: 0; gap: var(--weir-space-2); margin: 0; border: 0; padding: 0; }
+/* 表单内独立开关行与 Field 左缘齐平，消除裸放 InsetRow 的锯齿缩进 */
+.form-section > .swift-row,
+.form-fields > .swift-row { padding-inline: 0; }
+.form-section > .swift-row + .swift-row::before,
+.form-fields > .swift-row + .swift-row::before { inset-inline-start: 0; }
+
+.form-fields { display: grid; min-width: 0; gap: var(--weir-space-3); margin: 0; border: 0; padding: 0; }
+.setting-fields { max-inline-size: 841px; }
 .form-grid-container { container: weir-form-grid / inline-size; min-inline-size: 0; }
-.form-grid { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; gap: var(--weir-space-2) var(--weir-space-3); }
+.form-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; gap: var(--weir-space-3); }
 @container weir-form-grid (min-width: 21rem) {
   .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @container weir-form-grid (min-width: 33rem) {
   .form-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-.form-section { display: grid; min-width: 0; gap: var(--weir-space-2); }
-.form-section:not(:first-child, [data-plain]) { border-block-start: 1px solid var(--weir-line-soft); padding-block-start: var(--weir-space-3); }
+.form-section { display: grid; min-width: 0; gap: var(--weir-space-3); }
+.form-section:not(:first-child, [data-plain]) { border-block-start: 1px solid var(--weir-line-soft); padding-block-start: var(--weir-space-4); }
 .form-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--weir-space-2); }
 .field-hint { color: var(--weir-ink-3); }
-.field-error { color: var(--weir-bad-ink); overflow-wrap: anywhere; }
-.field [aria-invalid="true"].weir-input { border-color: var(--weir-bad-ink); }
+.field-error { color: var(--weir-bad-ink); font-weight: var(--weir-weight-medium); overflow-wrap: anywhere; }
+.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .obs-select, .weir-date-trigger) {
+  border-color: var(--weir-bad);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--weir-bad) 45%, transparent);
+}
+.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .obs-select, .weir-date-trigger):focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--weir-bad) 22%, transparent);
+}
 .weir-textarea.weir-field-control { min-height: var(--weir-textarea-min); resize: vertical; padding-block: var(--weir-gap-7); }
 
 /* ---- 底部粘性保存栏（SaveBar） ---- */

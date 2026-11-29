@@ -100,9 +100,10 @@ func (h *handler) importAccountData(w http.ResponseWriter, r *http.Request, a co
 	if input.Data.Type != "sub2api-data" || input.Data.Version != 1 || len(input.Data.Accounts) == 0 || len(input.Data.Accounts) > 1000 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
+	validPlatform := h.s.EnsurePlatforms().ValidAccountPlatform
 	for _, row := range input.Data.Accounts {
 		if _, err := (accountWriteInput{Name: row.Name, Platform: row.Platform, Type: row.Type, Credentials: row.Credentials,
-			Concurrency: &row.Concurrency, Priority: &row.Priority, RateMultiplier: row.Rate}).toBody(true); err != nil || row.ProxyKey != nil {
+			Concurrency: &row.Concurrency, Priority: &row.Priority, RateMultiplier: row.Rate}).toBody(true, validPlatform); err != nil || row.ProxyKey != nil {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 	}

@@ -35,6 +35,7 @@ export type HeroSeries = {
   color?: string;
   kind?: "area" | "line" | "bar";
   stack?: string;
+  connectNulls?: boolean;
 };
 
 export type HeroChartTab = {
@@ -46,6 +47,8 @@ export type HeroChartTab = {
   categories: readonly string[];
   series: readonly HeroSeries[];
   format?: (val: number) => string;
+  xAxisInterval?: number | "auto";
+  integerYAxis?: boolean;
   onPointClick?: (index: number, seriesName?: string) => void;
 };
 
@@ -54,7 +57,12 @@ export function MetricTrend({metric, group, switchable = true, hideValue, emptyT
 }) {
   const [kind, setKind] = useState<"line" | "bar">(metric.series.every(series => series.kind === "bar") ? "bar" : "line");
   const title = typeof metric.label === "string" ? metric.label : metric.id;
-  const series = useMemo(() => switchable ? metric.series.map(value => ({...value, kind})) : metric.series, [metric.series, kind, switchable]);
+  const series = useMemo(
+    () => switchable
+      ? metric.series.map(value => ({...value, kind: kind === "bar" ? "bar" as const : (value.kind === "line" ? "line" as const : "area" as const)}))
+      : metric.series,
+    [metric.series, kind, switchable],
+  );
   const chart = useMemo(() => [{...metric, series}], [metric, series]);
   return <Panel title={title} className="metric-trend" data-primary={primary || undefined} actions={<>
     {extra}
@@ -169,12 +177,15 @@ export function HeroMetricChart({
           color: palette.axis,
           fontSize: 11,
           margin: 11,
-          hideOverlap: true,
+          interval: current.xAxisInterval,
+          hideOverlap: current.xAxisInterval !== 0,
         },
       },
       yAxis: {
         type: "value",
-          splitNumber: embedded ? 3 : 4,
+        min: 0,
+        minInterval: current.integerYAxis ? 1 : undefined,
+        splitNumber: embedded ? 3 : 4,
         axisLine: {show: false},
         axisTick: {show: false},
         splitLine: {lineStyle: {color: palette.grid, type: "solid"}},
@@ -204,6 +215,7 @@ export function HeroMetricChart({
           name: s.name,
           type: "line",
           smooth: 0.35,
+          connectNulls: s.connectNulls,
           symbol: "circle",
           symbolSize: (_value: unknown, point: {dataIndex: number}) =>
             s.values[point.dataIndex - 1] == null && s.values[point.dataIndex + 1] == null ? 7 : 4,

@@ -60,11 +60,11 @@
   --weir-fill-3: rgb(25 32 45 / 0.06);
   --weir-fill-4: rgb(25 32 45 / 0.04);
 
-  /* 控件：凹槽底座与浮起选中胶囊 */
+  /* 控件：亮面输入框与浮起选中胶囊 */
   --weir-key: rgb(25 32 45 / 0.05);
   --weir-key-hover: rgb(25 32 45 / 0.09);
-  --weir-input: var(--weir-swatch-day-well);
-  --weir-input-line: rgb(25 35 52 / 0.13);
+  --weir-input: var(--weir-swatch-day-float);
+  --weir-input-line: rgb(25 35 52 / 0.16);
   --weir-key-selected: var(--weir-swatch-day-float);
   --weir-key-selected-ring: rgb(25 35 52 / 0.11);
   --weir-key-selected-glow: rgb(25 35 52 / 0.09);

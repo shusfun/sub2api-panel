@@ -19,7 +19,7 @@ import (
 	"sub2api-panel/internal/server/observe"
 )
 
-const maxPreviewUser = 11
+const maxPreviewUser = 16
 
 func (f *fixture) servePreviewContent(w http.ResponseWriter, r *http.Request, path, role string, user int64) bool {
 	const announcements = "/admin/announcements"
@@ -322,6 +322,7 @@ type previewUsageRecordWire struct {
 	CacheWrite *int64              `json:"cache_creation_tokens"`
 	User       int64               `json:"user_id"`
 	KeyID      int64               `json:"api_key_id"`
+	KeyName    string              `json:"key_name,omitempty"`
 	Key        *platform.NamedItem `json:"api_key"`
 }
 
@@ -352,6 +353,7 @@ func (f *fixture) loadPreviewUsage(path string) error {
 	}
 	rows := make([]fixtureUsageRow, 0, len(input))
 	owners := make(map[int64]int64)
+	keyNames := make(map[int64]string)
 	seen := make(map[int64]bool)
 	models := make(map[string]string)
 	for _, model := range previewModels("composite") {
@@ -369,6 +371,9 @@ func (f *fixture) loadPreviewUsage(path string) error {
 		}
 		seen[row.ID] = true
 		owners[row.KeyID] = row.User
+		if name := strings.TrimSpace(row.KeyName); name != "" && keyNames[row.KeyID] == "" {
+			keyNames[row.KeyID] = name
+		}
 		if strings.HasPrefix(row.Model, "sample-model-") {
 			model, ok := models[row.Model]
 			if !ok {
@@ -392,8 +397,12 @@ func (f *fixture) loadPreviewUsage(path string) error {
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
 	for _, id := range ids {
 		owner := owners[id]
+		kname := keyNames[id]
+		if kname == "" {
+			kname = fmt.Sprintf("样本 Key %d", len(keys[owner])+1)
+		}
 		keys[owner] = append(keys[owner], map[string]any{
-			"id": id, "user_id": owner, "name": fmt.Sprintf("样本 Key %d", len(keys[owner])+1),
+			"id": id, "user_id": owner, "name": kname,
 			"status": "active", "key": fmt.Sprintf("sk-preview-only-%012d", id),
 		})
 	}

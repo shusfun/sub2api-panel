@@ -95,9 +95,12 @@ export function AddAccountDialog({
       busy={op.busy}
       footer={
         <>
+          {!reauthAccount && mode !== "import" && !name.trim() && (
+            <span className="muted text-fine">请先填写账号名称</span>
+          )}
           <Button variant="outline" disabled={op.busy} onClick={onClose}>取消</Button>
-          {mode === "oauth" && oauthSession && (
-            <Button type="submit" form={formID} busy={op.busy} disabled={!oauthCode.trim() || (!reauthAccount && !name.trim())}>
+          {mode === "oauth" && (
+            <Button type="submit" form={formID} busy={op.busy} disabled={!oauthSession || !oauthCode.trim() || (!reauthAccount && !name.trim())}>
               完成服务端授权
             </Button>
           )}
@@ -122,6 +125,7 @@ export function AddAccountDialog({
       {!reauthAccount && (
         <Field label="选择上游平台">
           <PlatformSelect
+            variant="cards"
             value={platform}
             clearable={false}
             onChange={val => {
@@ -148,24 +152,26 @@ export function AddAccountDialog({
         />
       )}
 
-      {!reauthAccount && (
-        <FormSection title="分组与代理">
-          {mode !== "import" && (
-            <Field label="账号名称">
-              <Input value={name} onChange={e => setName(e.target.value)} placeholder={`例如 ${platform}-prod-01`} />
-            </Field>
-          )}
-          <Field label="代理节点">
-            <ProxySelect value={proxyID} revision={revision + inlineRev} onChange={setProxyID} />
-          </Field>
-          <Field label="挂载调度分组">
-            <MultiGroupSelect value={groupIDs} platform={platform} revision={revision + inlineRev} onChange={setGroupIDs} />
-          </Field>
-        </FormSection>
+      {!reauthAccount && mode !== "import" && (
+        <Field label="账号名称">
+          <Input value={name} onChange={e => setName(e.target.value)} placeholder={`例如 ${platform}-prod-01`} />
+        </Field>
       )}
 
       {!reauthAccount && (
-        <CollapsibleSection title="新建代理或分组">
+        <CollapsibleSection
+          title="分组与代理配置"
+          summary={[groupIDs.length ? `已选 ${groupIDs.length} 个分组` : "未绑组", proxyID ? `代理 #${proxyID}` : "直连"].join(" · ")}
+        >
+          <FormGrid>
+            <Field label="代理节点">
+              <ProxySelect value={proxyID} revision={revision + inlineRev} onChange={setProxyID} />
+            </Field>
+            <Field label="挂载调度分组">
+              <MultiGroupSelect value={groupIDs} platform={platform} revision={revision + inlineRev} onChange={setGroupIDs} />
+            </Field>
+          </FormGrid>
+          <CollapsibleSection title="快捷新建代理或分组">
           <Stack>
             <Toolbar>
               <Field label="代理主机"><Input value={quickProxyHost} onChange={e => setQuickProxyHost(e.target.value)} placeholder="127.0.0.1" /></Field>
@@ -221,6 +227,7 @@ export function AddAccountDialog({
             </Toolbar>
           </Stack>
           <ErrorLine value={inlineOp.error} />
+          </CollapsibleSection>
         </CollapsibleSection>
       )}
 

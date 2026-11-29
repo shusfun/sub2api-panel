@@ -16,8 +16,11 @@ type PatrolRun struct{ ent.Schema }
 
 func (PatrolRun) Fields() []ent.Field {
 	return []ent.Field{
-		field.Int64("group_id").Positive(),
+		field.Int("policy_id").Optional().Nillable(),
+		field.Int64("group_id").NonNegative().Default(0),
 		field.String("group_name").Default(""),
+		field.Int64("account_id").NonNegative().Default(0),
+		field.String("account_name").Default(""),
 		field.String("trigger").Default("scheduled"), // scheduled | peak | recheck | manual | idle_skip | budget_fuse
 		field.String("verdict").Default("unknown"),   // ok | degraded | failed | skipped_idle
 		field.String("engine").Default(""),
@@ -42,6 +45,7 @@ func (PatrolRun) Fields() []ent.Field {
 
 func (PatrolRun) Indexes() []ent.Index {
 	return []ent.Index{
+		index.Fields("policy_id", "created_at"),
 		index.Fields("group_id", "created_at"),
 		index.Fields("created_at"),
 	}

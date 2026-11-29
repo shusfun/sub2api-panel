@@ -370,7 +370,11 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 				f.previewQuotas[uid][i].MonthlyUsage = 0
 			}
 		}
-		officialSuccess(w, map[string]any{"platform_quotas": f.previewQuotas[uid]})
+		quotas := f.previewQuotas[uid]
+		if quotas == nil {
+			quotas = []mockPlatformQuota{}
+		}
+		officialSuccess(w, map[string]any{"platform_quotas": quotas})
 		return true
 	case strings.HasPrefix(path, "/admin/users/") && strings.HasSuffix(path, "/attributes"):
 		uidStr := strings.TrimSuffix(strings.TrimPrefix(path, "/admin/users/"), "/attributes")
@@ -389,7 +393,11 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 			}
 			f.previewAttrs[uid] = out
 		}
-		officialSuccess(w, f.previewAttrs[uid])
+		attrs := f.previewAttrs[uid]
+		if attrs == nil {
+			attrs = []mockUserAttributeValue{}
+		}
+		officialSuccess(w, attrs)
 		return true
 
 	case path == "/admin/accounts/data":

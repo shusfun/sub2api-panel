@@ -97,6 +97,7 @@ func gatewayBaseURL(ctx context.Context, s *core.Server) (loopbackOrInternal str
 
 // mintGroupProbeKey 为指定分组签发一把短效限额临时 Key，返回明文密钥与销毁函数。
 func mintGroupProbeKey(ctx context.Context, s *core.Server, adminToken string, groupID int64, ttl time.Duration) (string, int64, func(), error) {
+	maybeSweepOrphanProbeResources(s, adminToken)
 	exp := time.Now().Add(ttl).UTC()
 	created, err := platform.Upstream[mintedKeyWire](ctx, s.Upstream, "POST", "/keys", adminToken, "", "", map[string]any{
 		"name":       fmt.Sprintf("panel-ephemeral-probe-%s", platform.RandomHex(4)),

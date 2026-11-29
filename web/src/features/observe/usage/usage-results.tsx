@@ -8,7 +8,7 @@ import {
   Button, ChartSkeleton, EntityLink, Feedback, FilterSlot, InlineStack, ModelSelect,
   Panel, RemoteTable, Resource, SearchSelect, Segmented, StatusDot, modelOptions, type Column,
 } from "@/ui";
-import {bucketLabel, UsageHeroTrends, UsageModels} from "./usage-charts";
+import {bucketLabel, UsageHeroTrends, UsageModels, UsageUsers} from "./usage-charts";
 import type {UsageData, UsageRow} from "./index";
 
 const streamFilterOptions = [
@@ -61,6 +61,8 @@ export function UsageResults({
   root,
   filter,
   admin,
+  allUsers,
+  scoped,
   time,
   model,
   stream,
@@ -80,6 +82,8 @@ export function UsageResults({
   root: string;
   filter: string;
   admin: boolean;
+  allUsers: boolean;
+  scoped: boolean;
   time: string;
   model: string;
   stream: "" | "true" | "false";
@@ -208,6 +212,9 @@ export function UsageResults({
                 onBucket={onBucket}
                 onPoint={onPoint}
               />
+              {allUsers && value.user_ranking !== undefined && (
+                <UsageUsers ranking={value.user_ranking} scoped={scoped} onUser={onFilterUser} />
+              )}
               <Panel
                 title="逐笔计费明细"
                 padded={false}

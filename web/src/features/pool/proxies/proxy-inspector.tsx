@@ -7,6 +7,7 @@ import {count} from "@/lib/format";
 import {
   Button,
   ConfirmDialog,
+  DatePicker,
   EntityLink,
   ErrorLine,
   Field,
@@ -18,6 +19,7 @@ import {
   InsetGroup,
   InsetRow,
   MetricStrip,
+  expiryDatePresets,
   PasswordInput,
   ProxySelect,
   Resource,
@@ -203,7 +205,7 @@ function ProxyEditForm({
 
       <FormSection title="有效期与到期提醒">
         <FormGrid>
-          <Field label="到期日期（可选）"><Input type="date" value={expiresDate} onChange={e => setExpiresDate(e.target.value)} /></Field>
+          <Field label="到期日期（可选）"><DatePicker value={expiresDate} placeholder="永不过期" presets={expiryDatePresets} onChange={setExpiresDate} /></Field>
           <Field label="提前预警天数"><Input type="number" min="0" value={expiryWarnDays} onChange={e => setExpiryWarnDays(e.target.value)} /></Field>
         </FormGrid>
       </FormSection>

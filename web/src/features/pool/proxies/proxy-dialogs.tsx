@@ -5,6 +5,7 @@ import {proxyRow} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Button,
+  DatePicker,
   ErrorLine,
   Field,
   FilePicker,
@@ -16,6 +17,7 @@ import {
   ProxySelect,
   Select,
   Textarea,
+  expiryDatePresets,
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
@@ -92,7 +94,7 @@ export function CreateProxyDialog({open, revision, onClose, onCreated}: {open: b
             </Select>
           </Field>
           {mode === "proxy" && <Field label="备用代理"><ProxySelect value={backupID} revision={revision} placeholder="无备用代理" onChange={setBackupID} /></Field>}
-          <Field label="到期日期（可选）"><Input name="expires_date" type="date" /></Field>
+          <Field label="到期日期（可选）"><DatePicker name="expires_date" placeholder="永不过期" presets={expiryDatePresets} /></Field>
           <Field label="提前预警天数"><Input name="expiry_warn_days" type="number" min="0" defaultValue="0" /></Field>
         </FormGrid>
         <ErrorLine value={op.error} />

@@ -13,6 +13,7 @@ import {UsageResults} from "./usage-results";
 export type UsageData = z.infer<typeof usageSummary>;
 export type UsageBucket = UsageData["buckets"][number];
 export type ModelUsage = UsageData["ranking"][number];
+export type UserUsage = NonNullable<UsageData["user_ranking"]>[number];
 export type UsageRow = z.infer<typeof usageRecord>;
 type Range = {start: string; end: string};
 type Granularity = UsageData["granularity"];
@@ -236,6 +237,8 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
           root={root}
           filter={filter}
           admin={admin}
+          allUsers={admin && user === "all"}
+          scoped={Boolean(groupID || accountID)}
           time={time}
           model={model}
           stream={stream}

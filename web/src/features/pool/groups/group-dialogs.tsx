@@ -52,13 +52,13 @@ export function CreateGroupDialog({open, revision = 0, onClose, onCreated}: {ope
           });
         }}
       >
-        <Field label="分组名称"><Input name="name" required maxLength={100} placeholder="例如 Claude-Pro-主力组" /></Field>
         <FormGrid>
-          <Field label="所属平台">
-            <PlatformSelect value={platform} includeComposite clearable={false} onChange={setPlatform} />
-          </Field>
+          <Field label="分组名称"><Input name="name" required maxLength={100} placeholder="例如 Claude-Pro-主力组" /></Field>
           <Field label="基础计费倍率"><Input name="rate_multiplier" type="number" min="0" step="0.01" defaultValue="1" required /></Field>
         </FormGrid>
+        <Field label="所属平台">
+          <PlatformSelect variant="cards" value={platform} includeComposite clearable={false} onChange={setPlatform} />
+        </Field>
         <Field label="计费类型">
           <Segmented label="计费类型" value={subType as "standard" | "subscription"} options={[["standard", "按量计费"], ["subscription", "套餐订阅"]] as const} onChange={setSubType} />
         </Field>

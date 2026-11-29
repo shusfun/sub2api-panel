@@ -5,14 +5,31 @@ import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, probeTemplateSchema} from "@/schemas";
 import {
-  Button, EmptyState, ErrorLine, Feedback, Field, Form, FormGrid, FormSection, GroupSelect,
-  InlineStack, Input, InsetGroup, InsetRow, Overlay, PasswordInput, Resource, Segmented, Select,
-  Stack, Switch, Textarea,
+  AccountSelect, Button, EmptyState, ErrorLine, Feedback, Field, Form, FormGrid, FormSection, GroupSelect,
+  InlineStack, Input, InsetGroup, InsetRow, ModelSelect, Overlay, PasswordInput, QuickPills, Resource,
+  Segmented, Select, Stack, Switch, Textarea, modelOptions,
 } from "@/ui";
 import {groupBriefSchema} from "@/features/pool/shared";
 
 type PatrolPolicy = z.infer<typeof patrolPolicySchema>;
 type ProbeTemplate = z.infer<typeof probeTemplateSchema>;
+
+export type PatrolDialogTarget =
+  | {mode: "edit"; policyID: number}
+  | {mode: "new"; targetType?: "group" | "account"; groupID?: number; accountID?: number};
+
+const intervalPresets = [
+  {value: "15", label: "每 15 分钟"},
+  {value: "30", label: "每 30 分钟"},
+  {value: "60", label: "每 1 小时"},
+  {value: "180", label: "每 3 小时"},
+  {value: "360", label: "每 6 小时"},
+  {value: "1440", label: "每天一次"},
+] as const;
+
+const defaultModelCatalog = modelOptions([
+  "claude-opus-4-6", "claude-sonnet-4-6", "gpt-5.4", "gpt-5.2", "gemini-2.5-pro", "deepseek-r1", "grok-4",
+]);
 
 export function PatrolPolicyDialog({
   target,
@@ -20,7 +37,7 @@ export function PatrolPolicyDialog({
   onClose,
   onSaved,
 }: {
-  target: number | "new" | undefined;
+  target: PatrolDialogTarget | undefined;
   revision: number;
   onClose: () => void;
   onSaved: () => void;
@@ -31,13 +48,17 @@ export function PatrolPolicyDialog({
   const templates = useResource(() => api("/admin/patrol/templates", z.array(probeTemplateSchema)), "patrol-tpls", open, revision);
 
   const existing: PatrolPolicy | undefined = useMemo(() => {
-    if (typeof target !== "number") return undefined;
-    return policies?.value?.find(p => p.group_id === target);
+    if (target?.mode !== "edit") return undefined;
+    return policies?.value?.find(p => p.id === target.policyID);
   }, [policies?.value, target]);
 
+  const [planName, setPlanName] = useState("");
+  const [targetType, setTargetType] = useState<"group" | "account">("group");
   const [groupID, setGroupID] = useState("");
+  const [accountID, setAccountID] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [publicVisible, setPublicVisible] = useState(true);
+  const [activeOnly, setActiveOnly] = useState(true);
   const [engine, setEngine] = useState("lmfpd");
   const [templateID, setTemplateID] = useState("");
   const [model, setModel] = useState("gpt-5.4");
@@ -62,10 +83,15 @@ export function PatrolPolicyDialog({
 
   useEffect(() => {
     setMintNotice("");
+    saveAct.clearError();
     if (existing) {
-      setGroupID(String(existing.group_id));
+      setPlanName(existing.name || "");
+      setTargetType(existing.target_type === "account" ? "account" : "group");
+      setGroupID(existing.group_id > 0 ? String(existing.group_id) : "");
+      setAccountID(existing.account_id > 0 ? String(existing.account_id) : "");
       setEnabled(existing.enabled);
       setPublicVisible(existing.public_visible);
+      setActiveOnly(existing.active_only ?? true);
       setEngine(existing.engine);
       setTemplateID(existing.template_id ? String(existing.template_id) : "");
       setModel(existing.model);
@@ -82,35 +108,47 @@ export function PatrolPolicyDialog({
       setRecheckMin(String(existing.recheck_minutes));
       setDailyTokens(String(existing.daily_token_limit));
       setDailyUSD((existing.daily_budget_cents / 100).toFixed(2));
-    } else if (target === "new") {
-      const firstGroup = groups?.value?.[0];
-      if (firstGroup && !groupID) setGroupID(String(firstGroup.id));
+    } else if (target?.mode === "new") {
+      const nextType = target.targetType ?? "group";
+      setPlanName("");
+      setTargetType(nextType);
+      setAccountID(target.accountID ? String(target.accountID) : "");
+      setGroupID(target.groupID ? String(target.groupID) : String(groups?.value?.[0]?.id ?? ""));
+      setEnabled(true);
+      setPublicVisible(nextType === "group");
+      setActiveOnly(true);
+      setEngine("lmfpd");
+      setModel("gpt-5.4");
+      setIntervalMin("30");
+      setMinUsers(nextType === "account" ? "0" : "3");
+      setMinReqs(nextType === "account" ? "1" : "15");
     }
   }, [existing, groups?.value, target]);
 
   const selectedGroup = groups?.value?.find(g => String(g.id) === groupID);
+  const isEdit = target?.mode === "edit";
 
   return (
     <Overlay
       open={open}
       onClose={onClose}
-      title={typeof target === "number" ? "编辑分组智能巡检策略" : "新增巡检分组"}
+      title={isEdit ? "编辑巡检计划" : "新增智能巡检计划"}
       footer={
         <InlineStack>
-          {typeof target === "number" && (
+          {isEdit && (
             <Button
               variant="destructive"
               busy={delAct.busy}
               onClick={() => void delAct.run(async () => {
-                await api(`/admin/patrol/policies/${target}`, empty, "DELETE");
+                await api(`/admin/patrol/policies/${target.policyID}`, empty, "DELETE");
                 onSaved();
               })}
             >
-              <Trash2 aria-hidden />移除监控
+              <Trash2 aria-hidden />删除计划
             </Button>
           )}
           <Button variant="outline" onClick={onClose}>取消</Button>
-          <Button type="submit" form="patrol-policy-form" busy={saveAct.busy}>保存策略</Button>
+          <Button type="submit" form="patrol-policy-form" busy={saveAct.busy}>保存计划</Button>
         </InlineStack>
       }
     >
@@ -119,15 +157,23 @@ export function PatrolPolicyDialog({
         busy={saveAct.busy}
         onSubmit={e => {
           e.preventDefault();
-          const gid = Number(groupID);
-          if (!gid) return;
+          const gid = targetType === "group" ? Number(groupID) : 0;
+          const aid = targetType === "account" ? Number(accountID) : 0;
+          if (targetType === "group" && !gid) return;
+          if (targetType === "account" && !aid) return;
           void saveAct.run(async () => {
-            await api(`/admin/patrol/policies/${gid}`, patrolPolicySchema, "PUT", {
-              group_name: selectedGroup?.name ?? existing?.group_name ?? `分组 #${gid}`,
+            const payload = {
+              name: planName.trim(),
+              target_type: targetType,
+              group_id: gid,
+              group_name: targetType === "group" ? (selectedGroup?.name ?? existing?.group_name ?? `分组 #${gid}`) : "",
+              account_id: aid,
+              account_name: targetType === "account" ? (existing?.account_name || `账号 #${aid}`) : "",
               platform: selectedGroup?.platform ?? existing?.platform ?? "openai",
               rate_multiplier: selectedGroup?.rate_multiplier ?? existing?.rate_multiplier ?? 1,
               enabled,
-              public_visible: publicVisible,
+              public_visible: targetType === "group" ? publicVisible : false,
+              active_only: activeOnly,
               engine,
               ...(engine === "template" && Number(templateID) > 0 ? {template_id: Number(templateID)} : {}),
               model: model.trim(),
@@ -144,14 +190,47 @@ export function PatrolPolicyDialog({
               recheck_minutes: Number(recheckMin) || 5,
               daily_token_limit: Number(dailyTokens) || 0,
               daily_budget_cents: Math.round((Number(dailyUSD) || 0) * 100),
-            });
+            };
+            if (isEdit) {
+              await api(`/admin/patrol/policies/${target.policyID}`, patrolPolicySchema, "PUT", payload);
+            } else {
+              await api("/admin/patrol/policies", patrolPolicySchema, "POST", payload);
+            }
             onSaved();
           });
         }}
       >
         <Stack>
-          <FormSection title="检测目标与引擎">
-            <Field label="调度分组"><GroupSelect value={groupID} onChange={setGroupID} clearable={false} /></Field>
+          <FormSection title="计划目标与检测引擎（同一渠道或账号可建多条计划）">
+            <Field label="计划名称（可选，留空自动按目标命名）">
+              <Input value={planName} onChange={e => setPlanName(e.target.value)} placeholder="例如：主力通道 Opus 验真 / 备用号低峰测活" />
+            </Field>
+            <Field label="检测目标范围">
+              <Segmented
+                label="检测目标范围"
+                value={targetType}
+                onChange={next => {
+                  setTargetType(next);
+                  if (next === "account") {
+                    setPublicVisible(false);
+                    setMinUsers("0");
+                    setMinReqs("1");
+                  } else {
+                    setMinUsers("3");
+                    setMinReqs("15");
+                  }
+                }}
+                options={[
+                  ["group", "整个渠道 / 分组"],
+                  ["account", "指定上游账号"],
+                ] as const}
+              />
+            </Field>
+            {targetType === "group" ? (
+              <Field label="目标渠道分组"><GroupSelect variant="cards" value={groupID} onChange={setGroupID} clearable={false} /></Field>
+            ) : (
+              <Field label="目标上游账号"><AccountSelect value={accountID} onChange={setAccountID} /></Field>
+            )}
             <Field label="巡检引擎">
               <Segmented
                 label="巡检引擎"
@@ -174,7 +253,9 @@ export function PatrolPolicyDialog({
               </Field>
             )}
             <FormGrid>
-              <Field label="检测模型"><Input value={model} onChange={e => setModel(e.target.value)} placeholder="gpt-5.4" required /></Field>
+              <Field label="检测模型">
+                <ModelSelect label="检测模型" value={model} onChange={setModel} placeholder="选择或输入检测模型" catalog={{options: defaultModelCatalog}} allowCustom />
+              </Field>
               <Field label="网关协议">
                 <Select value={protocol} onChange={e => setProtocol(e.target.value)}>
                   <option value="responses">OpenAI Responses</option>
@@ -203,53 +284,86 @@ export function PatrolPolicyDialog({
             </FormGrid>
           </FormSection>
 
-          <FormSection title="活跃用户自适应门控（省 Token 核心）">
+          <FormSection title="检测频率与在用门控（无需 Cron，无人使用自动免检）">
+            <Field label="触发方式">
+              <Segmented
+                label="触发方式"
+                value={activeOnly ? "active" : "fixed"}
+                onChange={v => setActiveOnly(v === "active")}
+                options={[
+                  ["active", "仅在使用时检测（省 Token）"],
+                  ["fixed", "始终按固定周期检测"],
+                ] as const}
+              />
+            </Field>
+            <Field label="检测频率">
+              <InlineStack wrap density="compact">
+                <QuickPills
+                  label="常用检测频率"
+                  value={intervalPresets.some(p => p.value === intervalMin) ? intervalMin : ""}
+                  options={intervalPresets}
+                  onChange={setIntervalMin}
+                />
+                <Input type="number" min={1} max={1440} value={intervalMin} onChange={e => setIntervalMin(e.target.value)} aria-label="自定义检测间隔分钟" />
+              </InlineStack>
+            </Field>
+            {activeOnly && (
+              <FormGrid>
+                <Field label="判断「是否在使用」的时间窗（分钟）"><Input type="number" min={1} max={1440} value={windowMin} onChange={e => setWindowMin(e.target.value)} /></Field>
+                {targetType === "group" ? (
+                  <Field label="最少活跃用户数（或下方最少请求数）"><Input type="number" min={0} max={10000} value={minUsers} onChange={e => setMinUsers(e.target.value)} /></Field>
+                ) : (
+                  <Field label="窗口内最少调用次数（达标即触发）"><Input type="number" min={1} max={1000000} value={minReqs} onChange={e => setMinReqs(e.target.value)} /></Field>
+                )}
+              </FormGrid>
+            )}
+            {activeOnly && targetType === "group" && (
+              <FormGrid>
+                <Field label="或窗口内最少请求数"><Input type="number" min={0} max={1000000} value={minReqs} onChange={e => setMinReqs(e.target.value)} /></Field>
+                <Field label="高峰自动加密（人数 / 间隔分钟）">
+                  <InlineStack>
+                    <Input type="number" min={1} value={peakUsers} onChange={e => setPeakUsers(e.target.value)} aria-label="高峰活跃用户阈值" />
+                    <Input type="number" min={1} value={peakIntervalMin} onChange={e => setPeakIntervalMin(e.target.value)} aria-label="高峰间隔分钟" />
+                  </InlineStack>
+                </Field>
+              </FormGrid>
+            )}
             <FormGrid>
-              <Field label="流量观测窗口（分钟）"><Input type="number" min={1} max={1440} value={windowMin} onChange={e => setWindowMin(e.target.value)} /></Field>
-              <Field label="唤醒所需最少活跃用户数"><Input type="number" min={0} max={10000} value={minUsers} onChange={e => setMinUsers(e.target.value)} /></Field>
-            </FormGrid>
-            <FormGrid>
-              <Field label="或最少窗口请求数"><Input type="number" min={0} max={1000000} value={minReqs} onChange={e => setMinReqs(e.target.value)} /></Field>
-              <Field label="常态巡检间隔（分钟）"><Input type="number" min={1} max={1440} value={intervalMin} onChange={e => setIntervalMin(e.target.value)} /></Field>
-            </FormGrid>
-            <FormGrid>
-              <Field label="高峰用户数 / 高峰间隔（分钟）">
-                <InlineStack>
-                  <Input type="number" min={1} value={peakUsers} onChange={e => setPeakUsers(e.target.value)} aria-label="高峰活跃用户阈值" />
-                  <Input type="number" min={1} value={peakIntervalMin} onChange={e => setPeakIntervalMin(e.target.value)} aria-label="高峰间隔分钟" />
-                </InlineStack>
-              </Field>
               <Field label="异常快速复核间隔（分钟）"><Input type="number" min={1} max={240} value={recheckMin} onChange={e => setRecheckMin(e.target.value)} /></Field>
+              <Field label="单日最高预算熔断（USD）"><Input type="number" min={0} step="0.1" value={dailyUSD} onChange={e => setDailyUSD(e.target.value)} /></Field>
             </FormGrid>
-            <FormGrid>
-              <Field label="单日最高 Token 熔断"><Input type="number" min={0} value={dailyTokens} onChange={e => setDailyTokens(e.target.value)} /></Field>
-              <Field label="单日最高预算（USD）"><Input type="number" min={0} step="0.1" value={dailyUSD} onChange={e => setDailyUSD(e.target.value)} /></Field>
-            </FormGrid>
+            <Field label="单日最高 Token 熔断"><Input type="number" min={0} value={dailyTokens} onChange={e => setDailyTokens(e.target.value)} /></Field>
           </FormSection>
 
-          <InsetGroup title="无人值守巡检凭据与可见性">
-            <InsetRow label="启用定时巡检"><Switch label="启用定时巡检" checked={enabled} onChange={setEnabled} /></InsetRow>
-            <InsetRow label="在公开首页及用户端展示此分组"><Switch label="公开展示此分组" checked={publicVisible} onChange={setPublicVisible} /></InsetRow>
-            <InsetRow label="巡检专用受限 Key" hint={existing?.has_patrol_key ? "已绑定本组限额巡检密钥" : "保存策略后可一键签发绑定本组且带日限额的专用密钥"}>
-              {typeof target === "number" && (
-                <Button
-                  size="xs"
-                  variant="outline"
-                  busy={mintAct.busy}
-                  onClick={() => void mintAct.run(async () => {
-                    await api(`/admin/patrol/policies/${target}/mint-key`, patrolPolicySchema, "POST", {});
-                    setMintNotice("已自动创建并绑定本组专用日限额巡检 Key");
-                  })}
-                >
-                  <KeyRound aria-hidden />一键签发绑定
-                </Button>
-              )}
-            </InsetRow>
+          <InsetGroup title="开关、可见性与无人值守凭据">
+            <InsetRow label="启用此巡检计划"><Switch label="启用此巡检计划" checked={enabled} onChange={setEnabled} /></InsetRow>
+            {targetType === "group" && (
+              <InsetRow label="在公开首页及用户端展示此计划"><Switch label="公开展示此计划" checked={publicVisible} onChange={setPublicVisible} /></InsetRow>
+            )}
+            {targetType === "group" && (
+              <InsetRow label="巡检专用受限 Key" hint={existing?.has_patrol_key ? "已绑定本计划限额巡检密钥" : "保存计划后可一键签发绑定本组且带日限额的专用密钥"}>
+                {isEdit && (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    busy={mintAct.busy}
+                    onClick={() => void mintAct.run(async () => {
+                      await api(`/admin/patrol/policies/${target.policyID}/mint-key`, patrolPolicySchema, "POST", {});
+                      setMintNotice("已自动创建并绑定本计划专用日限额巡检 Key");
+                    })}
+                  >
+                    <KeyRound aria-hidden />一键签发绑定
+                  </Button>
+                )}
+              </InsetRow>
+            )}
           </InsetGroup>
 
-          <Field label="或手动填入现有分组 Key（留空保持不变）">
-            <PasswordInput toggleLabel="分组巡检密钥" autoComplete="off" value={patrolKey} onChange={e => setPatrolKey(e.target.value)} placeholder="sk-..." />
-          </Field>
+          {targetType === "group" && (
+            <Field label="或手动填入现有分组 Key（留空保持不变）">
+              <PasswordInput toggleLabel="分组巡检密钥" autoComplete="off" value={patrolKey} onChange={e => setPatrolKey(e.target.value)} placeholder="sk-..." />
+            </Field>
+          )}
 
           {mintNotice && <Feedback tone="success">{mintNotice}</Feedback>}
           <ErrorLine value={saveAct.error ?? mintAct.error ?? delAct.error} />

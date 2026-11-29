@@ -1,8 +1,11 @@
 package observe
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
+	"strings"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -138,18 +141,101 @@ func opsErrorList(s *core.Server, upstreamPath string) core.Task {
 	}
 }
 
+type opsErrorDetailWire struct {
+	opsErrorRowWire
+	Message              string `json:"message"`
+	UpstreamErrorMessage string `json:"upstream_error_message"`
+	UpstreamErrorDetail  string `json:"upstream_error_detail"`
+}
+
+type opsErrorDetailView struct {
+	opsErrorView
+	UpstreamErrorSummary string   `json:"upstream_error_summary,omitempty"`
+	SuggestedKeywords    []string `json:"suggested_keywords"`
+}
+
+var secretTokenPattern = regexp.MustCompile(`(?i)(bearer\s+[a-z0-9._\-]+|sk-[a-z0-9_\-]{8,}|https?://\S+|(api[_-]?key|token|secret|password)\s*[=:]\s*\S+)`)
+
+func sanitizeDiagnosticText(raw string, maxLen int) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
+	}
+	s = strings.Join(strings.Fields(s), " ")
+	s = secretTokenPattern.ReplaceAllString(s, "[redacted]")
+	runes := []rune(s)
+	if len(runes) > maxLen {
+		return string(runes[:maxLen]) + "…"
+	}
+	return s
+}
+
+func extractSuggestedKeywords(detail, upstreamMsg, msg string) []string {
+	out := make([]string, 0, 5)
+	seen := make(map[string]struct{})
+	add := func(raw string) {
+		clean := sanitizeDiagnosticText(raw, 80)
+		if clean == "" || strings.Contains(clean, "[redacted]") || len(out) >= 5 {
+			return
+		}
+		key := strings.ToLower(clean)
+		if _, exists := seen[key]; exists {
+			return
+		}
+		seen[key] = struct{}{}
+		out = append(out, clean)
+	}
+	if strings.TrimSpace(detail) != "" {
+		var parsed map[string]any
+		if json.Unmarshal([]byte(detail), &parsed) == nil {
+			for _, k := range []string{"code", "type", "error_code"} {
+				if v, ok := parsed[k].(string); ok {
+					add(v)
+				}
+			}
+			if inner, ok := parsed["error"].(map[string]any); ok {
+				for _, k := range []string{"code", "type", "message"} {
+					if v, ok := inner[k].(string); ok {
+						add(v)
+					}
+				}
+			}
+			if v, ok := parsed["message"].(string); ok {
+				add(v)
+			}
+		}
+	}
+	add(upstreamMsg)
+	if len(out) == 0 {
+		add(msg)
+	}
+	return out
+}
+
 func opsErrorDetail(s *core.Server, upstreamPath string) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
 		}
-		row, err := platform.Upstream[opsErrorRowWire](r.Context(), s.Upstream, "GET", fmt.Sprintf("%s/%d", upstreamPath, id), a.Tokens.Access, "", "", nil)
+		row, err := platform.Upstream[opsErrorDetailWire](r.Context(), s.Upstream, "GET", fmt.Sprintf("%s/%d", upstreamPath, id), a.Tokens.Access, "", "", nil)
 		if err != nil {
 			return err
 		}
-		view, err := projectOpsError(row)
-		return platform.Send(w, 200, view, err)
+		base, err := projectOpsError(row.opsErrorRowWire)
+		if err != nil {
+			return err
+		}
+		summary := sanitizeDiagnosticText(row.UpstreamErrorMessage, 180)
+		if summary == "" {
+			summary = sanitizeDiagnosticText(row.Message, 180)
+		}
+		view := opsErrorDetailView{
+			opsErrorView:         base,
+			UpstreamErrorSummary: summary,
+			SuggestedKeywords:    extractSuggestedKeywords(row.UpstreamErrorDetail, row.UpstreamErrorMessage, row.Message),
+		}
+		return platform.Send(w, 200, view, nil)
 	}
 }
 

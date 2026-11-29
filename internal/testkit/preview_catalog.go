@@ -15,6 +15,8 @@ import (
 )
 
 type previewCatalogEntry struct {
+	Name     string   `json:"name,omitempty"`
+	Email    string   `json:"email,omitempty"`
 	Platform string   `json:"platform,omitempty"`
 	Type     string   `json:"type,omitempty"`
 	Status   string   `json:"status"`
@@ -22,6 +24,13 @@ type previewCatalogEntry struct {
 	Priority *int64   `json:"priority,omitempty"`
 	Value    *float64 `json:"value,omitempty"`
 	Private  bool     `json:"is_exclusive,omitempty"`
+}
+
+func previewEntryName(entry previewCatalogEntry, kind string, index int) string {
+	if strings.TrimSpace(entry.Name) != "" {
+		return strings.TrimSpace(entry.Name)
+	}
+	return previewCatalogName(entry.Platform, kind, index)
 }
 
 const previewGroupBase = 8
@@ -33,6 +42,7 @@ func previewEntryIndex(id int64, base int64, list []previewCatalogEntry) (int, b
 }
 
 type previewCatalog struct {
+	Users         []previewCatalogEntry `json:"users,omitempty"`
 	Keys          []previewCatalogEntry `json:"keys"`
 	Groups        []previewCatalogEntry `json:"groups"`
 	Accounts      []previewCatalogEntry `json:"accounts"`
@@ -65,13 +75,13 @@ func (f *fixture) previewUsageRoutes() map[string]previewUsageRoute {
 		var route previewUsageRoute
 		for i, entry := range f.preview.Groups {
 			if entry.Platform == provider.platform && entry.Status == "active" {
-				route.group = platform.NamedItem{ID: int64(previewGroupBase + i), Name: previewCatalogName(entry.Platform, "分组", i)}
+				route.group = platform.NamedItem{ID: int64(previewGroupBase + i), Name: previewEntryName(entry, "分组", i)}
 				break
 			}
 		}
 		for i, entry := range f.preview.Accounts {
 			if entry.Platform == provider.platform && entry.Status == "active" {
-				route.account = platform.NamedItem{ID: int64(previewAccountBase + i), Name: previewCatalogName(entry.Platform, "上游账号", i)}
+				route.account = platform.NamedItem{ID: int64(previewAccountBase + i), Name: previewEntryName(entry, "上游账号", i)}
 				break
 			}
 		}
@@ -303,12 +313,21 @@ func (f *fixture) servePreviewUsers(w http.ResponseWriter, r *http.Request, path
 	return true
 }
 
+func (f *fixture) previewUserEmail(id int64) string {
+	if f.preview != nil && id >= 1 && int(id-1) < len(f.preview.Users) {
+		if email := strings.TrimSpace(f.preview.Users[id-1].Email); email != "" {
+			return email
+		}
+	}
+	return previewEmail(id)
+}
+
 func (f *fixture) previewUser(id int64) map[string]any {
 	role := "user"
 	if id == 1 {
 		role = "admin"
 	}
-	email := previewEmail(id)
+	email := f.previewUserEmail(id)
 	name, _, _ := strings.Cut(email, "@")
 	f.previewMu.Lock()
 	groups := f.previewUserGroups[id]
@@ -347,8 +366,8 @@ func (f *fixture) previewSubscriptions() []map[string]any {
 			"id": int64(201 + i), "user_id": user, "group_id": groupID, "status": entry.Status,
 			"expires_at": expires, "created_at": "2026-10-15T08:00:00Z",
 			"daily_usage_usd": float64(i%5) * 0.8, "weekly_usage_usd": float64(i%5) * 4.2, "monthly_usage_usd": float64(i%5) * 15.5,
-			"user":  map[string]any{"id": user, "email": previewEmail(user)},
-			"group": map[string]any{"id": groupID, "name": previewCatalogName(group.Platform, "分组", index), "platform": group.Platform},
+			"user":  map[string]any{"id": user, "email": f.previewUserEmail(user)},
+			"group": map[string]any{"id": groupID, "name": previewEntryName(group, "分组", index), "platform": group.Platform},
 		})
 	}
 	return rows
@@ -385,7 +404,7 @@ func (f *fixture) previewGroups() []map[string]any {
 	rows := make([]map[string]any, 0, len(f.preview.Groups))
 	for i, entry := range f.preview.Groups {
 		id := int64(previewGroupBase + i)
-		row := sampleGroupWire(id, previewCatalogName(entry.Platform, "分组", i), entry.Platform, entry.Type)
+		row := sampleGroupWire(id, previewEntryName(entry, "分组", i), entry.Platform, entry.Type)
 		row["status"], row["description"], row["sort_order"] = entry.Status, "", i+1
 		row["is_exclusive"] = entry.Private
 		models := previewModelIDs(entry.Platform)
@@ -429,7 +448,7 @@ func (f *fixture) previewAccounts() []map[string]any {
 			}
 		}
 		row := map[string]any{
-			"id": int64(previewAccountBase + i), "name": previewCatalogName(entry.Platform, "上游账号", i), "platform": entry.Platform, "type": kind,
+			"id": int64(previewAccountBase + i), "name": previewEntryName(entry, "上游账号", i), "platform": entry.Platform, "type": kind,
 			"status": entry.Status, "schedulable": entry.Status == "active" && (i > 0 || f.scheduled.Load()), "concurrency": 5, "rate_multiplier": 1.0,
 			"group_ids": groupIDs, "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-21T00:00:00Z",
 		}

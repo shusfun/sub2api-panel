@@ -1,11 +1,7 @@
 import {useEffect, useId, useState} from "react";
-import {Boxes, Zap} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {account, accountStatsSummary} from "@/schemas";
-import {compactTokens, count, currencyMoney, smartMoney} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
-import {navigateTo} from "@/app/route";
 import {
   Button,
   ConfirmDialog,
@@ -21,20 +17,15 @@ import {
   InsetRow,
   MultiGroupSelect,
   Overlay,
-  PlanSummary,
-  PlatformBadge,
   ProxySelect,
   RefreshMorphIcon,
   Resource,
   SearchInput,
   Segmented,
-  Status,
   Switch,
-  Toolbar,
   toast,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
-import {AccountInspectorEdit} from "./account-inspector-edit";
 
 export function AccountModelsDialog({accountRow, onClose}: {accountRow?: AccountRow; onClose: () => void}) {
   const [keyword, setKeyword] = useState("");
@@ -101,73 +92,6 @@ export function AccountModelsDialog({accountRow, onClose}: {accountRow?: Account
         }
       </Resource>
     </Overlay>
-  );
-}
-
-export function AccountSummary({
-  id,
-  row,
-  revision,
-  onShowModels,
-  onSaved,
-}: {
-  id: number;
-  row?: AccountRow;
-  revision: number;
-  onShowModels: (acc: AccountRow) => void;
-  onSaved: () => void;
-}) {
-  const detail = useResource(() => api(`/admin/accounts/${id}`, account), `acc-detail-${id}`, true, revision);
-  const stats7d = useResource(() => api(`/admin/accounts/${id}/stats?days=7`, accountStatsSummary), `acc-sum-7d-${id}`, true, revision);
-  return (
-    <Resource state={detail}>
-      {value => {
-        const bal = value.balance ?? row?.balance;
-        return (
-          <>
-            <InsetGroup title="身份与路由">
-              <InsetRow label="平台与接入方式"><PlatformBadge platform={value.platform} type={value.type} /></InsetRow>
-              <InsetRow label="状态"><Status value={value.status} /></InsetRow>
-              <InsetRow label="并发"><span className="weir-digits">{value.current_concurrency} / {value.concurrency || "不限"}</span></InsetRow>
-              <InsetRow label="优先级 / 倍率"><span className="weir-digits">{value.priority} · {value.rate_multiplier}×</span></InsetRow>
-              <InsetRow label="所属分组"><PlanSummary label="分组" items={value.groups} empty="未绑组" /></InsetRow>
-              {bal && (
-                <InsetRow label="渠道余额">
-                  <span className="weir-digits">
-                    {bal.balances && bal.balances.length > 1
-                      ? bal.balances.map(b => currencyMoney(b.balance, b.currency)).join(" · ")
-                      : currencyMoney(bal.balance, bal.currency)}
-                  </span>
-                </InsetRow>
-              )}
-            </InsetGroup>
-            <InsetGroup title="消耗摘要">
-              {row?.today_cost !== undefined && (
-                <InsetRow label="今日调用">
-                  <span className="weir-digits">
-                    {count.format(row.today_requests ?? 0)} 次 · {compactTokens(row.today_tokens)} Token · {smartMoney(row.today_cost)}
-                  </span>
-                </InsetRow>
-              )}
-              {stats7d?.value && (
-                <InsetRow label="近 7 天调用">
-                  <span className="weir-digits">
-                    {count.format(stats7d.value.summary.total_requests)} 次 · {compactTokens(stats7d.value.summary.total_tokens)} Token · {smartMoney(stats7d.value.summary.total_cost)}
-                  </span>
-                </InsetRow>
-              )}
-            </InsetGroup>
-            <AccountInspectorEdit acc={value} revision={revision} onSaved={onSaved} />
-            <Toolbar>
-              <Button size="sm" onClick={() => navigateTo("accounts", {detail: id})}><Zap aria-hidden />深测与高级配置</Button>
-              <Button size="sm" variant="outline" onClick={() => onShowModels(value)}><Boxes aria-hidden />可用模型</Button>
-              <Button variant="link" onClick={() => navigateTo("usage", {account: id})}>查看用量</Button>
-              <Button variant="link" onClick={() => navigateTo("ops", {tab: "errors", account_id: id})}>排查报错</Button>
-            </Toolbar>
-          </>
-        );
-      }}
-    </Resource>
   );
 }
 

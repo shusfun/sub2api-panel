@@ -9,12 +9,13 @@ import {empty, grantSchema, keyGroup, keyRow, subscriptions, usageSummary, type 
 import {navigateTo} from "@/app/route";
 import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, ErrorLine, FilterBar,
-  FilterSlot, Form, InlineStack, Input, Inspector, MenuItem, MeterBar, MetricStrip, MoreActions,
+  FilterSlot, Form, InlineStack, Input, Inspector, KpiStrip, MenuItem, MeterBar, MoreActions,
   Overlay, PlanIdentity, PlanSummary, QuickPills, RefreshButton, RemoteTable, RowActions,
-  SearchInput, SecretRevealDialog, Select, Status, Switch, WorkspaceContent, WorkspaceStage, toast,
+  SearchInput, SecretRevealDialog, Segmented, Select, Status, Switch, WorkspaceContent, WorkspaceStage, toast,
   type Column,
 } from "@/ui";
 import {CreateKeyDialog, EditKeyBatch, SubAdminCodeBox} from "./key-dialogs";
+import {KeyCard} from "./key-card";
 import {KeyInspectorForm} from "./key-inspector";
 
 const balanceSchema = z.object({balance: z.number().nullable()});
@@ -27,6 +28,7 @@ type KeyClient = "magpie" | "ccswitch";
 
 export function KeysWorkspace({config, admin, queryString = ""}: {config: Config; admin: boolean; queryString?: string}) {
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
@@ -100,11 +102,18 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
   const columns: Column<KeyItem>[] = [
     {
       id: "name",
-      title: "密钥名称",
+      title: "密钥名称与复制",
       render: row => (
         <div>
           <strong>{row.name}</strong>
-          <div className="muted code-mono text-fine">{row.masked}</div>
+          <div className="key-masked-pill" onClick={e => e.stopPropagation()}>
+            <span className="code-mono text-fine">{row.masked}</span>
+            <CopyButton
+              label={`复制 ${row.name}`}
+              getText={async () => (await api(`/keys/${row.id}/secret`, keySecretSchema)).key}
+              onCopied={() => toast(`已复制密钥「${row.name}」`)}
+            />
+          </div>
         </div>
       ),
     },
@@ -188,11 +197,13 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
       align: "end",
       render: row => (
         <RowActions>
-          <CopyButton
-            label={`复制 ${row.name}`}
-            getText={async () => (await api(`/keys/${row.id}/secret`, keySecretSchema)).key}
-            onCopied={() => toast(`已复制密钥「${row.name}」`)}
-          />
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => navigateTo("usage", {user: admin ? "self" : undefined, key: row.id})}
+          >
+            <Activity aria-hidden />用量
+          </Button>
           <MoreActions
             label={row.name + " 的更多操作"}
             busy={clientAction.busy}
@@ -200,7 +211,6 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
           >
             <MenuItem onSelect={() => void transferKey(row, "magpie")}>导入到 Magpie</MenuItem>
             <MenuItem onSelect={() => void transferKey(row, "ccswitch")}>导入到 CC Switch</MenuItem>
-            <MenuItem onSelect={() => navigateTo("usage", {user: admin ? "self" : undefined, key: row.id})}><Activity aria-hidden />查看用量</MenuItem>
             <MenuItem tone="bad" onSelect={() => { deleteAction.clearError(); setDeleting(row); }}><Trash2 aria-hidden />删除密钥</MenuItem>
           </MoreActions>
         </RowActions>
@@ -243,32 +253,40 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
         </Inspector>
       }
     >
-      <MetricStrip
-        flush
-        items={[
-          {id: "balance", label: "个人可用余额", value: balance?.value ? money(balance.value.balance) : null, tone: "ok"},
-          {
-            id: "cost7d",
-            label: "近 7 天个人扣费",
-            value: recent ? smartMoney(recent.totals.actual_cost) : null,
-            spark: (recent?.days ?? []).map(d => d.actual_cost),
-            tone: "accent",
-            onClick: () => navigateTo("usage", admin ? {user: "self"} : undefined),
-          },
-          {
-            id: "req7d",
-            label: "近 7 天请求 / Token",
-            value: recent ? count.format(recent.totals.requests) : null,
-            hint: recent ? `${compact.format(total7dTokens)} Tokens` : undefined,
-          },
-          {
-            id: "subs",
-            label: "我的有效订阅",
-            value: plans?.value ? `${activePlans.length} 个` : null,
-            hint: activePlans[0] ? `${activePlans[0].group} · ${relativeUntil(activePlans[0].expires_at)}` : "暂无订阅",
-          },
-        ]}
-        trailing={
+      <WorkspaceContent>
+        <KpiStrip
+          items={[
+            {id: "balance", label: "个人可用余额", value: balance?.value ? money(balance.value.balance) : "—", tone: "ok"},
+            {
+              id: "cost7d",
+              label: "近 7 天个人扣费",
+              value: recent ? smartMoney(recent.totals.actual_cost) : "—",
+              delta: recent ? `${count.format(recent.totals.requests)} 次请求 · ${compact.format(total7dTokens)} Tok` : undefined,
+              spark: (recent?.days ?? []).map(d => d.actual_cost),
+              tone: "violet",
+              onClick: () => navigateTo("usage", admin ? {user: "self"} : undefined),
+              actionLabel: "查看明细",
+            },
+            {
+              id: "subs",
+              label: "有效订阅",
+              value: plans?.value ? `${activePlans.length} 个` : "—",
+              delta: activePlans[0] ? `${activePlans[0].group} · ${relativeUntil(activePlans[0].expires_at)}` : "按量计费",
+              tone: "cyan",
+            },
+          ]}
+        />
+
+        <div className="key-gateway-bar">
+          <div className="key-gateway-url">
+            <Badge variant="soft" tone="info">API 接入地址</Badge>
+            <span className="code-mono">{config.api_base_url || config.official}</span>
+            <CopyButton
+              label="复制 API 接入地址"
+              value={config.api_base_url || config.official}
+              onCopied={() => toast("已复制 API 接入地址")}
+            />
+          </div>
           <Form
             busy={redeemAction.busy}
             onSubmit={() => void redeemAction.run(async () => {
@@ -278,14 +296,14 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
               refresh();
             })}
           >
-            <InlineStack>
+            <InlineStack density="compact" wrap>
               <Input required maxLength={128} placeholder="输入兑换码充值…" aria-label="兑换码" value={redeemCode} onChange={e => setRedeemCode(e.target.value)} />
-              <Button type="submit" variant="outline" busy={redeemAction.busy}><Wallet aria-hidden />兑换</Button>
-              <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>兑换历史</Button>
+              <Button type="submit" size="sm" variant="outline" busy={redeemAction.busy}><Wallet aria-hidden />兑换</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={() => setHistoryOpen(true)}>兑换历史</Button>
             </InlineStack>
           </Form>
-        }
-      />
+        </div>
+      </WorkspaceContent>
 
       {historyOpen && (
         <Overlay open title="兑换历史" onClose={() => setHistoryOpen(false)}>
@@ -324,6 +342,12 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
             </Select>
           </FilterSlot>
           <div className="obs-filter-spacer">
+            <Segmented
+              label="密钥视图切换"
+              value={viewMode}
+              options={[["cards", "卡片"], ["table", "表格"]] as const}
+              onChange={setViewMode}
+            />
             {config.affiliate && (
               <Button
                 variant="outline"
@@ -343,13 +367,12 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
           </div>
         </div>
         <ErrorLine value={redeemAction.error || toggleAction.error || clientAction.error || referralAction.error || deleteAction.error} />
-        <InlineStack wrap>
-          {(config.api_base_url || config.official) && (
-            <CopyValue label="API 接入地址" value={config.api_base_url || config.official} />
-          )}
-          {config.custom_endpoints.map(endpoint => <CopyValue key={endpoint.endpoint} label={endpoint.name} value={endpoint.endpoint} />)}
-          {referral && <CopyValue label="专属邀请注册链接" value={referral} />}
-        </InlineStack>
+        {(config.custom_endpoints.length > 0 || referral) && (
+          <InlineStack wrap>
+            {config.custom_endpoints.map(endpoint => <CopyValue key={endpoint.endpoint} label={endpoint.name} value={endpoint.endpoint} />)}
+            {referral && <CopyValue label="专属邀请注册链接" value={referral} />}
+          </InlineStack>
+        )}
       </FilterBar>
 
       <SecretRevealDialog open={Boolean(secret)} title="API Key 已创建" label="API Key" value={secret} onClose={() => setSecret("")} />
@@ -418,6 +441,30 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
               if (updated) setInspected(updated);
             }
           }}
+          renderItems={viewMode === "cards" ? rows => (
+            <WorkspaceContent>
+              <div className="key-card-grid">
+                {rows.map(row => (
+                  <KeyCard
+                    key={row.id}
+                    row={row}
+                    group={groups?.value?.find(item => item.id === row.group_id)}
+                    admin={admin}
+                    toggleBusy={toggleAction.busy}
+                    clientBusy={clientAction.busy}
+                    deletionTrigger={deletionTrigger}
+                    onToggle={checked => void toggleAction.run(async () => {
+                      await api(`/keys/${row.id}`, empty, "PUT", {status: checked ? "active" : "inactive"});
+                      refresh();
+                    })}
+                    onInspect={() => setInspected(row)}
+                    onTransfer={client => void transferKey(row, client)}
+                    onDelete={() => { deleteAction.clearError(); setDeleting(row); }}
+                  />
+                ))}
+              </div>
+            </WorkspaceContent>
+          ) : undefined}
           empty={
             <EmptyState
               title="还没有 API Key"

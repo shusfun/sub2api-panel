@@ -11,10 +11,18 @@ const (
 	Label = "patrol_policy"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldName holds the string denoting the name field in the database.
+	FieldName = "name"
+	// FieldTargetType holds the string denoting the target_type field in the database.
+	FieldTargetType = "target_type"
 	// FieldGroupID holds the string denoting the group_id field in the database.
 	FieldGroupID = "group_id"
 	// FieldGroupName holds the string denoting the group_name field in the database.
 	FieldGroupName = "group_name"
+	// FieldAccountID holds the string denoting the account_id field in the database.
+	FieldAccountID = "account_id"
+	// FieldAccountName holds the string denoting the account_name field in the database.
+	FieldAccountName = "account_name"
 	// FieldPlatform holds the string denoting the platform field in the database.
 	FieldPlatform = "platform"
 	// FieldRateMultiplier holds the string denoting the rate_multiplier field in the database.
@@ -23,6 +31,8 @@ const (
 	FieldEnabled = "enabled"
 	// FieldPublicVisible holds the string denoting the public_visible field in the database.
 	FieldPublicVisible = "public_visible"
+	// FieldActiveOnly holds the string denoting the active_only field in the database.
+	FieldActiveOnly = "active_only"
 	// FieldEngine holds the string denoting the engine field in the database.
 	FieldEngine = "engine"
 	// FieldTemplateID holds the string denoting the template_id field in the database.
@@ -66,12 +76,17 @@ const (
 // Columns holds all SQL columns for patrolpolicy fields.
 var Columns = []string{
 	FieldID,
+	FieldName,
+	FieldTargetType,
 	FieldGroupID,
 	FieldGroupName,
+	FieldAccountID,
+	FieldAccountName,
 	FieldPlatform,
 	FieldRateMultiplier,
 	FieldEnabled,
 	FieldPublicVisible,
+	FieldActiveOnly,
 	FieldEngine,
 	FieldTemplateID,
 	FieldModel,
@@ -103,10 +118,22 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// DefaultName holds the default value on creation for the "name" field.
+	DefaultName string
+	// DefaultTargetType holds the default value on creation for the "target_type" field.
+	DefaultTargetType string
+	// DefaultGroupID holds the default value on creation for the "group_id" field.
+	DefaultGroupID int64
 	// GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
 	GroupIDValidator func(int64) error
 	// DefaultGroupName holds the default value on creation for the "group_name" field.
 	DefaultGroupName string
+	// DefaultAccountID holds the default value on creation for the "account_id" field.
+	DefaultAccountID int64
+	// AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	AccountIDValidator func(int64) error
+	// DefaultAccountName holds the default value on creation for the "account_name" field.
+	DefaultAccountName string
 	// DefaultPlatform holds the default value on creation for the "platform" field.
 	DefaultPlatform string
 	// DefaultRateMultiplier holds the default value on creation for the "rate_multiplier" field.
@@ -115,6 +142,8 @@ var (
 	DefaultEnabled bool
 	// DefaultPublicVisible holds the default value on creation for the "public_visible" field.
 	DefaultPublicVisible bool
+	// DefaultActiveOnly holds the default value on creation for the "active_only" field.
+	DefaultActiveOnly bool
 	// DefaultEngine holds the default value on creation for the "engine" field.
 	DefaultEngine string
 	// DefaultModel holds the default value on creation for the "model" field.
@@ -177,6 +206,16 @@ func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
 }
 
+// ByName orders the results by the name field.
+func ByName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldName, opts...).ToFunc()
+}
+
+// ByTargetType orders the results by the target_type field.
+func ByTargetType(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldTargetType, opts...).ToFunc()
+}
+
 // ByGroupID orders the results by the group_id field.
 func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupID, opts...).ToFunc()
@@ -185,6 +224,16 @@ func ByGroupID(opts ...sql.OrderTermOption) OrderOption {
 // ByGroupName orders the results by the group_name field.
 func ByGroupName(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldGroupName, opts...).ToFunc()
+}
+
+// ByAccountID orders the results by the account_id field.
+func ByAccountID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAccountID, opts...).ToFunc()
+}
+
+// ByAccountName orders the results by the account_name field.
+func ByAccountName(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldAccountName, opts...).ToFunc()
 }
 
 // ByPlatform orders the results by the platform field.
@@ -205,6 +254,11 @@ func ByEnabled(opts ...sql.OrderTermOption) OrderOption {
 // ByPublicVisible orders the results by the public_visible field.
 func ByPublicVisible(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldPublicVisible, opts...).ToFunc()
+}
+
+// ByActiveOnly orders the results by the active_only field.
+func ByActiveOnly(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldActiveOnly, opts...).ToFunc()
 }
 
 // ByEngine orders the results by the engine field.

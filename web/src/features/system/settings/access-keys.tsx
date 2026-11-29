@@ -5,8 +5,8 @@ import {empty} from "@/schemas";
 import {dateTimeInputValue} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  AccessRuleBuilder, Button, ErrorLine, Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow,
-  MaskedSecret, Overlay, PermissionPicker, Resource, SecretRevealDialog, Status, StepUpDialog, Switch, TagInput, toast,
+  AccessRuleBuilder, Button, DatePicker, ErrorLine, Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow,
+  MaskedSecret, Overlay, PermissionPicker, Resource, SecretRevealDialog, Status, StepUpDialog, Switch, TagInput, expiryDateTimePresets, toast,
   type PermissionEntry, type ScopedAccessRule,
 } from "@/ui";
 
@@ -202,7 +202,7 @@ function AccessKeyEditor({
         <FormGrid>
           <Field label="名称" name="name"><Input name="name" required maxLength={100} defaultValue={value?.name} /></Field>
           <Field label="到期时间" name="expires_at" hint="留空长期有效">
-            <Input type="datetime-local" step={1} name="expires_at" defaultValue={dateTimeInputValue(value?.expires_at)} />
+            <DatePicker mode="datetime" withSeconds name="expires_at" defaultValue={dateTimeInputValue(value?.expires_at)} presets={expiryDateTimePresets} />
           </Field>
         </FormGrid>
         <Field label="备注" name="description"><Input name="description" maxLength={255} defaultValue={value?.description} /></Field>

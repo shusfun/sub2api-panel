@@ -4,7 +4,6 @@ import {navigatePath} from "@/lib/navigation";
 import {Button} from "../primitives/button";
 import {IdentityBadge} from "../domain/identity-badge";
 import {Menu, MenuItem, MenuSeparator} from "./menu";
-import {ThemeControl} from "./appearance";
 
 export type AccountMenuLink = {
   id: string;
@@ -53,11 +52,6 @@ export function AccountMenu({
             </MenuItem>
           );
         })}
-        <MenuSeparator />
-        <div className="weir-account-row">
-          <span>主题</span>
-          <ThemeControl />
-        </div>
         <MenuSeparator />
         {onOpenPublicHome && <MenuItem onSelect={onOpenPublicHome}><Compass aria-hidden />站点首页</MenuItem>}
         <MenuItem onSelect={onLogout}><LogOut aria-hidden />退出登录</MenuItem>

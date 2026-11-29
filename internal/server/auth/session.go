@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platformcfg"
 	"sub2api-panel/internal/server/core"
 )
 
@@ -43,9 +44,11 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request, a core.Ses
 	platform.WriteJSON(w, 200, struct {
 		Admin         bool   `json:"admin"`
 		CSRF          string `json:"csrf"`
+		Email         string `json:"email,omitempty"`
+		Username      string `json:"username,omitempty"`
 		StepUpEnabled bool   `json:"step_up_enabled"`
 		TOTPEnabled   bool   `json:"totp_enabled"`
-	}{a.User.Role == "admin", a.Local.CSRF, stepUp, totp})
+	}{a.User.Role == "admin", a.Local.CSRF, a.User.Email, a.User.Username, stepUp, totp})
 	return nil
 }
 
@@ -192,6 +195,7 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		PatrolHomeVisible bool                    `json:"patrol_home_visible"`
 		PatrolUserVisible bool                    `json:"patrol_user_visible"`
 		GuestProbeEnabled bool                    `json:"guest_probe_enabled"`
+		Platforms         []platformcfg.Spec      `json:"platforms,omitempty"`
 		DevAccounts       []core.DevLoginAccount  `json:"dev_accounts,omitempty"`
 	}{
 		Official:          h.s.Official,
@@ -231,6 +235,7 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		PatrolHomeVisible: patrolHome,
 		PatrolUserVisible: patrolUser,
 		GuestProbeEnabled: guestProbe,
+		Platforms:         h.s.EnsurePlatforms().List(),
 		DevAccounts:       h.s.DevAccounts,
 	})
 	return nil

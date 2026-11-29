@@ -48,6 +48,7 @@ func (h *handler) accountActivityPage(r *http.Request, token string) (platform.P
 	items := rows[start:end]
 	h.withDayStats(ctx, token, items)
 	h.applyBalanceSnapshots(items)
+	h.applyAccountLinks(ctx, items)
 	return platform.PageResult[AccountAdminView]{Items: items, More: end < len(rows), Pages: (len(rows) + platform.PageSize - 1) / platform.PageSize}, nil
 }
 

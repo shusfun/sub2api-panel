@@ -96,6 +96,38 @@ export function canRefreshBalance(row: AccountRow) {
   return row.type === "apikey" && balancePlatforms.has(row.platform);
 }
 
+function parseHttpUrl(raw?: string | null): URL | null {
+  const text = (raw ?? "").trim();
+  if (!text) return null;
+  const candidate = text.split(/\s+/)[0];
+  if (!/^https?:\/\//i.test(candidate)) return null;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function resolveAccountJumpURL(row: Pick<AccountRow, "name" | "base_url" | "console_url">): string | null {
+  const custom = (row.console_url ?? "").trim();
+  const baseParsed = parseHttpUrl(row.base_url);
+  const nameParsed = parseHttpUrl(row.name);
+  const origin = baseParsed?.origin ?? nameParsed?.origin ?? null;
+
+  if (custom) {
+    if (custom.startsWith("/")) {
+      return origin ? `${origin}${custom}` : null;
+    }
+    const parsedCustom = parseHttpUrl(custom);
+    return parsedCustom ? parsedCustom.toString() : null;
+  }
+  if (baseParsed) return `${baseParsed.origin}/`;
+  if (nameParsed) return nameParsed.toString();
+  return null;
+}
+
 export function buildQuotaMeters(row: AccountRow, quota: QuotaInfo | undefined, display: QuotaDisplay) {
   const rawWindows: {label: string; used: number | null; reset?: string | null}[] = [
     {

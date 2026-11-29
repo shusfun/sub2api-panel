@@ -1,10 +1,11 @@
 import { memo,useMemo,useState } from "react";
 import {compact, count, rate, smartMoney} from "@/lib/format";
 import {DonutChart, EmptyState, MetricTrend, Panel, RankedBarList, Segmented, useChartPalette, type HeroChartTab} from "@/ui";
-import type {UsageData, UsageBucket, ModelUsage} from "./index";
+import type {UsageData, UsageBucket, ModelUsage, UserUsage} from "./index";
 
 const metrics = [["actual_cost", "按扣费"], ["total_tokens", "按 Token"], ["requests", "按请求数"]] as const;
 const other = "其他模型";
+const otherUsers = "其他用户";
 type Metric = (typeof metrics)[number][0];
 
 const formatCount = (value: number) => compact.format(value);
@@ -99,7 +100,7 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
         categories,
         format: formatRate,
         onPointClick: clickBucket,
-        series: [{name: "缓存命中率", values: buckets.map(b => (b.pending ? null : cacheRate(b))), color: palette.c4, kind: "area"}],
+        series: [{name: "缓存命中率", values: buckets.map(b => (b.pending ? null : cacheRate(b))), color: palette.c4, kind: "area", connectNulls: true}],
       },
     ];
   }, [buckets, categories, hit, hourly, onBucket, palette, totals]);
@@ -205,6 +206,83 @@ export const UsageModels = memo(function UsageModels({
       {analysis.unavailable ? <Panel title="模型时间趋势"><EmptyState title="暂时读不到分模型时段分布" /></Panel> :
         <MetricTrend metric={modelTrend} group={group} emptyTitle={syncing ? "正在同步模型样本" : "当前时间窗口暂无分模型样本"}
           extra={syncing && <span className="muted text-fine">同步中 {analysis.ready_days}/{analysis.total_days} 天</span>} />}
+    </div>
+  );
+});
+
+export const UsageUsers = memo(function UsageUsers({
+  ranking,
+  scoped,
+  onUser,
+}: {
+  ranking: UserUsage[];
+  scoped: boolean;
+  onUser: (userID: number) => void;
+}) {
+  const [metric, setMetric] = useState<Metric>("actual_cost");
+  const palette = useChartPalette();
+  const format = metric === "actual_cost" ? smartMoney : formatCount;
+
+  const ranked = useMemo(
+    () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.user_id - b.user_id),
+    [metric, ranking],
+  );
+  const first = ranked.slice(0, 6);
+  const rest = ranked.slice(6).reduce((sum, row) => sum + row[metric], 0);
+  const restRequests = ranked.slice(6).reduce((sum, row) => sum + row.requests, 0);
+  const colors = [palette.c1, palette.c3, palette.c6, palette.c4, palette.c2, palette.c5];
+  const colorIndex = new Map([...ranking].sort((a, b) => a.user_id - b.user_id).map((row, index) => [row.user_id, index]));
+
+  const slices = first.map(row => ({
+    id: String(row.user_id),
+    userID: row.user_id,
+    name: row.email,
+    value: row[metric],
+    requests: row.requests,
+    color: colors[(colorIndex.get(row.user_id) ?? 0) % colors.length],
+  }));
+  if (rest > 0) {
+    slices.push({id: "__other_users__", userID: 0, name: otherUsers, value: rest, requests: restRequests, color: palette.axis});
+  }
+  const subtitle = scoped ? "当前时段全站排行，点击可下钻单用户" : "点击用户可下钻查看其模型与明细";
+
+  return (
+    <div className="split-grid-2">
+      <Panel
+        title="用户消耗排行"
+        subtitle={subtitle}
+        actions={<Segmented label="用户排行口径" options={metrics} value={metric} onChange={setMetric} />}
+      >
+        <RankedBarList
+          emptyTitle="当前时间窗口暂无用户消耗"
+          items={slices.map(item => ({
+            id: item.id,
+            label: item.name,
+            value: item.value,
+            formatted: format(item.value),
+            sub: item.requests > 0 ? `${count.format(item.requests)} 次` : undefined,
+            color: item.color,
+            onClick: item.userID > 0 ? () => onUser(item.userID) : undefined,
+          }))}
+        />
+      </Panel>
+
+      <Panel title="用户消耗占比" subtitle={scoped ? "当前时段全站占比" : undefined}>
+        {slices.some(item => item.value > 0) ? (
+          <DonutChart
+            ariaLabel="用户消耗占比"
+            formatShare={formatRate}
+            slices={slices.map(item => ({
+              label: item.name,
+              value: item.value,
+              color: item.color,
+              onSelect: item.userID > 0 ? () => onUser(item.userID) : undefined,
+            }))}
+          />
+        ) : (
+          <EmptyState title="暂无用户占比" />
+        )}
+      </Panel>
     </div>
   );
 });

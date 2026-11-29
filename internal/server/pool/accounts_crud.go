@@ -61,6 +61,7 @@ func (h *handler) registerAccountRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/reset-quota", true, h.accountAction("reset-quota"))
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/refresh", true, h.refreshAdminAccount)
 	h.s.Route(mux, "DELETE /api/admin/accounts/{id}/temp-unschedulable", true, h.clearTempUnschedulable)
+	h.s.Route(mux, "POST /api/admin/accounts/{id}/cooldown-rules", true, h.addAccountCooldownRule)
 	h.s.Route(mux, "POST /api/admin/accounts/bulk-update", true, h.bulkUpdateAccounts)
 	h.s.Route(mux, "POST /api/admin/accounts/batch-delete", true, h.batchDeleteAccounts)
 	h.s.Route(mux, "POST /api/admin/accounts/batch-clear-error", true, h.batchAccountIDsAction("/admin/accounts/batch-clear-error"))
@@ -112,12 +113,14 @@ func (h *handler) fetchAccountPage(r *http.Request, token string) (platform.Page
 		pages := (len(all) + platform.PageSize - 1) / platform.PageSize
 		h.withDayStats(r.Context(), token, all[start:end])
 		h.applyBalanceSnapshots(all[start:end])
+		h.applyAccountLinks(r.Context(), all[start:end])
 		return platform.PageResult[AccountAdminView]{Items: all[start:end], More: end < len(all), Pages: pages}, nil
 	}
 	result, err := core.QueryPage(r.Context(), h.s.Upstream, token, "/admin/accounts", page, params, ProjectAdminAccount)
 	if err == nil {
 		h.withDayStats(r.Context(), token, result.Items)
 		h.applyBalanceSnapshots(result.Items)
+		h.applyAccountLinks(r.Context(), result.Items)
 	}
 	return result, err
 }
@@ -134,6 +137,7 @@ func (h *handler) adminAccountDetail(w http.ResponseWriter, r *http.Request, a c
 	view, err := ProjectAdminAccount(raw)
 	views := []AccountAdminView{view}
 	h.applyBalanceSnapshots(views)
+	h.applyAccountLinks(r.Context(), views)
 	return platform.Send(w, 200, views[0], err)
 }
 
@@ -142,7 +146,7 @@ func (h *handler) createAdminAccount(w http.ResponseWriter, r *http.Request, a c
 	if err != nil {
 		return err
 	}
-	body, err := input.toBody(true)
+	body, err := input.toBody(true, h.s.EnsurePlatforms().ValidAccountPlatform)
 	if err != nil {
 		return err
 	}
@@ -151,6 +155,13 @@ func (h *handler) createAdminAccount(w http.ResponseWriter, r *http.Request, a c
 		return err
 	}
 	view, err := ProjectAdminAccount(raw)
+	if err == nil && input.ConsoleURL != nil {
+		saved, saveErr := h.saveAccountLink(r.Context(), view.ID, *input.ConsoleURL)
+		if saveErr != nil {
+			return saveErr
+		}
+		view.ConsoleURL = saved
+	}
 	return platform.Send(w, 201, view, err)
 }
 
@@ -163,9 +174,22 @@ func (h *handler) updateAdminAccount(w http.ResponseWriter, r *http.Request, a c
 	if err != nil {
 		return err
 	}
-	body, err := input.toBody(false)
+	body, err := input.toBody(false, h.s.EnsurePlatforms().ValidAccountPlatform)
 	if err != nil {
 		return err
+	}
+	if len(body) == 0 && input.ConsoleURL != nil {
+		saved, saveErr := h.saveAccountLink(r.Context(), id, *input.ConsoleURL)
+		if saveErr != nil {
+			return saveErr
+		}
+		raw, getErr := platform.Upstream[AccountDetailWire](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d", id), a.Tokens.Access, "", "", nil)
+		if getErr != nil {
+			return getErr
+		}
+		view, projErr := ProjectAdminAccount(raw)
+		view.ConsoleURL = saved
+		return platform.Send(w, 200, view, projErr)
 	}
 	if len(input.Credentials) > 0 || input.Extra != nil {
 		current, err := platform.Upstream[struct {
@@ -196,6 +220,19 @@ func (h *handler) updateAdminAccount(w http.ResponseWriter, r *http.Request, a c
 		return err
 	}
 	view, err := ProjectAdminAccount(raw)
+	if err == nil {
+		if input.ConsoleURL != nil {
+			saved, saveErr := h.saveAccountLink(r.Context(), id, *input.ConsoleURL)
+			if saveErr != nil {
+				return saveErr
+			}
+			view.ConsoleURL = saved
+		} else {
+			views := []AccountAdminView{view}
+			h.applyAccountLinks(r.Context(), views)
+			view = views[0]
+		}
+	}
 	return platform.Send(w, 200, view, err)
 }
 
@@ -205,6 +242,9 @@ func (h *handler) deleteAdminAccount(w http.ResponseWriter, r *http.Request, a c
 		return err
 	}
 	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, "DELETE", fmt.Sprintf("/admin/accounts/%d", id), a.Tokens.Access, "", "", nil)
+	if err == nil {
+		h.deleteAccountLink(r.Context(), id)
+	}
 	return platform.Send(w, 200, struct{}{}, err)
 }
 

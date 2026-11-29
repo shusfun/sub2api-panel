@@ -25,6 +25,7 @@
     max-inline-size: var(--weir-table-identity);
     overflow: hidden;
     text-overflow: ellipsis;
+    box-shadow: inset -1px 0 0 var(--weir-line-soft);
   }
   .table-identity-content {
     inline-size: calc(var(--weir-table-identity) - 2 * var(--weir-table-cell-padding));
@@ -68,6 +69,7 @@
     position: sticky;
     inset-inline-end: 0;
     z-index: 1;
+    box-shadow: inset 1px 0 0 var(--weir-line-soft);
   }
   @container weir-table (max-width: 54rem) {
     [data-slot="table"] [data-hide-narrow] { display: none; }
@@ -261,6 +263,40 @@
   }
   .weir-scroll-root[data-gutter="stable"]:not([data-orientation="horizontal"]) { padding-inline-end: var(--weir-scrollbar-gutter); }
   .weir-scroll-root[data-gutter="stable"]:not([data-orientation="vertical"]) { padding-block-end: var(--weir-scrollbar-gutter); }
+
+  /* 全站原生滚动容器统一按需显现细滚动条：静止时完全透明，仅在悬停或滚动（data-scrolling）时淡入 */
+  @media (pointer: fine) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: transparent transparent;
+    }
+    *:hover,
+    *[data-scrolling] {
+      scrollbar-color: var(--weir-scroll-thumb) transparent;
+    }
+    *::-webkit-scrollbar {
+      width: var(--weir-scrollbar-size);
+      height: var(--weir-scrollbar-size);
+    }
+    *::-webkit-scrollbar-track,
+    *::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    *::-webkit-scrollbar-thumb {
+      border-radius: var(--weir-radius-full);
+      background-color: transparent;
+      border: 1px solid transparent;
+      background-clip: content-box;
+    }
+    *:hover::-webkit-scrollbar-thumb,
+    *[data-scrolling]::-webkit-scrollbar-thumb {
+      background-color: var(--weir-scroll-thumb);
+    }
+    *::-webkit-scrollbar-thumb:hover,
+    *::-webkit-scrollbar-thumb:active {
+      background-color: var(--weir-scroll-thumb-active);
+    }
+  }
 
   /* ---- 按钮与输入框尺寸：工具栏紧凑档 29；登录卡片与弹窗表单走舒展的标准档 37 ---- */
   :root { --weir-control-height: var(--weir-tap); }
@@ -514,3 +550,160 @@
   border-radius: var(--weir-radius-full);
   background: var(--weir-accent);
 }
+
+/* ---- 日期与日期时间选择器（基于 react-day-picker 样式覆写） ---- */
+.weir-date-field { min-width: 0; width: 100%; }
+.weir-date-trigger-wrap { position: relative; display: flex; align-items: center; min-width: 0; width: 100%; }
+.weir-date-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--weir-gap-5);
+  width: 100%;
+  min-width: 0;
+  height: var(--weir-control-height);
+  padding-inline: var(--weir-space-2) var(--weir-space-6);
+  border-radius: var(--weir-radius);
+  corner-shape: squircle;
+  background: var(--weir-input);
+  border: 1px solid var(--weir-input-line);
+  color: var(--weir-ink);
+  font: inherit;
+  font-size: var(--weir-text-control);
+  line-height: var(--weir-leading-control);
+  text-align: start;
+  cursor: pointer;
+  transition: border-color var(--weir-fast) var(--weir-ease), background-color var(--weir-fast) var(--weir-ease), box-shadow var(--weir-fast) var(--weir-ease);
+}
+.weir-date-trigger[data-empty] { color: var(--weir-ink-3); }
+.weir-date-trigger:hover:not(:disabled) { border-color: var(--weir-line); }
+.weir-date-trigger:focus-visible {
+  outline: none;
+  border-color: var(--weir-focus);
+  box-shadow: 0 0 0 3px var(--weir-focus-ring);
+}
+.weir-date-trigger:disabled {
+  background: var(--weir-fill-4);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.weir-date-icon { width: 15px; height: 15px; flex: none; color: var(--weir-ink-3); }
+.weir-date-value { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weir-date-clear {
+  position: absolute;
+  inset-inline-end: var(--weir-gap-3);
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--weir-radius-full);
+  background: transparent;
+  color: var(--weir-ink-3);
+  cursor: pointer;
+  transition: background-color var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease);
+}
+.weir-date-clear:hover { background: var(--weir-fill-3); color: var(--weir-ink); }
+.weir-date-clear svg { width: 13px; height: 13px; }
+
+.weir-date-popover {
+  padding: var(--weir-space-3);
+  width: auto;
+  min-width: 277px;
+  max-height: min(85dvh, 481px);
+  overflow-y: auto;
+  display: grid;
+  gap: var(--weir-space-2);
+}
+.weir-date-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-3);
+  padding-bottom: var(--weir-space-2);
+  border-bottom: 1px solid var(--weir-line-soft);
+}
+.weir-date-popover .rdp-root {
+  --rdp-accent-color: var(--weir-accent);
+  --rdp-accent-background-color: var(--weir-accent-soft);
+  --rdp-day-height: 33px;
+  --rdp-day-width: 33px;
+  --rdp-day_button-height: 31px;
+  --rdp-day_button-width: 31px;
+  --rdp-day_button-border-radius: var(--weir-radius);
+  --rdp-selected-border: 1px solid transparent;
+  --rdp-today-color: var(--weir-accent-text);
+  --rdp-outside-opacity: 0.36;
+  --rdp-disabled-opacity: 0.28;
+  --rdp-nav-height: 31px;
+  --rdp-nav_button-height: 29px;
+  --rdp-nav_button-width: 29px;
+  font-size: var(--weir-text-meta);
+  color: var(--weir-ink);
+}
+.weir-date-popover .rdp-month_caption {
+  font-size: var(--weir-text-body);
+  font-weight: var(--weir-weight-semibold);
+  color: var(--weir-ink);
+}
+.weir-date-popover .rdp-weekday {
+  font-size: var(--weir-text-fine);
+  font-weight: var(--weir-weight-medium);
+  color: var(--weir-ink-3);
+}
+.weir-date-popover .rdp-day_button {
+  font-variant-numeric: tabular-nums;
+  corner-shape: squircle;
+  transition: background-color var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease);
+}
+.weir-date-popover .rdp-day_button:hover:not(:disabled) { background: var(--weir-fill-3); }
+.weir-date-popover .rdp-selected .rdp-day_button {
+  background: var(--weir-accent);
+  color: var(--weir-accent-ink);
+  font-weight: var(--weir-weight-semibold);
+}
+.weir-date-popover .rdp-selected .rdp-day_button:hover { background: var(--weir-accent-lo); }
+.weir-date-popover .rdp-button_previous,
+.weir-date-popover .rdp-button_next {
+  border-radius: var(--weir-radius);
+  corner-shape: squircle;
+  color: var(--weir-ink-2);
+}
+.weir-date-popover .rdp-button_previous:hover,
+.weir-date-popover .rdp-button_next:hover { background: var(--weir-fill-3); color: var(--weir-ink); }
+.weir-date-popover .rdp-chevron { fill: currentColor; width: 15px; height: 15px; }
+
+.weir-date-time-row {
+  display: flex;
+  align-items: center;
+  gap: var(--weir-space-2);
+  padding-top: var(--weir-space-2);
+  border-top: 1px solid var(--weir-line-soft);
+  font-size: var(--weir-text-fine);
+  color: var(--weir-ink-2);
+}
+.weir-date-time-input {
+  margin-inline-start: auto;
+  height: var(--weir-control-height);
+  padding-inline: var(--weir-space-2);
+  border-radius: var(--weir-radius);
+  corner-shape: squircle;
+  border: 1px solid var(--weir-input-line);
+  background: var(--weir-input);
+  color: var(--weir-ink);
+  font: inherit;
+  font-size: var(--weir-text-meta);
+}
+.weir-date-time-input:focus-visible {
+  outline: none;
+  border-color: var(--weir-focus);
+  box-shadow: 0 0 0 3px var(--weir-focus-ring);
+}
+.weir-date-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--weir-space-2);
+  padding-top: var(--weir-space-2);
+  border-top: 1px solid var(--weir-line-soft);
+}
+.weir-date-foot-actions { display: inline-flex; align-items: center; gap: var(--weir-gap-3); }

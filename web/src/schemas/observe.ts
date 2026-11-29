@@ -45,6 +45,14 @@ export const usageRecord = usage.extend({
   stream: z.boolean().nullable().optional(),
 });
 
+const usageUserRank = z.object({
+  user_id: id,
+  email: z.string(),
+  requests: tokenCount,
+  total_tokens: tokenCount,
+  actual_cost: z.number().finite(),
+});
+
 export const usageSummary = z.object({
   timezone: z.string(),
   start_date: usageDate,
@@ -54,6 +62,7 @@ export const usageSummary = z.object({
   granularity: z.enum(["hour", "day"]),
   buckets: z.array(usageBucket).max(175),
   ranking: z.array(usageModel),
+  user_ranking: z.array(usageUserRank).optional(),
   model_series: z.object({
     ready_days: tokenCount,
     total_days: tokenCount,
@@ -258,6 +267,17 @@ export const opsErrorRowSchema = z.object({
   time_to_first_token_ms: z.number().nullable(),
 });
 
+export const opsErrorDetailSchema = opsErrorRowSchema.extend({
+  upstream_error_summary: z.string().optional().default(""),
+  suggested_keywords: z.array(z.string()).optional().default([]),
+});
+
+export const cooldownRuleResultSchema = z.object({
+  enabled: z.boolean(),
+  rules_count: z.number(),
+  paused: z.boolean(),
+});
+
 export const opsAlertRuleSchema = z.object({
   id: z.number().optional(),
   name: z.string(),
@@ -391,8 +411,13 @@ export const patrolBarSchema = z.object({
 });
 
 export const patrolGroupBoardSchema = z.object({
-  group_id: id,
+  policy_id: id,
+  plan_name: z.string().optional().default(""),
+  target_type: z.enum(["group", "account"]).optional().default("group"),
+  group_id: z.number().int().nonnegative(),
   group_name: z.string(),
+  account_id: z.number().int().nonnegative().optional().default(0),
+  account_name: z.string().optional().default(""),
   platform: z.string(),
   rate_multiplier: z.number(),
   engine: z.string(),
@@ -400,6 +425,7 @@ export const patrolGroupBoardSchema = z.object({
   effort: z.string().optional(),
   enabled: z.boolean(),
   public_visible: z.boolean(),
+  active_only: z.boolean().optional().default(true),
   latest_verdict: z.string(),
   healthy_rate: z.number().nullable(),
   valid_count: z.number(),
@@ -461,12 +487,18 @@ export const patrolRunDetailSchema = z.object({
 });
 
 export const patrolPolicySchema = z.object({
-  group_id: id,
+  id,
+  name: z.string().optional().default(""),
+  target_type: z.enum(["group", "account"]).optional().default("group"),
+  group_id: z.number().int().nonnegative(),
   group_name: z.string(),
+  account_id: z.number().int().nonnegative().optional().default(0),
+  account_name: z.string().optional().default(""),
   platform: z.string(),
   rate_multiplier: z.number(),
   enabled: z.boolean(),
   public_visible: z.boolean(),
+  active_only: z.boolean().optional().default(true),
   engine: z.string(),
   template_id: z.number().nullable().optional(),
   model: z.string(),

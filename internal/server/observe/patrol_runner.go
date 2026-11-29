@@ -58,7 +58,13 @@ func runDuePatrols(ctx context.Context, s *core.Server) {
 
 func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPolicy, manual bool, adminToken string) (*ent.PatrolRun, error) {
 	now := time.Now()
-	activeUsers, winReqs := ObserveGroupTraffic(ctx, s, pol.GroupID, pol.WindowMinutes)
+	var activeUsers int
+	var winReqs int64
+	if pol.TargetType == "account" {
+		activeUsers, winReqs = ObserveAccountTraffic(ctx, s, pol.AccountID, pol.WindowMinutes)
+	} else {
+		activeUsers, winReqs = ObserveGroupTraffic(ctx, s, pol.GroupID, pol.WindowMinutes)
+	}
 
 	if !manual {
 		// 1. 单日 Token 与美分预算熔断检查
@@ -66,7 +72,7 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 		nowLocal := now.In(loc)
 		dayStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
 		todayRuns, _ := s.Database.PatrolRun.Query().
-			Where(patrolrun.GroupIDEQ(pol.GroupID), patrolrun.CreatedAtGTE(dayStart)).
+			Where(patrolrun.PolicyIDEQ(pol.ID), patrolrun.CreatedAtGTE(dayStart)).
 			All(ctx)
 		var usedTokens, usedMicros int64
 		for _, r := range todayRuns {
@@ -78,8 +84,11 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 			nextDay := dayStart.AddDate(0, 0, 1).Unix()
 			_, _ = pol.Update().SetNextCheckAt(nextDay).Save(ctx)
 			return s.Database.PatrolRun.Create().
+				SetPolicyID(pol.ID).
 				SetGroupID(pol.GroupID).
 				SetGroupName(pol.GroupName).
+				SetAccountID(pol.AccountID).
+				SetAccountName(pol.AccountName).
 				SetTrigger("budget_fuse").
 				SetVerdict("skipped_idle").
 				SetEngine(pol.Engine).
@@ -91,20 +100,27 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 				Save(ctx)
 		}
 
-		// 2. 低峰活跃用户数门控（0 Token 消耗）
-		if activeUsers < pol.MinActiveUsers && winReqs < int64(pol.MinWindowRequests) {
+		// 2. 在用门控检查（仅在开启 active_only 时按活跃度/请求量决定是否免检）
+		if pol.ActiveOnly && activeUsers < pol.MinActiveUsers && winReqs < int64(pol.MinWindowRequests) {
 			nextAt := now.Unix() + int64(pol.IntervalMinutes)*60
 			_, _ = pol.Update().SetNextCheckAt(nextAt).Save(ctx)
+			idleReason := fmt.Sprintf("近 %d 分钟仅 %d 名活跃用户（阈值 %d），自动静默免检省 Token", pol.WindowMinutes, activeUsers, pol.MinActiveUsers)
+			if pol.TargetType == "account" {
+				idleReason = fmt.Sprintf("该上游账号近 %d 分钟仅 %d 次调用（阈值 %d），未使用自动免检", pol.WindowMinutes, winReqs, pol.MinWindowRequests)
+			}
 			return s.Database.PatrolRun.Create().
+				SetPolicyID(pol.ID).
 				SetGroupID(pol.GroupID).
 				SetGroupName(pol.GroupName).
+				SetAccountID(pol.AccountID).
+				SetAccountName(pol.AccountName).
 				SetTrigger("idle_skip").
 				SetVerdict("skipped_idle").
 				SetEngine(pol.Engine).
 				SetModel(pol.Model).
 				SetActiveUsers(activeUsers).
 				SetWindowRequests(winReqs).
-				SetSummary(fmt.Sprintf("近 %d 分钟仅 %d 名活跃用户（阈值 %d），自动静默免检省 Token", pol.WindowMinutes, activeUsers, pol.MinActiveUsers)).
+				SetSummary(idleReason).
 				SetCreatedAt(now).
 				Save(ctx)
 		}
@@ -114,7 +130,11 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 	cleanup := func() {}
 	if apiKey == "" && adminToken != "" {
 		var kErr error
-		apiKey, _, cleanup, kErr = mintGroupProbeKey(ctx, s, adminToken, pol.GroupID, 5*time.Minute)
+		if pol.TargetType == "account" {
+			_, apiKey, _, cleanup, kErr = mintAccountSandbox(ctx, s, adminToken, pol.AccountID, 5*time.Minute)
+		} else {
+			apiKey, _, cleanup, kErr = mintGroupProbeKey(ctx, s, adminToken, pol.GroupID, 5*time.Minute)
+		}
 		if kErr != nil {
 			return nil, kErr
 		}
@@ -170,8 +190,11 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 	_, _ = pol.Update().SetNextCheckAt(now.Unix() + int64(nextInterval)*60).Save(ctx)
 
 	return s.Database.PatrolRun.Create().
+		SetPolicyID(pol.ID).
 		SetGroupID(pol.GroupID).
 		SetGroupName(pol.GroupName).
+		SetAccountID(pol.AccountID).
+		SetAccountName(pol.AccountName).
 		SetTrigger(trigger).
 		SetVerdict(report.Verdict).
 		SetEngine(pol.Engine).

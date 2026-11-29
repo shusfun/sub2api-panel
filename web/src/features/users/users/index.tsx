@@ -21,7 +21,7 @@ import {UserDetailWorkspace} from "./user-detail-workspace";
 export type UserItem = z.infer<typeof userRow>;
 export type SubRow = z.infer<typeof adminSubscriptionRow>;
 
-export function UsersWorkspace({queryString = ""}: {queryString?: string}) {
+export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {queryString?: string; affiliateEnabled?: boolean}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -64,6 +64,7 @@ export function UsersWorkspace({queryString = ""}: {queryString?: string}) {
       <UserDetailWorkspace
         userID={standaloneID}
         initialTab={initial.get("tab") ?? undefined}
+        affiliateEnabled={affiliateEnabled}
         onBack={() => navigateTo("users")}
       />
     );

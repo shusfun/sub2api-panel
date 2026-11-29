@@ -6,7 +6,7 @@ import {Brand} from "@/app/appearance";
 import {count, date, money} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {navigatePublic} from "@/app/route";
-import {Button, DataTable, ErrorLine, Field, Form, FormGrid, Input, InsetGroup, InsetRow, PasswordInput, Stack, StageCard, Status, type Column} from "@/ui";
+import {Button, DataTable, DatePicker, ErrorLine, Field, Form, FormGrid, InsetGroup, InsetRow, PasswordInput, Stack, StageCard, Status, rangeEndPresets, rangeStartPresets, type Column} from "@/ui";
 
 const totals = z.object({requests: z.number(), total_tokens: z.number(), actual_cost: z.number()});
 const limit = z.object({used: z.number(), limit: z.number()});
@@ -78,8 +78,8 @@ export function PublicKeyUsage({config}: {config: Config}) {
           <PasswordInput name="key" toggleLabel="API 密钥" required maxLength={512} autoComplete="off" />
         </Field>
         <FormGrid>
-          <Field label="统计开始日期"><Input type="date" name="start_date" /></Field>
-          <Field label="统计结束日期"><Input type="date" name="end_date" /></Field>
+          <Field label="统计开始日期"><DatePicker name="start_date" presets={rangeStartPresets} /></Field>
+          <Field label="统计结束日期"><DatePicker name="end_date" presets={rangeEndPresets} /></Field>
         </FormGrid>
         <ErrorLine value={action.error} />
         <Button busy={action.busy} type="submit">查询用量</Button>

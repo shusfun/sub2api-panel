@@ -16,10 +16,18 @@ type PatrolPolicy struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
+	// Name holds the value of the "name" field.
+	Name string `json:"name,omitempty"`
+	// TargetType holds the value of the "target_type" field.
+	TargetType string `json:"target_type,omitempty"`
 	// GroupID holds the value of the "group_id" field.
 	GroupID int64 `json:"group_id,omitempty"`
 	// GroupName holds the value of the "group_name" field.
 	GroupName string `json:"group_name,omitempty"`
+	// AccountID holds the value of the "account_id" field.
+	AccountID int64 `json:"account_id,omitempty"`
+	// AccountName holds the value of the "account_name" field.
+	AccountName string `json:"account_name,omitempty"`
 	// Platform holds the value of the "platform" field.
 	Platform string `json:"platform,omitempty"`
 	// RateMultiplier holds the value of the "rate_multiplier" field.
@@ -28,6 +36,8 @@ type PatrolPolicy struct {
 	Enabled bool `json:"enabled,omitempty"`
 	// PublicVisible holds the value of the "public_visible" field.
 	PublicVisible bool `json:"public_visible,omitempty"`
+	// ActiveOnly holds the value of the "active_only" field.
+	ActiveOnly bool `json:"active_only,omitempty"`
 	// Engine holds the value of the "engine" field.
 	Engine string `json:"engine,omitempty"`
 	// TemplateID holds the value of the "template_id" field.
@@ -72,13 +82,13 @@ func (*PatrolPolicy) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case patrolpolicy.FieldEnabled, patrolpolicy.FieldPublicVisible:
+		case patrolpolicy.FieldEnabled, patrolpolicy.FieldPublicVisible, patrolpolicy.FieldActiveOnly:
 			values[i] = new(sql.NullBool)
 		case patrolpolicy.FieldRateMultiplier:
 			values[i] = new(sql.NullFloat64)
-		case patrolpolicy.FieldID, patrolpolicy.FieldGroupID, patrolpolicy.FieldTemplateID, patrolpolicy.FieldWindowMinutes, patrolpolicy.FieldMinActiveUsers, patrolpolicy.FieldMinWindowRequests, patrolpolicy.FieldPeakActiveUsers, patrolpolicy.FieldIntervalMinutes, patrolpolicy.FieldPeakIntervalMinutes, patrolpolicy.FieldRecheckMinutes, patrolpolicy.FieldDailyTokenLimit, patrolpolicy.FieldDailyBudgetCents, patrolpolicy.FieldNextCheckAt, patrolpolicy.FieldUpdatedAt:
+		case patrolpolicy.FieldID, patrolpolicy.FieldGroupID, patrolpolicy.FieldAccountID, patrolpolicy.FieldTemplateID, patrolpolicy.FieldWindowMinutes, patrolpolicy.FieldMinActiveUsers, patrolpolicy.FieldMinWindowRequests, patrolpolicy.FieldPeakActiveUsers, patrolpolicy.FieldIntervalMinutes, patrolpolicy.FieldPeakIntervalMinutes, patrolpolicy.FieldRecheckMinutes, patrolpolicy.FieldDailyTokenLimit, patrolpolicy.FieldDailyBudgetCents, patrolpolicy.FieldNextCheckAt, patrolpolicy.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
-		case patrolpolicy.FieldGroupName, patrolpolicy.FieldPlatform, patrolpolicy.FieldEngine, patrolpolicy.FieldModel, patrolpolicy.FieldProtocol, patrolpolicy.FieldEffort, patrolpolicy.FieldInspectorPreset, patrolpolicy.FieldPatrolAPIKey:
+		case patrolpolicy.FieldName, patrolpolicy.FieldTargetType, patrolpolicy.FieldGroupName, patrolpolicy.FieldAccountName, patrolpolicy.FieldPlatform, patrolpolicy.FieldEngine, patrolpolicy.FieldModel, patrolpolicy.FieldProtocol, patrolpolicy.FieldEffort, patrolpolicy.FieldInspectorPreset, patrolpolicy.FieldPatrolAPIKey:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -101,6 +111,18 @@ func (_m *PatrolPolicy) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int(value.Int64)
+		case patrolpolicy.FieldName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field name", values[i])
+			} else if value.Valid {
+				_m.Name = value.String
+			}
+		case patrolpolicy.FieldTargetType:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field target_type", values[i])
+			} else if value.Valid {
+				_m.TargetType = value.String
+			}
 		case patrolpolicy.FieldGroupID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field group_id", values[i])
@@ -112,6 +134,18 @@ func (_m *PatrolPolicy) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field group_name", values[i])
 			} else if value.Valid {
 				_m.GroupName = value.String
+			}
+		case patrolpolicy.FieldAccountID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field account_id", values[i])
+			} else if value.Valid {
+				_m.AccountID = value.Int64
+			}
+		case patrolpolicy.FieldAccountName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field account_name", values[i])
+			} else if value.Valid {
+				_m.AccountName = value.String
 			}
 		case patrolpolicy.FieldPlatform:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -136,6 +170,12 @@ func (_m *PatrolPolicy) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field public_visible", values[i])
 			} else if value.Valid {
 				_m.PublicVisible = value.Bool
+			}
+		case patrolpolicy.FieldActiveOnly:
+			if value, ok := values[i].(*sql.NullBool); !ok {
+				return fmt.Errorf("unexpected type %T for field active_only", values[i])
+			} else if value.Valid {
+				_m.ActiveOnly = value.Bool
 			}
 		case patrolpolicy.FieldEngine:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -282,11 +322,23 @@ func (_m *PatrolPolicy) String() string {
 	var builder strings.Builder
 	builder.WriteString("PatrolPolicy(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("name=")
+	builder.WriteString(_m.Name)
+	builder.WriteString(", ")
+	builder.WriteString("target_type=")
+	builder.WriteString(_m.TargetType)
+	builder.WriteString(", ")
 	builder.WriteString("group_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GroupID))
 	builder.WriteString(", ")
 	builder.WriteString("group_name=")
 	builder.WriteString(_m.GroupName)
+	builder.WriteString(", ")
+	builder.WriteString("account_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.AccountID))
+	builder.WriteString(", ")
+	builder.WriteString("account_name=")
+	builder.WriteString(_m.AccountName)
 	builder.WriteString(", ")
 	builder.WriteString("platform=")
 	builder.WriteString(_m.Platform)
@@ -299,6 +351,9 @@ func (_m *PatrolPolicy) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("public_visible=")
 	builder.WriteString(fmt.Sprintf("%v", _m.PublicVisible))
+	builder.WriteString(", ")
+	builder.WriteString("active_only=")
+	builder.WriteString(fmt.Sprintf("%v", _m.ActiveOnly))
 	builder.WriteString(", ")
 	builder.WriteString("engine=")
 	builder.WriteString(_m.Engine)

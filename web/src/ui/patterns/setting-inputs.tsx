@@ -3,6 +3,7 @@ import {Plus, Trash2, X} from "lucide-react";
 import {dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
 import {ProxySelect, UserSelect} from "../domain/entity-select";
 import {GroupSelect} from "../domain/plan-picker";
+import {DatePicker, expiryDateTimePresets} from "./date-picker";
 import {Field} from "./field";
 import {Badge} from "../primitives/badge";
 import {Button} from "../primitives/button";
@@ -149,12 +150,12 @@ export function RowsEditor({label, columns, value, onChange}: {
                         onChange={next => update(index, column.key, next)}
                       />
                     ) : column.kind === "datetime" ? (
-                      <Input
-                        aria-label={name}
-                        type="datetime-local"
-                        step={1}
+                      <DatePicker
+                        mode="datetime"
+                        withSeconds
                         value={unixToDateTimeInput(cell)}
-                        onChange={event => update(index, column.key, dateTimeInputSeconds(event.target.value) ?? null)}
+                        presets={expiryDateTimePresets}
+                        onChange={next => update(index, column.key, dateTimeInputSeconds(next) ?? null)}
                       />
                     ) : column.kind === "long" ? <Textarea aria-label={name} rows={3} value={String(cell ?? "")} onChange={event => update(index, column.key, event.target.value)} />
                     : column.kind === "list" || column.kind === "intlist" ? (

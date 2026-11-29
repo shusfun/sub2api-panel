@@ -18,6 +18,7 @@ import (
 	"sub2api-panel/internal/extplugin"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platformcfg"
 	"sub2api-panel/internal/pluginrt"
 	officialent "sub2api-panel/official"
 	"sub2api-panel/official/officialuser"
@@ -46,6 +47,7 @@ type Server struct {
 	DataDir            string
 	PluginRT           *pluginrt.Runtime
 	ExtPlugins         *extplugin.Manager
+	Platforms          *platformcfg.Registry
 	DevAccounts        []DevLoginAccount
 	Setup              bool
 	RuntimeMu          sync.RWMutex
@@ -157,6 +159,23 @@ func (s *Server) EnsurePlugins() (*pluginrt.Runtime, *extplugin.Manager) {
 		s.ExtPlugins = extplugin.NewManager(s.DataDir, os.Getenv("PANEL_PLUGIN_MARKET"))
 	}
 	return s.PluginRT, s.ExtPlugins
+}
+
+func (s *Server) EnsurePlatforms() *platformcfg.Registry {
+	s.RuntimeMu.Lock()
+	defer s.RuntimeMu.Unlock()
+	if s.Platforms == nil {
+		dir := strings.TrimSpace(s.DataDir)
+		if dir == "" {
+			dir = strings.TrimSpace(os.Getenv("PANEL_DATA_DIR"))
+		}
+		if dir == "" {
+			dir = filepath.Join(os.TempDir(), "sub2api-panel-data")
+		}
+		s.DataDir = dir
+		s.Platforms = platformcfg.New(dir)
+	}
+	return s.Platforms
 }
 
 func (s *Server) PatrolVisibility() (enabled, homeVisible, userVisible, guestEnabled bool, retentionDays int) {

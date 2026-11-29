@@ -19,6 +19,20 @@
 
   /* ---- 外壳：舱头右侧动作、侧栏降档与折叠 ---- */
   .weir-stage-header-actions { gap: var(--weir-gap-3); }
+  .rail-toggle-btn { display: inline-flex; }
+  .rail-badge {
+    margin-inline-start: auto;
+    min-width: 19px;
+    height: 19px;
+    padding-inline: 5px;
+    border-radius: var(--weir-radius-full);
+    display: inline-grid;
+    place-items: center;
+    font-size: var(--weir-text-fine);
+    font-variant-numeric: tabular-nums;
+    background: color-mix(in srgb, var(--weir-warn) 18%, transparent);
+    color: var(--weir-warn-ink);
+  }
   .rail-group-title { font-size: var(--weir-text-fine); opacity: 0.8; }
   .rail nav a { color: var(--weir-ink-3); }
   .rail nav a[aria-current="page"] { color: var(--weir-nav-active-ink); }
@@ -30,10 +44,15 @@
     .workspace[data-collapsed] .rail-search-label,
     .workspace[data-collapsed] .rail-search kbd,
     .workspace[data-collapsed] .rail-group-title,
-    .workspace[data-collapsed] .rail-label { display: none; }
+    .workspace[data-collapsed] .rail-label,
+    .workspace[data-collapsed] .rail-badge { display: none; }
     .workspace[data-collapsed] .rail nav a { justify-content: center; padding-inline: 0; }
     .workspace[data-collapsed] .rail-search { justify-content: center; }
   }
+  @media (max-width: 767.98px) {
+    .rail-toggle-btn { display: none; }
+  }
+
   /* 窄屏：侧栏改为悬浮底栏 */
   @media (max-width: 767.98px) {
     .rail[data-open="true"] {
@@ -156,4 +175,37 @@
   @media (max-width: 767.98px) {
     .weir-kpi-spark { display: none; }
   }
+}
+
+/* 非分层规则：保证高于未分层按钮样式与默认浏览器滚动条 */
+@media (min-width: 768px) {
+  .workspace:not([data-collapsed]) .stage-search-btn { display: none; }
+}
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+*[data-scrolling="1"] {
+  scrollbar-color: color-mix(in srgb, var(--weir-ink-3) 42%, transparent) transparent;
+}
+*::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 99px;
+  border: 1px solid transparent;
+  background-clip: content-box;
+}
+*[data-scrolling="1"]::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--weir-ink-3) 42%, transparent);
+  background-clip: content-box;
+}
+*[data-scrolling="1"]::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--weir-ink-2) 60%, transparent);
+  background-clip: content-box;
 }

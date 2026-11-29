@@ -129,7 +129,7 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 			apiKey := keys[row.key]
 			var owner map[string]any
 			if f.previewKeys != nil && path == "/admin/usage" {
-				owner = map[string]any{"id": row.user, "email": previewEmail(row.user)}
+				owner = map[string]any{"id": row.user, "email": f.previewUserEmail(row.user)}
 			}
 			var groupWire, accountWire *platform.NamedItem
 			if route.group.ID != 0 {

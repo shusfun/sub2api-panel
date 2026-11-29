@@ -1,29 +1,66 @@
-import {useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {FilterBar, Segmented, WorkspaceContent, WorkspaceStage} from "@/ui";
 import {ChannelMonitor} from "./channel-monitor";
-import {PatrolPolicyDialog, ProbeTemplatesDialog} from "./patrol-admin";
+import {PatrolPolicyDialog, ProbeTemplatesDialog, type PatrolDialogTarget} from "./patrol-admin";
 import {PublicPatrolSection} from "./patrol-board";
+import {PatrolPlansTable} from "./patrol-plans-table";
 
 export {PublicPatrolSection};
 
-export function PatrolWorkspace({admin, monitorEnabled = false}: {admin: boolean; monitorEnabled?: boolean}) {
-  const [view, setView] = useState<"patrol" | "monitor">("patrol");
+type PatrolView = "patrol" | "plans" | "monitor";
+
+export function PatrolWorkspace({
+  admin,
+  monitorEnabled = false,
+  queryString = "",
+}: {
+  admin: boolean;
+  monitorEnabled?: boolean;
+  queryString?: string;
+}) {
+  const [view, setView] = useState<PatrolView>("patrol");
   const [revision, revise] = useState(0);
-  const [editingGroup, setEditingGroup] = useState<number | "new">();
+  const [editing, setEditing] = useState<PatrolDialogTarget>();
   const [templatesOpen, setTemplatesOpen] = useState(false);
 
+  const viewOptions = useMemo(() => {
+    const opts: [PatrolView, string][] = [["patrol", "健康看板"]];
+    if (admin) opts.push(["plans", "计划管理"]);
+    if (monitorEnabled) opts.push(["monitor", "官方渠道监控"]);
+    return opts;
+  }, [admin, monitorEnabled]);
+
+  useEffect(() => {
+    if (!admin || !queryString) return;
+    const params = new URLSearchParams(queryString);
+    const newAccount = Number(params.get("new_account") ?? 0);
+    const newGroup = Number(params.get("new_group") ?? 0);
+    const editID = Number(params.get("edit") ?? 0);
+    const tab = params.get("tab");
+    if (tab === "plans") setView("plans");
+    if (editID > 0) {
+      setView("plans");
+      setEditing({mode: "edit", policyID: editID});
+    } else if (newAccount > 0) {
+      setView("plans");
+      setEditing({mode: "new", targetType: "account", accountID: newAccount});
+    } else if (newGroup > 0) {
+      setView("plans");
+      setEditing({mode: "new", targetType: "group", groupID: newGroup});
+    }
+  }, [admin, queryString]);
+
+  const showBar = viewOptions.length > 1;
+
   return (
-    <WorkspaceStage flush={monitorEnabled}>
-      {monitorEnabled && (
+    <WorkspaceStage flush={showBar}>
+      {showBar && (
         <FilterBar sticky>
           <div className="obs-filter-row">
             <Segmented
               label="渠道健康视角"
               value={view}
-              options={[
-                ["patrol", "智能巡检"],
-                ["monitor", "官方渠道监控"],
-              ] as const}
+              options={viewOptions}
               onChange={setView}
             />
           </div>
@@ -32,13 +69,23 @@ export function PatrolWorkspace({admin, monitorEnabled = false}: {admin: boolean
 
       {monitorEnabled && view === "monitor" ? (
         <ChannelMonitor admin={admin} />
+      ) : admin && view === "plans" ? (
+        <WorkspaceContent>
+          <PatrolPlansTable
+            revision={revision}
+            onNew={() => setEditing({mode: "new"})}
+            onEdit={pid => setEditing({mode: "edit", policyID: pid})}
+            onOpenTemplates={() => setTemplatesOpen(true)}
+            onChanged={() => revise(v => v + 1)}
+          />
+        </WorkspaceContent>
       ) : (
         <WorkspaceContent>
           <PublicPatrolSection
             publicMode={false}
             admin={admin}
             revision={revision}
-            onEditPolicy={admin ? gid => setEditingGroup(gid ?? "new") : undefined}
+            onEditPolicy={admin ? pid => setEditing(pid ? {mode: "edit", policyID: pid} : {mode: "new"}) : undefined}
             onOpenTemplates={admin ? () => setTemplatesOpen(true) : undefined}
           />
         </WorkspaceContent>
@@ -47,11 +94,11 @@ export function PatrolWorkspace({admin, monitorEnabled = false}: {admin: boolean
       {admin && (
         <>
           <PatrolPolicyDialog
-            target={editingGroup}
+            target={editing}
             revision={revision}
-            onClose={() => setEditingGroup(undefined)}
+            onClose={() => setEditing(undefined)}
             onSaved={() => {
-              setEditingGroup(undefined);
+              setEditing(undefined);
               revise(v => v + 1);
             }}
           />

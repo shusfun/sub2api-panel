@@ -1,11 +1,12 @@
 import {lazy, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {ApiError, api, setSession} from "@/lib/http";
+import {syncPlatforms} from "@/lib/platforms";
 import {useResource} from "@/lib/requests";
 import {configSchema, empty, sessionSchema, setupCandidatesSchema, setupSchema, type SessionInfo} from "@/schemas";
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
-import {Button, ErrorLine, Feedback, Field, Form, Input, InsetGroup, InsetRow, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary} from "@/ui";
+import {Button, ErrorLine, Feedback, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary} from "@/ui";
 import {PublicHome} from "@/features/public/home";
 import {Login} from "@/features/public/login";
 import {PublicKeyUsage} from "@/features/public/public-key-usage";
@@ -29,8 +30,31 @@ function useLocationTick() {
   }, []);
 }
 
+function useOnDemandScrollbars() {
+  useEffect(() => {
+    const timers = new WeakMap<Element, number>();
+    const onScroll = (event: Event) => {
+      const target = event.target === document ? document.scrollingElement : event.target;
+      if (!(target instanceof Element)) return;
+      target.setAttribute("data-scrolling", "");
+      const prev = timers.get(target);
+      if (prev !== undefined) window.clearTimeout(prev);
+      timers.set(
+        target,
+        window.setTimeout(() => {
+          target.removeAttribute("data-scrolling");
+          timers.delete(target);
+        }, 850),
+      );
+    };
+    document.addEventListener("scroll", onScroll, {capture: true, passive: true});
+    return () => document.removeEventListener("scroll", onScroll, {capture: true});
+  }, []);
+}
+
 function App() {
   useLocationTick();
+  useOnDemandScrollbars();
   const [configRevision, refreshConfig] = useState(0);
   const config = useResource(() => api("/config", configSchema, "GET", undefined, false), "config", true, configRevision);
   useEffect(() => {
@@ -39,10 +63,49 @@ function App() {
     return () => window.removeEventListener("panel-site-settings-saved", refresh);
   }, []);
   const logo = config?.value?.site_logo;
+  const platforms = config?.value?.platforms;
   useEffect(() => {
-    const icon = document.querySelector<HTMLLinkElement>("link[data-site-icon]");
-    if (icon) icon.href = logo || "/favicon.svg";
+    syncPlatforms(platforms);
+  }, [platforms]);
+  useEffect(() => {
+    const href = logo || "/favicon.svg";
+    const icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
+    if (icons.length === 0) {
+      const link = document.createElement("link");
+      link.rel = "icon";
+      link.dataset.siteIcon = "";
+      link.href = href;
+      document.head.appendChild(link);
+    } else {
+      for (const link of icons) {
+        link.href = href;
+        if (href.startsWith("data:image/png")) link.type = "image/png";
+        else if (href.startsWith("data:image/jpeg")) link.type = "image/jpeg";
+        else if (href.startsWith("data:image/webp")) link.type = "image/webp";
+        else if (href.startsWith("data:image/x-icon") || href.endsWith(".ico")) link.type = "image/x-icon";
+        else if (href.endsWith(".svg")) link.type = "image/svg+xml";
+        else link.removeAttribute("type");
+      }
+    }
   }, [logo]);
+
+  useEffect(() => {
+    const timers = new WeakMap<Element, number>();
+    const onScroll = (event: Event) => {
+      const raw = event.target;
+      const el = raw instanceof Document ? raw.documentElement : raw instanceof Element ? raw : null;
+      if (!el) return;
+      el.setAttribute("data-scrolling", "1");
+      const prev = timers.get(el);
+      if (prev !== undefined) window.clearTimeout(prev);
+      timers.set(el, window.setTimeout(() => {
+        el.removeAttribute("data-scrolling");
+        timers.delete(el);
+      }, 850));
+    };
+    window.addEventListener("scroll", onScroll, {capture: true, passive: true});
+    return () => window.removeEventListener("scroll", onScroll, {capture: true});
+  }, []);
   const setup = useResource(() => api("/setup", setupSchema, "GET", undefined, false), "setup");
   const current = useResource(() => api("/session", sessionSchema).catch(error => {
     if (error instanceof ApiError && error.status === 401) return null;
@@ -73,7 +136,7 @@ function App() {
             const allowGallery = import.meta.env.DEV || Boolean(value.dev_accounts?.length);
             if (pub.page === "ui-gallery") {
               return allowGallery ? (
-                <Suspense fallback={<Feedback>正在加载组件画廊…</Feedback>}>
+                <Suspense fallback={<PageSkeleton />}>
                   <UIGallery siteName={value.site_name} siteLogo={value.site_logo} />
                 </Suspense>
               ) : (
@@ -84,7 +147,7 @@ function App() {
             if (pub.page === "key-usage") return <PublicKeyUsage config={value} />;
             if (pub.page === "payment-result") {
               return (
-                <Suspense fallback={<Feedback>正在读取订单…</Feedback>}>
+                <Suspense fallback={<PageSkeleton />}>
                   <PaymentResult config={value} session={active} params={pub.params} />
                 </Suspense>
               );
@@ -97,14 +160,14 @@ function App() {
                 </StageCard>
               );
             }
-            if (active === undefined) return <Feedback>正在加载…</Feedback>;
+            if (active === undefined) return <PageSkeleton />;
             if (pub.page === "missing") return <Feedback>页面不存在</Feedback>;
             if (pub.page === "mcp-consent" && active) {
-              return <Suspense fallback={<Feedback>正在加载…</Feedback>}><MCPConsent config={value} admin={active.admin} query={pub.params.toString()} /></Suspense>;
+              return <Suspense fallback={<PageSkeleton />}><MCPConsent config={value} admin={active.admin} query={pub.params.toString()} /></Suspense>;
             }
             if (active === null) {
               if (pub.page === "model-plaza" && (!value.model_plaza_enabled || !value.model_plaza_require_auth)) {
-                return <Suspense fallback={<Feedback>正在加载…</Feedback>}><PublicModelPlaza config={value} /></Suspense>;
+                return <Suspense fallback={<PageSkeleton />}><PublicModelPlaza config={value} /></Suspense>;
               }
               if (pub.page === "home" || pub.page === "public-patrol") {
                 return <PublicHome config={value} session={null} page={pub.page} onEnterWorkspace={() => {}} />;

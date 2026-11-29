@@ -2,16 +2,16 @@ import {z} from "zod";
 import {lazy, Suspense, useCallback, useEffect, useState} from "react";
 import {
   Activity, Bell, Boxes, ClipboardList, Compass, CreditCard, DatabaseBackup, Gauge, Gift, Images,
-  KeyRound, Layers3, Megaphone, Network, Plug, Puzzle, Search, Server, Settings,
+  KeyRound, Layers3, Megaphone, Network, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, Server, Settings,
   ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, Wallet,
 } from "lucide-react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
+import {adminOverview, customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
 import {buildHref, customPageSlug, navigatePath, useRoute, type WorkspaceID} from "./route";
 import {
-  AccountMenu, Brand, Button, CommandPalette, EmptyState, ErrorLine, Feedback, Field, Form,
-  InsetGroup, InsetRow, Input, MenuToggle, StageHeader,
+  AccountMenu, Brand, Button, CardsPageSkeleton, CommandPalette, DashboardSkeleton, DetailSkeleton, EmptyState, ErrorLine, Feedback, Field, Form,
+  InsetGroup, InsetRow, Input, MenuToggle, PageSkeleton, SettingsSkeleton, StageHeader, ThemeControl,
   WorkspaceContent, WorkspaceErrorBoundary,
   type AccountMenuLink,
 } from "@/ui";
@@ -145,6 +145,8 @@ export function Workspace({
     return () => window.removeEventListener("panel-site-settings-saved", refresh);
   }, []);
   const administratorMenus = useResource(() => api("/admin/custom-menu", customMenuList), "admin-custom-menu", confirmation?.value?.required === false, menuRevision);
+  const overview = useResource(() => api("/admin/overview", adminOverview), "admin-overview", session.admin && confirmation?.value?.required === false);
+  const badAccounts = (overview?.value?.accounts.error ?? 0) + (overview?.value?.accounts.rate_limited ?? 0) + (overview?.value?.accounts.overloaded ?? 0);
   const menu = [...config.custom_menu_items, ...(administratorMenus?.value ?? [])].sort((a, b) => a.sort_order - b.sort_order);
   const slug = customPageSlug();
   const custom = menu.find(item => item.page_slug === slug);
@@ -159,17 +161,21 @@ export function Workspace({
     ...(config.purchase_enabled ? [purchaseNav] : []),
   ];
 
+  const adminPersonalNav: readonly NavItem[] = [
+    keysNav,
+    batchImageNav,
+    ...(showPlaza ? [plazaNav] : []),
+    ...(config.purchase_enabled ? [purchaseNav] : []),
+  ];
+
   const ordered: readonly NavItem[] = session.admin
-    ? [...adminNavBase.slice(0, 12), ...(config.purchase_enabled ? [orderNav] : []), ...adminNavBase.slice(12)]
+    ? [...adminNavBase.slice(0, 12), ...(config.purchase_enabled ? [orderNav] : []), ...adminNavBase.slice(12), ...adminPersonalNav]
     : userNav;
 
-  // 账户菜单的个人链接：管理员把原先侧栏里的个人项收到这里。
+  // 账户菜单的次级个人链接：高频个人页保留在侧栏，账户菜单聚焦身份、设置与退出。
   const accountItems: readonly NavItem[] = session.admin
     ? [
         keysNav,
-        batchImageNav,
-        ...(config.purchase_enabled ? [purchaseNav] : []),
-        ...(showPlaza ? [plazaNav] : []),
         ...(config.affiliate ? [affiliateNav] : []),
         ...(config.mcp_enabled ? [mcpNav] : []),
         announcementsUserNav,
@@ -182,6 +188,8 @@ export function Workspace({
         announcementsUserNav,
       ];
   const accountLinks: readonly AccountMenuLink[] = accountItems.map(item => ({id: item.id, label: item.label, href: buildHref(item.id), icon: item.icon}));
+  const accountName = session.email || session.username || (session.admin ? "管理员" : "普通用户");
+  const accountBadge = (session.username || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "").slice(0, 2).toUpperCase() || (session.admin ? "AD" : "US");
 
   const allNav = [...ordered, ...accountItems, announcementsUserNav, affiliateNav, plazaNav, mcpNav, purchaseNav, orderNav, keysNav, batchImageNav, settingsNav];
   const active = allNav.find(item => item.id === route.page) ?? ordered[0];
@@ -217,6 +225,20 @@ export function Workspace({
     return <main className="main-content" role="status">无权访问该页面 <a href={buildHref("keys")}>返回我的密钥</a></main>;
   }
 
+  const disabledModule = (title: string, section?: string) => (
+    <EmptyState
+      title={title}
+      description={session.admin ? "该功能当前未开启，可前往站点设置一键启用。" : undefined}
+      action={
+        session.admin ? (
+          <Button size="sm" variant="outline" onClick={() => navigatePath(buildHref("site-settings", section ? {section} : undefined))}>
+            前往站点设置开启 →
+          </Button>
+        ) : undefined
+      }
+    />
+  );
+
   return (
     <div className="workspace" data-collapsed={collapsed || undefined}>
       <aside className="rail" data-open={mobile} id="panel-nav">
@@ -251,6 +273,7 @@ export function Workspace({
                   >
                     <Icon className="rail-icon" aria-hidden />
                     <span className="rail-label">{label}</span>
+                    {id === "accounts" && badAccounts > 0 && <span className="rail-badge" aria-label={`${badAccounts} 个异常账号`}>{badAccounts}</span>}
                   </a>
                 ))}
               </nav>
@@ -277,18 +300,30 @@ export function Workspace({
           <StageHeader
             title={stageTitle}
             leading={
-              <Button
-                className="mobile-toggle"
-                variant="ghost"
-                size="icon-sm"
-                title={mobile ? "关闭菜单" : "打开菜单"}
-                aria-label={mobile ? "关闭菜单" : "打开菜单"}
-                aria-controls="panel-nav"
-                aria-expanded={mobile}
-                onClick={() => openMobile(v => !v)}
-              >
-                <MenuToggle open={mobile} />
-              </Button>
+              <>
+                <Button
+                  className="rail-toggle-btn"
+                  variant="ghost"
+                  size="icon-sm"
+                  title={collapsed ? "展开侧栏 ([)" : "折叠侧栏 ([)"}
+                  aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+                  onClick={toggleRail}
+                >
+                  {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+                </Button>
+                <Button
+                  className="mobile-toggle"
+                  variant="ghost"
+                  size="icon-sm"
+                  title={mobile ? "关闭菜单" : "打开菜单"}
+                  aria-label={mobile ? "关闭菜单" : "打开菜单"}
+                  aria-controls="panel-nav"
+                  aria-expanded={mobile}
+                  onClick={() => openMobile(v => !v)}
+                >
+                  <MenuToggle open={mobile} />
+                </Button>
+              </>
             }
             meta={!slug ? <span>{active.group}</span> : undefined}
             actions={
@@ -303,11 +338,12 @@ export function Workspace({
                 >
                   <Search aria-hidden />
                 </Button>
+                <ThemeControl />
                 {session.admin && <Suspense fallback={null}><LedgerAlertBell /></Suspense>}
                 <AccountMenu
-                  name={session.admin ? "管理员" : "普通用户"}
-                  meta={onOpenPublicHome ? "调度控制台" : undefined}
-                  badge={session.admin ? "AD" : "US"}
+                  name={accountName}
+                  meta={session.admin ? "管理员" : "普通用户"}
+                  badge={accountBadge}
                   tone={session.admin ? "accent" : "neutral"}
                   links={accountLinks}
                   onOpenPublicHome={onOpenPublicHome}
@@ -346,10 +382,16 @@ export function Workspace({
               )
             ) : (
               <WorkspaceErrorBoundary resetKey={`${active.id}:${accountDetail}:${route.queryString}`}>
-                <Suspense fallback={<div className="page-loading" role="status">正在加载工作台…</div>}>
+                <Suspense fallback={
+                  active.id === "ops" || active.id === "usage" ? <DashboardSkeleton /> :
+                  (active.id === "accounts" && accountDetail) || (active.id === "users" && route.params.get("inspect")) ? <DetailSkeleton /> :
+                  active.id === "accounts" || active.id === "patrol" || active.id === "plugins" || active.id === "model-plaza" ? <CardsPageSkeleton /> :
+                  active.id === "settings" ? <SettingsSkeleton /> :
+                  <PageSkeleton />
+                }>
                   {active.id === "ops" && session.admin && <OpsWorkspace queryString={route.queryString} />}
                   {active.id === "patrol" && (
-                    <PatrolWorkspace admin={session.admin} monitorEnabled={config.channel_monitor_enabled} />
+                    <PatrolWorkspace admin={session.admin} monitorEnabled={config.channel_monitor_enabled} queryString={route.queryString} />
                   )}
                   {active.id === "usage" && (
                     <UsageDashboard keyID={route.params.get("key") ?? ""} queryString={route.queryString} admin={session.admin} />
@@ -361,23 +403,23 @@ export function Workspace({
                   )}
                   {active.id === "groups" && session.admin && <GroupsWorkspace queryString={route.queryString} />}
                   {active.id === "proxies" && session.admin && <ProxiesWorkspace queryString={route.queryString} />}
-                  {active.id === "users" && session.admin && <UsersWorkspace queryString={route.queryString} />}
+                  {active.id === "users" && session.admin && <UsersWorkspace queryString={route.queryString} affiliateEnabled={config.affiliate} />}
                   {active.id === "codes" && session.admin && <CodesWorkspace config={config} />}
                   {active.id === "plugins" && session.admin && <PluginsWorkspace stepUpEnabled={session.step_up_enabled} />}
                   {active.id === "announcements" && <Announcements />}
                   {active.id === "manage-announcements" && session.admin && (
                     <ManageAnnouncements onChanged={() => refreshAnnouncements(value => value + 1)} />
                   )}
-                  {active.id === "affiliate" && (config.affiliate ? <Affiliate /> : <EmptyState title="站点尚未开放邀请返利" />)}
+                  {active.id === "affiliate" && (config.affiliate ? <Affiliate /> : disabledModule("站点尚未开放邀请返利"))}
                   {active.id === "model-plaza" && (
                     showPlaza
                       ? <ModelPlaza plazaEnabled={config.model_plaza_enabled} channelsEnabled={config.available_channels_enabled} />
-                      : <EmptyState title="站点尚未开放模型广场" />
+                      : disabledModule("站点尚未开放模型广场")
                   )}
                   {active.id === "audit-logs" && session.admin && <AuditLogs />}
-                  {active.id === "mcp" && (config.mcp_enabled ? <MCPGrants /> : <EmptyState title="站点尚未开放 MCP 授权" />)}
+                  {active.id === "mcp" && (config.mcp_enabled ? <MCPGrants /> : disabledModule("站点尚未开放 MCP 授权"))}
                   {active.id === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} />}
-                  {active.id === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : <EmptyState title="站点暂未开启支付" />)}
+                  {active.id === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : disabledModule("站点暂未开启支付"))}
                   {active.id === "purchase" && <Purchase enabled={config.purchase_enabled} />}
                   {active.id === "batch-image" && <BatchImages gateway={config.official} />}
                   {active.id === "risk-control" && session.admin && <RiskControl />}
@@ -385,10 +427,11 @@ export function Workspace({
                   {active.id === "subscriptions" && session.admin && <SubscriptionsWorkspace queryString={route.queryString} />}
                   {active.id === "channels" && session.admin && <ChannelsWorkspace queryString={route.queryString} />}
                   {active.id === "upstream-rules" && session.admin && <UpstreamRulesWorkspace queryString={route.queryString} />}
-                  {active.id === "affiliates" && session.admin && <AffiliatesWorkspace queryString={route.queryString} />}
+                  {active.id === "affiliates" && session.admin && (config.affiliate ? <AffiliatesWorkspace queryString={route.queryString} /> : disabledModule("站点尚未开放推广返利"))}
                   {(active.id === "settings" || active.id === "site-settings") && (
                     <SettingsWorkspace
                       scope={active.id === "site-settings" ? "site" : "personal"}
+                      admin={session.admin}
                       section={route.params.get("section") ?? ""}
                       onSection={section => route.setParams({section}, false)}
                     />

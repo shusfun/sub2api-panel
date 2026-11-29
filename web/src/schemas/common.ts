@@ -24,6 +24,20 @@ export const customMenuItem = z.object({
   hide_open_button: z.boolean().optional(),
 });
 
+export const platformSpecSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  short: z.string().optional().default(""),
+  color_light: z.string(),
+  color_dark: z.string(),
+  icon_url: z.string().optional(),
+  account_types: z.array(z.string()).optional().default([]),
+  allow_account: z.boolean().optional().default(true),
+  allow_group: z.boolean().optional().default(true),
+});
+
+export type PlatformSpec = z.infer<typeof platformSpecSchema>;
+
 export const configSchema = z.object({
   official: z.string().url(),
   site_name: z.string().optional().default("Sub2API"),
@@ -61,6 +75,7 @@ export const configSchema = z.object({
   patrol_home_visible: z.boolean().optional().default(true),
   patrol_user_visible: z.boolean().optional().default(true),
   guest_probe_enabled: z.boolean().optional().default(false),
+  platforms: z.array(platformSpecSchema).optional(),
   dev_accounts: z.array(z.object({label: z.string(), email: z.string().email(), password: z.string(), otp: z.string().optional()})).optional(),
   captcha: z.object({
     provider: z.enum(["turnstile", "tencent", "aliyun"]),

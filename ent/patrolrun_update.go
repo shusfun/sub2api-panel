@@ -27,6 +27,33 @@ func (_u *PatrolRunUpdate) Where(ps ...predicate.PatrolRun) *PatrolRunUpdate {
 	return _u
 }
 
+// SetPolicyID sets the "policy_id" field.
+func (_u *PatrolRunUpdate) SetPolicyID(v int) *PatrolRunUpdate {
+	_u.mutation.ResetPolicyID()
+	_u.mutation.SetPolicyID(v)
+	return _u
+}
+
+// SetNillablePolicyID sets the "policy_id" field if the given value is not nil.
+func (_u *PatrolRunUpdate) SetNillablePolicyID(v *int) *PatrolRunUpdate {
+	if v != nil {
+		_u.SetPolicyID(*v)
+	}
+	return _u
+}
+
+// AddPolicyID adds value to the "policy_id" field.
+func (_u *PatrolRunUpdate) AddPolicyID(v int) *PatrolRunUpdate {
+	_u.mutation.AddPolicyID(v)
+	return _u
+}
+
+// ClearPolicyID clears the value of the "policy_id" field.
+func (_u *PatrolRunUpdate) ClearPolicyID() *PatrolRunUpdate {
+	_u.mutation.ClearPolicyID()
+	return _u
+}
+
 // SetGroupID sets the "group_id" field.
 func (_u *PatrolRunUpdate) SetGroupID(v int64) *PatrolRunUpdate {
 	_u.mutation.ResetGroupID()
@@ -58,6 +85,41 @@ func (_u *PatrolRunUpdate) SetGroupName(v string) *PatrolRunUpdate {
 func (_u *PatrolRunUpdate) SetNillableGroupName(v *string) *PatrolRunUpdate {
 	if v != nil {
 		_u.SetGroupName(*v)
+	}
+	return _u
+}
+
+// SetAccountID sets the "account_id" field.
+func (_u *PatrolRunUpdate) SetAccountID(v int64) *PatrolRunUpdate {
+	_u.mutation.ResetAccountID()
+	_u.mutation.SetAccountID(v)
+	return _u
+}
+
+// SetNillableAccountID sets the "account_id" field if the given value is not nil.
+func (_u *PatrolRunUpdate) SetNillableAccountID(v *int64) *PatrolRunUpdate {
+	if v != nil {
+		_u.SetAccountID(*v)
+	}
+	return _u
+}
+
+// AddAccountID adds value to the "account_id" field.
+func (_u *PatrolRunUpdate) AddAccountID(v int64) *PatrolRunUpdate {
+	_u.mutation.AddAccountID(v)
+	return _u
+}
+
+// SetAccountName sets the "account_name" field.
+func (_u *PatrolRunUpdate) SetAccountName(v string) *PatrolRunUpdate {
+	_u.mutation.SetAccountName(v)
+	return _u
+}
+
+// SetNillableAccountName sets the "account_name" field if the given value is not nil.
+func (_u *PatrolRunUpdate) SetNillableAccountName(v *string) *PatrolRunUpdate {
+	if v != nil {
+		_u.SetAccountName(*v)
 	}
 	return _u
 }
@@ -429,6 +491,11 @@ func (_u *PatrolRunUpdate) check() error {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.group_id": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.AccountID(); ok {
+		if err := patrolrun.AccountIDValidator(v); err != nil {
+			return &ValidationError{Name: "account_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.account_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.ActiveUsers(); ok {
 		if err := patrolrun.ActiveUsersValidator(v); err != nil {
 			return &ValidationError{Name: "active_users", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.active_users": %w`, err)}
@@ -489,6 +556,15 @@ func (_u *PatrolRunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 			}
 		}
 	}
+	if value, ok := _u.mutation.PolicyID(); ok {
+		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPolicyID(); ok {
+		_spec.AddField(patrolrun.FieldPolicyID, field.TypeInt, value)
+	}
+	if _u.mutation.PolicyIDCleared() {
+		_spec.ClearField(patrolrun.FieldPolicyID, field.TypeInt)
+	}
 	if value, ok := _u.mutation.GroupID(); ok {
 		_spec.SetField(patrolrun.FieldGroupID, field.TypeInt64, value)
 	}
@@ -497,6 +573,15 @@ func (_u *PatrolRunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.GroupName(); ok {
 		_spec.SetField(patrolrun.FieldGroupName, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.AccountID(); ok {
+		_spec.SetField(patrolrun.FieldAccountID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedAccountID(); ok {
+		_spec.AddField(patrolrun.FieldAccountID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AccountName(); ok {
+		_spec.SetField(patrolrun.FieldAccountName, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(patrolrun.FieldTrigger, field.TypeString, value)
@@ -605,6 +690,33 @@ type PatrolRunUpdateOne struct {
 	mutation *PatrolRunMutation
 }
 
+// SetPolicyID sets the "policy_id" field.
+func (_u *PatrolRunUpdateOne) SetPolicyID(v int) *PatrolRunUpdateOne {
+	_u.mutation.ResetPolicyID()
+	_u.mutation.SetPolicyID(v)
+	return _u
+}
+
+// SetNillablePolicyID sets the "policy_id" field if the given value is not nil.
+func (_u *PatrolRunUpdateOne) SetNillablePolicyID(v *int) *PatrolRunUpdateOne {
+	if v != nil {
+		_u.SetPolicyID(*v)
+	}
+	return _u
+}
+
+// AddPolicyID adds value to the "policy_id" field.
+func (_u *PatrolRunUpdateOne) AddPolicyID(v int) *PatrolRunUpdateOne {
+	_u.mutation.AddPolicyID(v)
+	return _u
+}
+
+// ClearPolicyID clears the value of the "policy_id" field.
+func (_u *PatrolRunUpdateOne) ClearPolicyID() *PatrolRunUpdateOne {
+	_u.mutation.ClearPolicyID()
+	return _u
+}
+
 // SetGroupID sets the "group_id" field.
 func (_u *PatrolRunUpdateOne) SetGroupID(v int64) *PatrolRunUpdateOne {
 	_u.mutation.ResetGroupID()
@@ -636,6 +748,41 @@ func (_u *PatrolRunUpdateOne) SetGroupName(v string) *PatrolRunUpdateOne {
 func (_u *PatrolRunUpdateOne) SetNillableGroupName(v *string) *PatrolRunUpdateOne {
 	if v != nil {
 		_u.SetGroupName(*v)
+	}
+	return _u
+}
+
+// SetAccountID sets the "account_id" field.
+func (_u *PatrolRunUpdateOne) SetAccountID(v int64) *PatrolRunUpdateOne {
+	_u.mutation.ResetAccountID()
+	_u.mutation.SetAccountID(v)
+	return _u
+}
+
+// SetNillableAccountID sets the "account_id" field if the given value is not nil.
+func (_u *PatrolRunUpdateOne) SetNillableAccountID(v *int64) *PatrolRunUpdateOne {
+	if v != nil {
+		_u.SetAccountID(*v)
+	}
+	return _u
+}
+
+// AddAccountID adds value to the "account_id" field.
+func (_u *PatrolRunUpdateOne) AddAccountID(v int64) *PatrolRunUpdateOne {
+	_u.mutation.AddAccountID(v)
+	return _u
+}
+
+// SetAccountName sets the "account_name" field.
+func (_u *PatrolRunUpdateOne) SetAccountName(v string) *PatrolRunUpdateOne {
+	_u.mutation.SetAccountName(v)
+	return _u
+}
+
+// SetNillableAccountName sets the "account_name" field if the given value is not nil.
+func (_u *PatrolRunUpdateOne) SetNillableAccountName(v *string) *PatrolRunUpdateOne {
+	if v != nil {
+		_u.SetAccountName(*v)
 	}
 	return _u
 }
@@ -1020,6 +1167,11 @@ func (_u *PatrolRunUpdateOne) check() error {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.group_id": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.AccountID(); ok {
+		if err := patrolrun.AccountIDValidator(v); err != nil {
+			return &ValidationError{Name: "account_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.account_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.ActiveUsers(); ok {
 		if err := patrolrun.ActiveUsersValidator(v); err != nil {
 			return &ValidationError{Name: "active_users", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.active_users": %w`, err)}
@@ -1097,6 +1249,15 @@ func (_u *PatrolRunUpdateOne) sqlSave(ctx context.Context) (_node *PatrolRun, er
 			}
 		}
 	}
+	if value, ok := _u.mutation.PolicyID(); ok {
+		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)
+	}
+	if value, ok := _u.mutation.AddedPolicyID(); ok {
+		_spec.AddField(patrolrun.FieldPolicyID, field.TypeInt, value)
+	}
+	if _u.mutation.PolicyIDCleared() {
+		_spec.ClearField(patrolrun.FieldPolicyID, field.TypeInt)
+	}
 	if value, ok := _u.mutation.GroupID(); ok {
 		_spec.SetField(patrolrun.FieldGroupID, field.TypeInt64, value)
 	}
@@ -1105,6 +1266,15 @@ func (_u *PatrolRunUpdateOne) sqlSave(ctx context.Context) (_node *PatrolRun, er
 	}
 	if value, ok := _u.mutation.GroupName(); ok {
 		_spec.SetField(patrolrun.FieldGroupName, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.AccountID(); ok {
+		_spec.SetField(patrolrun.FieldAccountID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedAccountID(); ok {
+		_spec.AddField(patrolrun.FieldAccountID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AccountName(); ok {
+		_spec.SetField(patrolrun.FieldAccountName, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.Trigger(); ok {
 		_spec.SetField(patrolrun.FieldTrigger, field.TypeString, value)

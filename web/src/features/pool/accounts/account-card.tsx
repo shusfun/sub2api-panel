@@ -1,19 +1,16 @@
 import {type ReactNode} from "react";
-import {compactTokens, count, currencyMoney, date, smartMoney} from "@/lib/format";
+import {ExternalLink} from "lucide-react";
+import {count, currencyMoney, smartMoney} from "@/lib/format";
+import {navigateTo} from "@/app/route";
 import {
   Badge,
+  Button,
+  Checkbox,
   EllipsisText,
-  EntityCard,
-  EntityLink,
   EntityMeters,
-  EntityMetrics,
   MeterBar,
-  MiniPills,
-  PlanSummary,
-  PlatformBadge,
-  Status,
+  PlatformMonogram,
   StatusDot,
-  Tooltip,
   type EntityCardResult,
 } from "@/ui";
 import {ActivityWire} from "@/ui/primitives/activity-motion";
@@ -21,9 +18,9 @@ import {type AccountRow} from "@/features/pool/shared";
 import {
   accountHold,
   accountProblem,
-  balanceHint,
   buildQuotaMeters,
   isQuotaCapable,
+  resolveAccountJumpURL,
   type BalanceInfo,
   type CardMode,
   type QuotaDisplay,
@@ -34,8 +31,8 @@ import {
 
 function runwayText(hours: number | null | undefined) {
   if (hours == null || !Number.isFinite(hours)) return "";
-  if (hours < 48) return `按近期速度约可撑 ${Math.max(1, Math.round(hours))} 小时`;
-  return `按近期速度约可撑 ${Math.round(hours / 24)} 天`;
+  if (hours < 48) return `可撑 ${Math.max(1, Math.round(hours))}h`;
+  return `可撑 ${Math.round(hours / 24)} 天`;
 }
 
 function signedPercent(value: number) {
@@ -46,7 +43,6 @@ export function AccountCardItem({
   row,
   quota,
   balance,
-  mode,
   win,
   quotaDisplay,
   cachedWin,
@@ -57,8 +53,6 @@ export function AccountCardItem({
   result,
   onSelect,
   onOpen,
-  onModeChange,
-  onWindowChange,
   scheduleSwitch,
   recoveryAction,
   actions,
@@ -74,7 +68,7 @@ export function AccountCardItem({
   statBusy: boolean;
   selected: boolean;
   active: boolean;
-  groups: {id: number; name: string}[];
+  groups: {id: number; name: string; rate_multiplier?: number}[];
   result?: EntityCardResult;
   onSelect: (next: boolean) => void;
   onOpen: () => void;
@@ -89,189 +83,219 @@ export function AccountCardItem({
   const hasQuota = isQuotaCapable(row, quota);
   const problem = accountProblem(row);
   const hold = accountHold(row);
-  // 有余额的账号：账本给出美元余额，或旧的余额探测返回了账户 / 密钥余额。
   const walletBalance = ledger?.balance_usd ?? (balance && balance.kind !== "subscription" ? balance.balance : null);
   const walletCurrency = ledger?.balance_usd != null ? "USD" : balance?.currency ?? "USD";
   const hasWallet = !hasQuota && walletBalance != null;
   const dailyQuota = row.extra?.daily_quota ?? null;
-  const windowCostLimit = row.extra?.window_cost_limit ?? null;
   const stale = Boolean(ledger?.stale || balance?.stale);
+  const lowRunway = ledger?.runway_hours != null && ledger.runway_hours < 24;
+  const ledgerAlerts = ledger?.alerts ?? [];
+  const hasBadAlert = ledgerAlerts.some(a => a.severity === "bad");
+  const hasWarnAlert = ledgerAlerts.some(a => a.severity === "warn");
 
-  const banner = (
-    <>
-      <EllipsisText text={problem?.label ?? (row.schedulable ? "可调度" : "已暂停调度")} className="entity-card-banner-label" />
-      {problem && recoveryAction}
-    </>
-  );
+  const cardTone = problem
+    ? (problem.tone === "bad" ? "bad" : "warn")
+    : hasBadAlert ? "bad" : hasWarnAlert ? "warn" : undefined;
 
-  const requests = statBusy ? "…" : cachedWin ? count.format(cachedWin.requests) : "未知";
-  const errors = win === "1" && (row.today_errors ?? 0) > 0 ? ` · 错 ${row.today_errors}` : "";
+  const statusTone = problem ? (problem.tone === "bad" ? "bad" : "warn") : !row.schedulable ? "neutral" : hold || hasWarnAlert ? "warn" : hasBadAlert ? "bad" : "ok";
+  const statusText = problem ? (problem.tone === "bad" ? "异常" : "限流中") : !row.schedulable ? "已停调度" : "正常";
 
-  // 主区域一：有余额的账号，大字余额 + 可撑时长 + 倍率变化。
-  const walletBody = hasWallet ? (
-    <div className="acct-wallet">
-      <strong className="acct-wallet-value" data-stale={stale || undefined}>{currencyMoney(walletBalance, walletCurrency)}</strong>
-      <span className="acct-wallet-sub">{runwayText(ledger?.runway_hours) || (balance ? "余额" : "暂无消耗速度数据")}</span>
-      {ledger?.multiplier != null && (
-        <span className="acct-multiplier" data-drift={ledger.local_multiplier != null && ledger.local_multiplier !== ledger.multiplier || undefined}>
-          上游 ×{ledger.multiplier}
-          {ledger.local_multiplier != null && ledger.local_multiplier !== ledger.multiplier && ` · 本地 ×${ledger.local_multiplier}`}
-          {ledger.previous_multiplier != null && ledger.previous_multiplier !== ledger.multiplier &&
-            ` · ${ledger.multiplier > ledger.previous_multiplier ? "↑" : "↓"} 此前 ×${ledger.previous_multiplier}`}
-        </span>
-      )}
-    </div>
-  ) : null;
+  const reqVal = statBusy ? "…" : cachedWin ? count.format(cachedWin.requests) : "—";
+  const costVal = statBusy ? "…" : cachedWin ? smartMoney(cachedWin.cost) : "—";
+  const concVal = row.activity_known === false ? "—" : `${row.current_concurrency} / ${row.concurrency || "∞"}`;
+  const winLabel = win === "1" ? "今日" : `近 ${win} 天`;
 
-  // 主区域二：OAuth / Setup Token，配额条与用量切换。
-  const quotaBody = hasQuota ? (
-    mode === "quota" ? (
-      <>
-        <EntityMeters items={buildQuotaMeters(row, quota, quotaDisplay)} />
-        {windowCostLimit != null && windowCostLimit > 0 && (
-          <MeterBar
-            size="sm"
-            value={Math.min(100, Math.round(((row.today_cost ?? 0) / windowCostLimit) * 100))}
-            label={`窗口限额 ${smartMoney(row.today_cost ?? 0)}/${smartMoney(windowCostLimit)}`}
-          />
-        )}
-      </>
-    ) : (
-      <EntityMetrics
-        items={[
-          {label: win === "1" ? "今日请求" : `近 ${win} 天请求`, value: requests + errors},
-          {label: "Token", value: statBusy ? "…" : cachedWin ? compactTokens(cachedWin.tokens) : "未知"},
-          {label: "实际消耗", value: statBusy ? "…" : cachedWin ? smartMoney(cachedWin.cost) : "未知"},
-        ]}
-      />
-    )
-  ) : null;
+  const originText = [
+    groups.length
+      ? groups.map(g => (g.rate_multiplier !== undefined ? `${g.name} ×${g.rate_multiplier}` : g.name)).slice(0, 2).join("、") + (groups.length > 2 ? ` +${groups.length - 2}` : "")
+      : "未绑组",
+    row.proxy_id ? (row.proxy_name || `代理 #${row.proxy_id}`) : "直连",
+  ].join(" · ");
 
-  // 主区域三：拿不到余额的官方 Key，今日已用 / 额度上限。
   const spent = row.today_cost ?? 0;
-  const keyBody = !hasWallet && !hasQuota ? (
-    <div className="acct-wallet">
-      <strong className="acct-wallet-value">{smartMoney(spent)}</strong>
-      <span className="acct-wallet-sub">
-        {dailyQuota != null && dailyQuota > 0 ? `今日已用 / 额度上限 ${smartMoney(dailyQuota)}` : "今日消耗，未设上限"}
-      </span>
-      {dailyQuota != null && dailyQuota > 0 && (
-        <MeterBar size="sm" value={Math.min(100, Math.round((spent / dailyQuota) * 100))} label={`${Math.min(100, Math.round((spent / dailyQuota) * 100))}%`} />
-      )}
-    </div>
-  ) : null;
-
-  // 对账行：仅美元记账且开启对账的上游。
-  const reconcileRow = ledger?.reconcile ? (
-    <div className="acct-reconcile" data-estimated={ledger.estimated || undefined}>
-      <span>
-        今日实际 {ledger.actual_today_usd != null ? smartMoney(ledger.actual_today_usd) : "未知"} / 预计 {smartMoney(ledger.expected_today_usd)}
-        {ledger.estimated && " · 估算"}
-      </span>
-      {ledger.deviation_pct != null && (
-        <Badge variant="soft" tone={Math.abs(ledger.deviation_pct) >= 10 ? "bad" : "neutral"}>偏差 {signedPercent(ledger.deviation_pct)}</Badge>
-      )}
-      {ledger.revenue_today_usd != null && ledger.profit_today_usd != null && (
-        <span className="acct-profit">收入 {smartMoney(ledger.revenue_today_usd)} · 毛利 {smartMoney(ledger.profit_today_usd)}</span>
-      )}
-    </div>
-  ) : null;
-
-  const panelHead = hasQuota ? (
-    <>
-      <MiniPills
-        label={`${row.name} 展示维度`}
-        value={mode}
-        options={[["quota", "配额"], ["usage", "用量"]] as const}
-        onChange={onModeChange}
-      />
-      {mode === "quota" ? (
-        <span>{quota?.subscription_tier ? quota.subscription_tier : quotaDisplay === "remaining" ? "剩余" : "已用"}</span>
-      ) : (
-        <MiniPills
-          label={`${row.name} 用量周期`}
-          value={win}
-          options={[["1", "今日"], ["7", "7d"], ["30", "30d"]] as const}
-          onChange={onWindowChange}
-        />
-      )}
-    </>
-  ) : (
-    <>
-      <span>{hasWallet ? "余额" : "今日用量"}</span>
-      {balance && <EllipsisText text={balance.kind === "key_quota" ? "密钥额度" : "账户余额"} tip={balanceHint(balance)} />}
-    </>
-  );
-
-  const panelBody = (
-    <>
-      {walletBody}
-      {quotaBody}
-      {keyBody}
-      {reconcileRow}
-    </>
-  );
-
-  const rpm = row.rpm_5m;
-  const rpmLimit = row.extra?.rpm_limit;
-  const metrics = [
-    {label: win === "1" ? "今日请求" : `近 ${win} 天请求`, value: requests + errors},
-    {label: "并发", value: row.activity_known === false ? "未知" : `${row.current_concurrency}/${row.concurrency || "∞"}`},
-    ...(rpm !== undefined ? [{label: "RPM", value: `${Math.round(rpm)}/${rpmLimit ? rpmLimit : "∞"}`}] : []),
-  ];
-
-  const sampled = ledger?.sampled_at ?? (balance?.fetched_at ? new Date(balance.fetched_at * 1000).toISOString() : null);
-  const metaItems = [
-    ...(row.avg_latency_ms !== undefined ? [`延迟 ${Math.round(row.avg_latency_ms)} ms`] : []),
-    ...(sampled ? [<span key="sampled" data-stale={stale || undefined}>余额更新 {date(sampled)}</span>] : []),
-    `优先级 ${row.priority}`,
-    <PlanSummary key="groups" label="分组" empty="未绑组" items={groups} />,
-    row.proxy_id ? <EntityLink key="proxy" kind="proxy" id={row.proxy_id} label={row.proxy_name || `代理 #${row.proxy_id}`} /> : "直连",
-  ];
+  const jumpURL = resolveAccountJumpURL(row);
+  const quotaMeters = hasQuota ? buildQuotaMeters(row, quota, quotaDisplay) : [];
+  const primaryUsed = hasQuota
+    ? (quota?.five_hours?.percent_used ?? row.five_hours_used ?? quota?.week?.percent_used ?? row.week_used ?? quota?.gemini_daily?.percent_used ?? null)
+    : null;
+  const primaryLabel = (quota?.five_hours || row.five_hours_used !== null)
+    ? "5 小时"
+    : (quota?.week || row.week_used !== null)
+      ? "7 天"
+      : quota?.gemini_daily ? "日配额" : "配额";
+  const primaryShown = primaryUsed === null ? null : quotaDisplay === "remaining" ? Math.max(0, 100 - primaryUsed) : primaryUsed;
+  const primaryTone = primaryUsed === null ? undefined : primaryUsed >= 85 ? "bad" : primaryUsed >= 60 ? "warn" : undefined;
 
   return (
     <div role="listitem" data-motion-key={row.id}>
-      <EntityCard
-        name={row.name}
-        platform={row.platform}
-        hold={problem ? (problem.tone === "bad" ? "bad" : "warn") : undefined}
-        lead={<StatusDot tone={row.status === "active" ? (hold ? "warn" : "ok") : row.status === "error" ? "bad" : "neutral"} />}
-        toggle={<>{row.activity_known !== false && row.current_concurrency > 0 && <ActivityWire />}{scheduleSwitch}</>}
-        selected={selected}
-        onSelect={onSelect}
-        active={active}
-        dim={!row.schedulable}
-        onOpen={onOpen}
-        badges={
-          <>
-            <PlatformBadge platform={row.platform} type={row.type} />
-            {row.status !== "active" && <Status value={row.status} />}
-            {(row.last_error_code || row.last_error_kind) && (
-              <Badge variant="soft" tone="bad">{row.last_error_code || row.last_error_kind}</Badge>
-            )}
-            {ledger?.alerts.map(alert => (
-              <Badge key={alert.kind} variant="soft" tone={alert.severity === "bad" ? "bad" : alert.severity === "warn" ? "warn" : "neutral"}>{alert.label}</Badge>
-            ))}
-            {balance && balance.available === false && <Badge variant="soft" tone="bad">余额不可用</Badge>}
-            {row.expires_at != null && row.expires_at * 1000 - Date.now() < 7 * 86400000 && (
-              <Badge variant="soft" tone={row.expires_at * 1000 < Date.now() ? "bad" : "warn"}>
-                {row.expires_at * 1000 < Date.now() ? "已到期" : "即将到期"}
-              </Badge>
-            )}
-          </>
-        }
-        banner={banner}
-        bannerTone={problem?.tone}
-        panelHead={panelHead}
-        panelBody={panelBody}
-        panelSize={hasQuota ? "quota" : "summary"}
-        metrics={metrics}
-        meta={metaItems}
-        result={result}
-        reserveResult
-        actions={actions}
-        more={more}
-      />
+      <article
+        className="acct-card"
+        data-tone={cardTone}
+        data-active={active || undefined}
+        data-dim={!row.schedulable || undefined}
+        onClick={event => {
+          if ((event.target as Element).closest("button, a, input, label, [role='switch'], [role='menu']")) return;
+          onOpen();
+        }}
+      >
+        <div className="acct-card-head">
+          <div className="acct-card-id">
+            <PlatformMonogram platform={row.platform} />
+            <div className="acct-card-titles">
+              {jumpURL ? (
+                <a
+                  className="acct-card-name acct-card-link"
+                  href={jumpURL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`打开上游控制台：${jumpURL}`}
+                  onClick={event => event.stopPropagation()}
+                >
+                  <EllipsisText text={row.name} />
+                  <ExternalLink className="acct-link-icon" aria-hidden />
+                </a>
+              ) : (
+                <EllipsisText text={row.name} className="acct-card-name" />
+              )}
+              <span className="acct-card-sub">{row.platform} · {row.type || "apikey"} · #{row.id}</span>
+            </div>
+          </div>
+          <span className="acct-card-status" data-tone={statusTone}>
+            <StatusDot tone={statusTone} />
+            {statusText}
+          </span>
+        </div>
+
+        <div className="acct-card-body">
+          {problem && (
+            <div className="acct-card-problem" data-tone={problem.tone === "bad" ? "bad" : "warn"}>
+              <EllipsisText text={problem.label} />
+              {recoveryAction}
+            </div>
+          )}
+
+          {hasQuota ? (
+            <div className="acct-wallet">
+              <div className="acct-hero-row">
+                <div className="acct-hero-primary">
+                  <strong className="acct-wallet-value" data-tone={primaryTone}>
+                    {primaryShown === null ? "—" : `${primaryShown.toFixed(0)}%`}
+                  </strong>
+                  <span className="acct-hero-unit">
+                    {primaryLabel}{quotaDisplay === "remaining" ? "剩余" : "已用"}
+                  </span>
+                </div>
+                <div className="acct-hero-tags">
+                  <span>倍率 ×{row.rate_multiplier}</span>
+                  <span>优先级 {row.priority}</span>
+                </div>
+              </div>
+              <div className="acct-well-box">
+                <EntityMeters items={quotaMeters} />
+              </div>
+            </div>
+          ) : hasWallet ? (
+            <div className="acct-wallet">
+              <div className="acct-hero-row">
+                <strong className="acct-wallet-value" data-stale={stale || undefined}>
+                  {currencyMoney(walletBalance, walletCurrency)}
+                </strong>
+                <div className="acct-hero-tags">
+                  {runwayText(ledger?.runway_hours) && (
+                    <span className="acct-runway" data-low={lowRunway || undefined}>{runwayText(ledger?.runway_hours)}</span>
+                  )}
+                  {ledger?.multiplier != null && (
+                    <span className="acct-multiplier" data-drift={ledger.local_multiplier != null && ledger.local_multiplier !== ledger.multiplier || undefined}>
+                      上游 ×{ledger.multiplier}
+                      {ledger.local_multiplier != null && ledger.local_multiplier !== ledger.multiplier && ` / 本地 ×${ledger.local_multiplier}`}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {ledger?.reconcile ? (
+                <div className="acct-well-strip" data-estimated={ledger.estimated || undefined}>
+                  <span>
+                    实际 {ledger.actual_today_usd != null ? smartMoney(ledger.actual_today_usd) : "未知"} / 预计 {smartMoney(ledger.expected_today_usd)}
+                    {ledger.estimated && " · 估算"}
+                  </span>
+                  {ledger.deviation_pct != null && (
+                    <Badge variant="soft" tone={Math.abs(ledger.deviation_pct) >= 10 ? "bad" : "neutral"}>
+                      偏差 {signedPercent(ledger.deviation_pct)}
+                    </Badge>
+                  )}
+                </div>
+              ) : (
+                <div className="acct-well-strip">
+                  <span>{balance?.kind === "key_quota" ? "密钥额度快照" : "上游钱包余额"}</span>
+                  <span>倍率 ×{row.rate_multiplier} · 优先级 {row.priority}</span>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="acct-wallet">
+              <div className="acct-hero-row">
+                <strong className="acct-wallet-value">{smartMoney(spent)}</strong>
+                <div className="acct-hero-tags">
+                  <span>倍率 ×{row.rate_multiplier}</span>
+                  <span>优先级 {row.priority}</span>
+                </div>
+              </div>
+              {dailyQuota != null && dailyQuota > 0 ? (
+                <MeterBar
+                  size="sm"
+                  value={Math.min(100, Math.round((spent / dailyQuota) * 100))}
+                  label={`日额度 ${smartMoney(spent)} / ${smartMoney(dailyQuota)}`}
+                />
+              ) : (
+                <div className="acct-well-strip">
+                  <span>未接入上游账本</span>
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => navigateTo("accounts", {detail: row.id, tab: "ledger"})}
+                  >
+                    接入账本 →
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {ledgerAlerts.length > 0 && (
+            <div className="acct-alerts-row">
+              {ledgerAlerts.map(alert => (
+                <Badge key={alert.kind} variant="soft" tone={alert.severity === "bad" ? "bad" : alert.severity === "warn" ? "warn" : "neutral"}>
+                  {alert.label}
+                </Badge>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="acct-card-metrics">
+          <div className="acct-metric"><span>{winLabel}请求</span><strong>{reqVal}</strong></div>
+          <div className="acct-metric"><span>{winLabel}扣费</span><strong>{costVal}</strong></div>
+          <div className="acct-metric"><span>并发</span><strong>{concVal}</strong></div>
+        </div>
+
+        <div className="acct-card-foot">
+          <div className="acct-card-origin">
+            <Checkbox checked={selected} onChange={onSelect} label={`选择 ${row.name}`} />
+            <span className="acct-card-origin-text" title={originText}>{originText}</span>
+          </div>
+          <div className="acct-card-controls">
+            {row.activity_known !== false && row.current_concurrency > 0 && <ActivityWire />}
+            {scheduleSwitch}
+            {actions}
+            {more}
+          </div>
+        </div>
+
+        {result && (
+          <div className="acct-card-result" data-tone={result.tone} role="status">{result.text}</div>
+        )}
+      </article>
     </div>
   );
 }

@@ -1,31 +1,24 @@
-import {useId, useState} from "react";
+import {useState} from "react";
 import {z} from "zod";
 import {api, streamProbe} from "@/lib/http";
-import {empty, ephemeralPassSchema, type ProbeReport} from "@/schemas";
-import {date} from "@/lib/format";
-import {useAction, useResource} from "@/lib/requests";
+import {ephemeralPassSchema, patrolPolicySchema, type ProbeReport} from "@/schemas";
+import {navigateTo} from "@/app/route";
+import {useResource} from "@/lib/requests";
 import {
   Badge,
   Button,
-  ConfirmDialog,
   CopyButton,
-  CronField,
-  ErrorLine,
   Feedback,
   Field,
-  Form,
   FormSection,
   InlineStack,
   Input,
   InsetGroup,
   InsetRow,
   ModelSelect,
-  Overlay,
   Resource,
   Segmented,
   Select,
-  Status,
-  Switch,
   Textarea,
   type ModelCatalog,
 } from "@/ui";
@@ -215,75 +208,52 @@ export function AccountProbeSection({
   );
 }
 
-const scheduledTest = z.object({id: z.number(), model_id: z.string(), cron_expression: z.string(), enabled: z.boolean(), auto_recover: z.boolean(), next_run_at: z.string().nullable()});
-const scheduledResults = z.array(z.object({id: z.number(), status: z.string(), latency_ms: z.number(), started_at: z.string()}));
+function formatPlanInterval(mins: number) {
+  if (mins >= 1440) return `每 ${Math.round(mins / 1440)} 天`;
+  if (mins >= 60 && mins % 60 === 0) return `每 ${mins / 60} 小时`;
+  return `每 ${mins} 分钟`;
+}
 
 export function AccountScheduledTests({accountID}: {accountID: number}) {
-  const path = "/admin/accounts/" + accountID + "/scheduled-tests";
-  const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<z.infer<typeof scheduledTest>>();
-  const [deleting, setDeleting] = useState<number>();
-  const [resultsID, setResults] = useState<number>();
-  const [revision, revise] = useState(0);
-  const formID = useId();
-  const plans = useResource(() => api(path, z.array(scheduledTest)), path, open, revision);
-  const results = useResource(() => api(path + "/" + resultsID + "/results", scheduledResults), path + "/" + resultsID, !!resultsID);
-  const action = useAction();
-  const [model, setModel] = useState("");
-  const [cronExpr, setCronExpr] = useState("0 */6 * * *");
-  const [planEnabled, setPlanEnabled] = useState(true);
-  const [autoRecover, setAutoRecover] = useState(false);
-  const openEditor = (plan?: z.infer<typeof scheduledTest>) => {
-    action.clearError();
-    setModel(plan?.model_id ?? "");
-    setCronExpr(plan?.cron_expression ?? "0 */6 * * *");
-    setPlanEnabled(plan?.enabled ?? true);
-    setAutoRecover(plan?.auto_recover ?? false);
-    setEditing(plan ?? {id: 0, model_id: "", cron_expression: "0 */6 * * *", enabled: true, auto_recover: false, next_run_at: null});
-  };
-  return <>
-    <InsetGroup title="定时测活" actions={<Button size="xs" variant="outline" onClick={() => setOpen(value => !value)}>{open ? "收起" : "查看计划"}</Button>}>
-      {open && <Resource state={plans}>{items => <>
-        <InsetRow label="计划" onClick={() => openEditor()}>新建计划</InsetRow>
-        {items.map(plan => <InsetRow key={plan.id} label={plan.model_id || "默认模型"} hint={plan.cron_expression + (plan.next_run_at ? " · 下次 " + date(plan.next_run_at) : "")}>
-          <InlineStack>
-            <Badge variant="soft" tone={plan.enabled ? "ok" : "neutral"}>{plan.enabled ? "已启用" : "已暂停"}</Badge>
-            <Button size="xs" variant="ghost" onClick={() => setResults(plan.id)}>结果</Button>
-            <Button size="xs" variant="ghost" onClick={() => openEditor(plan)}>编辑</Button>
-            <Button size="xs" variant="destructive" onClick={() => { action.clearError(); setDeleting(plan.id); }}>删除</Button>
-          </InlineStack>
-        </InsetRow>)}
-      </>}</Resource>}
+  const path = `/admin/patrol/policies?account_id=${accountID}`;
+  const plans = useResource(() => api(path, z.array(patrolPolicySchema)), path, true);
+
+  return (
+    <InsetGroup
+      title="关联的智能巡检计划"
+      actions={
+        <Button size="xs" variant="outline" onClick={() => navigateTo("patrol", {new_account: accountID})}>
+          前往统一计划中心新增 →
+        </Button>
+      }
+    >
+      <Resource state={plans}>
+        {items => (
+          <>
+            {items.length === 0 ? (
+              <InsetRow
+                label="暂未单独配置账号巡检计划"
+                hint="定时测活已统一收口至「渠道健康 → 智能巡检计划」，支持按渠道或单账号建多条计划，并按在用活跃度自动免检省 Token。"
+              />
+            ) : (
+              items.map(plan => (
+                <InsetRow
+                  key={plan.id}
+                  label={plan.name || plan.model || `计划 #${plan.id}`}
+                  hint={`${formatPlanInterval(plan.interval_minutes)} · ${plan.active_only ? "仅在使用时检测（无人用免检）" : "固定周期检测"}`}
+                >
+                  <InlineStack density="compact">
+                    <Badge variant="soft" tone={plan.enabled ? "ok" : "neutral"}>{plan.enabled ? "已启用" : "已暂停"}</Badge>
+                    <Button size="xs" variant="ghost" onClick={() => navigateTo("patrol", {edit: plan.id})}>
+                      去编辑 →
+                    </Button>
+                  </InlineStack>
+                </InsetRow>
+              ))
+            )}
+          </>
+        )}
+      </Resource>
     </InsetGroup>
-    {editing && <Overlay open title={editing.id ? "编辑定时计划" : "新建定时计划"} onClose={() => setEditing(undefined)} busy={action.busy} footer={<>
-      <Button variant="outline" onClick={() => setEditing(undefined)}>取消</Button>
-      <Button type="submit" form={formID} busy={action.busy}>保存计划</Button>
-    </>}>
-      <Form id={formID} onSubmit={() => {
-        void action.run(async () => {
-          await api(editing.id ? path + "/" + editing.id : path, scheduledTest, editing.id ? "PUT" : "POST", {
-            model_id: model, cron_expression: cronExpr.trim(), enabled: planEnabled, auto_recover: autoRecover,
-          });
-          setEditing(undefined);
-          revise(value => value + 1);
-        });
-      }}>
-        <Field label="测活模型"><Input value={model} onChange={event => setModel(event.target.value)} maxLength={200} placeholder="留空使用默认模型" /></Field>
-        <Field label="执行周期 (Cron)"><CronField value={cronExpr} onChange={setCronExpr} /></Field>
-        <InsetRow label="启用计划"><Switch label="启用计划" checked={planEnabled} onChange={setPlanEnabled} /></InsetRow>
-        <InsetRow label="成功后自动恢复"><Switch label="成功后自动恢复" checked={autoRecover} onChange={setAutoRecover} /></InsetRow>
-        <ErrorLine value={action.error} />
-      </Form>
-    </Overlay>}
-    {resultsID && <Overlay open title="定时测活结果" onClose={() => setResults(undefined)}><Resource state={results}>{rows => <InsetGroup>
-      {!rows.length && <InsetRow label="暂无执行记录" />}
-      {rows.map(row => <InsetRow key={row.id} label={date(row.started_at)} hint={row.latency_ms + " ms"}><Status value={row.status} /></InsetRow>)}
-    </InsetGroup>}</Resource></Overlay>}
-    <ConfirmDialog open={!!deleting} title="删除定时计划" description="删除后此计划将停止执行。" confirm="删除" busy={action.busy} error={action.error}
-      onClose={() => setDeleting(undefined)} onConfirm={() => void action.run(async () => {
-        await api(path + "/" + deleting, empty, "DELETE");
-        setDeleting(undefined);
-        revise(value => value + 1);
-      })} />
-  </>;
+  );
 }

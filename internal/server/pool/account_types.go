@@ -8,19 +8,12 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-var validAccountPlatforms = map[string]bool{
-	"openai": true, "anthropic": true, "gemini": true, "antigravity": true,
-	"grok": true, "deepseek": true, "kimi": true, "zhipu": true,
-	"minimax": true, "opencode_go": true, "command_code": true, "cline": true,
-}
-
 var validAccountTypes = map[string]bool{
 	"oauth": true, "setup-token": true, "apikey": true,
 	"upstream": true, "bedrock": true, "service_account": true,
 }
 
-func validAccountPlatform(p string) bool { return validAccountPlatforms[p] }
-func validAccountType(t string) bool     { return validAccountTypes[t] }
+func validAccountType(t string) bool { return validAccountTypes[t] }
 
 type AccountExtraView struct {
 	WindowCostLimit         *float64 `json:"window_cost_limit,omitempty"`
@@ -257,6 +250,7 @@ type AccountAdminView struct {
 	RPM5m                  *float64                 `json:"rpm_5m,omitempty"`
 	AvgLatencyMs           *float64                 `json:"avg_latency_ms,omitempty"`
 	Ledger                 *core.LedgerCardSummary  `json:"ledger,omitempty"`
+	ConsoleURL             string                   `json:"console_url,omitempty"`
 }
 
 func projectExtraBalance(plat string, extra AccountExtraWire) *core.AccountBalanceView {
@@ -425,14 +419,20 @@ type accountWriteInput struct {
 	ClearExpires       bool               `json:"clear_expires,omitempty"`
 	AutoPauseOnExpired *bool              `json:"auto_pause_on_expired,omitempty"`
 	ConfirmMixedRisk   bool               `json:"confirm_mixed_channel_risk,omitempty"`
+	ConsoleURL         *string            `json:"console_url,omitempty"`
 }
 
-func (in accountWriteInput) toBody(create bool) (map[string]any, error) {
-	if create && (strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 || !validAccountPlatform(in.Platform) || !validAccountType(in.Type) || len(in.Credentials) == 0) {
+func (in accountWriteInput) toBody(create bool, validPlatform func(string) bool) (map[string]any, error) {
+	if in.ConsoleURL != nil {
+		if _, err := normalizeAccountLink(*in.ConsoleURL); err != nil {
+			return nil, err
+		}
+	}
+	if create && (strings.TrimSpace(in.Name) == "" || len(in.Name) > 100 || !validPlatform(in.Platform) || !validAccountType(in.Type) || len(in.Credentials) == 0) {
 		return nil, platform.Fail(400, "invalid_input")
 	}
 	if in.Name != "" && (strings.TrimSpace(in.Name) == "" || len(in.Name) > 100) ||
-		in.Platform != "" && !validAccountPlatform(in.Platform) ||
+		in.Platform != "" && !validPlatform(in.Platform) ||
 		in.Type != "" && !validAccountType(in.Type) ||
 		in.Status != "" && in.Status != "active" && in.Status != "inactive" ||
 		in.Concurrency != nil && (*in.Concurrency < 0 || *in.Concurrency > 10000) ||

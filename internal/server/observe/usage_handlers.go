@@ -171,7 +171,35 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, token string, q
 		requests, tokens, cost := row.Requests, row.Tokens, row.ActualCost
 		converted.Models = append(converted.Models, UsageModelWire{Model: row.Model, Requests: &requests, Tokens: &tokens, Cost: &cost})
 	}
-	return ProjectUsageSummary(filter, converted, page)
+	summary, err := ProjectUsageSummary(filter, converted, page)
+	if err != nil {
+		return UsageSummary{}, err
+	}
+	if userID == 0 {
+		rankQuery := url.Values{
+			"start_date": {filter.Start.Format(UsageDateLayout)},
+			"end_date":   {filter.End.Format(UsageDateLayout)},
+			"limit":      {"12"},
+		}
+		users := []UsageUserRank{}
+		if ranking, rankErr := platform.Upstream[struct {
+			Ranking []overviewUserRank `json:"ranking"`
+		}](ctx, s.Upstream, "GET", "/admin/dashboard/users-ranking?"+rankQuery.Encode(), token, "", "", nil); rankErr == nil {
+			for _, item := range ranking.Ranking {
+				if item.UserID > 0 && item.Email != "" && item.Requests >= 0 && item.Tokens >= 0 && item.Cost >= 0 {
+					users = append(users, UsageUserRank{
+						UserID:   item.UserID,
+						Email:    item.Email,
+						Requests: item.Requests,
+						Tokens:   item.Tokens,
+						Cost:     item.Cost,
+					})
+				}
+			}
+		}
+		summary.UserRanking = users
+	}
+	return summary, nil
 }
 
 func adminUsageSummaryHandler(s *core.Server) core.Task {

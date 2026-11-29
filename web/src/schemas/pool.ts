@@ -79,6 +79,7 @@ export const account = named.extend({
   rpm_5m: z.number().optional(),
   avg_latency_ms: z.number().optional(),
   ledger: ledgerCardSummary.optional(),
+  console_url: z.string().optional(),
 });
 
 const quotaWindow = z.object({percent_used: z.number().nullable(), resets_at: z.string().nullable()}).nullable();

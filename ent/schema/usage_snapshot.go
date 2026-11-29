@@ -65,6 +65,14 @@ type SnapshotModelSeries struct {
 	Unavailable bool                  `json:"unavailable,omitempty"`
 }
 
+type SnapshotUserRank struct {
+	UserID   int64   `json:"user_id"`
+	Email    string  `json:"email"`
+	Requests int64   `json:"requests"`
+	Tokens   int64   `json:"total_tokens"`
+	Cost     float64 `json:"actual_cost"`
+}
+
 type UsageSnapshotDoc struct {
 	Timezone    string              `json:"timezone"`
 	Start       string              `json:"start_date"`
@@ -76,6 +84,7 @@ type UsageSnapshotDoc struct {
 	Buckets     []SnapshotBucket    `json:"buckets"`
 	Ranking     []SnapshotModel     `json:"ranking"`
 	ModelSeries SnapshotModelSeries `json:"model_series"`
+	UserRanking []SnapshotUserRank  `json:"user_ranking,omitempty"`
 }
 
 type UsageSnapshot struct{ ent.Schema }

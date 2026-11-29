@@ -1,13 +1,15 @@
 import {useMemo, useState} from "react";
-import {Layers3, Network, Server, UserRound} from "lucide-react";
+import {Check, Layers3, Network, Server, UserRound} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {getPlatforms, platformToneStyle, usePlatforms} from "@/lib/platforms";
 import {named, page, usageUser} from "@/schemas";
 import {useResource} from "@/lib/requests";
 import {SearchSelect, type SelectOption} from "../patterns/combobox";
-import {platformLabels} from "./entity";
+import {useFieldControl} from "../patterns/field";
+import {PlatformMark} from "./entity";
 
-export const PLATFORM_OPTIONS: readonly SelectOption[] = Object.entries(platformLabels).map(([value, label]) => ({value, label}));
+export const PLATFORM_OPTIONS: readonly SelectOption[] = getPlatforms().map(p => ({value: p.id, label: p.label}));
 
 const proxyOptionSchema = z.object({
   id: z.number().int().positive(),
@@ -32,17 +34,69 @@ export function PlatformSelect({
   includeComposite = false,
   placeholder = "全部平台",
   clearable = true,
+  variant = "filter",
 }: {
   value: string;
   onChange: (value: string) => void;
   includeComposite?: boolean;
   placeholder?: string;
   clearable?: boolean;
+  variant?: "filter" | "cards";
 }) {
-  const options = useMemo(
-    () => includeComposite ? PLATFORM_OPTIONS : PLATFORM_OPTIONS.filter(p => p.value !== "composite"),
-    [includeComposite],
+  const platforms = usePlatforms();
+  const {clearError} = useFieldControl();
+  const visibleSpecs = useMemo(
+    () => platforms.filter(p => includeComposite ? p.allow_group : p.allow_account),
+    [platforms, includeComposite],
   );
+  const options = useMemo<SelectOption[]>(
+    () => visibleSpecs.map(p => ({value: p.id, label: p.label, icon: <PlatformMark platform={p.id} colored />})),
+    [visibleSpecs],
+  );
+
+  if (variant === "cards") {
+    return (
+      <div className="plat-card-grid" role="radiogroup" aria-label="选择平台">
+        {clearable && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={value === ""}
+            className="plat-card"
+            data-selected={value === "" || undefined}
+            onClick={() => { clearError?.(); onChange(""); }}
+          >
+            <span className="plat-card-badge" aria-hidden>*</span>
+            <span className="plat-card-label">{placeholder}</span>
+            <span className="group-card-check" aria-hidden>{value === "" && <Check />}</span>
+          </button>
+        )}
+        {visibleSpecs.map(spec => {
+          const selected = value === spec.id;
+          return (
+            <button
+              key={spec.id}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              className="plat-card"
+              style={platformToneStyle(spec.id)}
+              data-selected={selected || undefined}
+              onClick={() => {
+                clearError?.();
+                onChange(selected && clearable ? "" : spec.id);
+              }}
+            >
+              <span className="plat-card-badge" aria-hidden><PlatformMark platform={spec.id} /></span>
+              <span className="plat-card-label">{spec.label}</span>
+              <span className="group-card-check" aria-hidden>{selected && <Check />}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  }
+
   return (
     <SearchSelect
       label="平台"

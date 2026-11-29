@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 )
@@ -115,6 +116,19 @@ func RunBrowserFixture(t *testing.T) {
 		t.Fatal(err)
 	}
 	f := setupFixture(t, frontend, "http://"+listener.Addr().String())
+	if rawRedis := strings.TrimSpace(os.Getenv("PANEL_TEST_REDIS_URL")); rawRedis != "" {
+		kv, err := platform.OpenRedis(context.Background(), rawRedis)
+		if err != nil {
+			t.Fatalf("connect preview redis: %v", err)
+		}
+		t.Cleanup(func() { _ = kv.Close() })
+		devSecret := strings.TrimSpace(os.Getenv("PANEL_TEST_SESSION_SECRET"))
+		if devSecret == "" {
+			devSecret = "sub2api-panel-dev-browser-fixture-session-secret-v1"
+		}
+		f.panel.Sessions = platform.NewSessionsWithStore(kv, devSecret)
+		t.Logf("preview sessions persisted in Redis (prefix %s)", platform.RedisPrefix)
+	}
 	if os.Getenv("PANEL_TEST_BROWSER_UPDATE") == "1" {
 		setupUpdateFixture(t, f)
 	}

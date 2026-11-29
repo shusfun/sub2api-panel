@@ -19,9 +19,45 @@ type PatrolPolicyCreate struct {
 	hooks    []Hook
 }
 
+// SetName sets the "name" field.
+func (_c *PatrolPolicyCreate) SetName(v string) *PatrolPolicyCreate {
+	_c.mutation.SetName(v)
+	return _c
+}
+
+// SetNillableName sets the "name" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableName(v *string) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetName(*v)
+	}
+	return _c
+}
+
+// SetTargetType sets the "target_type" field.
+func (_c *PatrolPolicyCreate) SetTargetType(v string) *PatrolPolicyCreate {
+	_c.mutation.SetTargetType(v)
+	return _c
+}
+
+// SetNillableTargetType sets the "target_type" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableTargetType(v *string) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetTargetType(*v)
+	}
+	return _c
+}
+
 // SetGroupID sets the "group_id" field.
 func (_c *PatrolPolicyCreate) SetGroupID(v int64) *PatrolPolicyCreate {
 	_c.mutation.SetGroupID(v)
+	return _c
+}
+
+// SetNillableGroupID sets the "group_id" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableGroupID(v *int64) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetGroupID(*v)
+	}
 	return _c
 }
 
@@ -35,6 +71,34 @@ func (_c *PatrolPolicyCreate) SetGroupName(v string) *PatrolPolicyCreate {
 func (_c *PatrolPolicyCreate) SetNillableGroupName(v *string) *PatrolPolicyCreate {
 	if v != nil {
 		_c.SetGroupName(*v)
+	}
+	return _c
+}
+
+// SetAccountID sets the "account_id" field.
+func (_c *PatrolPolicyCreate) SetAccountID(v int64) *PatrolPolicyCreate {
+	_c.mutation.SetAccountID(v)
+	return _c
+}
+
+// SetNillableAccountID sets the "account_id" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableAccountID(v *int64) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetAccountID(*v)
+	}
+	return _c
+}
+
+// SetAccountName sets the "account_name" field.
+func (_c *PatrolPolicyCreate) SetAccountName(v string) *PatrolPolicyCreate {
+	_c.mutation.SetAccountName(v)
+	return _c
+}
+
+// SetNillableAccountName sets the "account_name" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableAccountName(v *string) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetAccountName(*v)
 	}
 	return _c
 }
@@ -91,6 +155,20 @@ func (_c *PatrolPolicyCreate) SetPublicVisible(v bool) *PatrolPolicyCreate {
 func (_c *PatrolPolicyCreate) SetNillablePublicVisible(v *bool) *PatrolPolicyCreate {
 	if v != nil {
 		_c.SetPublicVisible(*v)
+	}
+	return _c
+}
+
+// SetActiveOnly sets the "active_only" field.
+func (_c *PatrolPolicyCreate) SetActiveOnly(v bool) *PatrolPolicyCreate {
+	_c.mutation.SetActiveOnly(v)
+	return _c
+}
+
+// SetNillableActiveOnly sets the "active_only" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillableActiveOnly(v *bool) *PatrolPolicyCreate {
+	if v != nil {
+		_c.SetActiveOnly(*v)
 	}
 	return _c
 }
@@ -374,9 +452,29 @@ func (_c *PatrolPolicyCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *PatrolPolicyCreate) defaults() {
+	if _, ok := _c.mutation.Name(); !ok {
+		v := patrolpolicy.DefaultName
+		_c.mutation.SetName(v)
+	}
+	if _, ok := _c.mutation.TargetType(); !ok {
+		v := patrolpolicy.DefaultTargetType
+		_c.mutation.SetTargetType(v)
+	}
+	if _, ok := _c.mutation.GroupID(); !ok {
+		v := patrolpolicy.DefaultGroupID
+		_c.mutation.SetGroupID(v)
+	}
 	if _, ok := _c.mutation.GroupName(); !ok {
 		v := patrolpolicy.DefaultGroupName
 		_c.mutation.SetGroupName(v)
+	}
+	if _, ok := _c.mutation.AccountID(); !ok {
+		v := patrolpolicy.DefaultAccountID
+		_c.mutation.SetAccountID(v)
+	}
+	if _, ok := _c.mutation.AccountName(); !ok {
+		v := patrolpolicy.DefaultAccountName
+		_c.mutation.SetAccountName(v)
 	}
 	if _, ok := _c.mutation.Platform(); !ok {
 		v := patrolpolicy.DefaultPlatform
@@ -393,6 +491,10 @@ func (_c *PatrolPolicyCreate) defaults() {
 	if _, ok := _c.mutation.PublicVisible(); !ok {
 		v := patrolpolicy.DefaultPublicVisible
 		_c.mutation.SetPublicVisible(v)
+	}
+	if _, ok := _c.mutation.ActiveOnly(); !ok {
+		v := patrolpolicy.DefaultActiveOnly
+		_c.mutation.SetActiveOnly(v)
 	}
 	if _, ok := _c.mutation.Engine(); !ok {
 		v := patrolpolicy.DefaultEngine
@@ -462,6 +564,12 @@ func (_c *PatrolPolicyCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *PatrolPolicyCreate) check() error {
+	if _, ok := _c.mutation.Name(); !ok {
+		return &ValidationError{Name: "name", err: errors.New(`ent: missing required field "PatrolPolicy.name"`)}
+	}
+	if _, ok := _c.mutation.TargetType(); !ok {
+		return &ValidationError{Name: "target_type", err: errors.New(`ent: missing required field "PatrolPolicy.target_type"`)}
+	}
 	if _, ok := _c.mutation.GroupID(); !ok {
 		return &ValidationError{Name: "group_id", err: errors.New(`ent: missing required field "PatrolPolicy.group_id"`)}
 	}
@@ -472,6 +580,17 @@ func (_c *PatrolPolicyCreate) check() error {
 	}
 	if _, ok := _c.mutation.GroupName(); !ok {
 		return &ValidationError{Name: "group_name", err: errors.New(`ent: missing required field "PatrolPolicy.group_name"`)}
+	}
+	if _, ok := _c.mutation.AccountID(); !ok {
+		return &ValidationError{Name: "account_id", err: errors.New(`ent: missing required field "PatrolPolicy.account_id"`)}
+	}
+	if v, ok := _c.mutation.AccountID(); ok {
+		if err := patrolpolicy.AccountIDValidator(v); err != nil {
+			return &ValidationError{Name: "account_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.account_id": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.AccountName(); !ok {
+		return &ValidationError{Name: "account_name", err: errors.New(`ent: missing required field "PatrolPolicy.account_name"`)}
 	}
 	if _, ok := _c.mutation.Platform(); !ok {
 		return &ValidationError{Name: "platform", err: errors.New(`ent: missing required field "PatrolPolicy.platform"`)}
@@ -484,6 +603,9 @@ func (_c *PatrolPolicyCreate) check() error {
 	}
 	if _, ok := _c.mutation.PublicVisible(); !ok {
 		return &ValidationError{Name: "public_visible", err: errors.New(`ent: missing required field "PatrolPolicy.public_visible"`)}
+	}
+	if _, ok := _c.mutation.ActiveOnly(); !ok {
+		return &ValidationError{Name: "active_only", err: errors.New(`ent: missing required field "PatrolPolicy.active_only"`)}
 	}
 	if _, ok := _c.mutation.Engine(); !ok {
 		return &ValidationError{Name: "engine", err: errors.New(`ent: missing required field "PatrolPolicy.engine"`)}
@@ -612,6 +734,14 @@ func (_c *PatrolPolicyCreate) createSpec() (*PatrolPolicy, *sqlgraph.CreateSpec)
 		_node = &PatrolPolicy{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(patrolpolicy.Table, sqlgraph.NewFieldSpec(patrolpolicy.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.Name(); ok {
+		_spec.SetField(patrolpolicy.FieldName, field.TypeString, value)
+		_node.Name = value
+	}
+	if value, ok := _c.mutation.TargetType(); ok {
+		_spec.SetField(patrolpolicy.FieldTargetType, field.TypeString, value)
+		_node.TargetType = value
+	}
 	if value, ok := _c.mutation.GroupID(); ok {
 		_spec.SetField(patrolpolicy.FieldGroupID, field.TypeInt64, value)
 		_node.GroupID = value
@@ -619,6 +749,14 @@ func (_c *PatrolPolicyCreate) createSpec() (*PatrolPolicy, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.GroupName(); ok {
 		_spec.SetField(patrolpolicy.FieldGroupName, field.TypeString, value)
 		_node.GroupName = value
+	}
+	if value, ok := _c.mutation.AccountID(); ok {
+		_spec.SetField(patrolpolicy.FieldAccountID, field.TypeInt64, value)
+		_node.AccountID = value
+	}
+	if value, ok := _c.mutation.AccountName(); ok {
+		_spec.SetField(patrolpolicy.FieldAccountName, field.TypeString, value)
+		_node.AccountName = value
 	}
 	if value, ok := _c.mutation.Platform(); ok {
 		_spec.SetField(patrolpolicy.FieldPlatform, field.TypeString, value)
@@ -635,6 +773,10 @@ func (_c *PatrolPolicyCreate) createSpec() (*PatrolPolicy, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.PublicVisible(); ok {
 		_spec.SetField(patrolpolicy.FieldPublicVisible, field.TypeBool, value)
 		_node.PublicVisible = value
+	}
+	if value, ok := _c.mutation.ActiveOnly(); ok {
+		_spec.SetField(patrolpolicy.FieldActiveOnly, field.TypeBool, value)
+		_node.ActiveOnly = value
 	}
 	if value, ok := _c.mutation.Engine(); ok {
 		_spec.SetField(patrolpolicy.FieldEngine, field.TypeString, value)

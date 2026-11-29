@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Badge, Button, ErrorLine, Field, FilePicker, Form, FormSection, InlineStack, Input, InsetRow, ListInput, Resource, RowsEditor,
+  Badge, Button, ErrorLine, Field, FilePicker, Form, FormGrid, FormSection, FormSkeleton, InlineStack, Input, InsetGroup, InsetRow, ListInput, Resource, RowsEditor,
   SaveBar, SecretInput, Select, StepUpDialog, Switch, Textarea, toast, type RowColumn,
 } from "@/ui";
 
@@ -79,13 +79,13 @@ function FieldControl({field, value, onChange}: {field: SettingField; value: unk
     case "bool":
       return <Switch label={field.label} checked={value === true} onChange={onChange} />;
     case "int": case "float":
-      return <div className="row-field"><Input aria-label={field.label} type="number" step={field.kind === "float" ? "any" : "1"} min={field.min} max={field.max}
-        value={String(value ?? 0)} onChange={event => onChange(event.target.value === "" ? 0 : Number(event.target.value))} /></div>;
+      return <Input aria-label={field.label} type="number" step={field.kind === "float" ? "any" : "1"} min={field.min} max={field.max}
+        value={String(value ?? 0)} onChange={event => onChange(event.target.value === "" ? 0 : Number(event.target.value))} />;
     case "select":
-      return <div className="row-field"><Select aria-label={field.label} value={String(value ?? "")} onChange={event => onChange(event.target.value)}>
+      return <Select aria-label={field.label} value={String(value ?? "")} onChange={event => onChange(event.target.value)}>
         {!field.options?.some(item => item.value === String(value ?? "")) && <option value={String(value ?? "")}>{String(value ?? "")}</option>}
         {field.options?.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}
-      </Select></div>;
+      </Select>;
     case "long":
       return <Textarea aria-label={field.label} rows={5} value={String(value ?? "")} onChange={event => onChange(event.target.value)} />;
     case "secret":
@@ -140,26 +140,73 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
     revise(n => n + 1);
   });
 
-  return <Resource state={section}>{value => <>
+  return <Resource state={section} fallback={<FormSkeleton />}>{value => <>
     <Form busy={save.busy} errors={save.fieldErrors} className="setting-fields" noValidate onSubmit={() => {
       if (!dirty) return;
       if (value.step_up) { save.clearError(); setConfirming(true); }
       else void submit();
     }}>
-      {value.groups?.filter(group => shown(group.when)).map((group, index) => (
-        <FormSection key={group.title ?? index} title={group.title} description={group.hint}>
-          {group.fields.filter(field => shown(field.when)).map(field => {
-            const control = <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />;
-            if (field.kind === "bool" || field.kind === "info") {
-              return <InsetRow key={field.key} label={field.label} hint={field.hint}>{control}</InsetRow>;
-            }
-            if (["rows", "quotas", "numbers"].includes(field.kind)) {
-              return <FormSection key={field.key} title={field.label} description={field.hint}>{control}</FormSection>;
-            }
-            return <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>{control}</Field>;
-          })}
-        </FormSection>
-      ))}
+      {value.groups?.filter(group => shown(group.when)).map((group, index) => {
+        const visible = group.fields.filter(field => shown(field.when));
+        const blocks: ({kind: "rows"; items: SettingField[]} | {kind: "grid"; items: SettingField[]} | {kind: "wide"; item: SettingField})[] = [];
+        for (const field of visible) {
+          if (field.kind === "bool" || field.kind === "info") {
+            const last = blocks[blocks.length - 1];
+            if (last?.kind === "rows") last.items.push(field);
+            else blocks.push({kind: "rows", items: [field]});
+          } else if (field.key !== "site_logo" && ["int", "float", "select", "text", "string"].includes(field.kind)) {
+            const last = blocks[blocks.length - 1];
+            if (last?.kind === "grid") last.items.push(field);
+            else blocks.push({kind: "grid", items: [field]});
+          } else {
+            blocks.push({kind: "wide", item: field});
+          }
+        }
+        return (
+          <div key={group.title ?? index} className="setting-card">
+            <FormSection title={group.title} description={group.hint}>
+              {blocks.map((block, blockIdx) => {
+                if (block.kind === "rows") {
+                  return (
+                    <InsetGroup key={blockIdx}>
+                      {block.items.map(field => (
+                        <InsetRow key={field.key} label={field.label} hint={field.hint}>
+                          <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
+                        </InsetRow>
+                      ))}
+                    </InsetGroup>
+                  );
+                }
+                if (block.kind === "grid") {
+                  if (block.items.length === 1) {
+                    const field = block.items[0];
+                    return (
+                      <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>
+                        <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
+                      </Field>
+                    );
+                  }
+                  return (
+                    <FormGrid key={blockIdx}>
+                      {block.items.map(field => (
+                        <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>
+                          <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
+                        </Field>
+                      ))}
+                    </FormGrid>
+                  );
+                }
+                const field = block.item;
+                const control = <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />;
+                if (["rows", "quotas", "numbers"].includes(field.kind)) {
+                  return <FormSection key={field.key} title={field.label} description={field.hint}>{control}</FormSection>;
+                }
+                return <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>{control}</Field>;
+              })}
+            </FormSection>
+          </div>
+        );
+      })}
       {!!value.groups?.length && (
         <SaveBar
           dirty={dirty}

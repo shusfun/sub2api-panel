@@ -17,10 +17,16 @@ type PatrolRun struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
+	// PolicyID holds the value of the "policy_id" field.
+	PolicyID *int `json:"policy_id,omitempty"`
 	// GroupID holds the value of the "group_id" field.
 	GroupID int64 `json:"group_id,omitempty"`
 	// GroupName holds the value of the "group_name" field.
 	GroupName string `json:"group_name,omitempty"`
+	// AccountID holds the value of the "account_id" field.
+	AccountID int64 `json:"account_id,omitempty"`
+	// AccountName holds the value of the "account_name" field.
+	AccountName string `json:"account_name,omitempty"`
 	// Trigger holds the value of the "trigger" field.
 	Trigger string `json:"trigger,omitempty"`
 	// Verdict holds the value of the "verdict" field.
@@ -69,9 +75,9 @@ func (*PatrolRun) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case patrolrun.FieldConfidence:
 			values[i] = new(sql.NullFloat64)
-		case patrolrun.FieldID, patrolrun.FieldGroupID, patrolrun.FieldActiveUsers, patrolrun.FieldWindowRequests, patrolrun.FieldDurationMs, patrolrun.FieldTtftMs, patrolrun.FieldInputTokens, patrolrun.FieldOutputTokens, patrolrun.FieldReasoningTokens, patrolrun.FieldCachedTokens, patrolrun.FieldEstimatedMicros:
+		case patrolrun.FieldID, patrolrun.FieldPolicyID, patrolrun.FieldGroupID, patrolrun.FieldAccountID, patrolrun.FieldActiveUsers, patrolrun.FieldWindowRequests, patrolrun.FieldDurationMs, patrolrun.FieldTtftMs, patrolrun.FieldInputTokens, patrolrun.FieldOutputTokens, patrolrun.FieldReasoningTokens, patrolrun.FieldCachedTokens, patrolrun.FieldEstimatedMicros:
 			values[i] = new(sql.NullInt64)
-		case patrolrun.FieldGroupName, patrolrun.FieldTrigger, patrolrun.FieldVerdict, patrolrun.FieldEngine, patrolrun.FieldModel, patrolrun.FieldEffort, patrolrun.FieldPredictedModel, patrolrun.FieldSummary, patrolrun.FieldReplyExcerpt:
+		case patrolrun.FieldGroupName, patrolrun.FieldAccountName, patrolrun.FieldTrigger, patrolrun.FieldVerdict, patrolrun.FieldEngine, patrolrun.FieldModel, patrolrun.FieldEffort, patrolrun.FieldPredictedModel, patrolrun.FieldSummary, patrolrun.FieldReplyExcerpt:
 			values[i] = new(sql.NullString)
 		case patrolrun.FieldCreatedAt:
 			values[i] = new(sql.NullTime)
@@ -96,6 +102,13 @@ func (_m *PatrolRun) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int(value.Int64)
+		case patrolrun.FieldPolicyID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field policy_id", values[i])
+			} else if value.Valid {
+				_m.PolicyID = new(int)
+				*_m.PolicyID = int(value.Int64)
+			}
 		case patrolrun.FieldGroupID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field group_id", values[i])
@@ -107,6 +120,18 @@ func (_m *PatrolRun) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field group_name", values[i])
 			} else if value.Valid {
 				_m.GroupName = value.String
+			}
+		case patrolrun.FieldAccountID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field account_id", values[i])
+			} else if value.Valid {
+				_m.AccountID = value.Int64
+			}
+		case patrolrun.FieldAccountName:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field account_name", values[i])
+			} else if value.Valid {
+				_m.AccountName = value.String
 			}
 		case patrolrun.FieldTrigger:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -259,11 +284,22 @@ func (_m *PatrolRun) String() string {
 	var builder strings.Builder
 	builder.WriteString("PatrolRun(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	if v := _m.PolicyID; v != nil {
+		builder.WriteString("policy_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
 	builder.WriteString("group_id=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GroupID))
 	builder.WriteString(", ")
 	builder.WriteString("group_name=")
 	builder.WriteString(_m.GroupName)
+	builder.WriteString(", ")
+	builder.WriteString("account_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.AccountID))
+	builder.WriteString(", ")
+	builder.WriteString("account_name=")
+	builder.WriteString(_m.AccountName)
 	builder.WriteString(", ")
 	builder.WriteString("trigger=")
 	builder.WriteString(_m.Trigger)

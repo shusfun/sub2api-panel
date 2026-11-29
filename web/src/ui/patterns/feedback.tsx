@@ -52,6 +52,163 @@ export function TableSkeleton({rows = 5}: {rows?: number}) {
   );
 }
 
+export function CardGridSkeleton({count = 6}: {count?: number}) {
+  return (
+    <div className="obs-card-grid-skeleton" role="status" aria-label="正在加载卡片列表">
+      {Array.from({length: count}, (_, i) => (
+        <div key={i} className="obs-card-skeleton">
+          <div className="obs-card-skeleton-head">
+            <Skeleton className="obs-skeleton-avatar" />
+            <div className="obs-card-skeleton-titles">
+              <Skeleton className="obs-skeleton-line-md" />
+              <Skeleton className="obs-skeleton-line-sm" />
+            </div>
+          </div>
+          <Skeleton className="obs-skeleton-hero" />
+          <Skeleton className="obs-skeleton-well" />
+          <div className="obs-card-skeleton-metrics">
+            <Skeleton className="obs-skeleton-line-sm" />
+            <Skeleton className="obs-skeleton-line-sm" />
+            <Skeleton className="obs-skeleton-line-sm" />
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DetailSkeleton() {
+  return (
+    <div className="obs-detail-skeleton" role="status" aria-label="正在加载详情">
+      <div className="obs-detail-skeleton-head">
+        <Skeleton className="obs-skeleton-title-lg" />
+        <Skeleton className="obs-skeleton-action" />
+      </div>
+      <div className="obs-detail-skeleton-grid">
+        <div className="obs-detail-skeleton-nav">
+          <Skeleton className="obs-skeleton-nav-item" />
+          <Skeleton className="obs-skeleton-nav-item" />
+          <Skeleton className="obs-skeleton-nav-item" />
+          <Skeleton className="obs-skeleton-nav-item" />
+        </div>
+        <div className="obs-detail-skeleton-card">
+          <Skeleton className="obs-skeleton-line-md" />
+          <div className="obs-detail-skeleton-fields">
+            <Skeleton className="obs-skeleton-input" />
+            <Skeleton className="obs-skeleton-input" />
+            <Skeleton className="obs-skeleton-input" />
+            <Skeleton className="obs-skeleton-input" />
+          </div>
+          <Skeleton className="obs-skeleton-well-lg" />
+        </div>
+        <div className="obs-detail-skeleton-aside">
+          <div className="obs-detail-skeleton-card">
+            <Skeleton className="obs-skeleton-line-md" />
+            <Skeleton className="obs-skeleton-line-full" />
+            <Skeleton className="obs-skeleton-line-full" />
+            <Skeleton className="obs-skeleton-line-full" />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GroupCardsSkeleton({count = 3}: {count?: number}) {
+  return (
+    <div className="group-card-grid" role="status" aria-label="正在加载分组">
+      {Array.from({length: count}, (_, i) => (
+        <div key={i} className="obs-group-card-skeleton">
+          <Skeleton className="obs-skeleton-line-md" />
+          <Skeleton className="obs-skeleton-line-sm" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function DashboardSkeleton() {
+  return (
+    <div className="obs-dashboard-skeleton" role="status" aria-label="正在加载监控大盘">
+      <div className="obs-verdict-skeleton">
+        <Skeleton className="obs-skeleton-dot" />
+        <Skeleton className="obs-skeleton-title-lg" />
+        <Skeleton className="obs-skeleton-action" />
+      </div>
+      <StatsSkeleton count={5} />
+      <div className="obs-charts-skeleton-grid">
+        <ChartSkeleton height={221} />
+        <ChartSkeleton height={221} />
+      </div>
+      <div className="obs-charts-skeleton-grid">
+        <ChartSkeleton height={161} />
+        <ChartSkeleton height={161} />
+      </div>
+    </div>
+  );
+}
+
+export function CardsPageSkeleton({count = 6}: {count?: number}) {
+  return (
+    <div className="obs-page-skeleton" role="status" aria-label="正在加载卡片页面">
+      <div className="obs-page-skeleton-bar">
+        <Skeleton className="obs-skeleton-pill" />
+        <Skeleton className="obs-skeleton-pill" />
+        <Skeleton className="obs-skeleton-pill" />
+        <Skeleton className="obs-skeleton-action" />
+      </div>
+      <CardGridSkeleton count={count} />
+    </div>
+  );
+}
+
+export function FormSkeleton() {
+  return (
+    <div className="obs-detail-skeleton-card" role="status" aria-label="正在加载配置表单">
+      <Skeleton className="obs-skeleton-line-md" />
+      <div className="obs-detail-skeleton-fields">
+        <Skeleton className="obs-skeleton-input" />
+        <Skeleton className="obs-skeleton-input" />
+        <Skeleton className="obs-skeleton-input" />
+        <Skeleton className="obs-skeleton-input" />
+      </div>
+      <Skeleton className="obs-skeleton-well" />
+      <Skeleton className="obs-skeleton-well" />
+    </div>
+  );
+}
+
+export function SettingsSkeleton() {
+  return (
+    <div className="obs-settings-skeleton" role="status" aria-label="正在加载设置">
+      <div className="obs-settings-skeleton-nav">
+        <Skeleton className="obs-skeleton-nav-item" />
+        <Skeleton className="obs-skeleton-nav-item" />
+        <Skeleton className="obs-skeleton-nav-item" />
+        <Skeleton className="obs-skeleton-nav-item" />
+        <Skeleton className="obs-skeleton-nav-item" />
+      </div>
+      <div className="obs-settings-skeleton-main">
+        <FormSkeleton />
+        <FormSkeleton />
+      </div>
+    </div>
+  );
+}
+
+export function PageSkeleton() {
+  return (
+    <div className="obs-page-skeleton" role="status" aria-label="正在加载工作台">
+      <div className="obs-page-skeleton-bar">
+        <Skeleton className="obs-skeleton-pill" />
+        <Skeleton className="obs-skeleton-pill" />
+        <Skeleton className="obs-skeleton-action" />
+      </div>
+      <TableSkeleton rows={6} />
+    </div>
+  );
+}
+
 export function EmptyState({
   title = "暂无匹配数据",
   description,

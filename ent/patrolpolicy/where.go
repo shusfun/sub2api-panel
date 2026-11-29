@@ -53,6 +53,16 @@ func IDLTE(id int) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldLTE(FieldID, id))
 }
 
+// Name applies equality check predicate on the "name" field. It's identical to NameEQ.
+func Name(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldName, v))
+}
+
+// TargetType applies equality check predicate on the "target_type" field. It's identical to TargetTypeEQ.
+func TargetType(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldTargetType, v))
+}
+
 // GroupID applies equality check predicate on the "group_id" field. It's identical to GroupIDEQ.
 func GroupID(v int64) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldGroupID, v))
@@ -61,6 +71,16 @@ func GroupID(v int64) predicate.PatrolPolicy {
 // GroupName applies equality check predicate on the "group_name" field. It's identical to GroupNameEQ.
 func GroupName(v string) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldGroupName, v))
+}
+
+// AccountID applies equality check predicate on the "account_id" field. It's identical to AccountIDEQ.
+func AccountID(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldAccountID, v))
+}
+
+// AccountName applies equality check predicate on the "account_name" field. It's identical to AccountNameEQ.
+func AccountName(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldAccountName, v))
 }
 
 // Platform applies equality check predicate on the "platform" field. It's identical to PlatformEQ.
@@ -81,6 +101,11 @@ func Enabled(v bool) predicate.PatrolPolicy {
 // PublicVisible applies equality check predicate on the "public_visible" field. It's identical to PublicVisibleEQ.
 func PublicVisible(v bool) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldPublicVisible, v))
+}
+
+// ActiveOnly applies equality check predicate on the "active_only" field. It's identical to ActiveOnlyEQ.
+func ActiveOnly(v bool) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldActiveOnly, v))
 }
 
 // Engine applies equality check predicate on the "engine" field. It's identical to EngineEQ.
@@ -171,6 +196,136 @@ func NextCheckAt(v int64) predicate.PatrolPolicy {
 // UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
 func UpdatedAt(v int64) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
+// NameEQ applies the EQ predicate on the "name" field.
+func NameEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldName, v))
+}
+
+// NameNEQ applies the NEQ predicate on the "name" field.
+func NameNEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldName, v))
+}
+
+// NameIn applies the In predicate on the "name" field.
+func NameIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldName, vs...))
+}
+
+// NameNotIn applies the NotIn predicate on the "name" field.
+func NameNotIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldName, vs...))
+}
+
+// NameGT applies the GT predicate on the "name" field.
+func NameGT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldName, v))
+}
+
+// NameGTE applies the GTE predicate on the "name" field.
+func NameGTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldName, v))
+}
+
+// NameLT applies the LT predicate on the "name" field.
+func NameLT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldName, v))
+}
+
+// NameLTE applies the LTE predicate on the "name" field.
+func NameLTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldName, v))
+}
+
+// NameContains applies the Contains predicate on the "name" field.
+func NameContains(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContains(FieldName, v))
+}
+
+// NameHasPrefix applies the HasPrefix predicate on the "name" field.
+func NameHasPrefix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasPrefix(FieldName, v))
+}
+
+// NameHasSuffix applies the HasSuffix predicate on the "name" field.
+func NameHasSuffix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasSuffix(FieldName, v))
+}
+
+// NameEqualFold applies the EqualFold predicate on the "name" field.
+func NameEqualFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEqualFold(FieldName, v))
+}
+
+// NameContainsFold applies the ContainsFold predicate on the "name" field.
+func NameContainsFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldName, v))
+}
+
+// TargetTypeEQ applies the EQ predicate on the "target_type" field.
+func TargetTypeEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldTargetType, v))
+}
+
+// TargetTypeNEQ applies the NEQ predicate on the "target_type" field.
+func TargetTypeNEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldTargetType, v))
+}
+
+// TargetTypeIn applies the In predicate on the "target_type" field.
+func TargetTypeIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldTargetType, vs...))
+}
+
+// TargetTypeNotIn applies the NotIn predicate on the "target_type" field.
+func TargetTypeNotIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldTargetType, vs...))
+}
+
+// TargetTypeGT applies the GT predicate on the "target_type" field.
+func TargetTypeGT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldTargetType, v))
+}
+
+// TargetTypeGTE applies the GTE predicate on the "target_type" field.
+func TargetTypeGTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldTargetType, v))
+}
+
+// TargetTypeLT applies the LT predicate on the "target_type" field.
+func TargetTypeLT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldTargetType, v))
+}
+
+// TargetTypeLTE applies the LTE predicate on the "target_type" field.
+func TargetTypeLTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldTargetType, v))
+}
+
+// TargetTypeContains applies the Contains predicate on the "target_type" field.
+func TargetTypeContains(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContains(FieldTargetType, v))
+}
+
+// TargetTypeHasPrefix applies the HasPrefix predicate on the "target_type" field.
+func TargetTypeHasPrefix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasPrefix(FieldTargetType, v))
+}
+
+// TargetTypeHasSuffix applies the HasSuffix predicate on the "target_type" field.
+func TargetTypeHasSuffix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasSuffix(FieldTargetType, v))
+}
+
+// TargetTypeEqualFold applies the EqualFold predicate on the "target_type" field.
+func TargetTypeEqualFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEqualFold(FieldTargetType, v))
+}
+
+// TargetTypeContainsFold applies the ContainsFold predicate on the "target_type" field.
+func TargetTypeContainsFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldTargetType, v))
 }
 
 // GroupIDEQ applies the EQ predicate on the "group_id" field.
@@ -276,6 +431,111 @@ func GroupNameEqualFold(v string) predicate.PatrolPolicy {
 // GroupNameContainsFold applies the ContainsFold predicate on the "group_name" field.
 func GroupNameContainsFold(v string) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldGroupName, v))
+}
+
+// AccountIDEQ applies the EQ predicate on the "account_id" field.
+func AccountIDEQ(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldAccountID, v))
+}
+
+// AccountIDNEQ applies the NEQ predicate on the "account_id" field.
+func AccountIDNEQ(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldAccountID, v))
+}
+
+// AccountIDIn applies the In predicate on the "account_id" field.
+func AccountIDIn(vs ...int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldAccountID, vs...))
+}
+
+// AccountIDNotIn applies the NotIn predicate on the "account_id" field.
+func AccountIDNotIn(vs ...int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldAccountID, vs...))
+}
+
+// AccountIDGT applies the GT predicate on the "account_id" field.
+func AccountIDGT(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldAccountID, v))
+}
+
+// AccountIDGTE applies the GTE predicate on the "account_id" field.
+func AccountIDGTE(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldAccountID, v))
+}
+
+// AccountIDLT applies the LT predicate on the "account_id" field.
+func AccountIDLT(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldAccountID, v))
+}
+
+// AccountIDLTE applies the LTE predicate on the "account_id" field.
+func AccountIDLTE(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldAccountID, v))
+}
+
+// AccountNameEQ applies the EQ predicate on the "account_name" field.
+func AccountNameEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldAccountName, v))
+}
+
+// AccountNameNEQ applies the NEQ predicate on the "account_name" field.
+func AccountNameNEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldAccountName, v))
+}
+
+// AccountNameIn applies the In predicate on the "account_name" field.
+func AccountNameIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldAccountName, vs...))
+}
+
+// AccountNameNotIn applies the NotIn predicate on the "account_name" field.
+func AccountNameNotIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldAccountName, vs...))
+}
+
+// AccountNameGT applies the GT predicate on the "account_name" field.
+func AccountNameGT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldAccountName, v))
+}
+
+// AccountNameGTE applies the GTE predicate on the "account_name" field.
+func AccountNameGTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldAccountName, v))
+}
+
+// AccountNameLT applies the LT predicate on the "account_name" field.
+func AccountNameLT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldAccountName, v))
+}
+
+// AccountNameLTE applies the LTE predicate on the "account_name" field.
+func AccountNameLTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldAccountName, v))
+}
+
+// AccountNameContains applies the Contains predicate on the "account_name" field.
+func AccountNameContains(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContains(FieldAccountName, v))
+}
+
+// AccountNameHasPrefix applies the HasPrefix predicate on the "account_name" field.
+func AccountNameHasPrefix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasPrefix(FieldAccountName, v))
+}
+
+// AccountNameHasSuffix applies the HasSuffix predicate on the "account_name" field.
+func AccountNameHasSuffix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasSuffix(FieldAccountName, v))
+}
+
+// AccountNameEqualFold applies the EqualFold predicate on the "account_name" field.
+func AccountNameEqualFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEqualFold(FieldAccountName, v))
+}
+
+// AccountNameContainsFold applies the ContainsFold predicate on the "account_name" field.
+func AccountNameContainsFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldAccountName, v))
 }
 
 // PlatformEQ applies the EQ predicate on the "platform" field.
@@ -401,6 +661,16 @@ func PublicVisibleEQ(v bool) predicate.PatrolPolicy {
 // PublicVisibleNEQ applies the NEQ predicate on the "public_visible" field.
 func PublicVisibleNEQ(v bool) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldNEQ(FieldPublicVisible, v))
+}
+
+// ActiveOnlyEQ applies the EQ predicate on the "active_only" field.
+func ActiveOnlyEQ(v bool) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldActiveOnly, v))
+}
+
+// ActiveOnlyNEQ applies the NEQ predicate on the "active_only" field.
+func ActiveOnlyNEQ(v bool) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldActiveOnly, v))
 }
 
 // EngineEQ applies the EQ predicate on the "engine" field.

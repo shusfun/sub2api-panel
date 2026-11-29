@@ -284,210 +284,246 @@ func init() {
 	ledgerwallet.UpdatedValidator = ledgerwalletDescUpdated.Validators[0].(func(int64) error)
 	patrolpolicyFields := schema.PatrolPolicy{}.Fields()
 	_ = patrolpolicyFields
+	// patrolpolicyDescName is the schema descriptor for name field.
+	patrolpolicyDescName := patrolpolicyFields[0].Descriptor()
+	// patrolpolicy.DefaultName holds the default value on creation for the name field.
+	patrolpolicy.DefaultName = patrolpolicyDescName.Default.(string)
+	// patrolpolicyDescTargetType is the schema descriptor for target_type field.
+	patrolpolicyDescTargetType := patrolpolicyFields[1].Descriptor()
+	// patrolpolicy.DefaultTargetType holds the default value on creation for the target_type field.
+	patrolpolicy.DefaultTargetType = patrolpolicyDescTargetType.Default.(string)
 	// patrolpolicyDescGroupID is the schema descriptor for group_id field.
-	patrolpolicyDescGroupID := patrolpolicyFields[0].Descriptor()
+	patrolpolicyDescGroupID := patrolpolicyFields[2].Descriptor()
+	// patrolpolicy.DefaultGroupID holds the default value on creation for the group_id field.
+	patrolpolicy.DefaultGroupID = patrolpolicyDescGroupID.Default.(int64)
 	// patrolpolicy.GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
 	patrolpolicy.GroupIDValidator = patrolpolicyDescGroupID.Validators[0].(func(int64) error)
 	// patrolpolicyDescGroupName is the schema descriptor for group_name field.
-	patrolpolicyDescGroupName := patrolpolicyFields[1].Descriptor()
+	patrolpolicyDescGroupName := patrolpolicyFields[3].Descriptor()
 	// patrolpolicy.DefaultGroupName holds the default value on creation for the group_name field.
 	patrolpolicy.DefaultGroupName = patrolpolicyDescGroupName.Default.(string)
+	// patrolpolicyDescAccountID is the schema descriptor for account_id field.
+	patrolpolicyDescAccountID := patrolpolicyFields[4].Descriptor()
+	// patrolpolicy.DefaultAccountID holds the default value on creation for the account_id field.
+	patrolpolicy.DefaultAccountID = patrolpolicyDescAccountID.Default.(int64)
+	// patrolpolicy.AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	patrolpolicy.AccountIDValidator = patrolpolicyDescAccountID.Validators[0].(func(int64) error)
+	// patrolpolicyDescAccountName is the schema descriptor for account_name field.
+	patrolpolicyDescAccountName := patrolpolicyFields[5].Descriptor()
+	// patrolpolicy.DefaultAccountName holds the default value on creation for the account_name field.
+	patrolpolicy.DefaultAccountName = patrolpolicyDescAccountName.Default.(string)
 	// patrolpolicyDescPlatform is the schema descriptor for platform field.
-	patrolpolicyDescPlatform := patrolpolicyFields[2].Descriptor()
+	patrolpolicyDescPlatform := patrolpolicyFields[6].Descriptor()
 	// patrolpolicy.DefaultPlatform holds the default value on creation for the platform field.
 	patrolpolicy.DefaultPlatform = patrolpolicyDescPlatform.Default.(string)
 	// patrolpolicyDescRateMultiplier is the schema descriptor for rate_multiplier field.
-	patrolpolicyDescRateMultiplier := patrolpolicyFields[3].Descriptor()
+	patrolpolicyDescRateMultiplier := patrolpolicyFields[7].Descriptor()
 	// patrolpolicy.DefaultRateMultiplier holds the default value on creation for the rate_multiplier field.
 	patrolpolicy.DefaultRateMultiplier = patrolpolicyDescRateMultiplier.Default.(float64)
 	// patrolpolicyDescEnabled is the schema descriptor for enabled field.
-	patrolpolicyDescEnabled := patrolpolicyFields[4].Descriptor()
+	patrolpolicyDescEnabled := patrolpolicyFields[8].Descriptor()
 	// patrolpolicy.DefaultEnabled holds the default value on creation for the enabled field.
 	patrolpolicy.DefaultEnabled = patrolpolicyDescEnabled.Default.(bool)
 	// patrolpolicyDescPublicVisible is the schema descriptor for public_visible field.
-	patrolpolicyDescPublicVisible := patrolpolicyFields[5].Descriptor()
+	patrolpolicyDescPublicVisible := patrolpolicyFields[9].Descriptor()
 	// patrolpolicy.DefaultPublicVisible holds the default value on creation for the public_visible field.
 	patrolpolicy.DefaultPublicVisible = patrolpolicyDescPublicVisible.Default.(bool)
+	// patrolpolicyDescActiveOnly is the schema descriptor for active_only field.
+	patrolpolicyDescActiveOnly := patrolpolicyFields[10].Descriptor()
+	// patrolpolicy.DefaultActiveOnly holds the default value on creation for the active_only field.
+	patrolpolicy.DefaultActiveOnly = patrolpolicyDescActiveOnly.Default.(bool)
 	// patrolpolicyDescEngine is the schema descriptor for engine field.
-	patrolpolicyDescEngine := patrolpolicyFields[6].Descriptor()
+	patrolpolicyDescEngine := patrolpolicyFields[11].Descriptor()
 	// patrolpolicy.DefaultEngine holds the default value on creation for the engine field.
 	patrolpolicy.DefaultEngine = patrolpolicyDescEngine.Default.(string)
 	// patrolpolicyDescModel is the schema descriptor for model field.
-	patrolpolicyDescModel := patrolpolicyFields[8].Descriptor()
+	patrolpolicyDescModel := patrolpolicyFields[13].Descriptor()
 	// patrolpolicy.DefaultModel holds the default value on creation for the model field.
 	patrolpolicy.DefaultModel = patrolpolicyDescModel.Default.(string)
 	// patrolpolicyDescProtocol is the schema descriptor for protocol field.
-	patrolpolicyDescProtocol := patrolpolicyFields[9].Descriptor()
+	patrolpolicyDescProtocol := patrolpolicyFields[14].Descriptor()
 	// patrolpolicy.DefaultProtocol holds the default value on creation for the protocol field.
 	patrolpolicy.DefaultProtocol = patrolpolicyDescProtocol.Default.(string)
 	// patrolpolicyDescEffort is the schema descriptor for effort field.
-	patrolpolicyDescEffort := patrolpolicyFields[10].Descriptor()
+	patrolpolicyDescEffort := patrolpolicyFields[15].Descriptor()
 	// patrolpolicy.DefaultEffort holds the default value on creation for the effort field.
 	patrolpolicy.DefaultEffort = patrolpolicyDescEffort.Default.(string)
 	// patrolpolicyDescInspectorPreset is the schema descriptor for inspector_preset field.
-	patrolpolicyDescInspectorPreset := patrolpolicyFields[11].Descriptor()
+	patrolpolicyDescInspectorPreset := patrolpolicyFields[16].Descriptor()
 	// patrolpolicy.DefaultInspectorPreset holds the default value on creation for the inspector_preset field.
 	patrolpolicy.DefaultInspectorPreset = patrolpolicyDescInspectorPreset.Default.(string)
 	// patrolpolicyDescPatrolAPIKey is the schema descriptor for patrol_api_key field.
-	patrolpolicyDescPatrolAPIKey := patrolpolicyFields[12].Descriptor()
+	patrolpolicyDescPatrolAPIKey := patrolpolicyFields[17].Descriptor()
 	// patrolpolicy.DefaultPatrolAPIKey holds the default value on creation for the patrol_api_key field.
 	patrolpolicy.DefaultPatrolAPIKey = patrolpolicyDescPatrolAPIKey.Default.(string)
 	// patrolpolicyDescWindowMinutes is the schema descriptor for window_minutes field.
-	patrolpolicyDescWindowMinutes := patrolpolicyFields[13].Descriptor()
+	patrolpolicyDescWindowMinutes := patrolpolicyFields[18].Descriptor()
 	// patrolpolicy.DefaultWindowMinutes holds the default value on creation for the window_minutes field.
 	patrolpolicy.DefaultWindowMinutes = patrolpolicyDescWindowMinutes.Default.(int)
 	// patrolpolicy.WindowMinutesValidator is a validator for the "window_minutes" field. It is called by the builders before save.
 	patrolpolicy.WindowMinutesValidator = patrolpolicyDescWindowMinutes.Validators[0].(func(int) error)
 	// patrolpolicyDescMinActiveUsers is the schema descriptor for min_active_users field.
-	patrolpolicyDescMinActiveUsers := patrolpolicyFields[14].Descriptor()
+	patrolpolicyDescMinActiveUsers := patrolpolicyFields[19].Descriptor()
 	// patrolpolicy.DefaultMinActiveUsers holds the default value on creation for the min_active_users field.
 	patrolpolicy.DefaultMinActiveUsers = patrolpolicyDescMinActiveUsers.Default.(int)
 	// patrolpolicy.MinActiveUsersValidator is a validator for the "min_active_users" field. It is called by the builders before save.
 	patrolpolicy.MinActiveUsersValidator = patrolpolicyDescMinActiveUsers.Validators[0].(func(int) error)
 	// patrolpolicyDescMinWindowRequests is the schema descriptor for min_window_requests field.
-	patrolpolicyDescMinWindowRequests := patrolpolicyFields[15].Descriptor()
+	patrolpolicyDescMinWindowRequests := patrolpolicyFields[20].Descriptor()
 	// patrolpolicy.DefaultMinWindowRequests holds the default value on creation for the min_window_requests field.
 	patrolpolicy.DefaultMinWindowRequests = patrolpolicyDescMinWindowRequests.Default.(int)
 	// patrolpolicy.MinWindowRequestsValidator is a validator for the "min_window_requests" field. It is called by the builders before save.
 	patrolpolicy.MinWindowRequestsValidator = patrolpolicyDescMinWindowRequests.Validators[0].(func(int) error)
 	// patrolpolicyDescPeakActiveUsers is the schema descriptor for peak_active_users field.
-	patrolpolicyDescPeakActiveUsers := patrolpolicyFields[16].Descriptor()
+	patrolpolicyDescPeakActiveUsers := patrolpolicyFields[21].Descriptor()
 	// patrolpolicy.DefaultPeakActiveUsers holds the default value on creation for the peak_active_users field.
 	patrolpolicy.DefaultPeakActiveUsers = patrolpolicyDescPeakActiveUsers.Default.(int)
 	// patrolpolicy.PeakActiveUsersValidator is a validator for the "peak_active_users" field. It is called by the builders before save.
 	patrolpolicy.PeakActiveUsersValidator = patrolpolicyDescPeakActiveUsers.Validators[0].(func(int) error)
 	// patrolpolicyDescIntervalMinutes is the schema descriptor for interval_minutes field.
-	patrolpolicyDescIntervalMinutes := patrolpolicyFields[17].Descriptor()
+	patrolpolicyDescIntervalMinutes := patrolpolicyFields[22].Descriptor()
 	// patrolpolicy.DefaultIntervalMinutes holds the default value on creation for the interval_minutes field.
 	patrolpolicy.DefaultIntervalMinutes = patrolpolicyDescIntervalMinutes.Default.(int)
 	// patrolpolicy.IntervalMinutesValidator is a validator for the "interval_minutes" field. It is called by the builders before save.
 	patrolpolicy.IntervalMinutesValidator = patrolpolicyDescIntervalMinutes.Validators[0].(func(int) error)
 	// patrolpolicyDescPeakIntervalMinutes is the schema descriptor for peak_interval_minutes field.
-	patrolpolicyDescPeakIntervalMinutes := patrolpolicyFields[18].Descriptor()
+	patrolpolicyDescPeakIntervalMinutes := patrolpolicyFields[23].Descriptor()
 	// patrolpolicy.DefaultPeakIntervalMinutes holds the default value on creation for the peak_interval_minutes field.
 	patrolpolicy.DefaultPeakIntervalMinutes = patrolpolicyDescPeakIntervalMinutes.Default.(int)
 	// patrolpolicy.PeakIntervalMinutesValidator is a validator for the "peak_interval_minutes" field. It is called by the builders before save.
 	patrolpolicy.PeakIntervalMinutesValidator = patrolpolicyDescPeakIntervalMinutes.Validators[0].(func(int) error)
 	// patrolpolicyDescRecheckMinutes is the schema descriptor for recheck_minutes field.
-	patrolpolicyDescRecheckMinutes := patrolpolicyFields[19].Descriptor()
+	patrolpolicyDescRecheckMinutes := patrolpolicyFields[24].Descriptor()
 	// patrolpolicy.DefaultRecheckMinutes holds the default value on creation for the recheck_minutes field.
 	patrolpolicy.DefaultRecheckMinutes = patrolpolicyDescRecheckMinutes.Default.(int)
 	// patrolpolicy.RecheckMinutesValidator is a validator for the "recheck_minutes" field. It is called by the builders before save.
 	patrolpolicy.RecheckMinutesValidator = patrolpolicyDescRecheckMinutes.Validators[0].(func(int) error)
 	// patrolpolicyDescDailyTokenLimit is the schema descriptor for daily_token_limit field.
-	patrolpolicyDescDailyTokenLimit := patrolpolicyFields[20].Descriptor()
+	patrolpolicyDescDailyTokenLimit := patrolpolicyFields[25].Descriptor()
 	// patrolpolicy.DefaultDailyTokenLimit holds the default value on creation for the daily_token_limit field.
 	patrolpolicy.DefaultDailyTokenLimit = patrolpolicyDescDailyTokenLimit.Default.(int64)
 	// patrolpolicy.DailyTokenLimitValidator is a validator for the "daily_token_limit" field. It is called by the builders before save.
 	patrolpolicy.DailyTokenLimitValidator = patrolpolicyDescDailyTokenLimit.Validators[0].(func(int64) error)
 	// patrolpolicyDescDailyBudgetCents is the schema descriptor for daily_budget_cents field.
-	patrolpolicyDescDailyBudgetCents := patrolpolicyFields[21].Descriptor()
+	patrolpolicyDescDailyBudgetCents := patrolpolicyFields[26].Descriptor()
 	// patrolpolicy.DefaultDailyBudgetCents holds the default value on creation for the daily_budget_cents field.
 	patrolpolicy.DefaultDailyBudgetCents = patrolpolicyDescDailyBudgetCents.Default.(int64)
 	// patrolpolicy.DailyBudgetCentsValidator is a validator for the "daily_budget_cents" field. It is called by the builders before save.
 	patrolpolicy.DailyBudgetCentsValidator = patrolpolicyDescDailyBudgetCents.Validators[0].(func(int64) error)
 	// patrolpolicyDescNextCheckAt is the schema descriptor for next_check_at field.
-	patrolpolicyDescNextCheckAt := patrolpolicyFields[22].Descriptor()
+	patrolpolicyDescNextCheckAt := patrolpolicyFields[27].Descriptor()
 	// patrolpolicy.DefaultNextCheckAt holds the default value on creation for the next_check_at field.
 	patrolpolicy.DefaultNextCheckAt = patrolpolicyDescNextCheckAt.Default.(int64)
 	// patrolpolicyDescUpdatedAt is the schema descriptor for updated_at field.
-	patrolpolicyDescUpdatedAt := patrolpolicyFields[23].Descriptor()
+	patrolpolicyDescUpdatedAt := patrolpolicyFields[28].Descriptor()
 	// patrolpolicy.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	patrolpolicy.UpdatedAtValidator = patrolpolicyDescUpdatedAt.Validators[0].(func(int64) error)
 	patrolrunFields := schema.PatrolRun{}.Fields()
 	_ = patrolrunFields
 	// patrolrunDescGroupID is the schema descriptor for group_id field.
-	patrolrunDescGroupID := patrolrunFields[0].Descriptor()
+	patrolrunDescGroupID := patrolrunFields[1].Descriptor()
+	// patrolrun.DefaultGroupID holds the default value on creation for the group_id field.
+	patrolrun.DefaultGroupID = patrolrunDescGroupID.Default.(int64)
 	// patrolrun.GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
 	patrolrun.GroupIDValidator = patrolrunDescGroupID.Validators[0].(func(int64) error)
 	// patrolrunDescGroupName is the schema descriptor for group_name field.
-	patrolrunDescGroupName := patrolrunFields[1].Descriptor()
+	patrolrunDescGroupName := patrolrunFields[2].Descriptor()
 	// patrolrun.DefaultGroupName holds the default value on creation for the group_name field.
 	patrolrun.DefaultGroupName = patrolrunDescGroupName.Default.(string)
+	// patrolrunDescAccountID is the schema descriptor for account_id field.
+	patrolrunDescAccountID := patrolrunFields[3].Descriptor()
+	// patrolrun.DefaultAccountID holds the default value on creation for the account_id field.
+	patrolrun.DefaultAccountID = patrolrunDescAccountID.Default.(int64)
+	// patrolrun.AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	patrolrun.AccountIDValidator = patrolrunDescAccountID.Validators[0].(func(int64) error)
+	// patrolrunDescAccountName is the schema descriptor for account_name field.
+	patrolrunDescAccountName := patrolrunFields[4].Descriptor()
+	// patrolrun.DefaultAccountName holds the default value on creation for the account_name field.
+	patrolrun.DefaultAccountName = patrolrunDescAccountName.Default.(string)
 	// patrolrunDescTrigger is the schema descriptor for trigger field.
-	patrolrunDescTrigger := patrolrunFields[2].Descriptor()
+	patrolrunDescTrigger := patrolrunFields[5].Descriptor()
 	// patrolrun.DefaultTrigger holds the default value on creation for the trigger field.
 	patrolrun.DefaultTrigger = patrolrunDescTrigger.Default.(string)
 	// patrolrunDescVerdict is the schema descriptor for verdict field.
-	patrolrunDescVerdict := patrolrunFields[3].Descriptor()
+	patrolrunDescVerdict := patrolrunFields[6].Descriptor()
 	// patrolrun.DefaultVerdict holds the default value on creation for the verdict field.
 	patrolrun.DefaultVerdict = patrolrunDescVerdict.Default.(string)
 	// patrolrunDescEngine is the schema descriptor for engine field.
-	patrolrunDescEngine := patrolrunFields[4].Descriptor()
+	patrolrunDescEngine := patrolrunFields[7].Descriptor()
 	// patrolrun.DefaultEngine holds the default value on creation for the engine field.
 	patrolrun.DefaultEngine = patrolrunDescEngine.Default.(string)
 	// patrolrunDescModel is the schema descriptor for model field.
-	patrolrunDescModel := patrolrunFields[5].Descriptor()
+	patrolrunDescModel := patrolrunFields[8].Descriptor()
 	// patrolrun.DefaultModel holds the default value on creation for the model field.
 	patrolrun.DefaultModel = patrolrunDescModel.Default.(string)
 	// patrolrunDescEffort is the schema descriptor for effort field.
-	patrolrunDescEffort := patrolrunFields[6].Descriptor()
+	patrolrunDescEffort := patrolrunFields[9].Descriptor()
 	// patrolrun.DefaultEffort holds the default value on creation for the effort field.
 	patrolrun.DefaultEffort = patrolrunDescEffort.Default.(string)
 	// patrolrunDescActiveUsers is the schema descriptor for active_users field.
-	patrolrunDescActiveUsers := patrolrunFields[7].Descriptor()
+	patrolrunDescActiveUsers := patrolrunFields[10].Descriptor()
 	// patrolrun.DefaultActiveUsers holds the default value on creation for the active_users field.
 	patrolrun.DefaultActiveUsers = patrolrunDescActiveUsers.Default.(int)
 	// patrolrun.ActiveUsersValidator is a validator for the "active_users" field. It is called by the builders before save.
 	patrolrun.ActiveUsersValidator = patrolrunDescActiveUsers.Validators[0].(func(int) error)
 	// patrolrunDescWindowRequests is the schema descriptor for window_requests field.
-	patrolrunDescWindowRequests := patrolrunFields[8].Descriptor()
+	patrolrunDescWindowRequests := patrolrunFields[11].Descriptor()
 	// patrolrun.DefaultWindowRequests holds the default value on creation for the window_requests field.
 	patrolrun.DefaultWindowRequests = patrolrunDescWindowRequests.Default.(int64)
 	// patrolrun.WindowRequestsValidator is a validator for the "window_requests" field. It is called by the builders before save.
 	patrolrun.WindowRequestsValidator = patrolrunDescWindowRequests.Validators[0].(func(int64) error)
 	// patrolrunDescDurationMs is the schema descriptor for duration_ms field.
-	patrolrunDescDurationMs := patrolrunFields[9].Descriptor()
+	patrolrunDescDurationMs := patrolrunFields[12].Descriptor()
 	// patrolrun.DefaultDurationMs holds the default value on creation for the duration_ms field.
 	patrolrun.DefaultDurationMs = patrolrunDescDurationMs.Default.(int64)
 	// patrolrun.DurationMsValidator is a validator for the "duration_ms" field. It is called by the builders before save.
 	patrolrun.DurationMsValidator = patrolrunDescDurationMs.Validators[0].(func(int64) error)
 	// patrolrunDescTtftMs is the schema descriptor for ttft_ms field.
-	patrolrunDescTtftMs := patrolrunFields[10].Descriptor()
+	patrolrunDescTtftMs := patrolrunFields[13].Descriptor()
 	// patrolrun.DefaultTtftMs holds the default value on creation for the ttft_ms field.
 	patrolrun.DefaultTtftMs = patrolrunDescTtftMs.Default.(int64)
 	// patrolrun.TtftMsValidator is a validator for the "ttft_ms" field. It is called by the builders before save.
 	patrolrun.TtftMsValidator = patrolrunDescTtftMs.Validators[0].(func(int64) error)
 	// patrolrunDescInputTokens is the schema descriptor for input_tokens field.
-	patrolrunDescInputTokens := patrolrunFields[11].Descriptor()
+	patrolrunDescInputTokens := patrolrunFields[14].Descriptor()
 	// patrolrun.DefaultInputTokens holds the default value on creation for the input_tokens field.
 	patrolrun.DefaultInputTokens = patrolrunDescInputTokens.Default.(int64)
 	// patrolrun.InputTokensValidator is a validator for the "input_tokens" field. It is called by the builders before save.
 	patrolrun.InputTokensValidator = patrolrunDescInputTokens.Validators[0].(func(int64) error)
 	// patrolrunDescOutputTokens is the schema descriptor for output_tokens field.
-	patrolrunDescOutputTokens := patrolrunFields[12].Descriptor()
+	patrolrunDescOutputTokens := patrolrunFields[15].Descriptor()
 	// patrolrun.DefaultOutputTokens holds the default value on creation for the output_tokens field.
 	patrolrun.DefaultOutputTokens = patrolrunDescOutputTokens.Default.(int64)
 	// patrolrun.OutputTokensValidator is a validator for the "output_tokens" field. It is called by the builders before save.
 	patrolrun.OutputTokensValidator = patrolrunDescOutputTokens.Validators[0].(func(int64) error)
 	// patrolrunDescReasoningTokens is the schema descriptor for reasoning_tokens field.
-	patrolrunDescReasoningTokens := patrolrunFields[13].Descriptor()
+	patrolrunDescReasoningTokens := patrolrunFields[16].Descriptor()
 	// patrolrun.DefaultReasoningTokens holds the default value on creation for the reasoning_tokens field.
 	patrolrun.DefaultReasoningTokens = patrolrunDescReasoningTokens.Default.(int64)
 	// patrolrun.ReasoningTokensValidator is a validator for the "reasoning_tokens" field. It is called by the builders before save.
 	patrolrun.ReasoningTokensValidator = patrolrunDescReasoningTokens.Validators[0].(func(int64) error)
 	// patrolrunDescCachedTokens is the schema descriptor for cached_tokens field.
-	patrolrunDescCachedTokens := patrolrunFields[14].Descriptor()
+	patrolrunDescCachedTokens := patrolrunFields[17].Descriptor()
 	// patrolrun.DefaultCachedTokens holds the default value on creation for the cached_tokens field.
 	patrolrun.DefaultCachedTokens = patrolrunDescCachedTokens.Default.(int64)
 	// patrolrun.CachedTokensValidator is a validator for the "cached_tokens" field. It is called by the builders before save.
 	patrolrun.CachedTokensValidator = patrolrunDescCachedTokens.Validators[0].(func(int64) error)
 	// patrolrunDescEstimatedMicros is the schema descriptor for estimated_micros field.
-	patrolrunDescEstimatedMicros := patrolrunFields[15].Descriptor()
+	patrolrunDescEstimatedMicros := patrolrunFields[18].Descriptor()
 	// patrolrun.DefaultEstimatedMicros holds the default value on creation for the estimated_micros field.
 	patrolrun.DefaultEstimatedMicros = patrolrunDescEstimatedMicros.Default.(int64)
 	// patrolrun.EstimatedMicrosValidator is a validator for the "estimated_micros" field. It is called by the builders before save.
 	patrolrun.EstimatedMicrosValidator = patrolrunDescEstimatedMicros.Validators[0].(func(int64) error)
 	// patrolrunDescPredictedModel is the schema descriptor for predicted_model field.
-	patrolrunDescPredictedModel := patrolrunFields[17].Descriptor()
+	patrolrunDescPredictedModel := patrolrunFields[20].Descriptor()
 	// patrolrun.DefaultPredictedModel holds the default value on creation for the predicted_model field.
 	patrolrun.DefaultPredictedModel = patrolrunDescPredictedModel.Default.(string)
 	// patrolrunDescSummary is the schema descriptor for summary field.
-	patrolrunDescSummary := patrolrunFields[18].Descriptor()
+	patrolrunDescSummary := patrolrunFields[21].Descriptor()
 	// patrolrun.DefaultSummary holds the default value on creation for the summary field.
 	patrolrun.DefaultSummary = patrolrunDescSummary.Default.(string)
 	// patrolrunDescReplyExcerpt is the schema descriptor for reply_excerpt field.
-	patrolrunDescReplyExcerpt := patrolrunFields[19].Descriptor()
+	patrolrunDescReplyExcerpt := patrolrunFields[22].Descriptor()
 	// patrolrun.DefaultReplyExcerpt holds the default value on creation for the reply_excerpt field.
 	patrolrun.DefaultReplyExcerpt = patrolrunDescReplyExcerpt.Default.(string)
 	probetemplateFields := schema.ProbeTemplate{}.Fields()

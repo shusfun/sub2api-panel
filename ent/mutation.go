@@ -9812,14 +9812,20 @@ type PatrolPolicyMutation struct {
 	op                       Op
 	typ                      string
 	id                       *int
+	name                     *string
+	target_type              *string
 	group_id                 *int64
 	addgroup_id              *int64
 	group_name               *string
+	account_id               *int64
+	addaccount_id            *int64
+	account_name             *string
 	platform                 *string
 	rate_multiplier          *float64
 	addrate_multiplier       *float64
 	enabled                  *bool
 	public_visible           *bool
+	active_only              *bool
 	engine                   *string
 	template_id              *int64
 	addtemplate_id           *int64
@@ -9954,6 +9960,78 @@ func (m *PatrolPolicyMutation) IDs(ctx context.Context) ([]int, error) {
 	}
 }
 
+// SetName sets the "name" field.
+func (m *PatrolPolicyMutation) SetName(s string) {
+	m.name = &s
+}
+
+// Name returns the value of the "name" field in the mutation.
+func (m *PatrolPolicyMutation) Name() (r string, exists bool) {
+	v := m.name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldName returns the old "name" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldName: %w", err)
+	}
+	return oldValue.Name, nil
+}
+
+// ResetName resets all changes to the "name" field.
+func (m *PatrolPolicyMutation) ResetName() {
+	m.name = nil
+}
+
+// SetTargetType sets the "target_type" field.
+func (m *PatrolPolicyMutation) SetTargetType(s string) {
+	m.target_type = &s
+}
+
+// TargetType returns the value of the "target_type" field in the mutation.
+func (m *PatrolPolicyMutation) TargetType() (r string, exists bool) {
+	v := m.target_type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetType returns the old "target_type" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldTargetType(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetType: %w", err)
+	}
+	return oldValue.TargetType, nil
+}
+
+// ResetTargetType resets all changes to the "target_type" field.
+func (m *PatrolPolicyMutation) ResetTargetType() {
+	m.target_type = nil
+}
+
 // SetGroupID sets the "group_id" field.
 func (m *PatrolPolicyMutation) SetGroupID(i int64) {
 	m.group_id = &i
@@ -10044,6 +10122,98 @@ func (m *PatrolPolicyMutation) OldGroupName(ctx context.Context) (v string, err 
 // ResetGroupName resets all changes to the "group_name" field.
 func (m *PatrolPolicyMutation) ResetGroupName() {
 	m.group_name = nil
+}
+
+// SetAccountID sets the "account_id" field.
+func (m *PatrolPolicyMutation) SetAccountID(i int64) {
+	m.account_id = &i
+	m.addaccount_id = nil
+}
+
+// AccountID returns the value of the "account_id" field in the mutation.
+func (m *PatrolPolicyMutation) AccountID() (r int64, exists bool) {
+	v := m.account_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccountID returns the old "account_id" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldAccountID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccountID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccountID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccountID: %w", err)
+	}
+	return oldValue.AccountID, nil
+}
+
+// AddAccountID adds i to the "account_id" field.
+func (m *PatrolPolicyMutation) AddAccountID(i int64) {
+	if m.addaccount_id != nil {
+		*m.addaccount_id += i
+	} else {
+		m.addaccount_id = &i
+	}
+}
+
+// AddedAccountID returns the value that was added to the "account_id" field in this mutation.
+func (m *PatrolPolicyMutation) AddedAccountID() (r int64, exists bool) {
+	v := m.addaccount_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccountID resets all changes to the "account_id" field.
+func (m *PatrolPolicyMutation) ResetAccountID() {
+	m.account_id = nil
+	m.addaccount_id = nil
+}
+
+// SetAccountName sets the "account_name" field.
+func (m *PatrolPolicyMutation) SetAccountName(s string) {
+	m.account_name = &s
+}
+
+// AccountName returns the value of the "account_name" field in the mutation.
+func (m *PatrolPolicyMutation) AccountName() (r string, exists bool) {
+	v := m.account_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccountName returns the old "account_name" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldAccountName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccountName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccountName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccountName: %w", err)
+	}
+	return oldValue.AccountName, nil
+}
+
+// ResetAccountName resets all changes to the "account_name" field.
+func (m *PatrolPolicyMutation) ResetAccountName() {
+	m.account_name = nil
 }
 
 // SetPlatform sets the "platform" field.
@@ -10208,6 +10378,42 @@ func (m *PatrolPolicyMutation) OldPublicVisible(ctx context.Context) (v bool, er
 // ResetPublicVisible resets all changes to the "public_visible" field.
 func (m *PatrolPolicyMutation) ResetPublicVisible() {
 	m.public_visible = nil
+}
+
+// SetActiveOnly sets the "active_only" field.
+func (m *PatrolPolicyMutation) SetActiveOnly(b bool) {
+	m.active_only = &b
+}
+
+// ActiveOnly returns the value of the "active_only" field in the mutation.
+func (m *PatrolPolicyMutation) ActiveOnly() (r bool, exists bool) {
+	v := m.active_only
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActiveOnly returns the old "active_only" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldActiveOnly(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActiveOnly is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActiveOnly requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActiveOnly: %w", err)
+	}
+	return oldValue.ActiveOnly, nil
+}
+
+// ResetActiveOnly resets all changes to the "active_only" field.
+func (m *PatrolPolicyMutation) ResetActiveOnly() {
+	m.active_only = nil
 }
 
 // SetEngine sets the "engine" field.
@@ -11146,12 +11352,24 @@ func (m *PatrolPolicyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PatrolPolicyMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 29)
+	if m.name != nil {
+		fields = append(fields, patrolpolicy.FieldName)
+	}
+	if m.target_type != nil {
+		fields = append(fields, patrolpolicy.FieldTargetType)
+	}
 	if m.group_id != nil {
 		fields = append(fields, patrolpolicy.FieldGroupID)
 	}
 	if m.group_name != nil {
 		fields = append(fields, patrolpolicy.FieldGroupName)
+	}
+	if m.account_id != nil {
+		fields = append(fields, patrolpolicy.FieldAccountID)
+	}
+	if m.account_name != nil {
+		fields = append(fields, patrolpolicy.FieldAccountName)
 	}
 	if m.platform != nil {
 		fields = append(fields, patrolpolicy.FieldPlatform)
@@ -11164,6 +11382,9 @@ func (m *PatrolPolicyMutation) Fields() []string {
 	}
 	if m.public_visible != nil {
 		fields = append(fields, patrolpolicy.FieldPublicVisible)
+	}
+	if m.active_only != nil {
+		fields = append(fields, patrolpolicy.FieldActiveOnly)
 	}
 	if m.engine != nil {
 		fields = append(fields, patrolpolicy.FieldEngine)
@@ -11227,10 +11448,18 @@ func (m *PatrolPolicyMutation) Fields() []string {
 // schema.
 func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case patrolpolicy.FieldName:
+		return m.Name()
+	case patrolpolicy.FieldTargetType:
+		return m.TargetType()
 	case patrolpolicy.FieldGroupID:
 		return m.GroupID()
 	case patrolpolicy.FieldGroupName:
 		return m.GroupName()
+	case patrolpolicy.FieldAccountID:
+		return m.AccountID()
+	case patrolpolicy.FieldAccountName:
+		return m.AccountName()
 	case patrolpolicy.FieldPlatform:
 		return m.Platform()
 	case patrolpolicy.FieldRateMultiplier:
@@ -11239,6 +11468,8 @@ func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 		return m.Enabled()
 	case patrolpolicy.FieldPublicVisible:
 		return m.PublicVisible()
+	case patrolpolicy.FieldActiveOnly:
+		return m.ActiveOnly()
 	case patrolpolicy.FieldEngine:
 		return m.Engine()
 	case patrolpolicy.FieldTemplateID:
@@ -11284,10 +11515,18 @@ func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case patrolpolicy.FieldName:
+		return m.OldName(ctx)
+	case patrolpolicy.FieldTargetType:
+		return m.OldTargetType(ctx)
 	case patrolpolicy.FieldGroupID:
 		return m.OldGroupID(ctx)
 	case patrolpolicy.FieldGroupName:
 		return m.OldGroupName(ctx)
+	case patrolpolicy.FieldAccountID:
+		return m.OldAccountID(ctx)
+	case patrolpolicy.FieldAccountName:
+		return m.OldAccountName(ctx)
 	case patrolpolicy.FieldPlatform:
 		return m.OldPlatform(ctx)
 	case patrolpolicy.FieldRateMultiplier:
@@ -11296,6 +11535,8 @@ func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldEnabled(ctx)
 	case patrolpolicy.FieldPublicVisible:
 		return m.OldPublicVisible(ctx)
+	case patrolpolicy.FieldActiveOnly:
+		return m.OldActiveOnly(ctx)
 	case patrolpolicy.FieldEngine:
 		return m.OldEngine(ctx)
 	case patrolpolicy.FieldTemplateID:
@@ -11341,6 +11582,20 @@ func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.V
 // type.
 func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case patrolpolicy.FieldName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetName(v)
+		return nil
+	case patrolpolicy.FieldTargetType:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetType(v)
+		return nil
 	case patrolpolicy.FieldGroupID:
 		v, ok := value.(int64)
 		if !ok {
@@ -11354,6 +11609,20 @@ func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetGroupName(v)
+		return nil
+	case patrolpolicy.FieldAccountID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccountID(v)
+		return nil
+	case patrolpolicy.FieldAccountName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccountName(v)
 		return nil
 	case patrolpolicy.FieldPlatform:
 		v, ok := value.(string)
@@ -11382,6 +11651,13 @@ func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPublicVisible(v)
+		return nil
+	case patrolpolicy.FieldActiveOnly:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActiveOnly(v)
 		return nil
 	case patrolpolicy.FieldEngine:
 		v, ok := value.(string)
@@ -11520,6 +11796,9 @@ func (m *PatrolPolicyMutation) AddedFields() []string {
 	if m.addgroup_id != nil {
 		fields = append(fields, patrolpolicy.FieldGroupID)
 	}
+	if m.addaccount_id != nil {
+		fields = append(fields, patrolpolicy.FieldAccountID)
+	}
 	if m.addrate_multiplier != nil {
 		fields = append(fields, patrolpolicy.FieldRateMultiplier)
 	}
@@ -11569,6 +11848,8 @@ func (m *PatrolPolicyMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case patrolpolicy.FieldGroupID:
 		return m.AddedGroupID()
+	case patrolpolicy.FieldAccountID:
+		return m.AddedAccountID()
 	case patrolpolicy.FieldRateMultiplier:
 		return m.AddedRateMultiplier()
 	case patrolpolicy.FieldTemplateID:
@@ -11610,6 +11891,13 @@ func (m *PatrolPolicyMutation) AddField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddGroupID(v)
+		return nil
+	case patrolpolicy.FieldAccountID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccountID(v)
 		return nil
 	case patrolpolicy.FieldRateMultiplier:
 		v, ok := value.(float64)
@@ -11738,11 +12026,23 @@ func (m *PatrolPolicyMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *PatrolPolicyMutation) ResetField(name string) error {
 	switch name {
+	case patrolpolicy.FieldName:
+		m.ResetName()
+		return nil
+	case patrolpolicy.FieldTargetType:
+		m.ResetTargetType()
+		return nil
 	case patrolpolicy.FieldGroupID:
 		m.ResetGroupID()
 		return nil
 	case patrolpolicy.FieldGroupName:
 		m.ResetGroupName()
+		return nil
+	case patrolpolicy.FieldAccountID:
+		m.ResetAccountID()
+		return nil
+	case patrolpolicy.FieldAccountName:
+		m.ResetAccountName()
 		return nil
 	case patrolpolicy.FieldPlatform:
 		m.ResetPlatform()
@@ -11755,6 +12055,9 @@ func (m *PatrolPolicyMutation) ResetField(name string) error {
 		return nil
 	case patrolpolicy.FieldPublicVisible:
 		m.ResetPublicVisible()
+		return nil
+	case patrolpolicy.FieldActiveOnly:
+		m.ResetActiveOnly()
 		return nil
 	case patrolpolicy.FieldEngine:
 		m.ResetEngine()
@@ -11868,9 +12171,14 @@ type PatrolRunMutation struct {
 	op                  Op
 	typ                 string
 	id                  *int
+	policy_id           *int
+	addpolicy_id        *int
 	group_id            *int64
 	addgroup_id         *int64
 	group_name          *string
+	account_id          *int64
+	addaccount_id       *int64
+	account_name        *string
 	trigger             *string
 	verdict             *string
 	engine              *string
@@ -12004,6 +12312,76 @@ func (m *PatrolRunMutation) IDs(ctx context.Context) ([]int, error) {
 	}
 }
 
+// SetPolicyID sets the "policy_id" field.
+func (m *PatrolRunMutation) SetPolicyID(i int) {
+	m.policy_id = &i
+	m.addpolicy_id = nil
+}
+
+// PolicyID returns the value of the "policy_id" field in the mutation.
+func (m *PatrolRunMutation) PolicyID() (r int, exists bool) {
+	v := m.policy_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPolicyID returns the old "policy_id" field's value of the PatrolRun entity.
+// If the PatrolRun object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolRunMutation) OldPolicyID(ctx context.Context) (v *int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPolicyID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPolicyID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPolicyID: %w", err)
+	}
+	return oldValue.PolicyID, nil
+}
+
+// AddPolicyID adds i to the "policy_id" field.
+func (m *PatrolRunMutation) AddPolicyID(i int) {
+	if m.addpolicy_id != nil {
+		*m.addpolicy_id += i
+	} else {
+		m.addpolicy_id = &i
+	}
+}
+
+// AddedPolicyID returns the value that was added to the "policy_id" field in this mutation.
+func (m *PatrolRunMutation) AddedPolicyID() (r int, exists bool) {
+	v := m.addpolicy_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearPolicyID clears the value of the "policy_id" field.
+func (m *PatrolRunMutation) ClearPolicyID() {
+	m.policy_id = nil
+	m.addpolicy_id = nil
+	m.clearedFields[patrolrun.FieldPolicyID] = struct{}{}
+}
+
+// PolicyIDCleared returns if the "policy_id" field was cleared in this mutation.
+func (m *PatrolRunMutation) PolicyIDCleared() bool {
+	_, ok := m.clearedFields[patrolrun.FieldPolicyID]
+	return ok
+}
+
+// ResetPolicyID resets all changes to the "policy_id" field.
+func (m *PatrolRunMutation) ResetPolicyID() {
+	m.policy_id = nil
+	m.addpolicy_id = nil
+	delete(m.clearedFields, patrolrun.FieldPolicyID)
+}
+
 // SetGroupID sets the "group_id" field.
 func (m *PatrolRunMutation) SetGroupID(i int64) {
 	m.group_id = &i
@@ -12094,6 +12472,98 @@ func (m *PatrolRunMutation) OldGroupName(ctx context.Context) (v string, err err
 // ResetGroupName resets all changes to the "group_name" field.
 func (m *PatrolRunMutation) ResetGroupName() {
 	m.group_name = nil
+}
+
+// SetAccountID sets the "account_id" field.
+func (m *PatrolRunMutation) SetAccountID(i int64) {
+	m.account_id = &i
+	m.addaccount_id = nil
+}
+
+// AccountID returns the value of the "account_id" field in the mutation.
+func (m *PatrolRunMutation) AccountID() (r int64, exists bool) {
+	v := m.account_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccountID returns the old "account_id" field's value of the PatrolRun entity.
+// If the PatrolRun object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolRunMutation) OldAccountID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccountID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccountID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccountID: %w", err)
+	}
+	return oldValue.AccountID, nil
+}
+
+// AddAccountID adds i to the "account_id" field.
+func (m *PatrolRunMutation) AddAccountID(i int64) {
+	if m.addaccount_id != nil {
+		*m.addaccount_id += i
+	} else {
+		m.addaccount_id = &i
+	}
+}
+
+// AddedAccountID returns the value that was added to the "account_id" field in this mutation.
+func (m *PatrolRunMutation) AddedAccountID() (r int64, exists bool) {
+	v := m.addaccount_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccountID resets all changes to the "account_id" field.
+func (m *PatrolRunMutation) ResetAccountID() {
+	m.account_id = nil
+	m.addaccount_id = nil
+}
+
+// SetAccountName sets the "account_name" field.
+func (m *PatrolRunMutation) SetAccountName(s string) {
+	m.account_name = &s
+}
+
+// AccountName returns the value of the "account_name" field in the mutation.
+func (m *PatrolRunMutation) AccountName() (r string, exists bool) {
+	v := m.account_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccountName returns the old "account_name" field's value of the PatrolRun entity.
+// If the PatrolRun object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolRunMutation) OldAccountName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccountName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccountName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccountName: %w", err)
+	}
+	return oldValue.AccountName, nil
+}
+
+// ResetAccountName resets all changes to the "account_name" field.
+func (m *PatrolRunMutation) ResetAccountName() {
+	m.account_name = nil
 }
 
 // SetTrigger sets the "trigger" field.
@@ -13028,12 +13498,21 @@ func (m *PatrolRunMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PatrolRunMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 24)
+	if m.policy_id != nil {
+		fields = append(fields, patrolrun.FieldPolicyID)
+	}
 	if m.group_id != nil {
 		fields = append(fields, patrolrun.FieldGroupID)
 	}
 	if m.group_name != nil {
 		fields = append(fields, patrolrun.FieldGroupName)
+	}
+	if m.account_id != nil {
+		fields = append(fields, patrolrun.FieldAccountID)
+	}
+	if m.account_name != nil {
+		fields = append(fields, patrolrun.FieldAccountName)
 	}
 	if m.trigger != nil {
 		fields = append(fields, patrolrun.FieldTrigger)
@@ -13100,10 +13579,16 @@ func (m *PatrolRunMutation) Fields() []string {
 // schema.
 func (m *PatrolRunMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		return m.PolicyID()
 	case patrolrun.FieldGroupID:
 		return m.GroupID()
 	case patrolrun.FieldGroupName:
 		return m.GroupName()
+	case patrolrun.FieldAccountID:
+		return m.AccountID()
+	case patrolrun.FieldAccountName:
+		return m.AccountName()
 	case patrolrun.FieldTrigger:
 		return m.Trigger()
 	case patrolrun.FieldVerdict:
@@ -13151,10 +13636,16 @@ func (m *PatrolRunMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *PatrolRunMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		return m.OldPolicyID(ctx)
 	case patrolrun.FieldGroupID:
 		return m.OldGroupID(ctx)
 	case patrolrun.FieldGroupName:
 		return m.OldGroupName(ctx)
+	case patrolrun.FieldAccountID:
+		return m.OldAccountID(ctx)
+	case patrolrun.FieldAccountName:
+		return m.OldAccountName(ctx)
 	case patrolrun.FieldTrigger:
 		return m.OldTrigger(ctx)
 	case patrolrun.FieldVerdict:
@@ -13202,6 +13693,13 @@ func (m *PatrolRunMutation) OldField(ctx context.Context, name string) (ent.Valu
 // type.
 func (m *PatrolRunMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPolicyID(v)
+		return nil
 	case patrolrun.FieldGroupID:
 		v, ok := value.(int64)
 		if !ok {
@@ -13215,6 +13713,20 @@ func (m *PatrolRunMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetGroupName(v)
+		return nil
+	case patrolrun.FieldAccountID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccountID(v)
+		return nil
+	case patrolrun.FieldAccountName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccountName(v)
 		return nil
 	case patrolrun.FieldTrigger:
 		v, ok := value.(string)
@@ -13357,8 +13869,14 @@ func (m *PatrolRunMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *PatrolRunMutation) AddedFields() []string {
 	var fields []string
+	if m.addpolicy_id != nil {
+		fields = append(fields, patrolrun.FieldPolicyID)
+	}
 	if m.addgroup_id != nil {
 		fields = append(fields, patrolrun.FieldGroupID)
+	}
+	if m.addaccount_id != nil {
+		fields = append(fields, patrolrun.FieldAccountID)
 	}
 	if m.addactive_users != nil {
 		fields = append(fields, patrolrun.FieldActiveUsers)
@@ -13398,8 +13916,12 @@ func (m *PatrolRunMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *PatrolRunMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		return m.AddedPolicyID()
 	case patrolrun.FieldGroupID:
 		return m.AddedGroupID()
+	case patrolrun.FieldAccountID:
+		return m.AddedAccountID()
 	case patrolrun.FieldActiveUsers:
 		return m.AddedActiveUsers()
 	case patrolrun.FieldWindowRequests:
@@ -13429,12 +13951,26 @@ func (m *PatrolRunMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *PatrolRunMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPolicyID(v)
+		return nil
 	case patrolrun.FieldGroupID:
 		v, ok := value.(int64)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddGroupID(v)
+		return nil
+	case patrolrun.FieldAccountID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccountID(v)
 		return nil
 	case patrolrun.FieldActiveUsers:
 		v, ok := value.(int)
@@ -13514,6 +14050,9 @@ func (m *PatrolRunMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *PatrolRunMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(patrolrun.FieldPolicyID) {
+		fields = append(fields, patrolrun.FieldPolicyID)
+	}
 	if m.FieldCleared(patrolrun.FieldConfidence) {
 		fields = append(fields, patrolrun.FieldConfidence)
 	}
@@ -13531,6 +14070,9 @@ func (m *PatrolRunMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *PatrolRunMutation) ClearField(name string) error {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		m.ClearPolicyID()
+		return nil
 	case patrolrun.FieldConfidence:
 		m.ClearConfidence()
 		return nil
@@ -13542,11 +14084,20 @@ func (m *PatrolRunMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *PatrolRunMutation) ResetField(name string) error {
 	switch name {
+	case patrolrun.FieldPolicyID:
+		m.ResetPolicyID()
+		return nil
 	case patrolrun.FieldGroupID:
 		m.ResetGroupID()
 		return nil
 	case patrolrun.FieldGroupName:
 		m.ResetGroupName()
+		return nil
+	case patrolrun.FieldAccountID:
+		m.ResetAccountID()
+		return nil
+	case patrolrun.FieldAccountName:
+		m.ResetAccountName()
 		return nil
 	case patrolrun.FieldTrigger:
 		m.ResetTrigger()

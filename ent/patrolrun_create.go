@@ -20,9 +20,31 @@ type PatrolRunCreate struct {
 	hooks    []Hook
 }
 
+// SetPolicyID sets the "policy_id" field.
+func (_c *PatrolRunCreate) SetPolicyID(v int) *PatrolRunCreate {
+	_c.mutation.SetPolicyID(v)
+	return _c
+}
+
+// SetNillablePolicyID sets the "policy_id" field if the given value is not nil.
+func (_c *PatrolRunCreate) SetNillablePolicyID(v *int) *PatrolRunCreate {
+	if v != nil {
+		_c.SetPolicyID(*v)
+	}
+	return _c
+}
+
 // SetGroupID sets the "group_id" field.
 func (_c *PatrolRunCreate) SetGroupID(v int64) *PatrolRunCreate {
 	_c.mutation.SetGroupID(v)
+	return _c
+}
+
+// SetNillableGroupID sets the "group_id" field if the given value is not nil.
+func (_c *PatrolRunCreate) SetNillableGroupID(v *int64) *PatrolRunCreate {
+	if v != nil {
+		_c.SetGroupID(*v)
+	}
 	return _c
 }
 
@@ -36,6 +58,34 @@ func (_c *PatrolRunCreate) SetGroupName(v string) *PatrolRunCreate {
 func (_c *PatrolRunCreate) SetNillableGroupName(v *string) *PatrolRunCreate {
 	if v != nil {
 		_c.SetGroupName(*v)
+	}
+	return _c
+}
+
+// SetAccountID sets the "account_id" field.
+func (_c *PatrolRunCreate) SetAccountID(v int64) *PatrolRunCreate {
+	_c.mutation.SetAccountID(v)
+	return _c
+}
+
+// SetNillableAccountID sets the "account_id" field if the given value is not nil.
+func (_c *PatrolRunCreate) SetNillableAccountID(v *int64) *PatrolRunCreate {
+	if v != nil {
+		_c.SetAccountID(*v)
+	}
+	return _c
+}
+
+// SetAccountName sets the "account_name" field.
+func (_c *PatrolRunCreate) SetAccountName(v string) *PatrolRunCreate {
+	_c.mutation.SetAccountName(v)
+	return _c
+}
+
+// SetNillableAccountName sets the "account_name" field if the given value is not nil.
+func (_c *PatrolRunCreate) SetNillableAccountName(v *string) *PatrolRunCreate {
+	if v != nil {
+		_c.SetAccountName(*v)
 	}
 	return _c
 }
@@ -333,9 +383,21 @@ func (_c *PatrolRunCreate) ExecX(ctx context.Context) {
 
 // defaults sets the default values of the builder before save.
 func (_c *PatrolRunCreate) defaults() {
+	if _, ok := _c.mutation.GroupID(); !ok {
+		v := patrolrun.DefaultGroupID
+		_c.mutation.SetGroupID(v)
+	}
 	if _, ok := _c.mutation.GroupName(); !ok {
 		v := patrolrun.DefaultGroupName
 		_c.mutation.SetGroupName(v)
+	}
+	if _, ok := _c.mutation.AccountID(); !ok {
+		v := patrolrun.DefaultAccountID
+		_c.mutation.SetAccountID(v)
+	}
+	if _, ok := _c.mutation.AccountName(); !ok {
+		v := patrolrun.DefaultAccountName
+		_c.mutation.SetAccountName(v)
 	}
 	if _, ok := _c.mutation.Trigger(); !ok {
 		v := patrolrun.DefaultTrigger
@@ -419,6 +481,17 @@ func (_c *PatrolRunCreate) check() error {
 	}
 	if _, ok := _c.mutation.GroupName(); !ok {
 		return &ValidationError{Name: "group_name", err: errors.New(`ent: missing required field "PatrolRun.group_name"`)}
+	}
+	if _, ok := _c.mutation.AccountID(); !ok {
+		return &ValidationError{Name: "account_id", err: errors.New(`ent: missing required field "PatrolRun.account_id"`)}
+	}
+	if v, ok := _c.mutation.AccountID(); ok {
+		if err := patrolrun.AccountIDValidator(v); err != nil {
+			return &ValidationError{Name: "account_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.account_id": %w`, err)}
+		}
+	}
+	if _, ok := _c.mutation.AccountName(); !ok {
+		return &ValidationError{Name: "account_name", err: errors.New(`ent: missing required field "PatrolRun.account_name"`)}
 	}
 	if _, ok := _c.mutation.Trigger(); !ok {
 		return &ValidationError{Name: "trigger", err: errors.New(`ent: missing required field "PatrolRun.trigger"`)}
@@ -545,6 +618,10 @@ func (_c *PatrolRunCreate) createSpec() (*PatrolRun, *sqlgraph.CreateSpec) {
 		_node = &PatrolRun{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(patrolrun.Table, sqlgraph.NewFieldSpec(patrolrun.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.PolicyID(); ok {
+		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)
+		_node.PolicyID = &value
+	}
 	if value, ok := _c.mutation.GroupID(); ok {
 		_spec.SetField(patrolrun.FieldGroupID, field.TypeInt64, value)
 		_node.GroupID = value
@@ -552,6 +629,14 @@ func (_c *PatrolRunCreate) createSpec() (*PatrolRun, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.GroupName(); ok {
 		_spec.SetField(patrolrun.FieldGroupName, field.TypeString, value)
 		_node.GroupName = value
+	}
+	if value, ok := _c.mutation.AccountID(); ok {
+		_spec.SetField(patrolrun.FieldAccountID, field.TypeInt64, value)
+		_node.AccountID = value
+	}
+	if value, ok := _c.mutation.AccountName(); ok {
+		_spec.SetField(patrolrun.FieldAccountName, field.TypeString, value)
+		_node.AccountName = value
 	}
 	if value, ok := _c.mutation.Trigger(); ok {
 		_spec.SetField(patrolrun.FieldTrigger, field.TypeString, value)

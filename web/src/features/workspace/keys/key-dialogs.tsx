@@ -6,9 +6,9 @@ import {cents, date, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {grantSchema, issue as issueSchema, keyRow, type Config} from "@/schemas";
 import {
-  Badge, Button, CollapsibleSection, CopyValue, ErrorLine, Field, Form, FormGrid, FormSection,
+  Badge, Button, CollapsibleSection, CopyValue, DatePicker, ErrorLine, Field, Form, FormGrid, FormSection,
   GroupSelect, Input, InsetRow, Overlay, Panel, PasswordInput, RemoteTable, Resource, Select,
-  Status, Switch, Textarea, Toolbar, type Column,
+  Status, Switch, Textarea, Toolbar, expiryDateTimePresets, type Column,
 } from "@/ui";
 import {parseKeyLines} from "./key-inspector";
 
@@ -87,7 +87,7 @@ export function CreateKeyDialog({
             </Field>
           )}
           <Field label="调用分组">
-            <GroupSelect admin={false} value={selectedGroup} placeholder="自动匹配默认分组" onChange={setSelectedGroup} />
+            <GroupSelect variant="cards" admin={false} value={selectedGroup} placeholder="自动匹配默认分组" onChange={setSelectedGroup} />
           </Field>
         </FormSection>
 
@@ -178,14 +178,14 @@ export function EditKeyBatch({ids, onClose, onApplied}: {ids: number[]; onClose:
         }}
       >
         {enable("group_id", "修改分组")}
-        {enabled.includes("group_id") && <Field label="目标分组"><GroupSelect admin={false} value={group} onChange={setGroup} clearable={false} /></Field>}
+        {enabled.includes("group_id") && <Field label="目标分组"><GroupSelect variant="cards" admin={false} value={group} onChange={setGroup} clearable={false} /></Field>}
         {enable("status", "修改状态")}
         {enabled.includes("status") && <Field label="状态"><Select name="status"><option value="active">启用</option><option value="inactive">停用</option></Select></Field>}
         {enable("expires_at", "修改到期时间")}
         {enabled.includes("expires_at") && (
           <>
             <Field label="有效期"><Select value={expiry} onChange={event => setExpiry(event.target.value)}><option value="">指定时间</option><option value="clear">永久有效</option></Select></Field>
-            {expiry !== "clear" && <Field label="到期时间"><Input name="expires_at" type="datetime-local" required /></Field>}
+            {expiry !== "clear" && <Field label="到期时间"><DatePicker mode="datetime" name="expires_at" presets={expiryDateTimePresets} required /></Field>}
           </>
         )}
         {batchKeyLimits.map(([key, label]) => (

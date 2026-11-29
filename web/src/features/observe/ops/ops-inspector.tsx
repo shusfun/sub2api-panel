@@ -1,15 +1,17 @@
 import {useState} from "react";
-import {Wrench} from "lucide-react";
+import {ShieldAlert, Snowflake, Wrench} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
 import {date, durationText} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
-import {account, empty, opsErrorRowSchema, opsRequestRowSchema, page} from "@/schemas";
+import {account, empty, opsErrorDetailSchema, opsErrorRowSchema, opsRequestRowSchema, page} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, EntityLink, ErrorLine, Feedback, InlineStack, InsetGroup, InsetRow,
   Inspector, PlatformBadge, Resource, Status, Switch, TimingBar, TraceId, type Column,
 } from "@/ui";
+import {PluginContextActions} from "@/features/system/plugins/plugin-actions";
+import {OpsCooldownRuleDialog, OpsPassthroughRuleDialog} from "./ops-rule-dialogs";
 
 export type OpsErrorRow = z.infer<typeof opsErrorRowSchema>;
 export type OpsRequestRow = z.infer<typeof opsRequestRowSchema>;
@@ -88,12 +90,24 @@ export function OpsErrorInspector({
 }) {
   const recovery = useAction();
   const [recoveryHint, setRecoveryHint] = useState("");
+  const [cooldownOpen, setCooldownOpen] = useState(false);
+  const [passthroughOpen, setPassthroughOpen] = useState(false);
+  const targetEndpoint = errorSource === "upstream-errors" ? "upstream-errors" : "request-errors";
+  const detailEnabled = open && !!errorRow?.id && errorSource !== "requests";
+  const errorDetail = useResource(
+    () => api(`/admin/ops/${targetEndpoint}/${errorRow!.id}`, opsErrorDetailSchema),
+    detailEnabled ? `ops-err-detail:${targetEndpoint}:${errorRow!.id}` : "ops-err-detail:none",
+    detailEnabled,
+  );
   const showRetryWaterfall = open && errorSource === "request-errors" && !!errorRow?.id;
   const upstreamRetries = useResource(
     () => api(`/admin/ops/request-errors/${errorRow!.id}/upstream-errors?page=1`, page(opsErrorRowSchema)),
     showRetryWaterfall ? `ops-req-upstreams:${errorRow!.id}` : "ops-req-upstreams:none",
     showRetryWaterfall,
   );
+  const detailValue = errorDetail?.value;
+  const summaryText = detailValue?.upstream_error_summary ?? "";
+  const suggestedKeywords = detailValue?.suggested_keywords ?? [];
 
   return (
     <Inspector
@@ -140,6 +154,20 @@ export function OpsErrorInspector({
               </span>
             </InsetRow>
             <InsetRow label="请求编号"><TraceId value={errorRow.request_id} /></InsetRow>
+            {summaryText && (
+              <InsetRow label="脱敏报错摘要" vertical>
+                <div className="code-mono text-fine">{summaryText}</div>
+              </InsetRow>
+            )}
+            {suggestedKeywords.length > 0 && (
+              <InsetRow label="识别到的规则关键词" vertical>
+                <InlineStack density="compact" wrap>
+                  {suggestedKeywords.map(word => (
+                    <Badge key={word} variant="soft" tone="info">{word}</Badge>
+                  ))}
+                </InlineStack>
+              </InsetRow>
+            )}
             <InsetRow label="标记为已处理">
               <Switch
                 label="标记错误已处理"
@@ -192,10 +220,30 @@ export function OpsErrorInspector({
             {errorRow.account_id && <InsetRow label="故障上游账号"><EntityLink kind="account" id={errorRow.account_id} label={errorRow.account_name || `账号 #${errorRow.account_id}`} /></InsetRow>}
           </InsetGroup>
 
-          {errorRow.account_id && (
-            <InsetGroup title="处置故障账号">
-              <InsetRow label="快捷运维动作" vertical>
+          <InsetGroup title="规则与止血处置">
+            <InsetRow label="基于此错误生成规则" vertical>
+              <InlineStack wrap>
+                {errorRow.account_id && (
+                  <Button size="xs" variant="default" busy={recovery.busy} onClick={() => setCooldownOpen(true)}>
+                    <Snowflake aria-hidden />按此错误加冷却规则
+                  </Button>
+                )}
+                <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => setPassthroughOpen(true)}>
+                  <ShieldAlert aria-hidden />转为透传规则
+                </Button>
+              </InlineStack>
+            </InsetRow>
+            {errorRow.account_id && (
+              <InsetRow label="故障账号即时动作" vertical>
                 <InlineStack wrap>
+                  <Button size="xs" variant="destructive" busy={recovery.busy} onClick={() => void recovery.run(async () => {
+                    setRecoveryHint("");
+                    await api(`/admin/accounts/${errorRow.account_id}/scheduling`, empty, "PUT", {schedulable: false});
+                    setRecoveryHint("已暂停该账号参与调度");
+                    onRefresh();
+                  })}>
+                    暂停调度
+                  </Button>
                   <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => void recovery.run(async () => {
                     setRecoveryHint("");
                     await api(`/admin/accounts/${errorRow.account_id}/recover`, account, "POST", {});
@@ -212,23 +260,31 @@ export function OpsErrorInspector({
                   })}>
                     清除限流
                   </Button>
-                  <Button size="xs" variant="destructive" busy={recovery.busy} onClick={() => void recovery.run(async () => {
-                    setRecoveryHint("");
-                    await api(`/admin/accounts/${errorRow.account_id}/scheduling`, empty, "PUT", {schedulable: false});
-                    setRecoveryHint("已暂停该账号参与调度");
-                    onRefresh();
-                  })}>
-                    暂停调度
-                  </Button>
-                  <Button size="xs" variant="ghost" onClick={() => navigateTo("accounts", {inspect: errorRow.account_id!})}>
-                    在号池测活 →
+                  <Button size="xs" variant="ghost" onClick={() => navigateTo("accounts", {detail: errorRow.account_id!})}>
+                    查看账号详情 →
                   </Button>
                 </InlineStack>
               </InsetRow>
-            </InsetGroup>
-          )}
+            )}
+          </InsetGroup>
+          <PluginContextActions target="ops-error" entityId={errorRow.id} />
           <ErrorLine value={recovery.error} />
           {recoveryHint && <Feedback tone="success">{recoveryHint}</Feedback>}
+          <OpsCooldownRuleDialog
+            open={cooldownOpen}
+            errorRow={errorRow}
+            suggestedKeywords={suggestedKeywords}
+            summary={summaryText}
+            onClose={() => setCooldownOpen(false)}
+            onSaved={msg => { setRecoveryHint(msg); onRefresh(); }}
+          />
+          <OpsPassthroughRuleDialog
+            open={passthroughOpen}
+            errorRow={errorRow}
+            suggestedKeywords={suggestedKeywords}
+            onClose={() => setPassthroughOpen(false)}
+            onSaved={msg => { setRecoveryHint(msg); onRefresh(); }}
+          />
         </>
       )}
     </Inspector>

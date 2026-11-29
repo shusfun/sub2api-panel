@@ -4,8 +4,8 @@ import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {createdRedeemCode, empty} from "@/schemas";
 import {
-  Button, ErrorLine, Field, Form, FormGrid, GroupSelect, Input, InsetRow,
-  Overlay, Segmented, Select, Switch, UserSelect,
+  Button, DatePicker, ErrorLine, Field, Form, FormGrid, GroupSelect, Input, InsetRow,
+  Overlay, Segmented, Select, Switch, UserSelect, expiryDateTimePresets,
 } from "@/ui";
 
 export type CreatedCode = z.infer<typeof createdRedeemCode>;
@@ -53,9 +53,9 @@ export function EditCodesBatch({ids, onClose, onSaved}: {ids: number[]; onClose:
       >
         <Field label="状态"><Select name="status"><option value="">保持原值</option><option value="unused">启用</option><option value="disabled">停用</option></Select></Field>
         <Field label="到期时间"><Select value={expiry} onChange={event => setExpiry(event.target.value)}><option value="">保持原值</option><option value="set">设置时间</option><option value="clear">清除</option></Select></Field>
-        {expiry === "set" && <Field label="到期于"><Input type="datetime-local" name="expires_at" required /></Field>}
+        {expiry === "set" && <Field label="到期于"><DatePicker mode="datetime" name="expires_at" presets={expiryDateTimePresets} required /></Field>}
         <InsetRow label="更改订阅分组"><Switch label="更改订阅分组" checked={editGroup} onChange={setEditGroup} /></InsetRow>
-        {editGroup && <Field label="订阅分组"><GroupSelect subscriptionOnly value={group} onChange={setGroup} placeholder="清除分组" /></Field>}
+        {editGroup && <Field label="订阅分组"><GroupSelect variant="cards" subscriptionOnly value={group} onChange={setGroup} placeholder="清除分组" /></Field>}
         <InsetRow label="更改备注"><Switch label="更改备注" checked={editNotes} onChange={setEditNotes} /></InsetRow>
         {editNotes && <Field label="新备注"><Input name="notes" maxLength={255} /></Field>}
         <ErrorLine value={action.error} />
@@ -164,10 +164,10 @@ export function GenerateRedeemDialog({
           )}
         </FormGrid>
         {kind === "subscription" && (
-          <FormGrid>
-            <Field label="订阅分组"><GroupSelect value={groupID} subscriptionOnly revision={revision} clearable={false} placeholder="选择订阅组…" onChange={setGroupID} /></Field>
+          <>
+            <Field label="订阅分组"><GroupSelect variant="cards" value={groupID} subscriptionOnly revision={revision} clearable={false} placeholder="选择订阅组…" onChange={setGroupID} /></Field>
             <Field label="开通有效天数"><Input name="validity_days" type="number" min="1" max="3650" defaultValue="30" required /></Field>
-          </FormGrid>
+          </>
         )}
         {mode === "direct" && <Field label="备注（选填）"><Input name="notes" maxLength={200} /></Field>}
         <ErrorLine value={op.error} />

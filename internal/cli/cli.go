@@ -156,6 +156,23 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			slog.Error("frontend assets unavailable", "error", err)
 			os.Exit(2)
 		}
+		var kv platform.KV
+		if rawRedis := strings.TrimSpace(os.Getenv("PANEL_REDIS_URL")); rawRedis != "" {
+			kv, err = platform.OpenRedis(context.Background(), rawRedis)
+			if err != nil {
+				slog.Error("cannot connect to Redis", "error", err)
+				os.Exit(2)
+			}
+			defer kv.Close()
+		}
+		sessionSecret := strings.TrimSpace(os.Getenv("PANEL_SESSION_SECRET"))
+		if sessionSecret != "" && len(sessionSecret) < 32 {
+			slog.Error("invalid session secret")
+			os.Exit(2)
+		}
+		if sessionSecret == "" {
+			sessionSecret = secret
+		}
 		issuerClient := platform.NewClient("http://" + loopback("PANEL_ISSUER_ADDR")).WithTimeout(60 * time.Second)
 		app := &core.Server{
 			Origin:        origin,
@@ -164,7 +181,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			Issuer:        issuerClient,
 			PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
 			Secret:        secret,
-			Sessions:      platform.NewSessions(),
+			Sessions:      platform.NewSessionsWithStore(kv, sessionSecret),
 			UsageLocation: location,
 			Database:      db,
 			DataDir:       os.Getenv("PANEL_DATA_DIR"),

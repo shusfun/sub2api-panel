@@ -15,6 +15,7 @@ import {
   GroupSelect,
   InlineStack,
   Input,
+  InsetGroup,
   InsetRow,
   MultiModelSelect,
   Segmented,
@@ -95,9 +96,11 @@ export function GroupCoreForm({
         onSaved();
       })}
     >
-      <FormSection title="核心计费与准入">
-        <InsetRow label="启用分组调度"><Switch label="启用分组" checked={active} onChange={setActive} /></InsetRow>
-        <Field label="分组名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
+      <FormSection title="基础信息与计费">
+        <FormGrid>
+          <Field label="分组名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
+          <Field label="基础计费倍率"><Input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></Field>
+        </FormGrid>
         <Field label="计费模式">
           <Segmented
             label="计费模式"
@@ -106,12 +109,13 @@ export function GroupCoreForm({
             onChange={setSubType}
           />
         </Field>
-        <Field label="基础计费倍率">
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></div>
-        </Field>
-        <InsetRow label="专属分组（仅授权用户可见）">
-          <Switch label="专属分组" checked={exclusive} onChange={setExclusive} />
-        </InsetRow>
+        <InsetGroup>
+          <InsetRow label="启用分组调度"><Switch label="启用分组" checked={active} onChange={setActive} /></InsetRow>
+          <InsetRow label="专属分组（仅授权用户可见）"><Switch label="专属分组" checked={exclusive} onChange={setExclusive} /></InsetRow>
+        </InsetGroup>
+      </FormSection>
+
+      <CollapsibleSection title="路由兜底与模型映射" summary={allowlistOn ? `白名单 ${models.length} 个模型` : fallbackID || defaultMappedModel ? "已配置" : "默认"}>
         <FormGrid>
           <Field label="故障兜底分组">
             <GroupSelect value={fallbackID} placeholder="不配置兜底" onChange={setFallbackID} />
@@ -119,33 +123,35 @@ export function GroupCoreForm({
           <Field label="无效请求兜底分组">
             <GroupSelect value={invalidFallbackID} placeholder="不配置无效兜底" onChange={setInvalidFallbackID} />
           </Field>
-        </FormGrid>
-      </FormSection>
-
-      <FormSection title="调度约束与协议控制">
-        <InsetRow label="仅允许 Claude Code 客户端"><Switch label="仅 Claude Code" checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
-        <InsetRow label="仅调度 OAuth 账号"><Switch label="仅 OAuth" checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
-        <InsetRow label="允许 /v1/messages 协议分发"><Switch label="允许 Messages 分发" checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
-        <InsetRow label="允许批量图像生成 (Batch Image)"><Switch label="允许批量生图" checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
-        <InsetRow label="启用长上下文阶梯计费"><Switch label="长上下文计费" checked={longContext} onChange={setLongContext} /></InsetRow>
-        <FormGrid>
           <Field label="默认映射模型"><Input value={defaultMappedModel} onChange={e => setDefaultMappedModel(e.target.value)} placeholder="留空不映射" /></Field>
-          <Field label="最大推理强度 (max_reasoning_effort)"><Input value={maxReasoningEffort} onChange={e => setMaxReasoningEffort(e.target.value)} placeholder="low / medium / high" /></Field>
+          <Field label="最大推理强度"><Input value={maxReasoningEffort} onChange={e => setMaxReasoningEffort(e.target.value)} placeholder="low / medium / high" /></Field>
         </FormGrid>
-      </FormSection>
-
-      <FormSection title="模型访问白名单">
-        <InsetRow label="启用模型白名单过滤">
-          <Switch label="启用模型白名单" checked={allowlistOn} onChange={setAllowlistOn} />
-        </InsetRow>
+        <InsetGroup>
+          <InsetRow label="启用模型白名单过滤">
+            <Switch label="启用模型白名单" checked={allowlistOn} onChange={setAllowlistOn} />
+          </InsetRow>
+        </InsetGroup>
         {allowlistOn && (
           <Field label="允许调用的模型列表">
             <MultiModelSelect label="模型白名单" placeholder="添加模型" value={models} catalog={candidates} onChange={setModels} allowCustom />
           </Field>
         )}
-      </FormSection>
+      </CollapsibleSection>
 
-      <CollapsibleSection title="订阅额度、RPM 与错峰倍率策略" summary={subType === "subscription" ? "订阅限额生效中" : "高级策略"}>
+      <CollapsibleSection
+        title="调度协议与高级开关"
+        summary={[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length ? `已开 ${[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length} 项` : "默认"}
+      >
+        <InsetGroup>
+          <InsetRow label="仅允许 Claude Code 客户端"><Switch label="仅 Claude Code" checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
+          <InsetRow label="仅调度 OAuth 账号"><Switch label="仅 OAuth" checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
+          <InsetRow label="允许 /v1/messages 协议分发"><Switch label="允许 Messages 分发" checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
+          <InsetRow label="允许批量图像生成"><Switch label="允许批量生图" checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
+          <InsetRow label="启用长上下文阶梯计费"><Switch label="长上下文计费" checked={longContext} onChange={setLongContext} /></InsetRow>
+        </InsetGroup>
+      </CollapsibleSection>
+
+      <CollapsibleSection title="订阅额度、RPM 与错峰倍率" summary={subType === "subscription" ? "订阅限额生效中" : peakOn ? "错峰倍率已开" : "默认"}>
         <FormGrid>
           <Field label="组级 RPM 限制"><Input type="number" min="0" value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
           {subType === "subscription" && <>

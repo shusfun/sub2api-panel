@@ -75,5 +75,10 @@ export const adminPluginsBundleSchema = z.object({
 });
 
 export const mountedPluginsSchema = z.object({
-  items: z.array(z.object({plugin_id: z.string(), title: z.string(), mount: z.string()})),
+  items: z.array(z.object({
+    plugin_id: z.string(),
+    title: z.string(),
+    mount: z.string(),
+    permissions: z.array(z.string()).optional().default([]),
+  })),
 });

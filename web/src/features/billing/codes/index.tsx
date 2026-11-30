@@ -8,7 +8,7 @@ import {empty, redeemCodeRow, type Config} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, EmptyState, EntityLink, ErrorLine, FilterBar,
-  FilterSlot, InlineStack, MaskedSecret, MetricStrip, Panel, PlanIdentity, QuickPills, RefreshButton,
+  FilterSlot, InlineStack, MetricStrip, Panel, PlanIdentity, QuickPills, RefreshButton,
   RemoteTable, SearchInput, Section, Segmented, Select, Status, WorkspaceContent,
   WorkspaceStage, toast, type Column,
 } from "@/ui";
@@ -51,7 +51,7 @@ export function CodesWorkspace({config}: {config: Config}) {
 
   const exportMasked = () => void batchAction.run(async () => {
     const rows = await api(codeListPath.replace("redeem-codes", "redeem-codes/export"), z.array(redeemCodeRow));
-    const entries = [["编号", "兑换码", "类型", "状态", "到期时间"], ...rows.map(row => [row.id, row.masked, row.type, row.status, row.expires_at])];
+    const entries = [["编号", "兑换码", "类型", "状态", "到期时间"], ...rows.map(row => [row.id, row.code, row.type, row.status, row.expires_at])];
     const cell = (value: unknown) => {
       const text = String(value ?? "");
       return '"' + (/^[=+@\-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"';
@@ -62,7 +62,7 @@ export function CodesWorkspace({config}: {config: Config}) {
     link.download = "redeem-history.csv";
     link.click();
     setTimeout(() => URL.revokeObjectURL(uri), 1000);
-    toast("已导出 " + rows.length + " 条脱敏兑换记录");
+    toast("已导出 " + rows.length + " 条兑换码记录");
   });
 
   const codeStats = useResource(
@@ -73,7 +73,16 @@ export function CodesWorkspace({config}: {config: Config}) {
   );
 
   const codeCols: Column<RedeemRow>[] = [
-    {id: "code", title: "兑换码", render: row => <MaskedSecret masked={row.masked} />},
+    {
+      id: "code",
+      title: "兑换码",
+      render: row => (
+        <InlineStack density="compact">
+          <code className="code-mono">{row.code}</code>
+          <CopyButton value={row.code} label="复制兑换码" size="icon-xs" />
+        </InlineStack>
+      ),
+    },
     {
       id: "type",
       title: "类型 / 面值",
@@ -369,7 +378,7 @@ export function CodesWorkspace({config}: {config: Config}) {
       <ConfirmDialog
         open={!!deletingCode}
         title="删除兑换码"
-        description={deletingCode ? `确定删除兑换码 ${deletingCode.masked} 吗？` : ""}
+        description={deletingCode ? `确定删除兑换码 ${deletingCode.code} 吗？` : ""}
         confirm="删除"
         busy={batchAction.busy}
         error={batchAction.error}

@@ -1,4 +1,4 @@
-import {lazy, Suspense, useEffect, useState} from "react";
+import {lazy, startTransition, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {ApiError, api, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
@@ -20,7 +20,7 @@ const UIGallery = lazy(() => import("@/features/dev/ui-gallery").then(module => 
 function useLocationTick() {
   const [, bump] = useState(0);
   useEffect(() => {
-    const sync = () => bump(v => v + 1);
+    const sync = () => startTransition(() => bump(v => v + 1));
     window.addEventListener("popstate", sync);
     document.addEventListener("click", interceptWorkspaceLinks);
     return () => {

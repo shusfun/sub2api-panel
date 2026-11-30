@@ -36,7 +36,7 @@ type adminRedeemCodeWire struct {
 
 type adminRedeemCodeView struct {
 	ID           int64   `json:"id"`
-	Masked       string  `json:"masked"`
+	Code         string  `json:"code"`
 	Type         string  `json:"type"`
 	Value        float64 `json:"value"`
 	Status       string  `json:"status"`
@@ -49,13 +49,6 @@ type adminRedeemCodeView struct {
 	GroupID      *int64  `json:"group_id,omitempty"`
 	GroupName    string  `json:"group_name,omitempty"`
 	ValidityDays int     `json:"validity_days,omitempty"`
-}
-
-func maskRedeemCode(raw string) string {
-	if len(raw) > 8 {
-		return "••••••••" + raw[len(raw)-4:]
-	}
-	return "••••••••"
 }
 
 func projectAdminRedeemCode(row adminRedeemCodeWire) (adminRedeemCodeView, error) {
@@ -79,7 +72,7 @@ func projectAdminRedeemCode(row adminRedeemCodeWire) (adminRedeemCodeView, error
 		groupName = row.Group.Name
 	}
 	return adminRedeemCodeView{
-		ID: row.ID, Masked: maskRedeemCode(row.Code), Type: row.Type, Value: row.Value,
+		ID: row.ID, Code: row.Code, Type: row.Type, Value: row.Value,
 		Status: row.Status, UsedBy: row.UsedBy, UsedEmail: email, UsedAt: row.UsedAt,
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Notes: row.Notes,
 		GroupID: row.GroupID, GroupName: groupName, ValidityDays: row.ValidityDays,

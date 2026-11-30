@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useMemo, useState} from "react";
+import {startTransition, useCallback, useEffect, useMemo, useState} from "react";
 import {entityHref, navigatePath, withQuery, type EntityKind, type RouteParams} from "@/lib/navigation";
 
 export {entityHref, navigatePath, type EntityKind};
@@ -160,11 +160,11 @@ export function navigateTo(page: WorkspaceID, params?: RouteParams, replace = fa
 }
 
 export function interceptWorkspaceLinks(event: MouseEvent) {
-  if (customPageSlug() || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!(anchor instanceof HTMLAnchorElement) || anchor.target || anchor.hasAttribute("download")) return;
   const url = new URL(anchor.href);
-  if (url.origin !== location.origin || url.hash || url.pathname === "/batch-image" || !matchWorkspace(url.pathname)) return;
+  if (url.origin !== location.origin || url.hash || (!matchWorkspace(url.pathname) && !customPageSlug(url.pathname))) return;
   event.preventDefault();
   navigatePath(url.pathname + url.search);
 }
@@ -172,7 +172,7 @@ export function interceptWorkspaceLinks(event: MouseEvent) {
 export function useRoute(admin: boolean) {
   const [url, setURL] = useState(() => location.pathname + location.search);
   useEffect(() => {
-    const sync = () => setURL(location.pathname + location.search);
+    const sync = () => startTransition(() => setURL(location.pathname + location.search));
     window.addEventListener("popstate", sync);
     return () => window.removeEventListener("popstate", sync);
   }, []);

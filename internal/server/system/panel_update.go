@@ -34,7 +34,7 @@ func (h *handler) panelUpdateSubmit(w http.ResponseWriter, r *http.Request, a co
 	ctx, finish := platform.StartFlow(r.Context(), "提交面板更新", "actor_id", a.User.ID, "version", input.Version)
 	defer finish()
 	r = r.WithContext(ctx)
-	if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 		return err
 	}
 	job, err := h.s.PanelUpdater.Submit(ctx, panelupdate.Request{Version: input.Version, Actor: a.User.ID})

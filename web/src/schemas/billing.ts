@@ -9,7 +9,7 @@ export const grantSchema = z.object({
 
 export const redeemCodeRow = z.object({
   id,
-  masked: z.string(),
+  code: z.string(),
   type: z.string(),
   value: z.number(),
   status: z.string(),

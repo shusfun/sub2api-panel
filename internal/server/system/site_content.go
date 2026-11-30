@@ -82,7 +82,7 @@ type promoWire struct {
 
 type promoListRow struct {
 	promoSummary
-	Masked string `json:"masked"`
+	Code string `json:"code"`
 }
 
 type promoInput struct {
@@ -242,7 +242,7 @@ func (h *handler) adminPromoCodes(w http.ResponseWriter, r *http.Request, a core
 	}
 	rows, err := core.QueryPage(r.Context(), h.s.Upstream, a.Tokens.Access, "/admin/promo-codes", page, query,
 		func(row promoWire) (promoListRow, error) {
-			return promoListRow{row.promoSummary, MaskRedeemCode(row.Code)}, platform.RequiredID(row.ID)
+			return promoListRow{row.promoSummary, row.Code}, platform.RequiredID(row.ID)
 		})
 	return platform.Send(w, http.StatusOK, rows, err)
 }

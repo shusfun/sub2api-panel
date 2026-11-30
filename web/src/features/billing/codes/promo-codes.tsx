@@ -6,14 +6,14 @@ import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  Button, ConfirmDialog, DatePicker, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
-  Input, MaskedSecret, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
+  Button, ConfirmDialog, CopyButton, DatePicker, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
+  InlineStack, Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
   Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, type Column,
 } from "@/ui";
 
 const base = "/admin/promo-codes";
 const promoCode = z.object({
-  id: z.number(), masked: z.string(), status: z.string(), bonus_amount: z.number(), max_uses: z.number(),
+  id: z.number(), code: z.string(), status: z.string(), bonus_amount: z.number(), max_uses: z.number(),
   used_count: z.number(), expires_at: z.string().nullish(), notes: z.string(),
 });
 const newPromoCode = z.object({code: z.string().min(1)});
@@ -39,7 +39,16 @@ export function PromoCodes() {
   const path = base + "?" + new URLSearchParams({search: debounced, status});
 
   const columns: Column<PromoCode>[] = [
-    {id: "code", title: "优惠码", render: row => <MaskedSecret masked={row.masked} />},
+    {
+      id: "code",
+      title: "优惠码",
+      render: row => (
+        <InlineStack density="compact">
+          <code className="code-mono">{row.code}</code>
+          <CopyButton value={row.code} label="复制优惠码" size="icon-xs" />
+        </InlineStack>
+      ),
+    },
     {
       id: "status",
       title: "启用",
@@ -48,7 +57,7 @@ export function PromoCodes() {
         <Switch
           checked={row.status === "active"}
           disabled={removal.busy}
-          label={`${row.status === "active" ? "停用" : "启用"}优惠码 ${row.masked}`}
+          label={`${row.status === "active" ? "停用" : "启用"}优惠码 ${row.code}`}
           onChange={checked => void removal.run(async () => {
             await api(base + "/" + row.id, empty, "PUT", {
               bonus_amount: row.bonus_amount,

@@ -54,13 +54,27 @@ function running(job: z.infer<typeof jobSchema> | undefined) {
   return job !== undefined && !["succeeded", "failed", "rolled_back", "intervention"].includes(job.phase);
 }
 
-export function PanelUpdateRows({version, commit, initialCheck}: {version: string; commit: string; initialCheck?: z.infer<typeof checkSchema>}) {
+const sessionStepUpSchema = z.object({step_up_enabled: z.boolean().optional()});
+
+export function PanelUpdateRows({
+  version,
+  commit,
+  initialCheck,
+  stepUpEnabled,
+}: {
+  version: string;
+  commit: string;
+  initialCheck?: z.infer<typeof checkSchema>;
+  stepUpEnabled?: boolean;
+}) {
   const [revision, refresh] = useState(0);
   const [submitted, setSubmitted] = useState<z.infer<typeof jobSchema>>();
   const [checked, setChecked] = useState<z.infer<typeof checkSchema> | undefined>(initialCheck);
   const [target, setTarget] = useState<z.infer<typeof releaseSchema>>();
   const check = useAction();
   const submit = useAction();
+  const sessionInfo = useResource(() => api("/session", sessionStepUpSchema), "panel-update-session", stepUpEnabled === undefined);
+  const requireTotp = stepUpEnabled ?? Boolean(sessionInfo?.value?.step_up_enabled);
   const status = useResource(() => api(endpoint, statusSchema), "panel-update-status", true, revision);
   const serverJob = status?.value?.job;
   const showingPrevious = serverJob && submitted && serverJob.id !== submitted.id &&
@@ -119,6 +133,7 @@ export function PanelUpdateRows({version, commit, initialCheck}: {version: strin
         target.migration ? "面板将备份并迁移数据库。更新期间面板短暂维护，恢复后请重新登录。" : "更新期间面板短暂维护，恢复后请重新登录。",
       ]}
       description={target.notes ? <pre className="whitespace-pre-wrap break-words">{target.notes}</pre> : undefined}
+      requireTotp={requireTotp}
       critical
       confirmLabel="确认更新"
       busy={submit.busy}
@@ -137,7 +152,7 @@ export function PanelUpdateRows({version, commit, initialCheck}: {version: strin
 }
 
 // 左上角品牌旁的版本与更新推送入口：静默检查一次新版本，有更新时高亮提示，点击弹出更新面板。
-export function RailUpdatePill() {
+export function RailUpdatePill({stepUpEnabled}: {stepUpEnabled?: boolean}) {
   const [open, setOpen] = useState(false);
   const [revision, refresh] = useState(0);
   const [checked, setChecked] = useState<z.infer<typeof checkSchema>>();
@@ -216,7 +231,7 @@ export function RailUpdatePill() {
         }
       >
         <InsetGroup title="面板更新">
-          <PanelUpdateRows version={version || "未知"} commit={commit} initialCheck={checked} />
+          <PanelUpdateRows version={version || "未知"} commit={commit} initialCheck={checked} stepUpEnabled={stepUpEnabled} />
         </InsetGroup>
       </Overlay>
     </>

@@ -223,8 +223,8 @@ func TestConsolidatedWorkspacesAndSecurityBoundaries(t *testing.T) {
 	admin.expect("POST", "/admin/subscriptions/11/extend", `{"days":30}`, 200)
 
 	codeList := admin.expect("GET", "/admin/redeem-codes", "", 200)["items"].([]any)[0].(map[string]any)
-	if codeList["code"] != nil || !strings.HasPrefix(codeList["masked"].(string), "••••") {
-		t.Fatalf("redeem code list failed to mask secret: %#v", codeList)
+	if code, _ := codeList["code"].(string); code == "" {
+		t.Fatalf("redeem code list missing code: %#v", codeList)
 	}
 	generated := admin.expect("POST", "/admin/redeem-codes/generate", `{"count":2,"type":"balance","value":10,"expires_in_days":30}`, 201)
 	if len(generated["codes"].([]any)) != 2 {

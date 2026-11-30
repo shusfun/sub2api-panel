@@ -246,7 +246,7 @@ export function Workspace({
         <div className="rail-head">
           <div className="rail-brand-row">
             <Brand name={siteName} logo={config.site_logo || undefined} />
-            {session.admin && <Suspense fallback={null}><RailUpdatePill /></Suspense>}
+            {session.admin && <Suspense fallback={null}><RailUpdatePill stepUpEnabled={session.step_up_enabled} /></Suspense>}
           </div>
           <Button
             className="rail-search"

@@ -344,7 +344,7 @@ func testOfficialSiteContent(t *testing.T, admin, user *fixtureBrowser, register
 		t.Fatal("expected the created promo code")
 	}
 	promo := rows[0].(map[string]any)
-	if promo["masked"] != system.MaskRedeemCode(code) || promo["code"] != nil || promo["bonus_amount"] != 3.5 {
+	if promo["code"] != code || promo["bonus_amount"] != 3.5 {
 		t.Fatal("unexpected promo list projection")
 	}
 	detail = fmt.Sprintf("%s/%d", promos, int64(promo["id"].(float64)))

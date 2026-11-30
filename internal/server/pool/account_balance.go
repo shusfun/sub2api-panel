@@ -1,13 +1,35 @@
 package pool
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+func credentialString(creds map[string]json.RawMessage, key string) string {
+	raw, ok := creds[key]
+	if !ok || len(raw) == 0 {
+		return ""
+	}
+	var out string
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
+func originFromHTTPS(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
 
 func (h *handler) applyBalanceSnapshots(items []AccountAdminView) {
 	if h.s.Balances == nil {
@@ -39,6 +61,8 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return err
 	}
+	accountKey := credentialString(raw.Credentials, "api_key")
+	accountBase := originFromHTTPS(credentialString(raw.Credentials, "base_url"))
 	switch r.Method {
 	case "PUT":
 		next, err := platform.DecodeBody[core.BalanceConfig](r)
@@ -52,6 +76,9 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 		if !hosted && (next.Provider != raw.Platform || (next.Provider != "deepseek" && next.Provider != "kimi")) {
 			return platform.Fail(400, "invalid_input")
 		}
+		if hosted && next.BaseURL == "" && accountBase != "" {
+			next.BaseURL = accountBase
+		}
 		// 留空表示沿用旧值：只在站点类型与地址都没变时沿用，换站点必须重新填。
 		if next.Provider == config.Provider && next.BaseURL == config.BaseURL {
 			if next.Key == "" {
@@ -63,6 +90,10 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 					next.UpstreamUserID = config.UpstreamUserID
 				}
 			}
+		}
+		// 首次接入或留空时，自动复用该账号在官方 Sub2API 中已保存的 API Key（明文留在服务端）。
+		if next.Enabled && next.Key == "" && next.AccessToken == "" && accountKey != "" {
+			next.Key = accountKey
 		}
 		if !hosted {
 			next.AccessToken, next.UpstreamUserID = "", 0
@@ -116,11 +147,16 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 			return r.Context().Err()
 		}
 	}
+	baseURL := config.BaseURL
+	if baseURL == "" {
+		baseURL = accountBase
+	}
 	platform.WriteJSON(w, 200, struct {
-		Enabled    bool   `json:"enabled"`
-		Provider   string `json:"provider"`
-		Base       string `json:"base_url"`
-		Configured bool   `json:"configured"`
-	}{config.Enabled, config.Provider, config.BaseURL, config.Key != "" || config.AccessToken != ""})
+		Enabled       bool   `json:"enabled"`
+		Provider      string `json:"provider"`
+		Base          string `json:"base_url"`
+		Configured    bool   `json:"configured"`
+		HasAccountKey bool   `json:"has_account_key"`
+	}{config.Enabled, config.Provider, baseURL, config.Key != "" || config.AccessToken != "", accountKey != ""})
 	return nil
 }

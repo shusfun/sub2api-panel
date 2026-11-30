@@ -126,7 +126,7 @@ func (h *handler) scopedAdminKeys(w http.ResponseWriter, r *http.Request, a core
 		} else if input.Config != nil {
 			return platform.Fail(400, "invalid_input")
 		}
-		if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+		if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 			return err
 		}
 		if r.Method == "POST" {

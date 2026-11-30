@@ -219,7 +219,7 @@ func (h *handler) changeLegacyAdminKey(w http.ResponseWriter, r *http.Request, a
 	if err != nil {
 		return err
 	}
-	if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 		return err
 	}
 	const path = "/admin/settings/admin-api-key"
@@ -283,7 +283,7 @@ func (h *handler) officialSystemAction(w http.ResponseWriter, r *http.Request, a
 	if err != nil {
 		return err
 	}
-	if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 		return err
 	}
 	result, err := platform.Upstream[struct {

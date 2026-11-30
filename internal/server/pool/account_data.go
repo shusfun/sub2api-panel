@@ -50,7 +50,7 @@ func (h *handler) exportAccountData(w http.ResponseWriter, r *http.Request, a co
 		}
 		ids = append(ids, strconv.FormatInt(id, 10))
 	}
-	if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 		return err
 	}
 	query := url.Values{"include_proxies": {"false"}}

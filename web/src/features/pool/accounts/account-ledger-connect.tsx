@@ -7,7 +7,23 @@ import {Button, ErrorLine, Field, Form, FormSection, Input, InsetRow, PasswordIn
 import {type AccountRow} from "@/features/pool/shared";
 import {balancePlatforms} from "./account-helpers";
 
-const balanceSettingsSchema = z.object({enabled: z.boolean(), provider: z.string(), base_url: z.string(), configured: z.boolean()});
+const balanceSettingsSchema = z.object({
+  enabled: z.boolean(),
+  provider: z.string(),
+  base_url: z.string(),
+  configured: z.boolean(),
+  has_account_key: z.boolean().optional().default(false),
+});
+
+function originFromURL(raw?: string | null) {
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" ? parsed.origin : "";
+  } catch {
+    return "";
+  }
+}
 
 const hostedProviders = new Set(["sub2api", "newapi", "oneapi"]);
 const newApiScopes = ["profile:read", "usage:read", "wallet:read"];
@@ -26,7 +42,7 @@ export function AccountLedgerConnect({account: acc, connection, revision, autoEx
 function ConnectEditor({value, path, account: acc, connection, autoExpand, onChanged}: {value: z.infer<typeof balanceSettingsSchema>; path: string; account: AccountRow; connection: LedgerAccountSeries["connection"]; autoExpand?: boolean; onChanged: () => void}) {
   const [enabled, setEnabled] = useState(value.enabled || Boolean(autoExpand && !value.configured));
   const [provider, setProvider] = useState(value.provider || connection.provider || (balancePlatforms.has(acc.platform) ? acc.platform : "sub2api"));
-  const [address, setAddress] = useState(value.base_url || connection.base_url);
+  const [address, setAddress] = useState(value.base_url || connection.base_url || originFromURL(acc.base_url));
   const [key, setKey] = useState("");
   const [accessToken, setAccessToken] = useState("");
   const [userID, setUserID] = useState("");
@@ -96,10 +112,19 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
                 </Field>
               </>
             )}
-            <Field label={newApi ? "Key（可选，用于读取 Key 已用额度）" : "余额查询密钥"}>
+            <Field
+              label={newApi ? "Key（可选，用于读取 Key 已用额度）" : "余额查询密钥"}
+              hint={!newApi && value.has_account_key && !value.configured ? "留空默认复用账号已保存的 API Key" : undefined}
+            >
               <PasswordInput toggleLabel="余额查询密钥" value={key} onChange={event => setKey(event.target.value)} autoComplete="new-password"
-                required={!newApi && (!value.configured || !unchanged) && accessToken.trim() === ""}
-                placeholder={value.configured && unchanged ? "已配置，留空不改" : "输入已授权的上游密钥"} />
+                required={!newApi && !value.has_account_key && (!value.configured || !unchanged) && accessToken.trim() === ""}
+                placeholder={
+                  value.configured && unchanged
+                    ? "已配置，留空不改"
+                    : value.has_account_key
+                      ? "留空默认复用账号已有 API Key"
+                      : "输入已授权的上游密钥"
+                } />
             </Field>
           </>
         )}

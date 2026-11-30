@@ -373,7 +373,7 @@ func (h *handler) updateAdminSettingSection(w http.ResponseWriter, r *http.Reque
 		return platform.Fail(400, "invalid_input")
 	}
 	if section.StepUp {
-		if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+		if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 			return err
 		}
 	}

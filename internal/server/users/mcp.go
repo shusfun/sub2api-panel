@@ -118,7 +118,7 @@ func (h *handler) mcpDecide(w http.ResponseWriter, r *http.Request, a core.Sessi
 		if a.User.Role != "admin" {
 			return platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		if err := h.s.StepUp(r, a, input.TOTP); err != nil {
+		if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
 			return err
 		}
 	}

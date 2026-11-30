@@ -101,7 +101,7 @@ func (h *handler) officialPluginAuthorizeUpload(w http.ResponseWriter, r *http.R
 	if err != nil {
 		return err
 	}
-	return platform.Send(w, http.StatusOK, struct{}{}, h.s.StepUp(r, a, input.TOTP))
+	return platform.Send(w, http.StatusOK, struct{}{}, h.s.RequireOptionalStepUp(r, a, input.TOTP))
 }
 
 func (h *handler) officialPluginUpload(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {

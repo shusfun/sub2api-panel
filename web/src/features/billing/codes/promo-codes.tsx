@@ -159,8 +159,8 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
         }
       });
     }}>
-      <Field label={row ? "更换优惠码" : "自定义优惠码"} hint={row ? "留空保留现有优惠码" : "留空由系统随机生成"}>
-        <Input name="code" autoComplete="off" />
+      <Field label={row ? "优惠码" : "自定义优惠码"} hint={row ? "可直接修改优惠码" : "留空由系统随机生成"}>
+        <Input name="code" defaultValue={row?.code} autoComplete="off" />
       </Field>
       <FormGrid>
         <Field label="赠送余额"><Input type="number" name="bonus_amount" suffix="USD" step="any" min={row ? 0 : 0.000001} defaultValue={row?.bonus_amount} required /></Field>

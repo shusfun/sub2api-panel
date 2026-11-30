@@ -14,6 +14,7 @@ import {Overlay} from "./overlay";
 import {PasswordInput} from "../primitives/password-input";
 
 const totpStatusSchema = z.object({enabled: z.boolean(), feature_enabled: z.boolean()});
+const sessionStepUpSchema = z.object({step_up_enabled: z.boolean().optional()});
 
 export function useTotpStatus(revision = 0, enabled = true) {
   return useResource(() => api("/settings/totp", totpStatusSchema), "/settings/totp", enabled, revision);
@@ -25,7 +26,7 @@ export function StepUpDialog({
   description,
   labels,
   confirmLabel = "验证并继续",
-  requireTotp = true,
+  requireTotp,
   requirePassword = false,
   critical = false,
   busy,
@@ -50,13 +51,20 @@ export function StepUpDialog({
   onClose: () => void;
   onConfirm: (payload: {totp: string; password: string}) => void;
 }) {
-  const status = useTotpStatus(0, open && requireTotp);
+  const sessionStepUp = useResource(
+    () => api("/session", sessionStepUpSchema),
+    "step-up-session-flag",
+    open && requireTotp === undefined,
+  );
+  const needTotp = requireTotp ?? Boolean(sessionStepUp?.value?.step_up_enabled);
+  const status = useTotpStatus(0, open && needTotp);
   const formID = useId();
   const [totp, setTotp] = useState("");
   const [password, setPassword] = useState("");
 
-  const totpReady = !requireTotp || status?.value?.enabled === true;
-  const canSubmit = (!requireTotp || /^\d{6}$/.test(totp)) && (!requirePassword || password.length > 0);
+  const ready = requireTotp !== undefined || !sessionStepUp?.loading;
+  const totpReady = !needTotp || status?.value?.enabled === true;
+  const canSubmit = ready && (!needTotp || /^\d{6}$/.test(totp)) && (!requirePassword || password.length > 0);
 
   return (
     <Overlay
@@ -65,7 +73,7 @@ export function StepUpDialog({
       onClose={onClose}
       busy={busy}
       footer={
-        (!requireTotp || status?.value) && (
+        ready && (!needTotp || status?.value) && (
           <FormActions>
             <Button variant="ghost" disabled={busy} onClick={onClose}>取消</Button>
             {totpReady ? (
@@ -73,7 +81,7 @@ export function StepUpDialog({
                 <HoldButton
                   busy={busy}
                   disabled={!canSubmit}
-                  onConfirm={() => onConfirm({totp: totp.trim(), password})}
+                  onConfirm={() => onConfirm({totp: needTotp ? totp.trim() : "", password})}
                 >
                   {confirmLabel}
                 </HoldButton>
@@ -102,7 +110,7 @@ export function StepUpDialog({
           {labels.map(label => <InsetRow key={label} label={label} />)}
         </InsetGroup>
       )}
-      {requireTotp ? (
+      {needTotp ? (
         <Resource state={status}>
           {value =>
             value.enabled ? (

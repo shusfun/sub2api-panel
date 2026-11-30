@@ -1,10 +1,12 @@
 package pool
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"sub2api-panel/internal/platform"
@@ -29,6 +31,23 @@ func originFromHTTPS(raw string) string {
 		return ""
 	}
 	return u.Scheme + "://" + u.Host
+}
+
+// fetchAccountAPIKey 仅在服务端内部读取该账号在官方 Sub2API 中保存的 api_key（绝不返回浏览器）。
+func (h *handler) fetchAccountAPIKey(ctx context.Context, accessToken string, id int64, raw AccountDetailWire) string {
+	if key := credentialString(raw.Credentials, "api_key"); key != "" {
+		return key
+	}
+	query := url.Values{"ids": {strconv.FormatInt(id, 10)}}
+	exported, err := platform.Upstream[struct {
+		Accounts []struct {
+			Credentials map[string]json.RawMessage `json:"credentials"`
+		} `json:"accounts"`
+	}](ctx, h.s.Upstream, http.MethodGet, "/admin/accounts/data?"+query.Encode(), accessToken, "", "", nil)
+	if err != nil || len(exported.Accounts) == 0 {
+		return ""
+	}
+	return credentialString(exported.Accounts[0].Credentials, "api_key")
 }
 
 func (h *handler) applyBalanceSnapshots(items []AccountAdminView) {
@@ -61,7 +80,7 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 	if err != nil {
 		return err
 	}
-	accountKey := credentialString(raw.Credentials, "api_key")
+	accountKey := h.fetchAccountAPIKey(r.Context(), a.Tokens.Access, id, raw)
 	accountBase := originFromHTTPS(credentialString(raw.Credentials, "base_url"))
 	switch r.Method {
 	case "PUT":
@@ -92,7 +111,7 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 			}
 		}
 		// 首次接入或留空时，自动复用该账号在官方 Sub2API 中已保存的 API Key（明文留在服务端）。
-		if next.Enabled && next.Key == "" && next.AccessToken == "" && accountKey != "" {
+		if next.Enabled && next.Provider != "oneapi" && next.Key == "" && next.AccessToken == "" && accountKey != "" {
 			next.Key = accountKey
 		}
 		if !hosted {

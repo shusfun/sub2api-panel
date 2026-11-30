@@ -52,8 +52,11 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
 
   const hosted = hostedProviders.has(provider);
   const newApi = provider === "newapi";
+  const oneApi = provider === "oneapi";
+  const needsAccessToken = oneApi || newApi;
   const unchanged = provider === value.provider && address === value.base_url;
   const tokenPage = probed?.token_page_url.startsWith("https://") ? probed.token_page_url : "";
+  const canReuseAccountKey = !oneApi && value.has_account_key;
 
   function submitBody() {
     const uid = Number(userID);
@@ -62,7 +65,7 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
       enabled,
       provider,
       base_url: hosted ? address : "",
-      api_key: key,
+      api_key: oneApi ? "" : key,
       ...(hosted && accessToken.trim() !== "" ? {access_token: accessToken.trim()} : {}),
       ...(newApi && userID.trim() !== "" ? {upstream_user_id: uid} : {}),
     };
@@ -94,38 +97,63 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
                 <Input value={address} onChange={event => setAddress(event.target.value)} type="url" required />
               </Field>
             )}
-            {newApi && (
+            {needsAccessToken && (
               <>
-                {tokenPage && (
+                {newApi && tokenPage && (
                   <ol className="muted text-fine">
                     <li><a href={tokenPage} target="_blank" rel="noopener noreferrer">在新标签页打开令牌页</a></li>
                     <li>创建访问令牌，并勾选权限：{newApiScopes.map(scope => <code key={scope} className="code-mono"> {scope}</code>)}</li>
                     <li>把令牌和你在上游的用户 ID 填到下面</li>
                   </ol>
                 )}
-                <Field label="访问令牌" hint={connection.access_token_configured && unchanged ? "已配置，留空沿用旧值" : undefined}>
-                  <PasswordInput toggleLabel="访问令牌" value={accessToken} onChange={event => setAccessToken(event.target.value)} autoComplete="new-password"
-                    placeholder={connection.access_token_configured && unchanged ? "已配置，留空不改" : "New API 访问令牌"} />
+                <Field
+                  label={oneApi ? "访问令牌" : "访问令牌（可选，查总钱包余额时填写）"}
+                  hint={
+                    connection.access_token_configured && unchanged
+                      ? "已配置，留空沿用旧值"
+                      : oneApi
+                        ? "One API 仅支持使用访问令牌查询余额"
+                        : undefined
+                  }
+                >
+                  <PasswordInput
+                    toggleLabel="访问令牌"
+                    value={accessToken}
+                    onChange={event => setAccessToken(event.target.value)}
+                    autoComplete="new-password"
+                    required={oneApi && !(connection.access_token_configured && unchanged)}
+                    placeholder={
+                      connection.access_token_configured && unchanged
+                        ? "已配置，留空不改"
+                        : oneApi
+                          ? "输入 One API 访问令牌"
+                          : "留空则直接用 API Key 查令牌额度"
+                    }
+                  />
                 </Field>
-                <Field label="上游用户 ID" hint={connection.access_token_configured && unchanged ? "留空沿用旧值" : "使用访问令牌时必填"}>
-                  <Input type="number" min="1" step="1" value={userID} onChange={event => setUserID(event.target.value)} />
-                </Field>
+                {newApi && (
+                  <Field label="上游用户 ID" hint={connection.access_token_configured && unchanged ? "留空沿用旧值" : "填写访问令牌时必填"}>
+                    <Input type="number" min="1" step="1" value={userID} onChange={event => setUserID(event.target.value)} />
+                  </Field>
+                )}
               </>
             )}
-            <Field
-              label={newApi ? "Key（可选，用于读取 Key 已用额度）" : "余额查询密钥"}
-              hint={!newApi && value.has_account_key && !value.configured ? "留空默认复用账号已保存的 API Key" : undefined}
-            >
-              <PasswordInput toggleLabel="余额查询密钥" value={key} onChange={event => setKey(event.target.value)} autoComplete="new-password"
-                required={!newApi && !value.has_account_key && (!value.configured || !unchanged) && accessToken.trim() === ""}
-                placeholder={
-                  value.configured && unchanged
-                    ? "已配置，留空不改"
-                    : value.has_account_key
-                      ? "留空默认复用账号已有 API Key"
-                      : "输入已授权的上游密钥"
-                } />
-            </Field>
+            {!oneApi && (
+              <Field
+                label={canReuseAccountKey ? "自定义查询密钥（可选）" : newApi ? "Key（可选，用于读取 Key 已用额度）" : "余额查询密钥"}
+                hint={canReuseAccountKey ? "已自动复用账号保存的 API Key，留空直接点「保存并试采」即可" : undefined}
+              >
+                <PasswordInput toggleLabel="余额查询密钥" value={key} onChange={event => setKey(event.target.value)} autoComplete="new-password"
+                  required={!newApi && !canReuseAccountKey && (!value.configured || !unchanged) && accessToken.trim() === ""}
+                  placeholder={
+                    value.configured && unchanged
+                      ? "已配置，留空不改"
+                      : canReuseAccountKey
+                        ? "已自动复用账号已有 API Key（留空即可）"
+                        : "输入已授权的上游密钥"
+                  } />
+              </Field>
+            )}
           </>
         )}
         <Toolbar>

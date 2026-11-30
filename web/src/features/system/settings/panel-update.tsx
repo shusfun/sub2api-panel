@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {navigatePath} from "@/lib/navigation";
 import {useAction, useResource} from "@/lib/requests";
-import {Badge, Button, Feedback, InlineStack, InsetGroup, InsetRow, Overlay, RefreshButton, StepUpDialog} from "@/ui";
+import {Badge, Button, Feedback, InlineStack, InsetGroup, InsetRow, Overlay, RefreshButton, StepUpDialog, toast} from "@/ui";
 
 const endpoint = "/admin/settings-tools/panel-update";
 const phaseNames = ["queued", "download", "maintenance", "backup", "migrate", "switching", "starting", "recovering", "succeeded", "failed", "rolled_back", "intervention"] as const;
@@ -84,11 +84,26 @@ export function PanelUpdateRows({
   const locked = active || job?.phase === "intervention";
   const availability = checked?.release?.availability;
 
+  const pillWatchedRef = useRef(false);
+  const pillReloadedRef = useRef(false);
+  if (active) pillWatchedRef.current = true;
+
   useEffect(() => {
-    if (!active || status?.loading) return;
-    const timer = window.setTimeout(() => refresh(value => value + 1), 3000);
+    if (!pillWatchedRef.current || pillReloadedRef.current) return;
+    if (job?.phase === "succeeded") {
+      pillReloadedRef.current = true;
+      toast(`面板已更新至 ${job.to}，正在刷新页面…`);
+      const timer = window.setTimeout(() => window.location.reload(), 800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [job?.phase, job?.to]);
+
+  useEffect(() => {
+    const keepPolling = active || (pillWatchedRef.current && Boolean(status?.error));
+    if (!keepPolling || status?.loading) return;
+    const timer = window.setTimeout(() => refresh(value => value + 1), 2500);
     return () => window.clearTimeout(timer);
-  }, [active, status?.loading, revision]);
+  }, [active, status?.error, status?.loading, revision]);
 
   function checkRelease() {
     void check.run(async () => {
@@ -169,11 +184,26 @@ export function RailUpdatePill({stepUpEnabled}: {stepUpEnabled?: boolean}) {
     void api(endpoint + "/release", checkSchema).then(setChecked).catch(() => {});
   }, [configured, active]);
 
+  const pillWatchedRef = useRef(false);
+  const pillReloadedRef = useRef(false);
+  if (active) pillWatchedRef.current = true;
+
   useEffect(() => {
-    if (!active || status?.loading) return;
-    const timer = window.setTimeout(() => refresh(value => value + 1), 3000);
+    if (!pillWatchedRef.current || pillReloadedRef.current) return;
+    if (job?.phase === "succeeded") {
+      pillReloadedRef.current = true;
+      toast(`面板已更新至 ${job.to}，正在刷新页面…`);
+      const timer = window.setTimeout(() => window.location.reload(), 800);
+      return () => window.clearTimeout(timer);
+    }
+  }, [job?.phase, job?.to]);
+
+  useEffect(() => {
+    const keepPolling = active || (pillWatchedRef.current && Boolean(status?.error));
+    if (!keepPolling || status?.loading) return;
+    const timer = window.setTimeout(() => refresh(value => value + 1), 2500);
     return () => window.clearTimeout(timer);
-  }, [active, status?.loading, revision]);
+  }, [active, status?.error, status?.loading, revision]);
 
   const release = checked?.release;
   const version = versionInfo?.value?.panel_version ?? "";

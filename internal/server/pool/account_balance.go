@@ -3,6 +3,7 @@ package pool
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -12,6 +13,14 @@ import (
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+func balanceFetchError(err error) error {
+	var known *platform.Problem
+	if errors.As(err, &known) {
+		return known
+	}
+	return platform.Fail(502, "balance_unavailable")
+}
 
 func credentialString(creds map[string]json.RawMessage, key string) string {
 	raw, ok := creds[key]
@@ -132,7 +141,7 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 		// 保存前先试采一次，失败不保存；试采不持有监控锁，避免网络等待阻塞其他账号。
 		if next.Enabled {
 			if _, err := h.s.Balances.TrialFetch(r.Context(), next); err != nil {
-				return platform.Fail(502, "balance_unavailable")
+				return balanceFetchError(err)
 			}
 		}
 		h.s.Balances.Lock()
@@ -160,7 +169,7 @@ func (h *handler) accountBalanceSettings(w http.ResponseWriter, r *http.Request,
 		select {
 		case err := <-completed:
 			if err != nil {
-				return platform.Fail(502, "balance_unavailable")
+				return balanceFetchError(err)
 			}
 		case <-r.Context().Done():
 			return r.Context().Err()

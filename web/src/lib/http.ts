@@ -29,7 +29,10 @@ export class ApiError extends Error {
 }
 
 export function describeError(error: unknown) {
-  if (error instanceof ApiError) return error.requestId ? error.message + " 请求编号 " + error.requestId : error.message;
+  if (error instanceof ApiError) {
+    if (error.requestId) console.warn(`[API ${error.status} ${error.code}] request_id=${error.requestId}`, error.message);
+    return error.message;
+  }
   return error instanceof Error ? error.message : "操作未能完成。";
 }
 

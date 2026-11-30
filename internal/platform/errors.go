@@ -63,6 +63,14 @@ var errorHints = map[string]string{
 	"replayed_proof":                 "请求已处理，请重新发起操作。",
 	"json_required":                  "此操作需要 JSON 请求。",
 	"setup_required":                 "请先完成 Sub2API 连接向导。",
+	"balance_unavailable":            "无法从上游获取余额数据，请检查上游地址与网络连通性。",
+	"balance_auth_failed":            "上游拒绝了当前密钥或访问令牌，请核对凭据是否有效。",
+	"balance_not_supported":          "上游地址不支持所选余额接口，请点「探测上游」核对站点类型。",
+	"balance_upstream_disabled":      "上游站点暂时关闭了余额查询接口，请稍后再试或确认上游设置。",
+	"invalid_upstream":               "上游服务返回数据异常，请稍后重试或检查上游版本。",
+	"issuer_error":                   "发码服务处理失败，请稍后重试或查看发码记录。",
+	"upstream_unavailable":           "上游服务暂时不可用或响应超时，请稍后再试。",
+	"service_unavailable":            "服务暂不可用，请稍后再试。",
 }
 
 type ProblemResponse struct {
@@ -145,6 +153,8 @@ func TranslateUpstream(err error) error {
 			return Fail(404, "not_found")
 		case 429:
 			return Fail(429, "rate_limited")
+		case 502, 503, 504:
+			return Fail(http.StatusBadGateway, "upstream_unavailable")
 		}
 	}
 	return err

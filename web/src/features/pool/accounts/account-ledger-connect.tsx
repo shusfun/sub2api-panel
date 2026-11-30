@@ -39,8 +39,7 @@ export function AccountLedgerConnect({account: acc, connection, revision, autoEx
   return <Resource state={settings}>{value => <ConnectEditor key={revision} path={path} value={value} account={acc} connection={connection} autoExpand={autoExpand} onChanged={onChanged} />}</Resource>;
 }
 
-function ConnectEditor({value, path, account: acc, connection, autoExpand, onChanged}: {value: z.infer<typeof balanceSettingsSchema>; path: string; account: AccountRow; connection: LedgerAccountSeries["connection"]; autoExpand?: boolean; onChanged: () => void}) {
-  const [enabled, setEnabled] = useState(value.enabled || Boolean(autoExpand && !value.configured));
+function ConnectEditor({value, path, account: acc, connection, onChanged}: {value: z.infer<typeof balanceSettingsSchema>; path: string; account: AccountRow; connection: LedgerAccountSeries["connection"]; autoExpand?: boolean; onChanged: () => void}) {
   const [provider, setProvider] = useState(value.provider || connection.provider || (balancePlatforms.has(acc.platform) ? acc.platform : "sub2api"));
   const [address, setAddress] = useState(value.base_url || connection.base_url || originFromURL(acc.base_url));
   const [key, setKey] = useState("");
@@ -48,8 +47,11 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
   const [userID, setUserID] = useState("");
   const [probed, setProbed] = useState<LedgerProbeResult>();
   const save = useAction();
+  const toggle = useAction();
   const probe = useAction();
 
+  const configured = value.configured;
+  const enabled = value.enabled;
   const hosted = hostedProviders.has(provider);
   const newApi = provider === "newapi";
   const oneApi = provider === "oneapi";
@@ -58,11 +60,11 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
   const tokenPage = probed?.token_page_url.startsWith("https://") ? probed.token_page_url : "";
   const canReuseAccountKey = !oneApi && value.has_account_key;
 
-  function submitBody() {
+  function submitBody(nextEnabled: boolean) {
     const uid = Number(userID);
     if (newApi && accessToken.trim() !== "" && (!Number.isInteger(uid) || uid < 1)) throw new Error("New API 使用访问令牌时需要填写上游用户 ID（不小于 1 的整数）");
     return {
-      enabled,
+      enabled: nextEnabled,
       provider,
       base_url: hosted ? address : "",
       api_key: oneApi ? "" : key,
@@ -72,17 +74,36 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
   }
 
   return (
-    <FormSection title="接入上游账本">
+    <FormSection title={configured ? "上游账本配置" : "接入上游账本"}>
       <Form onSubmit={() => void save.run(async () => {
-        await api(path, balanceSettingsSchema, "PUT", submitBody());
+        const nextEnabled = configured ? enabled : true;
+        await api(path, balanceSettingsSchema, "PUT", submitBody(nextEnabled));
         setKey("");
         setAccessToken("");
         setUserID("");
-        toast("余额查询配置已保存");
+        toast(configured ? "余额查询配置已更新" : "上游账本已接入并启用");
         onChanged();
       })}>
-        <InsetRow label="定时查询余额"><Switch label="定时查询余额" checked={enabled} onChange={setEnabled} /></InsetRow>
-        {enabled && (
+        {configured && (
+          <InsetRow label="定时查询余额" hint={enabled ? "已开启定时采样，切换即刻生效" : "已暂停定时采样，打开即刻恢复"}>
+            <Switch
+              label="定时查询余额"
+              checked={enabled}
+              disabled={toggle.busy || save.busy}
+              onChange={next => void toggle.run(async () => {
+                await api(path, balanceSettingsSchema, "PUT", {
+                  enabled: next,
+                  provider: value.provider || provider,
+                  base_url: hostedProviders.has(value.provider || provider) ? (value.base_url || address) : "",
+                  api_key: "",
+                });
+                toast(next ? "已开启定时余额采样" : "已暂停定时余额采样");
+                onChanged();
+              })}
+            />
+          </InsetRow>
+        )}
+        {(!configured || enabled) && (
           <>
             <Field label="余额接口">
               <Select value={provider} onChange={event => setProvider(event.target.value)}>
@@ -157,8 +178,12 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
           </>
         )}
         <Toolbar>
-          <Button type="submit" size="sm" busy={save.busy}>保存并试采</Button>
-          {enabled && hosted && (
+          {(!configured || enabled) && (
+            <Button type="submit" size="sm" busy={save.busy}>
+              {configured ? "保存更改并试采" : "试采并启用账本"}
+            </Button>
+          )}
+          {(!configured || enabled) && hosted && (
             <Button type="button" size="sm" variant="outline" busy={probe.busy} onClick={() => void probe.run(async () => {
               const result = await api("/admin/ledger/probe", ledgerProbeResult, "POST", {url: address});
               setProbed(result);
@@ -166,7 +191,7 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
               if (result.origin) setAddress(result.origin);
             })}>探测上游</Button>
           )}
-          {value.configured && (
+          {configured && enabled && (
             <Button type="button" size="sm" variant="outline" busy={save.busy} onClick={() => void save.run(async () => {
               await api(path, balanceSettingsSchema, "POST", {});
               toast("已刷新上游余额");
@@ -174,8 +199,7 @@ function ConnectEditor({value, path, account: acc, connection, autoExpand, onCha
             })}>立即查询</Button>
           )}
         </Toolbar>
-        {save.error && <p className="muted text-fine">保存前会先向上游试采一次，失败则不保存。请核对地址、密钥或令牌后重试。</p>}
-        <ErrorLine value={save.error || probe.error} />
+        <ErrorLine value={save.error || toggle.error || probe.error} />
       </Form>
     </FormSection>
   );

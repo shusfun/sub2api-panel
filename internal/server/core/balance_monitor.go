@@ -511,7 +511,16 @@ func (m *BalanceMonitor) openWith(ctx context.Context, endpoint, key string, hea
 	}
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
-		return nil, platform.Fail(http.StatusBadGateway, "balance_unavailable")
+		switch res.StatusCode {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return nil, platform.Fail(http.StatusBadGateway, "balance_auth_failed")
+		case http.StatusNotFound:
+			return nil, platform.Fail(http.StatusBadGateway, "balance_not_supported")
+		case http.StatusServiceUnavailable:
+			return nil, platform.Fail(http.StatusBadGateway, "balance_upstream_disabled")
+		default:
+			return nil, platform.Fail(http.StatusBadGateway, "balance_unavailable")
+		}
 	}
 	return res.Body, nil
 }

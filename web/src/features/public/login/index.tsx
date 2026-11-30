@@ -47,7 +47,7 @@ export function Login({
   const [confirmPwd, setConfirmPwd] = useState("");
   const [showPwd, setShowPwd] = useState(false);
   const [focusedField, setFocusedField] = useState<"none" | "email" | "password">("none");
-  const [loginSuccess, setLoginSuccess] = useState(false);
+  const [pendingSession, setPendingSession] = useState<SessionInfo>();
   const [selectedAccount, setSelectedAccount] = useState<DevLoginAccount>();
   const [proof, setProof] = useState({token: "", randstr: ""});
   const [revision, revise] = useState(0);
@@ -119,8 +119,7 @@ export function Login({
         }, keys.private);
         await saveBrowserKey(keys.private);
         window.history.replaceState(null, "", "/");
-        setLoginSuccess(true);
-      onLogin(await api("/session", sessionSchema));
+        completeAuth(await api("/session", sessionSchema));
       });
     } else if (sessionToken) {
       void action.run(async () => {
@@ -187,8 +186,7 @@ export function Login({
         await saveBrowserKey(keys.private);
       }
       window.history.replaceState(null, "", "/");
-      setLoginSuccess(true);
-      onLogin(await api("/session", sessionSchema));
+      completeAuth(await api("/session", sessionSchema));
     });
   }
 
@@ -217,8 +215,7 @@ export function Login({
       }
       await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
-      setLoginSuccess(true);
-      onLogin(await api("/session", sessionSchema));
+      completeAuth(await api("/session", sessionSchema));
     });
   }
 
@@ -276,8 +273,7 @@ export function Login({
       }
       await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
-      setLoginSuccess(true);
-      onLogin(await api("/session", sessionSchema));
+      completeAuth(await api("/session", sessionSchema));
     });
   }
 
@@ -298,10 +294,18 @@ export function Login({
     </Field>
   );
 
+  const completeAuth = (session: SessionInfo) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onLogin(session);
+      return;
+    }
+    setPendingSession(session);
+  };
+
   const heroTitle = pending ? "两步验证" : mode === "register" ? "创建账号" : mode === "email-verify" ? "验证邮箱" : mode === "forgot-password" ? "找回密码" : mode === "reset-password" ? "设置新密码" : mode === "oauth-callback" ? "第三方登录连接" : "欢迎回来";
   const heroSubtitle = pending ? "输入验证器应用中的 6 位动态验证码" : mode === "register" ? config.site_subtitle || `加入 ${siteName} 开始使用统一网关` : mode === "email-verify" ? `验证码已发送至 ${credentials.email}` : mode === "forgot-password" ? "输入注册邮箱以接收密码重置链接" : mode === "reset-password" ? "验证重置凭证并更新账户密码" : mode === "oauth-callback" ? (oauthPending ? `完成 ${oauthLabels[oauthPending.provider] ?? oauthPending.provider} 账号关联` : "正在安全建立会话…") : config.site_subtitle || `登录 ${siteName} 控制台`;
 
-  const visualState: AuthVisualState = loginSuccess
+  const visualState: AuthVisualState = pendingSession
     ? "success"
     : action.busy
       ? "submitting"
@@ -320,6 +324,9 @@ export function Login({
       <AuthParallaxShell
         siteName={siteName}
         state={visualState}
+        onSuccessAnimationEnd={() => {
+          if (pendingSession) onLogin(pendingSession);
+        }}
         title={heroTitle}
         subtitle={heroSubtitle}
         brand={

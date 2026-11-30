@@ -111,7 +111,16 @@ function AccountDetailPage({
     const targetID = initialSectionFromTab(initialTab);
     if (targetID === "sec-config") return;
     setActiveSec(targetID);
-    scrollElementIntoView(document.getElementById(targetID));
+    let raf2 = 0;
+    const raf1 = requestAnimationFrame(() => {
+      raf2 = requestAnimationFrame(() => {
+        scrollElementIntoView(document.getElementById(targetID));
+      });
+    });
+    return () => {
+      cancelAnimationFrame(raf1);
+      cancelAnimationFrame(raf2);
+    };
   }, [initialTab, detail?.value?.id]);
 
   function jumpToSection(secID: DetailSectionID) {

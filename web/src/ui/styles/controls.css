@@ -86,24 +86,6 @@
     }
     .table-secondary-action { display: none; }
   }
-  .weir-input:autofill,
-  .weir-input:-webkit-autofill,
-  .weir-input:-webkit-autofill:hover,
-  .weir-input:-webkit-autofill:focus,
-  .weir-input-shell > input:autofill,
-  .weir-input-shell > input:-webkit-autofill,
-  .weir-input-shell > input:-webkit-autofill:hover {
-    -webkit-text-fill-color: var(--weir-ink);
-    caret-color: var(--weir-ink);
-    box-shadow: 0 0 0 999px var(--weir-input) inset;
-    transition: background-color 999999s ease-in-out 0s;
-  }
-  .weir-input-shell > input:-webkit-autofill:focus {
-    -webkit-text-fill-color: var(--weir-ink);
-    caret-color: var(--weir-ink);
-    box-shadow: 0 0 0 999px var(--weir-raised) inset;
-    transition: background-color 999999s ease-in-out 0s;
-  }
 
   /*
    * 开关：关为灰色填充轨道，开为强调色；白色圆形拨钮带投影。
@@ -365,6 +347,7 @@
   padding-inline: var(--weir-space-2);
   border-radius: var(--weir-radius);
   corner-shape: squircle;
+  overflow: hidden;
   background: var(--weir-input);
   border: 1px solid var(--weir-input-line);
   transition: border-color var(--weir-fast) var(--weir-ease), background-color var(--weir-fast) var(--weir-ease), box-shadow var(--weir-fast) var(--weir-ease);
@@ -396,6 +379,37 @@
   outline: none;
 }
 .weir-input-shell > input::placeholder { color: var(--weir-ink-3); }
+/* 写在 @layer 外以压过基础输入样式与浏览器 UA autofill 浅蓝/白底 */
+.weir-input:autofill,
+.weir-input:-webkit-autofill,
+.weir-input:-webkit-autofill:hover,
+.weir-input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--weir-ink) !important;
+  caret-color: var(--weir-ink);
+  box-shadow: 0 0 0 999px var(--weir-input) inset !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
+}
+.weir-input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--weir-ink) !important;
+  caret-color: var(--weir-ink);
+  box-shadow: 0 0 0 999px var(--weir-raised) inset, 0 0 0 3px var(--weir-focus-ring) !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
+}
+.weir-input-shell > input:autofill,
+.weir-input-shell > input:-webkit-autofill,
+.weir-input-shell > input:-webkit-autofill:hover,
+.weir-input-shell > input:-webkit-autofill:active {
+  -webkit-text-fill-color: var(--weir-ink) !important;
+  caret-color: var(--weir-ink);
+  box-shadow: 0 0 0 999px var(--weir-input) inset !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
+}
+.weir-input-shell > input:-webkit-autofill:focus {
+  -webkit-text-fill-color: var(--weir-ink) !important;
+  caret-color: var(--weir-ink);
+  box-shadow: 0 0 0 999px var(--weir-raised) inset !important;
+  transition: background-color 999999s ease-in-out 0s, color 999999s ease-in-out 0s;
+}
 .weir-input-affix {
   flex: none;
   color: var(--weir-ink-3);

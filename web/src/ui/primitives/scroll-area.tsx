@@ -88,10 +88,24 @@ function ScrollBar({ orientation }: { orientation: "vertical" | "horizontal" }) 
   );
 }
 
-// 仅滚动最近的内层 ScrollArea 视口，避免原生 scrollIntoView 误滚外层锁定容器。
+// 仅滚动最近的内层可滚动容器（ScrollArea 视口或 .main-content），避免原生 scrollIntoView 误滚外层锁定容器。
+function findScrollContainer(el: HTMLElement): HTMLElement | null {
+  const known = el.closest<HTMLElement>("[data-slot='scroll-area-viewport'], .weir-scroll-viewport, .main-content");
+  if (known) return known;
+  let parent = el.parentElement;
+  while (parent && parent !== document.body && parent !== document.documentElement) {
+    const oy = getComputedStyle(parent).overflowY;
+    if ((oy === "auto" || oy === "scroll" || oy === "overlay") && parent.scrollHeight > parent.clientHeight) {
+      return parent;
+    }
+    parent = parent.parentElement;
+  }
+  return null;
+}
+
 function scrollElementIntoView(el: HTMLElement | null, offset = 16) {
   if (!el) return;
-  const viewport = el.closest<HTMLElement>("[data-slot='scroll-area-viewport'], .weir-scroll-viewport");
+  const viewport = findScrollContainer(el);
   if (viewport) {
     const top = viewport.scrollTop + el.getBoundingClientRect().top - viewport.getBoundingClientRect().top - offset;
     viewport.scrollTo({ top: Math.max(0, top), behavior: "smooth" });

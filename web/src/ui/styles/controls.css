@@ -86,9 +86,23 @@
     }
     .table-secondary-action { display: none; }
   }
-  .weir-input:autofill {
+  .weir-input:autofill,
+  .weir-input:-webkit-autofill,
+  .weir-input:-webkit-autofill:hover,
+  .weir-input:-webkit-autofill:focus,
+  .weir-input-shell > input:autofill,
+  .weir-input-shell > input:-webkit-autofill,
+  .weir-input-shell > input:-webkit-autofill:hover {
     -webkit-text-fill-color: var(--weir-ink);
     caret-color: var(--weir-ink);
+    box-shadow: 0 0 0 999px var(--weir-input) inset;
+    transition: background-color 999999s ease-in-out 0s;
+  }
+  .weir-input-shell > input:-webkit-autofill:focus {
+    -webkit-text-fill-color: var(--weir-ink);
+    caret-color: var(--weir-ink);
+    box-shadow: 0 0 0 999px var(--weir-raised) inset;
+    transition: background-color 999999s ease-in-out 0s;
   }
 
   /*

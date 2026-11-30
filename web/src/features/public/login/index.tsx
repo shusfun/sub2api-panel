@@ -8,8 +8,9 @@ import {Brand} from "@/app/appearance";
 import {navigatePublic, type PublicPageID} from "@/app/route";
 import {
   Button, Checkbox, ErrorLine, Field, Form, FormSection, Input,
-  OtpInput, PasswordInput, Select, Stack, StageCard,
+  OtpInput, PasswordInput, Select, Stack,
 } from "@/ui";
+import {AuthParallaxShell, type AuthVisualState} from "./auth-parallax";
 import {
   AgreementOverlay, agreementConsentKey, buildCaptchaFields, countdownSchema, inviteCheckSchema, loginSchema,
   oauthLabels, oauthStartSchema, passkeyBeginSchema, pendingExchangeSchema,
@@ -45,6 +46,8 @@ export function Login({
   const [credentials, setCredentials] = useState({email: resetEmailInit, password: ""});
   const [confirmPwd, setConfirmPwd] = useState("");
   const [showPwd, setShowPwd] = useState(false);
+  const [focusedField, setFocusedField] = useState<"none" | "email" | "password">("none");
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<DevLoginAccount>();
   const [proof, setProof] = useState({token: "", randstr: ""});
   const [revision, revise] = useState(0);
@@ -116,7 +119,8 @@ export function Login({
         }, keys.private);
         await saveBrowserKey(keys.private);
         window.history.replaceState(null, "", "/");
-        onLogin(await api("/session", sessionSchema));
+        setLoginSuccess(true);
+      onLogin(await api("/session", sessionSchema));
       });
     } else if (sessionToken) {
       void action.run(async () => {
@@ -183,6 +187,7 @@ export function Login({
         await saveBrowserKey(keys.private);
       }
       window.history.replaceState(null, "", "/");
+      setLoginSuccess(true);
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -212,6 +217,7 @@ export function Login({
       }
       await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
+      setLoginSuccess(true);
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -270,6 +276,7 @@ export function Login({
       }
       await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
+      setLoginSuccess(true);
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -294,9 +301,25 @@ export function Login({
   const heroTitle = pending ? "两步验证" : mode === "register" ? "创建账号" : mode === "email-verify" ? "验证邮箱" : mode === "forgot-password" ? "找回密码" : mode === "reset-password" ? "设置新密码" : mode === "oauth-callback" ? "第三方登录连接" : "欢迎回来";
   const heroSubtitle = pending ? "输入验证器应用中的 6 位动态验证码" : mode === "register" ? config.site_subtitle || `加入 ${siteName} 开始使用统一网关` : mode === "email-verify" ? `验证码已发送至 ${credentials.email}` : mode === "forgot-password" ? "输入注册邮箱以接收密码重置链接" : mode === "reset-password" ? "验证重置凭证并更新账户密码" : mode === "oauth-callback" ? (oauthPending ? `完成 ${oauthLabels[oauthPending.provider] ?? oauthPending.provider} 账号关联` : "正在安全建立会话…") : config.site_subtitle || `登录 ${siteName} 控制台`;
 
+  const visualState: AuthVisualState = loginSuccess
+    ? "success"
+    : action.busy
+      ? "submitting"
+      : action.error
+        ? "error"
+        : pending || mode === "email-verify"
+          ? "otp"
+          : focusedField === "password"
+            ? (showPwd ? "password-visible" : "password")
+            : focusedField === "email"
+              ? "email"
+              : "idle";
+
   return (
     <>
-      <StageCard
+      <AuthParallaxShell
+        siteName={siteName}
+        state={visualState}
         title={heroTitle}
         subtitle={heroSubtitle}
         brand={
@@ -422,6 +445,8 @@ export function Login({
                   type="email"
                   autoComplete="username"
                   value={credentials.email}
+                  onFocus={() => setFocusedField("email")}
+                  onBlur={() => setFocusedField(cur => (cur === "email" ? "none" : cur))}
                   onChange={event => {
                     setCredentials(value => ({...value, email: event.target.value}));
                     if (selectedAccount && selectedAccount.email !== event.target.value) setSelectedAccount(undefined);
@@ -436,6 +461,8 @@ export function Login({
                   onVisibleChange={setShowPwd}
                   autoComplete="current-password"
                   value={credentials.password}
+                  onFocus={() => setFocusedField("password")}
+                  onBlur={() => setFocusedField(cur => (cur === "password" ? "none" : cur))}
                   onChange={event => {
                     setCredentials(value => ({...value, password: event.target.value}));
                     if (selectedAccount && selectedAccount.password !== event.target.value) setSelectedAccount(undefined);
@@ -497,7 +524,7 @@ export function Login({
             )}
           </Form>
         )}
-      </StageCard>
+      </AuthParallaxShell>
 
       <AgreementOverlay
         open={agreementModal}

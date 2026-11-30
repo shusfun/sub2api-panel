@@ -36,7 +36,7 @@ export function UsageCleanupPanel() {
   const refresh = () => revise(v => v + 1);
 
   const columns: Column<Task>[] = [
-    {id: "id", title: "任务", render: row => <span className="code-mono text-fine">#{row.id}</span>},
+    {id: "id", title: "任务", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "range", title: "清理区间", render: row => <span className="code-mono text-fine">{date(row.filters.start_time)} – {date(row.filters.end_time)}</span>},
     {id: "scope", title: "范围", hideWhenCompact: true, render: row => scopeText(row.filters)},
     {id: "rows", title: "已删除行数", align: "number", render: row => row.deleted_rows},

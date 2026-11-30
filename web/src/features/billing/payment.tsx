@@ -43,7 +43,7 @@ export function PaymentOrders() {
   const [selected, select] = useState<number>();
   const query = new URLSearchParams({status, payment_type: method, keyword: useDebouncedValue(keyword.trim())});
   const columns: Column<AdminOrder>[] = [
-    {id: "id", title: "订单号", render: row => <span className="code-mono">#{row.id}</span>},
+    {id: "id", title: "订单号", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? row.payment_type},
     {id: "amount", title: "支付金额", align: "number", render: row => currencyMoney(row.pay_amount, row.currency || "USD")},
@@ -159,7 +159,7 @@ export function Purchase({enabled}: {enabled: boolean}) {
   const [selected, select] = useState<number>();
   const offer = useResource(() => api("/payment/checkout", checkout), "checkout", enabled);
   const columns: Column<z.infer<typeof order>>[] = [
-    {id: "id", title: "订单号", render: row => <span className="code-mono">#{row.id}</span>},
+    {id: "id", title: "订单号", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "kind", title: "类型", hideWhenCompact: true, render: row => row.order_type === "subscription" ? "订阅" : "充值"},
     {id: "pay", title: "支付金额", align: "number", render: row => currencyMoney(row.pay_amount, row.currency || "USD")},
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},

@@ -1110,3 +1110,61 @@
   .obs-settings-skeleton { grid-template-columns: 205px minmax(0, 1fr); }
   .obs-settings-skeleton-nav { display: grid; gap: var(--weir-gap-3); }
 }
+
+/* ---- 巡检时间条悬浮卡片与模型回答历史展开 ---- */
+.swift-qbar-tip {
+  display: grid;
+  gap: var(--weir-gap-3);
+  max-width: 281px;
+  font-size: var(--weir-text-fine);
+  line-height: 1.45;
+}
+.swift-qbar-tip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--weir-space-2);
+}
+.swift-qbar-tip-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-5);
+  color: var(--weir-ink-3);
+}
+.swift-qbar-tip-summary {
+  color: var(--weir-ink-2);
+  overflow-wrap: anywhere;
+}
+.swift-qbar-tip-hint {
+  color: var(--weir-ink-3);
+  font-size: var(--weir-text-fine);
+}
+.patrol-group-block {
+  display: grid;
+}
+.patrol-group-block + .patrol-group-block {
+  border-top: 1px solid var(--weir-line-soft);
+}
+.patrol-history-panel {
+  display: grid;
+  gap: var(--weir-space-2);
+  padding: var(--weir-space-3) var(--weir-space-4);
+  border-top: 1px solid var(--weir-line-soft);
+  background: var(--weir-well);
+}
+.patrol-history-item {
+  display: grid;
+  gap: var(--weir-gap-5);
+  padding: var(--weir-space-2) var(--weir-space-3);
+  border-radius: var(--weir-radius);
+  corner-shape: squircle;
+  background: var(--weir-panel);
+  border: 1px solid var(--weir-line-soft);
+}
+.patrol-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--weir-space-2);
+}

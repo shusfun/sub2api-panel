@@ -403,10 +403,13 @@ export const adminOverview = z.object({
 export const patrolBarSchema = z.object({
   id: z.number(),
   verdict: z.enum(["ok", "degraded", "failed", "skipped_idle"]),
+  trigger: z.string().optional(),
+  model: z.string().optional(),
   duration_ms: z.number(),
   tokens: z.number(),
   created_at: z.string(),
   summary: z.string().optional(),
+  reply_excerpt: z.string().optional(),
   confidence: z.number().nullable().optional(),
 });
 

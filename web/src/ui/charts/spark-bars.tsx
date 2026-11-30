@@ -1,15 +1,19 @@
 import {cn} from "cn";
-import {date} from "@/lib/format";
+import {compactTokens, date} from "@/lib/format";
+import {Tooltip} from "../primitives/tooltip";
 
 export type SparkBarVerdict = "ok" | "degraded" | "failed" | "skipped_idle" | "running" | "empty";
 
 export type SparkBarSlot = {
   id: number;
   verdict: SparkBarVerdict;
+  trigger?: string;
+  model?: string;
   duration_ms?: number;
   tokens?: number;
   created_at?: string;
   summary?: string;
+  reply_excerpt?: string;
 };
 
 const verdictNames: Record<SparkBarVerdict, string> = {
@@ -58,18 +62,33 @@ export function QualitySparkBars({
           if (slot.summary) tipParts.push(slot.summary);
           const tip = tipParts.join(" · ");
           if (!interactive) {
-            return <span key={slot.id} role="listitem" className="swift-qbar-slot" data-verdict={slot.verdict} title={tip} />;
+            return <span key={slot.id} role="listitem" className="swift-qbar-slot" data-verdict={slot.verdict} aria-label={tip} />;
           }
+          const tipNode = (
+            <div className="swift-qbar-tip">
+              <div className="swift-qbar-tip-head">
+                <strong>{verdictNames[slot.verdict]}</strong>
+                {slot.created_at && <span className="weir-digits">{date(slot.created_at)}</span>}
+              </div>
+              <div className="swift-qbar-tip-meta weir-digits">
+                {slot.model && <span>{slot.model}</span>}
+                {slot.duration_ms && slot.duration_ms > 0 ? <span>{(slot.duration_ms / 1000).toFixed(1)}s</span> : null}
+                {slot.tokens && slot.tokens > 0 ? <span>{compactTokens(slot.tokens)} tok</span> : null}
+              </div>
+              {slot.summary && <div className="swift-qbar-tip-summary">{slot.summary}</div>}
+              <div className="swift-qbar-tip-hint">点击查看完整模型回答</div>
+            </div>
+          );
           return (
-            <button
-              key={slot.id}
-              type="button"
-              className="swift-qbar-slot"
-              data-verdict={slot.verdict}
-              title={tip}
-              aria-label={tip}
-              onClick={() => onSelect?.(slot.id)}
-            />
+            <Tooltip key={slot.id} content={tipNode}>
+              <button
+                type="button"
+                className="swift-qbar-slot"
+                data-verdict={slot.verdict}
+                aria-label={tip}
+                onClick={() => onSelect?.(slot.id)}
+              />
+            </Tooltip>
           );
         })}
       </div>

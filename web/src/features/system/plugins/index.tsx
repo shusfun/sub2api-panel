@@ -113,7 +113,7 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
                               <Puzzle className="rail-icon" aria-hidden />
                               <EllipsisText text={plug.name} className="font-semibold" />
                               {plug.license && <Badge variant="soft" tone="neutral">{plug.license}</Badge>}
-                              {plug.version && <span className="muted text-fine">v{plug.version}</span>}
+                              {plug.version && <span className="muted text-fine whitespace-nowrap shrink-0 weir-digits">v{plug.version}</span>}
                             </InlineStack>
                             <EllipsisText text={`${plug.publisher}${plug.repo ? ` · ${plug.repo}` : ""}`} className="muted text-fine" />
                           </div>
@@ -187,10 +187,15 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
                         )}
 
                         <div className="auth-inline-row">
-                          <Badge variant="soft" tone={plug.ready ? "ok" : plug.enabled ? "warn" : "neutral"}>
-                            {plug.status_note || (plug.ready ? "已就绪" : "未启用")}
+                          <Badge
+                            className="plugin-card-status"
+                            variant="soft"
+                            tone={plug.ready ? "ok" : plug.enabled ? "warn" : "neutral"}
+                            title={plug.status_note || (plug.ready ? "已就绪" : "未启用")}
+                          >
+                            <span>{plug.status_note || (plug.ready ? "已就绪" : "未启用")}</span>
                           </Badge>
-                          <InlineStack>
+                          <InlineStack className="ms-auto shrink-0">
                             {plug.homepage && (
                               <Button
                                 size="xs"

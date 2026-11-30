@@ -17,15 +17,15 @@ export type OpsErrorRow = z.infer<typeof opsErrorRowSchema>;
 export type OpsRequestRow = z.infer<typeof opsRequestRowSchema>;
 
 export const opsErrorColumns: Column<OpsErrorRow>[] = [
-  {id: "time", title: "时间", render: row => <span className="code-mono">{date(row.created_at)}</span>},
+  {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
   {
     id: "status",
     title: "状态码 / 阶段",
     render: row => (
       <InlineStack density="compact">
         <Badge variant="soft" tone={row.status_code >= 500 ? "bad" : "warn"}>{row.status_code}</Badge>
-        {row.upstream_status_code ? <span className="muted code-mono">→ {row.upstream_status_code}</span> : null}
-        <span className="muted text-fine">{row.phase || row.type}</span>
+        {row.upstream_status_code ? <span className="muted code-mono whitespace-nowrap weir-digits">→ {row.upstream_status_code}</span> : null}
+        <span className="muted text-fine whitespace-nowrap">{row.phase || row.type}</span>
       </InlineStack>
     ),
   },

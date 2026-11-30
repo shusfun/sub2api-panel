@@ -1,16 +1,25 @@
 import {useEffect, useState} from "react";
-import {Play, Plus, Settings2} from "lucide-react";
+import {ChevronDown, ChevronUp, Play, Plus, Settings2} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
 import {compactTokens, count, date} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {patrolBoardSchema, patrolRunDetailSchema} from "@/schemas";
 import {
-  Badge, Button, EmptyState, ErrorLine, InlineStack, KpiStrip, PlatformBadge,
+  Badge, Button, CopyButton, EmptyState, ErrorLine, InlineStack, KpiStrip, PlatformBadge,
   QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict,
   type KpiItem,
 } from "@/ui";
 import {GuestSelfCheckSection, PatrolRunDetailDialog} from "./patrol-details";
+
+const triggerLabels: Record<string, string> = {
+  manual: "手动触发",
+  scheduled: "定时巡检",
+  peak: "高峰加频",
+  recheck: "异常复检",
+  idle_skip: "低峰免检",
+  budget_fuse: "预算熔断",
+};
 
 type PatrolBoard = z.infer<typeof patrolBoardSchema>;
 type PatrolGroupRow = PatrolBoard["groups"][number];
@@ -82,8 +91,12 @@ export function PublicPatrolSection({
   );
   const [groupScope, setGroupScope] = useState("all");
   const [detailRunID, setDetailRunID] = useState<number>();
+  const [expandedIDs, setExpandedIDs] = useState<Record<number, boolean>>({});
   const [countdown, setCountdown] = useState(0);
   const triggerAct = useAction();
+
+  const toggleHistory = (policyID: number) =>
+    setExpandedIDs(prev => ({...prev, [policyID]: !prev[policyID]}));
 
   useEffect(() => {
     setCountdown(boardState?.value?.next_countdown_sec ?? 0);
@@ -197,65 +210,99 @@ export function PublicPatrolSection({
                 visibleGroups.map((row: PatrolGroupRow) => {
                   const isAccount = row.target_type === "account";
                   const title = row.plan_name || (isAccount ? (row.account_name || `账号 #${row.account_id}`) : (row.group_name || `分组 #${row.group_id}`));
+                  const historyOpen = Boolean(expandedIDs[row.policy_id]);
+                  const recentRuns = [...row.bars].reverse().slice(0, 10);
                   return (
-                    <div key={row.policy_id} className="patrol-group-row">
-                      <div className="patrol-group-id">
-                        <InlineStack wrap>
-                          <PlatformBadge platform={row.platform} />
-                          <Badge variant="soft" tone={isAccount ? "info" : "neutral"}>{isAccount ? "上游账号" : "渠道分组"}</Badge>
-                          <span className="patrol-group-title" title={title}>{title}</span>
-                        </InlineStack>
-                        <div className="patrol-group-tags">
-                          <span>{row.model || "默认模型"}</span>
-                          {row.effort && <span>· {row.effort}</span>}
-                          {!isAccount && <span>· 倍率 {row.rate_multiplier}×</span>}
-                          <span>· {engineLabel(row.engine)}</span>
-                          <span>· {formatIntervalLabel(row.interval_minutes)}</span>
-                          <span>· {row.active_only ? (isAccount ? "账号在用触发" : `≥${row.min_active_users} 人在用触发`) : "固定周期"}</span>
+                    <div key={row.policy_id} className="patrol-group-block">
+                      <div className="patrol-group-row">
+                        <div className="patrol-group-id">
+                          <InlineStack wrap>
+                            <PlatformBadge platform={row.platform} />
+                            <Badge variant="soft" tone={isAccount ? "info" : "neutral"}>{isAccount ? "上游账号" : "渠道分组"}</Badge>
+                            <span className="patrol-group-title" title={title}>{title}</span>
+                          </InlineStack>
+                          <div className="patrol-group-tags">
+                            <span>{row.model || "默认模型"}</span>
+                            {row.effort && <span>· {row.effort}</span>}
+                            {!isAccount && <span>· 倍率 {row.rate_multiplier}×</span>}
+                            <span>· {engineLabel(row.engine)}</span>
+                            <span>· {formatIntervalLabel(row.interval_minutes)}</span>
+                            <span>· {row.active_only ? (isAccount ? "账号在用触发" : `≥${row.min_active_users} 人在用触发`) : "固定周期"}</span>
+                          </div>
+                          <div>{verdictBadge(row.latest_verdict)}</div>
                         </div>
-                        <div>{verdictBadge(row.latest_verdict)}</div>
+
+                        <div className="patrol-group-metrics">
+                          <div className="patrol-metric-cell">
+                            <span>不降智率</span>
+                            <strong>{row.healthy_rate === null ? "未知" : `${row.healthy_rate.toFixed(1)}%`}</strong>
+                          </div>
+                          <div className="patrol-metric-cell">
+                            <span>最近耗时</span>
+                            <strong>{row.latest_duration_ms === null ? "未知" : `${(row.latest_duration_ms / 1000).toFixed(1)}s`}</strong>
+                          </div>
+                          <div className="patrol-metric-cell">
+                            <span>最近 Token</span>
+                            <strong>{row.latest_tokens === null ? "未知" : compactTokens(row.latest_tokens)}</strong>
+                          </div>
+                        </div>
+
+                        <div className="patrol-group-bars">
+                          <QualitySparkBars bars={row.bars} onSelect={id => setDetailRunID(id)} />
+                        </div>
+
+                        <div className="patrol-group-tail">
+                          <span className="muted text-fine weir-digits">{row.latest_at ? date(row.latest_at) : "尚无记录"}</span>
+                          <InlineStack wrap>
+                            {row.bars.length > 0 && (
+                              <Button size="xs" variant="ghost" onClick={() => toggleHistory(row.policy_id)}>
+                                {historyOpen ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+                                历史回答 ({row.bars.length})
+                              </Button>
+                            )}
+                            {admin && (
+                              <Button
+                                size="xs"
+                                variant="outline"
+                                busy={triggerAct.busy}
+                                onClick={() => void triggerAct.run(async () => {
+                                  const run = await api(`/admin/patrol/policies/${row.policy_id}/run`, patrolRunDetailSchema, "POST", {});
+                                  reload();
+                                  setDetailRunID(run.id);
+                                })}
+                              >
+                                <Play aria-hidden />测一次
+                              </Button>
+                            )}
+                            {admin && onEditPolicy && <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id)}>编辑计划</Button>}
+                          </InlineStack>
+                        </div>
                       </div>
 
-                      <div className="patrol-group-metrics">
-                        <div className="patrol-metric-cell">
-                          <span>不降智率</span>
-                          <strong>{row.healthy_rate === null ? "未知" : `${row.healthy_rate.toFixed(1)}%`}</strong>
+                      {historyOpen && recentRuns.length > 0 && (
+                        <div className="patrol-history-panel">
+                          {recentRuns.map(item => (
+                            <div key={item.id} className="patrol-history-item">
+                              <div className="patrol-history-head">
+                                <InlineStack wrap>
+                                  {verdictBadge(item.verdict)}
+                                  {item.trigger && <Badge variant="tag">{triggerLabels[item.trigger] ?? item.trigger}</Badge>}
+                                  {item.model && <span className="text-fine code-mono">{item.model}</span>}
+                                  <span className="muted text-fine weir-digits">{date(item.created_at)}</span>
+                                  {item.duration_ms > 0 && <span className="muted text-fine weir-digits">{(item.duration_ms / 1000).toFixed(1)}s</span>}
+                                  {item.tokens > 0 && <span className="muted text-fine weir-digits">{compactTokens(item.tokens)} tok</span>}
+                                </InlineStack>
+                                <InlineStack wrap>
+                                  {item.reply_excerpt && <CopyButton value={item.reply_excerpt} label="复制模型回答" size="icon-xs" />}
+                                  <Button size="xs" variant="ghost" onClick={() => setDetailRunID(item.id)}>完整指标</Button>
+                                </InlineStack>
+                              </div>
+                              {item.summary && <div className="text-fine muted">{item.summary}</div>}
+                              {item.reply_excerpt && <pre className="patrol-reply-box">{item.reply_excerpt}</pre>}
+                            </div>
+                          ))}
                         </div>
-                        <div className="patrol-metric-cell">
-                          <span>最近耗时</span>
-                          <strong>{row.latest_duration_ms === null ? "未知" : `${(row.latest_duration_ms / 1000).toFixed(1)}s`}</strong>
-                        </div>
-                        <div className="patrol-metric-cell">
-                          <span>最近 Token</span>
-                          <strong>{row.latest_tokens === null ? "未知" : compactTokens(row.latest_tokens)}</strong>
-                        </div>
-                      </div>
-
-                      <div className="patrol-group-bars">
-                        <QualitySparkBars bars={row.bars} onSelect={id => setDetailRunID(id)} />
-                      </div>
-
-                      <div className="patrol-group-tail">
-                        <span className="muted text-fine weir-digits">{row.latest_at ? date(row.latest_at) : "尚无记录"}</span>
-                        <InlineStack wrap>
-                          {row.latest_run_id ? <Button size="xs" variant="ghost" onClick={() => setDetailRunID(row.latest_run_id ?? undefined)}>查看详情</Button> : null}
-                          {admin && (
-                            <Button
-                              size="xs"
-                              variant="outline"
-                              busy={triggerAct.busy}
-                              onClick={() => void triggerAct.run(async () => {
-                                const run = await api(`/admin/patrol/policies/${row.policy_id}/run`, patrolRunDetailSchema, "POST", {});
-                                reload();
-                                setDetailRunID(run.id);
-                              })}
-                            >
-                              <Play aria-hidden />测一次
-                            </Button>
-                          )}
-                          {admin && onEditPolicy && <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id)}>编辑计划</Button>}
-                        </InlineStack>
-                      </div>
+                      )}
                     </div>
                   );
                 })

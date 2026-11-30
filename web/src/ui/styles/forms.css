@@ -25,9 +25,10 @@
 .swift-row {
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--weir-space-3);
+  gap: var(--weir-gap-5) var(--weir-space-3);
   min-height: var(--weir-row);
   padding: var(--weir-gap-5) var(--weir-space-3);
   background: transparent;
@@ -46,16 +47,17 @@
   height: 1px;
   background: var(--weir-line-soft);
 }
-.swift-row-vertical { flex-direction: column; align-items: stretch; gap: var(--weir-gap-5); padding-block: var(--weir-gap-9); }
+.swift-row-vertical { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: var(--weir-gap-5); padding-block: var(--weir-gap-9); }
 .swift-row-interactive { cursor: pointer; }
 .swift-row-interactive:hover { background: var(--weir-fill-4); }
 .swift-row-interactive:focus-visible { outline-offset: -3px; }
 .swift-row[data-active] { background: var(--weir-accent-soft); }
-.swift-row-main { display: grid; gap: var(--weir-gap-1); min-width: 0; flex: 1 1 auto; }
+.swift-row-main { display: grid; gap: var(--weir-gap-1); min-width: 0; flex: 1 1 9rem; }
+.swift-row-vertical > .swift-row-main { flex: 0 0 auto; }
 .swift-row-label { overflow-wrap: anywhere; color: var(--weir-ink); font-weight: var(--weir-weight-medium); }
 .swift-row[data-tone="bad"] .swift-row-label { color: var(--weir-bad-ink); }
 .swift-row-hint { overflow-wrap: anywhere; font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
-.swift-row-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--weir-gap-7); min-width: 0; flex-shrink: 0; color: var(--weir-ink-2); }
+.swift-row-control { display: flex; align-items: center; justify-content: flex-end; gap: var(--weir-gap-7); min-width: 0; max-width: 100%; margin-inline-start: auto; flex-shrink: 0; color: var(--weir-ink-2); }
 .swift-row-vertical > .swift-row-control { justify-content: stretch; width: 100%; }
 .swift-row-vertical > .swift-row-control > * { width: 100%; }
 .swift-row-chevron { width: var(--weir-icon-sm); height: var(--weir-icon-sm); color: var(--weir-ink-4); flex: none; transition: translate var(--weir-fast) var(--weir-ease); }

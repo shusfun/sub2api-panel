@@ -1,6 +1,7 @@
 package observe
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -13,6 +14,98 @@ import (
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+const builtinCandyTemplateName = "内置 · 糖果推理快检"
+
+func ensureGroupPatrolKey(ctx context.Context, s *core.Server, adminToken string, pol *ent.PatrolPolicy) *ent.PatrolPolicy {
+	if pol == nil || pol.PatrolAPIKey != "" || pol.TargetType == "account" || pol.GroupID < 1 || adminToken == "" {
+		return pol
+	}
+	dailyUSD := float64(pol.DailyBudgetCents) / 100.0
+	if dailyUSD <= 0 {
+		dailyUSD = 2.0
+	}
+	created, err := platform.Upstream[mintedKeyWire](ctx, s.Upstream, "POST", "/keys", adminToken, "", "", map[string]any{
+		"name":          fmt.Sprintf("panel-patrol-plan-%d-group-%d", pol.ID, pol.GroupID),
+		"group_id":      pol.GroupID,
+		"rate_limit_1d": dailyUSD,
+	})
+	if err != nil || strings.TrimSpace(created.Key) == "" {
+		return pol
+	}
+	if updated, uErr := pol.Update().SetPatrolAPIKey(created.Key).SetUpdatedAt(time.Now().Unix()).Save(ctx); uErr == nil {
+		return updated
+	}
+	return pol
+}
+
+func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
+	if s.Database == nil {
+		return
+	}
+	n, err := s.Database.ProbeTemplate.Query().Count(ctx)
+	if err != nil || n > 0 {
+		return
+	}
+	now := time.Now().Unix()
+	builtins := []struct {
+		Name       string
+		Protocol   string
+		System     string
+		Prompt     string
+		MatchKind  string
+		Expected   string
+		MaxTokens  int
+		Effort     string
+	}{
+		{
+			Name:      builtinCandyTemplateName,
+			Protocol:  "chat_completions",
+			System:    "",
+			Prompt:    defaultCandyPrompt,
+			MatchKind: "exact_number",
+			Expected:  "14",
+			MaxTokens: 1024,
+			Effort:    "",
+		},
+		{
+			Name:      "内置 · 严格 JSON 格式遵从",
+			Protocol:  "chat_completions",
+			System:    "你是一个严格的格式校验器，只输出合法 JSON，不要包含 Markdown 代码块或任何解释。",
+			Prompt:    `请输出一个 JSON 对象，仅包含两个字段：{"ok":true,"sum":42}，不要输出任何多余字符。`,
+			MatchKind: "contains",
+			Expected:  `"sum":42`,
+			MaxTokens: 256,
+			Effort:    "",
+		},
+		{
+			Name:      "内置 · 逻辑推理与指令约束",
+			Protocol:  "chat_completions",
+			System:    "只输出最终结果，不要展示推理过程。",
+			Prompt:    "有 3 个盒子分别贴着错误标签：苹果、橘子、混合。你只能从其中一个盒子拿出一个水果来确定三个盒子的真实内容，应该从贴着什么标签的盒子拿？只回答两个汉字。",
+			MatchKind: "contains",
+			Expected:  "混合",
+			MaxTokens: 512,
+			Effort:    "",
+		},
+	}
+	for _, b := range builtins {
+		_, _ = s.Database.ProbeTemplate.Create().
+			SetName(b.Name).
+			SetProtocol(b.Protocol).
+			SetSystemPrompt(b.System).
+			SetUserPrompt(b.Prompt).
+			SetEffort(b.Effort).
+			SetStream(true).
+			SetMaxTokens(b.MaxTokens).
+			SetMatchKind(b.MatchKind).
+			SetExpected(b.Expected).
+			SetMinReasoningTokens(0).
+			SetMaxTtftMs(0).
+			SetUpdatedAt(now).
+			Save(ctx)
+	}
+}
 
 type patrolPolicyInput struct {
 	Name                string  `json:"name"`
@@ -113,7 +206,7 @@ func adminListPatrolPolicies(s *core.Server) core.Task {
 }
 
 func adminCreatePatrolPolicy(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		if s.Database == nil {
 			return platform.Fail(503, "service_unavailable")
 		}
@@ -129,7 +222,10 @@ func adminCreatePatrolPolicy(s *core.Server) core.Task {
 			activeOnly = *input.ActiveOnly
 		}
 		now := time.Now().Unix()
-		nextAt := now + int64(input.IntervalMinutes)*60
+		nextAt := now + 60
+		if !input.Enabled {
+			nextAt = now + int64(input.IntervalMinutes)*60
+		}
 		create := s.Database.PatrolPolicy.Create().
 			SetName(input.Name).
 			SetTargetType(input.TargetType).
@@ -166,13 +262,14 @@ func adminCreatePatrolPolicy(s *core.Server) core.Task {
 		if sErr != nil {
 			return sErr
 		}
+		saved = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, saved)
 		platform.WriteJSON(w, 201, projectPatrolPolicy(saved))
 		return nil
 	}
 }
 
 func adminUpdatePatrolPolicy(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		if s.Database == nil {
 			return platform.Fail(503, "service_unavailable")
 		}
@@ -235,6 +332,7 @@ func adminUpdatePatrolPolicy(s *core.Server) core.Task {
 		if sErr != nil {
 			return sErr
 		}
+		saved = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, saved)
 		platform.WriteJSON(w, 200, projectPatrolPolicy(saved))
 		return nil
 	}
@@ -310,6 +408,7 @@ func adminTriggerPatrolNow(s *core.Server) core.Task {
 		if err != nil {
 			return platform.Fail(404, "not_found")
 		}
+		pol = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, pol)
 		run, err := executePatrolCycle(r.Context(), s, pol, true, a.Tokens.Access)
 		if err != nil {
 			return err
@@ -325,6 +424,7 @@ func adminListProbeTemplates(s *core.Server) core.Task {
 			platform.WriteJSON(w, 200, []probeTemplateView{})
 			return nil
 		}
+		ensureBuiltinProbeTemplates(r.Context(), s)
 		rows, err := s.Database.ProbeTemplate.Query().Order(ent.Desc(probetemplate.FieldUpdatedAt)).All(r.Context())
 		if err != nil {
 			return err

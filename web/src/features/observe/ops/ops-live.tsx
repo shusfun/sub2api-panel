@@ -249,14 +249,14 @@ export function OpsLiveOverview({
                 <StatusDot tone={sys.redis_ok ? "ok" : "bad"} />Redis {sys.redis_ok ? "正常" : "异常"}
               </InlineStack>
             )}
-            {sys?.cpu_usage_percent != null && <span className="text-fine muted weir-digits">CPU {sys.cpu_usage_percent.toFixed(1)}%</span>}
+            {sys?.cpu_usage_percent != null && <span className="text-fine muted weir-digits whitespace-nowrap">CPU {sys.cpu_usage_percent.toFixed(1)}%</span>}
             {sys?.memory_used_mb != null && (
-              <span className="text-fine muted weir-digits">
+              <span className="text-fine muted weir-digits whitespace-nowrap">
                 内存 {Math.round(sys.memory_used_mb)} MB{sys.memory_usage_percent != null ? ` (${sys.memory_usage_percent.toFixed(0)}%)` : ""}
               </span>
             )}
-            {sys?.goroutine_count != null && <span className="text-fine muted weir-digits">Goroutine {count.format(sys.goroutine_count)}</span>}
-            {sys?.account_switch_count != null && <span className="text-fine muted weir-digits">切号 {count.format(sys.account_switch_count)} 次</span>}
+            {sys?.goroutine_count != null && <span className="text-fine muted weir-digits whitespace-nowrap">Goroutine {count.format(sys.goroutine_count)}</span>}
+            {sys?.account_switch_count != null && <span className="text-fine muted weir-digits whitespace-nowrap">切号 {count.format(sys.account_switch_count)} 次</span>}
           </InlineStack>
         </Panel>
       )}

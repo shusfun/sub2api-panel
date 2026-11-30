@@ -774,6 +774,7 @@ strong { font-weight: var(--weir-weight-medium); }
   color: var(--weir-ink-3);
   min-width: 0;
 }
+.patrol-group-tags > span { white-space: nowrap; }
 .patrol-group-metrics {
   grid-area: metrics;
   display: grid;
@@ -886,6 +887,18 @@ strong { font-weight: var(--weir-weight-medium); }
   margin-top: auto;
   padding-top: var(--weir-space-2);
   border-top: 1px solid var(--weir-line-soft);
+  flex-wrap: wrap;
+  gap: var(--weir-space-2);
+}
+.plugin-card-status {
+  min-width: 0;
+  max-width: 100%;
+  flex: 0 1 auto;
+}
+.plugin-card-status > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (max-width: 1100.98px) {

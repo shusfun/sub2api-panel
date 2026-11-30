@@ -32,7 +32,7 @@ export const inviteColumns: Column<AffInvite>[] = [
 ];
 
 export const rebateColumns: Column<AffRebate>[] = [
-  {id: "order", title: "订单号", render: row => <span className="code-mono text-fine">{row.out_trade_no || (row.order_id != null ? `#${row.order_id}` : "—")}</span>},
+  {id: "order", title: "订单号", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">{row.out_trade_no || (row.order_id != null ? `#${row.order_id}` : "—")}</span>},
   {id: "inviter", title: "邀请人", render: row => person(row.inviter_id, row.inviter_email, row.inviter_username)},
   {id: "invitee", title: "被邀请人", hideWhenNarrow: true, render: row => row.invitee_id != null ? person(row.invitee_id, row.invitee_email, row.invitee_username) : "—"},
   {id: "pay", title: "实付 / 订单额", align: "number", hideWhenNarrow: true, render: row => `${row.pay_amount != null ? money(row.pay_amount) : "—"} / ${row.order_amount != null ? money(row.order_amount) : "—"}`},
@@ -42,7 +42,7 @@ export const rebateColumns: Column<AffRebate>[] = [
 ];
 
 export const transferColumns: Column<AffTransfer>[] = [
-  {id: "ledger", title: "流水", render: row => <span className="code-mono text-fine">#{row.ledger_id}</span>},
+  {id: "ledger", title: "流水", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.ledger_id}</span>},
   {id: "user", title: "用户", render: row => person(row.user_id, row.user_email, row.username)},
   {id: "action", title: "动作", align: "center", render: row => <Badge variant="tag">{row.action}</Badge>},
   {id: "amount", title: "金额", align: "number", render: row => money(row.amount)},

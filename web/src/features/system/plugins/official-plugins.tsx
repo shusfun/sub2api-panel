@@ -49,7 +49,7 @@ export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolea
 
   const columns: Column<Plugin>[] = [
     {id: "name", title: "插件", render: row => <div><EllipsisText text={row.name} className="font-semibold" />{row.description && <EllipsisText text={row.description} className="muted text-fine" />}</div>},
-    {id: "version", title: "版本", hideWhenNarrow: true, render: row => <span className="code-mono">{row.version}</span>},
+    {id: "version", title: "版本", hideWhenNarrow: true, render: row => <span className="code-mono whitespace-nowrap weir-digits">{row.version}</span>},
     {id: "compat", title: "兼容性", align: "center", hideWhenCompact: true, render: row => <Status value={row.compatibility.status} />},
     {id: "state", title: "运行状态", align: "center", render: row => <Status value={row.state} />},
     {id: "actions", title: "操作", align: "end", render: row => <InlineStack>

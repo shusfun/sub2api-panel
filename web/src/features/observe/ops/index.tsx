@@ -259,7 +259,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
                 >
                   {h.accountName}
                   <Badge variant="soft" tone={h.statusCode >= 500 ? "bad" : "warn"}>HTTP {h.statusCode}</Badge>
-                  <span>×{h.count}</span>
+                  <span className="whitespace-nowrap weir-digits">×{h.count}</span>
                 </Button>
               ))}
               {accountID && (

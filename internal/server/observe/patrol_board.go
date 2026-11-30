@@ -13,13 +13,16 @@ import (
 )
 
 type patrolBarItem struct {
-	ID         int64    `json:"id"`
-	Verdict    string   `json:"verdict"` // ok | degraded | failed | skipped_idle
-	DurationMs int64    `json:"duration_ms"`
-	Tokens     int64    `json:"tokens"`
-	CreatedAt  string   `json:"created_at"`
-	Summary    string   `json:"summary,omitempty"`
-	Confidence *float64 `json:"confidence,omitempty"`
+	ID           int64    `json:"id"`
+	Verdict      string   `json:"verdict"` // ok | degraded | failed | skipped_idle
+	Trigger      string   `json:"trigger,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	DurationMs   int64    `json:"duration_ms"`
+	Tokens       int64    `json:"tokens"`
+	CreatedAt    string   `json:"created_at"`
+	Summary      string   `json:"summary,omitempty"`
+	ReplyExcerpt string   `json:"reply_excerpt,omitempty"`
+	Confidence   *float64 `json:"confidence,omitempty"`
 }
 
 type patrolGroupBoardRow struct {
@@ -293,13 +296,16 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			r := runs[i]
 			tokTotal := r.InputTokens + r.OutputTokens
 			bars = append(bars, patrolBarItem{
-				ID:         int64(r.ID),
-				Verdict:    r.Verdict,
-				DurationMs: r.DurationMs,
-				Tokens:     tokTotal,
-				CreatedAt:  r.CreatedAt.UTC().Format(time.RFC3339),
-				Summary:    r.Summary,
-				Confidence: r.Confidence,
+				ID:           int64(r.ID),
+				Verdict:      r.Verdict,
+				Trigger:      r.Trigger,
+				Model:        r.Model,
+				DurationMs:   r.DurationMs,
+				Tokens:       tokTotal,
+				CreatedAt:    r.CreatedAt.UTC().Format(time.RFC3339),
+				Summary:      r.Summary,
+				ReplyExcerpt: r.ReplyExcerpt,
+				Confidence:   r.Confidence,
 			})
 			board.RecentTokens += tokTotal
 			switch r.Verdict {

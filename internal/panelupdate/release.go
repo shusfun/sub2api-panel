@@ -283,24 +283,25 @@ func githubSource() releaseSource {
 			return nil
 		},
 	}
+	request := func(ctx context.Context, url string) (*http.Response, error) {
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "Sub2API-Panel-Updater")
+		if req.URL.Host == "api.github.com" {
+			req.Header.Set("Accept", "application/vnd.github+json")
+		}
+		res, err := client.Do(req)
+		if err == nil {
+			platform.UpdateLog(ctx, "GitHub 面板发布请求", "status", res.StatusCode, "github_request_id", res.Header.Get("X-GitHub-Request-Id"))
+		}
+		return res, err
+	}
 	return releaseSource{
-		request: func(ctx context.Context, url string) (*http.Response, error) {
-			req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-			if err != nil {
-				return nil, err
-			}
-			req.Header.Set("User-Agent", "Sub2API-Panel-Updater")
-			if req.URL.Host == "api.github.com" {
-				req.Header.Set("Accept", "application/vnd.github+json")
-			}
-			res, err := client.Do(req)
-			if err == nil {
-				platform.UpdateLog(ctx, "GitHub 面板发布请求", "status", res.StatusCode, "github_request_id", res.Header.Get("X-GitHub-Request-Id"))
-			}
-			return res, err
-		},
+		request: request,
 		verify: func(ctx context.Context, tag, path string) error {
-			return runCommand(ctx, "/usr/bin/gh", "release", "verify-asset", tag, path, "--repo", Repository)
+			return verifyGitHubReleaseAsset(ctx, request, tag, path)
 		},
 	}
 }

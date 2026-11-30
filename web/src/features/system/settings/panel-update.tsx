@@ -89,12 +89,12 @@ export function PanelUpdateRows({version, commit, initialCheck}: {version: strin
         {status?.value?.configured && <RefreshButton size="xs" variant="ghost" label="检查面板更新" busy={check.busy} disabled={locked} onClick={checkRelease} />}
       </InlineStack>
     </InsetRow>
-    {status?.error && !active && <InsetRow label="更新状态"><InlineStack wrap>
+    {status?.error && !active && <InsetRow vertical label="更新状态"><InlineStack wrap>
       <Feedback tone="error">{status.error}</Feedback>
       <RefreshButton size="xs" variant="ghost" label="重新读取更新状态" busy={status.loading} onClick={() => refresh(value => value + 1)} />
     </InlineStack></InsetRow>}
     {status?.value && !status.value.configured && <InsetRow label="更新状态">部署未启用在线更新</InsetRow>}
-    {check.error && <InsetRow label="检查更新"><Feedback tone="error">{check.error}</Feedback></InsetRow>}
+    {check.error && <InsetRow vertical label="检查更新"><Feedback tone="error">{check.error}</Feedback></InsetRow>}
     {!check.error && checked && !checked.release && <InsetRow label="检查更新">当前版本已是最新</InsetRow>}
     {checked?.release && <InsetRow label="可用面板版本" hint={availability && availability !== "ready" ? blockReasons[availability] : undefined}>
       <InlineStack wrap>

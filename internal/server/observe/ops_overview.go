@@ -103,6 +103,9 @@ type opsOverviewView struct {
 	ThroughputPoints  []opsThroughputPoint       `json:"throughput_points"`
 	ErrorPoints       []opsErrorTrendPoint       `json:"error_points"`
 	LatencyBuckets    []opsLatencyBucket         `json:"latency_buckets"`
+	LLMLatencyBuckets []opsLatencyBucket         `json:"llm_latency_buckets"`
+	TTFT              opsPercentilesView         `json:"ttft"`
+	TTFTBuckets       []opsLatencyBucket         `json:"ttft_buckets"`
 	ErrorDistribution []opsErrorDistributionItem `json:"error_distribution"`
 }
 
@@ -191,6 +194,13 @@ func fetchOpsOverview(s *core.Server, ctx context.Context, token string, params 
 	}](ctx, s.Upstream, "GET", "/admin/ops/dashboard/error-distribution?"+params.Encode(), token, "", "", nil); distErr == nil && dist.Items != nil {
 		view.ErrorDistribution = dist.Items
 	}
+	llmBuckets, durPct := buildLLMLatencyBuckets(ctx, s, params, view.LatencyBuckets)
+	view.LLMLatencyBuckets = llmBuckets
+	if durPct != nil && view.Overview.Duration.P50 == nil && view.Overview.Duration.Avg == nil {
+		view.Overview.Duration = *durPct
+	}
+	view.TTFT = view.Overview.TTFT
+	view.TTFTBuckets = buildTTFTBuckets(view.Overview.TTFT, view.Overview.SuccessCount, view.Overview.RequestCountTotal)
 	return view, nil
 }
 

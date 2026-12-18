@@ -32,18 +32,23 @@ func sourceDefaultGroups() []SettingGroup {
 }
 
 func schedulerWeights() []SettingField {
-	names := []struct{ id, label string }{
-		{"lb_top_k", "候选账号数 Top K"}, {"weight_priority", "权重：优先级"}, {"weight_load", "权重：负载"},
-		{"weight_queue", "权重：排队"}, {"weight_error_rate", "权重：错误率"}, {"weight_ttft", "权重：首字延迟"},
-		{"weight_reset", "权重：重置时间"}, {"weight_quota_headroom", "权重：剩余额度"},
-		{"weight_upstream_cost", "权重：上游成本"}, {"weight_previous_response", "权重：上次响应"},
-		{"weight_session_sticky", "权重：会话粘性"},
+	names := []struct{ id, label, hint string }{
+		{"lb_top_k", "候选账号数 Top K", "按综合得分取前 K 个候选账号再随机负载均衡；留空使用上游内置基线值。"},
+		{"weight_priority", "权重：优先级", "账号优先级权重（正向加分，数值越大越优先）；留空使用上游内置基线值。"},
+		{"weight_load", "权重：负载", "当前并发负载权重（负载越高扣分越多）；留空使用上游内置基线值。"},
+		{"weight_queue", "权重：排队", "并发排队长度权重（排队越多扣分越多）；留空使用上游内置基线值。"},
+		{"weight_error_rate", "权重：错误率", "近期错误率权重（错误率越高扣分越多）；留空使用上游内置基线值。"},
+		{"weight_ttft", "权重：首字延迟", "首字延迟（TTFT）权重（首字越慢扣分越多）；留空使用上游内置基线值。"},
+		{"weight_reset", "权重：重置时间", "窗口配额临近重置权重（越接近重置越加分）；留空使用上游内置基线值。"},
+		{"weight_quota_headroom", "权重：剩余额度", "剩余配额余量权重（余量越充足越加分）；留空使用上游内置基线值。"},
+		{"weight_upstream_cost", "权重：上游成本", "上游成本倍率权重（倍率越高扣分越多）；留空使用上游内置基线值。"},
+		{"weight_previous_response", "权重：上次响应", "上次响应命中/成功惯性权重；留空使用上游内置基线值。"},
+		{"weight_session_sticky", "权重：会话粘性", "同会话粘性加权（需开启粘性会话参与加权）；留空使用上游内置基线值。"},
 	}
 	var fields []SettingField
 	for _, name := range names {
 		fields = append(fields,
-			text("openai_advanced_scheduler_"+name.id, name.label, "留空使用内置值。").when("openai_advanced_scheduler_enabled"),
-			info("openai_advanced_scheduler_effective_"+name.id, name.label+"（当前生效）", "").when("openai_advanced_scheduler_enabled"))
+			text("openai_advanced_scheduler_"+name.id, name.label, name.hint).when("openai_advanced_scheduler_enabled"))
 	}
 	return fields
 }

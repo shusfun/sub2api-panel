@@ -46,6 +46,7 @@ func (h *handler) registerAccountRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/balance-settings", true, h.accountBalanceSettings)
 	h.s.Route(mux, "GET /api/admin/accounts/{id}/stats", true, h.adminAccountStats)
 	h.s.Route(mux, "GET /api/admin/accounts/{id}/models", true, h.adminAccountModels)
+	h.s.Route(mux, "GET /api/admin/accounts/{id}/models/drift", true, h.adminAccountModelsDrift)
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/models/sync", true, h.syncAdminAccountModels)
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/revert-proxy-fallback", true, h.revertAccountProxy)
 	h.s.Route(mux, "GET /api/admin/accounts/{id}/scheduled-tests", true, h.scheduledAccountTests)

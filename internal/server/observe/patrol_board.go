@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -13,47 +14,51 @@ import (
 )
 
 type patrolBarItem struct {
-	ID           int64    `json:"id"`
-	Verdict      string   `json:"verdict"` // ok | degraded | failed | skipped_idle
-	Trigger      string   `json:"trigger,omitempty"`
-	Model        string   `json:"model,omitempty"`
-	DurationMs   int64    `json:"duration_ms"`
-	Tokens       int64    `json:"tokens"`
-	CreatedAt    string   `json:"created_at"`
-	Summary      string   `json:"summary,omitempty"`
-	ReplyExcerpt string   `json:"reply_excerpt,omitempty"`
-	Confidence   *float64 `json:"confidence,omitempty"`
+	ID                int64    `json:"id"`
+	Verdict           string   `json:"verdict"` // ok | degraded | failed | skipped_idle
+	Trigger           string   `json:"trigger,omitempty"`
+	Model             string   `json:"model,omitempty"`
+	DurationMs        int64    `json:"duration_ms"`
+	Tokens            int64    `json:"tokens"`
+	CreatedAt         string   `json:"created_at"`
+	Summary           string   `json:"summary,omitempty"`
+	ReplyExcerpt      string   `json:"reply_excerpt,omitempty"`
+	Confidence        *float64 `json:"confidence,omitempty"`
+	RoutedAccountID   *int64   `json:"routed_account_id,omitempty"`
+	RoutedAccountName string   `json:"routed_account_name,omitempty"`
 }
 
 type patrolGroupBoardRow struct {
-	PolicyID       int64           `json:"policy_id"`
-	PlanName       string          `json:"plan_name,omitempty"`
-	TargetType     string          `json:"target_type"`
-	GroupID        int64           `json:"group_id"`
-	GroupName      string          `json:"group_name"`
-	AccountID      int64           `json:"account_id,omitempty"`
-	AccountName    string          `json:"account_name,omitempty"`
-	Platform       string          `json:"platform"`
-	RateMultiplier float64         `json:"rate_multiplier"`
-	Engine         string          `json:"engine"`
-	Model          string          `json:"model"`
-	Effort         string          `json:"effort,omitempty"`
-	Enabled        bool            `json:"enabled"`
-	PublicVisible  bool            `json:"public_visible"`
-	ActiveOnly     bool            `json:"active_only"`
-	LatestVerdict  string          `json:"latest_verdict"`
-	HealthyRate    *float64        `json:"healthy_rate"`
-	ValidCount     int             `json:"valid_count"`
-	HealthyCount   int             `json:"healthy_count"`
-	LatestMs       *int64          `json:"latest_duration_ms"`
-	LatestTokens   *int64          `json:"latest_tokens"`
-	LatestAt       string          `json:"latest_at,omitempty"`
-	LatestRunID    *int64          `json:"latest_run_id,omitempty"`
-	NextCheckAt    int64           `json:"next_check_at"`
-	MinActiveUsers int             `json:"min_active_users"`
-	WindowMinutes  int             `json:"window_minutes"`
-	IntervalMin    int             `json:"interval_minutes"`
-	Bars           []patrolBarItem `json:"bars"`
+	PolicyID         int64                    `json:"policy_id"`
+	PlanName         string                   `json:"plan_name,omitempty"`
+	TargetType       string                   `json:"target_type"`
+	GroupID          int64                    `json:"group_id"`
+	GroupName        string                   `json:"group_name"`
+	AccountID        int64                    `json:"account_id,omitempty"`
+	AccountName      string                   `json:"account_name,omitempty"`
+	Platform         string                   `json:"platform"`
+	RateMultiplier   float64                  `json:"rate_multiplier"`
+	Engine           string                   `json:"engine"`
+	Model            string                   `json:"model"`
+	Effort           string                   `json:"effort,omitempty"`
+	Enabled          bool                     `json:"enabled"`
+	PublicVisible    bool                     `json:"public_visible"`
+	ActiveOnly       bool                     `json:"active_only"`
+	LatestVerdict    string                   `json:"latest_verdict"`
+	HealthyRate      *float64                 `json:"healthy_rate"`
+	ValidCount       int                      `json:"valid_count"`
+	HealthyCount     int                      `json:"healthy_count"`
+	FailedCount      int                      `json:"failed_count"`
+	LatestMs         *int64                   `json:"latest_duration_ms"`
+	LatestTokens     *int64                   `json:"latest_tokens"`
+	LatestAt         string                   `json:"latest_at,omitempty"`
+	LatestRunID      *int64                   `json:"latest_run_id,omitempty"`
+	NextCheckAt      int64                    `json:"next_check_at"`
+	MinActiveUsers   int                      `json:"min_active_users"`
+	WindowMinutes    int                      `json:"window_minutes"`
+	IntervalMin      int                      `json:"interval_minutes"`
+	Bars             []patrolBarItem          `json:"bars"`
+	AccountBreakdown []patrolAccountBreakdown `json:"account_breakdown,omitempty"`
 }
 
 type patrolBoardOverview struct {
@@ -65,6 +70,7 @@ type patrolBoardOverview struct {
 	GroupCount          int                   `json:"group_count"`
 	HealthyGroups       int                   `json:"healthy_groups"`
 	DegradedGroups      int                   `json:"degraded_groups"`
+	FailedGroups        int                   `json:"failed_groups"`
 	IdleGroups          int                   `json:"idle_groups"`
 	OverallHealthyRate  *float64              `json:"overall_healthy_rate"`
 	TotalValidRuns      int                   `json:"total_valid_runs"`
@@ -78,27 +84,29 @@ type patrolBoardOverview struct {
 }
 
 type patrolRunDetailView struct {
-	ID              int64    `json:"id"`
-	GroupName       string   `json:"group_name"`
-	Trigger         string   `json:"trigger"`
-	Verdict         string   `json:"verdict"`
-	Engine          string   `json:"engine"`
-	Model           string   `json:"model"`
-	Effort          string   `json:"effort,omitempty"`
-	ActiveUsers     int      `json:"active_users"`
-	WindowRequests  int64    `json:"window_requests"`
-	DurationMs      int64    `json:"duration_ms"`
-	TTFTMs          int64    `json:"ttft_ms"`
-	InputTokens     int64    `json:"input_tokens"`
-	OutputTokens    int64    `json:"output_tokens"`
-	ReasoningTokens int64    `json:"reasoning_tokens"`
-	CachedTokens    int64    `json:"cached_tokens"`
-	EstimatedMicros int64    `json:"estimated_micros"`
-	Confidence      *float64 `json:"confidence,omitempty"`
-	PredictedModel  string   `json:"predicted_model,omitempty"`
-	Summary         string   `json:"summary"`
-	ReplyExcerpt    string   `json:"reply_excerpt,omitempty"`
-	CreatedAt       string   `json:"created_at"`
+	ID                int64    `json:"id"`
+	GroupName         string   `json:"group_name"`
+	Trigger           string   `json:"trigger"`
+	Verdict           string   `json:"verdict"`
+	Engine            string   `json:"engine"`
+	Model             string   `json:"model"`
+	Effort            string   `json:"effort,omitempty"`
+	ActiveUsers       int      `json:"active_users"`
+	WindowRequests    int64    `json:"window_requests"`
+	DurationMs        int64    `json:"duration_ms"`
+	TTFTMs            int64    `json:"ttft_ms"`
+	InputTokens       int64    `json:"input_tokens"`
+	OutputTokens      int64    `json:"output_tokens"`
+	ReasoningTokens   int64    `json:"reasoning_tokens"`
+	CachedTokens      int64    `json:"cached_tokens"`
+	EstimatedMicros   int64    `json:"estimated_micros"`
+	Confidence        *float64 `json:"confidence,omitempty"`
+	PredictedModel    string   `json:"predicted_model,omitempty"`
+	Summary           string   `json:"summary"`
+	ReplyExcerpt      string   `json:"reply_excerpt,omitempty"`
+	CreatedAt         string   `json:"created_at"`
+	RoutedAccountID   *int64   `json:"routed_account_id,omitempty"`
+	RoutedAccountName string   `json:"routed_account_name,omitempty"`
 }
 
 type patrolPolicyView struct {
@@ -203,8 +211,8 @@ func projectProbeTemplate(row *ent.ProbeTemplate) probeTemplateView {
 	}
 }
 
-func projectPatrolRunDetail(row *ent.PatrolRun) patrolRunDetailView {
-	return patrolRunDetailView{
+func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView {
+	view := patrolRunDetailView{
 		ID:              int64(row.ID),
 		GroupName:       row.GroupName,
 		Trigger:         row.Trigger,
@@ -227,6 +235,15 @@ func projectPatrolRunDetail(row *ent.PatrolRun) patrolRunDetailView {
 		ReplyExcerpt:    row.ReplyExcerpt,
 		CreatedAt:       row.CreatedAt.UTC().Format(time.RFC3339),
 	}
+	if admin && row.AccountID > 0 {
+		id := row.AccountID
+		view.RoutedAccountID = &id
+		view.RoutedAccountName = row.AccountName
+		if view.RoutedAccountName == "" {
+			view.RoutedAccountName = fmt.Sprintf("账号 #%d", id)
+		}
+	}
+	return view
 }
 
 func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (patrolBoardOverview, error) {
@@ -265,13 +282,14 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		board.EstimatedSavedToken = int64(skippedToday) * 4200
 	}
 
+	admin := !publicOnly
 	var durSum int64
 	var durCount int64
 	var minNext int64
 	for _, pol := range policies {
 		runs, rErr := s.Database.PatrolRun.Query().
 			Where(patrolrun.PolicyIDEQ(pol.ID)).
-			Order(ent.Desc(patrolrun.FieldCreatedAt)).
+			Order(ent.Desc(patrolrun.FieldCreatedAt), ent.Desc(patrolrun.FieldID)).
 			Limit(60).
 			All(ctx)
 		if rErr != nil {
@@ -280,7 +298,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		if len(runs) == 0 && pol.TargetType != "account" && pol.GroupID > 0 {
 			if fallback, fErr := s.Database.PatrolRun.Query().
 				Where(patrolrun.GroupIDEQ(pol.GroupID), patrolrun.PolicyIDIsNil()).
-				Order(ent.Desc(patrolrun.FieldCreatedAt)).
+				Order(ent.Desc(patrolrun.FieldCreatedAt), ent.Desc(patrolrun.FieldID)).
 				Limit(60).
 				All(ctx); fErr == nil {
 				runs = fallback
@@ -295,7 +313,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		for i := len(runs) - 1; i >= 0; i-- {
 			r := runs[i]
 			tokTotal := r.InputTokens + r.OutputTokens
-			bars = append(bars, patrolBarItem{
+			bar := patrolBarItem{
 				ID:           int64(r.ID),
 				Verdict:      r.Verdict,
 				Trigger:      r.Trigger,
@@ -306,7 +324,16 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 				Summary:      r.Summary,
 				ReplyExcerpt: r.ReplyExcerpt,
 				Confidence:   r.Confidence,
-			})
+			}
+			if admin && r.AccountID > 0 {
+				id := r.AccountID
+				bar.RoutedAccountID = &id
+				bar.RoutedAccountName = r.AccountName
+				if bar.RoutedAccountName == "" {
+					bar.RoutedAccountName = fmt.Sprintf("账号 #%d", id)
+				}
+			}
+			bars = append(bars, bar)
 			board.RecentTokens += tokTotal
 			switch r.Verdict {
 			case "ok":
@@ -326,7 +353,6 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			latestRunID = &idCopy
 			for _, r := range runs {
 				if r.Verdict == "ok" || r.Verdict == "degraded" {
-					latestVerdict = r.Verdict
 					ms := r.DurationMs
 					tok := r.InputTokens + r.OutputTokens
 					latestMs = &ms
@@ -350,6 +376,8 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			board.HealthyGroups++
 		case "degraded":
 			board.DegradedGroups++
+		case "failed":
+			board.FailedGroups++
 		default:
 			board.IdleGroups++
 		}
@@ -368,14 +396,12 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 				displayName = pol.GroupName
 			}
 		}
-		board.Groups = append(board.Groups, patrolGroupBoardRow{
+		row := patrolGroupBoardRow{
 			PolicyID:       int64(pol.ID),
 			PlanName:       displayName,
 			TargetType:     targetType,
 			GroupID:        pol.GroupID,
 			GroupName:      pol.GroupName,
-			AccountID:      pol.AccountID,
-			AccountName:    pol.AccountName,
 			Platform:       pol.Platform,
 			RateMultiplier: pol.RateMultiplier,
 			Engine:         pol.Engine,
@@ -388,6 +414,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			HealthyRate:    rate,
 			ValidCount:     validCnt,
 			HealthyCount:   okCnt,
+			FailedCount:    failCnt,
 			LatestMs:       latestMs,
 			LatestTokens:   latestTok,
 			LatestAt:       latestAt,
@@ -397,7 +424,13 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 			WindowMinutes:  pol.WindowMinutes,
 			IntervalMin:    pol.IntervalMinutes,
 			Bars:           bars,
-		})
+		}
+		if admin {
+			row.AccountID = pol.AccountID
+			row.AccountName = pol.AccountName
+			row.AccountBreakdown = buildPatrolAccountBreakdown(runs)
+		}
+		board.Groups = append(board.Groups, row)
 	}
 	board.GroupCount = len(board.Groups)
 	if board.TotalValidRuns > 0 {
@@ -450,11 +483,11 @@ func publicPatrolRunDetail(s *core.Server) func(http.ResponseWriter, *http.Reque
 		if err != nil {
 			return platform.Fail(404, "not_found")
 		}
-		pol, err := s.Database.PatrolPolicy.Query().Where(patrolpolicy.GroupIDEQ(run.GroupID)).Only(r.Context())
-		if err != nil || !pol.PublicVisible || !pol.Enabled {
+		pol, err := resolvePatrolRunPolicy(r.Context(), s.Database, run, true)
+		if err != nil || !pol.PublicVisible || !pol.Enabled || pol.TargetType == "account" {
 			return platform.Fail(404, "not_found")
 		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run))
+		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, false))
 		return nil
 	}
 }
@@ -462,7 +495,8 @@ func publicPatrolRunDetail(s *core.Server) func(http.ResponseWriter, *http.Reque
 func userPatrolRunDetail(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		_, _, userVisible, _, _ := s.PatrolVisibility()
-		if a.User.Role != "admin" && !userVisible {
+		admin := a.User.Role == "admin"
+		if !admin && !userVisible {
 			return platform.Fail(403, "not_allowed")
 		}
 		if s.Database == nil {
@@ -476,13 +510,13 @@ func userPatrolRunDetail(s *core.Server) core.Task {
 		if err != nil {
 			return platform.Fail(404, "not_found")
 		}
-		if a.User.Role != "admin" {
-			pol, pErr := s.Database.PatrolPolicy.Query().Where(patrolpolicy.GroupIDEQ(run.GroupID)).Only(r.Context())
-			if pErr != nil || !pol.PublicVisible {
+		if !admin {
+			pol, pErr := resolvePatrolRunPolicy(r.Context(), s.Database, run, false)
+			if pErr != nil || !pol.PublicVisible || pol.TargetType == "account" {
 				return platform.Fail(404, "not_found")
 			}
 		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run))
+		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, admin))
 		return nil
 	}
 }

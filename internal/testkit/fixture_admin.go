@@ -206,7 +206,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case path == "/admin/groups/usage-summary":
 		officialSuccess(w, []any{map[string]any{"group_id": 8, "today_cost": 1.25, "total_cost": 42.8}})
 		return true
-	case path == "/admin/groups" && r.URL.Query().Get("page_size") != "1":
+	case path == "/admin/groups":
 		if r.Method == "POST" {
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -215,10 +215,12 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 			officialSuccess(w, sampleGroupWire(15, name, plat, "standard"))
 			return true
 		}
-		officialSuccess(w, map[string]any{
-			"items": []any{sampleGroupWire(8, "Example", "anthropic", "standard"), sampleGroupWire(12, "Pro-Composite", "composite", "subscription")},
-			"total": 2, "page": 1, "page_size": 20, "pages": 1,
-		})
+		items := []any{sampleGroupWire(8, "Example", "anthropic", "standard"), sampleGroupWire(12, "Pro-Composite", "composite", "subscription")}
+		if r.URL.Query().Get("page_size") == "1" {
+			officialSuccess(w, map[string]any{"items": items[:1], "total": 2, "page": 1, "page_size": 1, "pages": 2})
+			return true
+		}
+		officialSuccess(w, map[string]any{"items": items, "total": 2, "page": 1, "page_size": 20, "pages": 1})
 		return true
 	case path == "/admin/groups/8" || path == "/admin/groups/12" || path == "/admin/groups/15":
 		if r.Method == "DELETE" {
@@ -226,11 +228,14 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 			return true
 		}
 		id, _ := strconv.ParseInt(strings.TrimPrefix(path, "/admin/groups/"), 10, 64)
-		plat := "anthropic"
-		if id == 12 {
-			plat = "composite"
+		switch id {
+		case 8:
+			officialSuccess(w, sampleGroupWire(8, "Example", "anthropic", "standard"))
+		case 12:
+			officialSuccess(w, sampleGroupWire(12, "Pro-Composite", "composite", "subscription"))
+		default:
+			officialSuccess(w, sampleGroupWire(id, fmt.Sprintf("Group-%d", id), "anthropic", "standard"))
 		}
-		officialSuccess(w, sampleGroupWire(id, fmt.Sprintf("Group-%d", id), plat, "subscription"))
 		return true
 	case strings.HasSuffix(path, "/duplicate") && strings.HasPrefix(path, "/admin/groups/"):
 		officialSuccess(w, sampleGroupWire(19, "Example-Copy", "anthropic", "standard"))
@@ -384,7 +389,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case path == "/admin/accounts/import/codex-session":
 		officialSuccess(w, map[string]any{"created": 1, "updated": 0, "skipped": 0, "failed": 0})
 		return true
-	case path == "/admin/proxies" && r.URL.Query().Get("page_size") != "1":
+	case path == "/admin/proxies":
 		if r.Method == "POST" {
 			var in map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&in)
@@ -444,7 +449,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case strings.HasPrefix(path, "/admin/api-keys/"):
 		officialSuccess(w, map[string]any{"secret": fixtureLeak})
 		return true
-	case path == "/admin/subscriptions" && r.URL.Query().Get("page_size") != "1":
+	case path == "/admin/subscriptions":
 		officialPage(w, sampleAdminSubWire())
 		return true
 	case path == "/admin/subscriptions/assign":

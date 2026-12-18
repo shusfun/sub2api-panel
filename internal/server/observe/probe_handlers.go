@@ -97,6 +97,11 @@ func gatewayBaseURL(ctx context.Context, s *core.Server) (loopbackOrInternal str
 
 // mintGroupProbeKey 为指定分组签发一把短效限额临时 Key，返回明文密钥与销毁函数。
 func mintGroupProbeKey(ctx context.Context, s *core.Server, adminToken string, groupID int64, ttl time.Duration) (string, int64, func(), error) {
+	key, _, expUnix, cleanup, err := mintGroupProbeKeyWithID(ctx, s, adminToken, groupID, ttl)
+	return key, expUnix, cleanup, err
+}
+
+func mintGroupProbeKeyWithID(ctx context.Context, s *core.Server, adminToken string, groupID int64, ttl time.Duration) (string, int64, int64, func(), error) {
 	maybeSweepOrphanProbeResources(s, adminToken)
 	exp := time.Now().Add(ttl).UTC()
 	created, err := platform.Upstream[mintedKeyWire](ctx, s.Upstream, "POST", "/keys", adminToken, "", "", map[string]any{
@@ -106,17 +111,17 @@ func mintGroupProbeKey(ctx context.Context, s *core.Server, adminToken string, g
 		"expires_at": exp.Format(time.RFC3339),
 	})
 	if err != nil {
-		return "", 0, func() {}, err
+		return "", 0, 0, func() {}, err
 	}
 	if created.ID < 1 || strings.TrimSpace(created.Key) == "" {
-		return "", 0, func() {}, platform.Fail(502, "invalid_upstream")
+		return "", 0, 0, func() {}, platform.Fail(502, "invalid_upstream")
 	}
 	cleanup := func() {
 		cctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 		defer cancel()
 		_, _ = platform.Upstream[struct{}](cctx, s.Upstream, "DELETE", fmt.Sprintf("/keys/%d", created.ID), adminToken, "", "", nil)
 	}
-	return created.Key, exp.Unix(), cleanup, nil
+	return created.Key, created.ID, exp.Unix(), cleanup, nil
 }
 
 // mintAccountSandbox 为单个账号创建临时单号专属分组 + 短效限额 Key，测完自动恢复原分组并销毁临时资源。

@@ -31,7 +31,7 @@ func officialSuccess(w http.ResponseWriter, data any) {
 }
 
 func officialPage(w http.ResponseWriter, item any) {
-	officialSuccess(w, map[string]any{"items": []any{item}, "pages": 1, "unused": fixtureLeak})
+	officialSuccess(w, map[string]any{"items": []any{item}, "total": 1, "pages": 1, "unused": fixtureLeak})
 }
 
 type mockLogin struct {
@@ -189,6 +189,8 @@ type mockAdminDashboardStats struct {
 	Accounts       int64   `json:"total_accounts"`
 	NormalAccounts int64   `json:"normal_accounts"`
 	ErrorAccounts  int64   `json:"error_accounts"`
+	RateLimited    int64   `json:"ratelimit_accounts"`
+	Overloaded     int64   `json:"overload_accounts"`
 	Keys           int64   `json:"total_api_keys"`
 	ActiveKeys     int64   `json:"active_api_keys"`
 	TodayRequests  int64   `json:"today_requests"`
@@ -197,6 +199,10 @@ type mockAdminDashboardStats struct {
 	TotalTokens    int64   `json:"total_tokens"`
 	TodayCost      float64 `json:"today_actual_cost"`
 	TotalCost      float64 `json:"total_actual_cost"`
+	AvgDurationMs  float64 `json:"average_duration_ms"`
+	Uptime         int64   `json:"uptime"`
+	RPM            float64 `json:"rpm"`
+	TPM            float64 `json:"tpm"`
 }
 
 type mockOverviewUserRank struct {
@@ -208,10 +214,31 @@ type mockOverviewUserRank struct {
 }
 
 type mockBackupStorage struct {
-	Endpoint string `json:"endpoint"`
-	Region   string `json:"region"`
-	Bucket   string `json:"bucket"`
-	Prefix   string `json:"prefix"`
+	Endpoint       string `json:"endpoint"`
+	Region         string `json:"region"`
+	Bucket         string `json:"bucket"`
+	AccessKeyID    string `json:"access_key_id"`
+	Prefix         string `json:"prefix"`
+	ForcePathStyle bool   `json:"force_path_style"`
+}
+
+type mockImageStorageConfig struct {
+	Enabled          bool   `json:"enabled"`
+	ReuseBackupS3    bool   `json:"reuse_backup_s3"`
+	Bucket           string `json:"bucket"`
+	Prefix           string `json:"prefix"`
+	PublicBaseURL    string `json:"public_base_url"`
+	PresignExpiry    int    `json:"presign_expiry_hours"`
+	MaxDownloadBytes int64  `json:"max_download_bytes"`
+	Endpoint         string `json:"endpoint"`
+	Region           string `json:"region"`
+	AccessKeyID      string `json:"access_key_id"`
+	ForcePathStyle   bool   `json:"force_path_style"`
+}
+
+type mockImageStorageState struct {
+	Config           mockImageStorageConfig `json:"config"`
+	SecretConfigured bool                   `json:"secret_configured"`
 }
 
 type mockBackupSchedule struct {
@@ -249,15 +276,22 @@ type fixture struct {
 	previewPromos     []map[string]any
 	previewNoticeRead map[int64]map[int64]time.Time
 	previewContentID  int64
-	previewRebates    map[int64]float64
-	previewPayment    map[int64]mockPaymentOrder
-	previewOrders     int64
-	previewProxies    []map[string]any
-	previewRules      map[int64]mockChannelRule
-	previewRuleID     int64
-	previewOfficial   *system.OfficialPlugin
-	previewPluginConf map[string]json.RawMessage
-	previewRisk       *system.RiskConfigView
+	previewRebates      map[int64]float64
+	previewPayment      map[int64]mockPaymentOrder
+	previewOrderRefunds map[int64]float64
+	previewOrders       int64
+	previewBackups      []system.BackupRow
+	previewBackupSeq    int64
+	previewBackupS3     *mockBackupStorage
+	previewBackupSched  *mockBackupSchedule
+	previewImageStore   *mockImageStorageState
+	previewProxies      []map[string]any
+	previewRules        map[int64]mockChannelRule
+	previewRuleID       int64
+	previewOfficial     *system.OfficialPlugin
+	previewPluginConf   map[string]json.RawMessage
+	previewRisk         *system.RiskConfigView
+	previewRiskLogs     []system.RiskLogRow
 	previewRoutes     map[string]previewUsageRoute
 	previewMu         sync.Mutex
 	previewUserGroups map[int64][]int64

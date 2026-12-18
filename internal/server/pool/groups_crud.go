@@ -97,6 +97,7 @@ func (h *handler) enrichAdminGroups(r *http.Request, token string, items []admin
 			items[i].Health, items[i].HealthScore = hv.Health, hv.Score
 		}
 	}
+	h.applyFallbackGroupHealth(r.Context(), items)
 	return items
 }
 
@@ -258,20 +259,6 @@ func (h *handler) updateGroupSortOrder(w http.ResponseWriter, r *http.Request, a
 	}
 	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, "PUT", "/admin/groups/sort-order", a.Tokens.Access, "", "", input)
 	return platform.Send(w, 200, struct{}{}, err)
-}
-
-func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	id, err := platform.PathID(r, "id")
-	if err != nil {
-		return err
-	}
-	stats, err := platform.Upstream[struct {
-		TotalKeys     int64   `json:"total_api_keys"`
-		ActiveKeys    int64   `json:"active_api_keys"`
-		TotalRequests int64   `json:"total_requests"`
-		TotalCost     float64 `json:"total_cost"`
-	}](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/groups/%d/stats", id), a.Tokens.Access, "", "", nil)
-	return platform.Send(w, 200, stats, err)
 }
 
 type adminGroupKeyView struct {

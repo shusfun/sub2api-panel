@@ -369,7 +369,7 @@ func (f *fixture) previewCodes() []map[string]any {
 				if group.Type == "subscription" {
 					id := int64(previewGroupBase + index)
 					row["group_id"] = id
-					row["group"] = map[string]any{"id": id, "name": previewCatalogName(group.Platform, "分组", index)}
+					row["group"] = map[string]any{"id": id, "name": previewEntryName(group, "分组", index)}
 					break
 				}
 			}
@@ -387,6 +387,7 @@ func (f *fixture) previewCodes() []map[string]any {
 func (f *fixture) previewDashboard() mockAdminDashboardStats {
 	result := mockAdminDashboardStats{
 		Users: int64(len(f.previewKeys)), ActiveUsers: int64(len(f.previewKeys)), Accounts: int64(len(f.preview.Accounts)),
+		AvgDurationMs: 620, Uptime: 172800, RPM: 14.5, TPM: 28400,
 	}
 	for _, keys := range f.previewKeys {
 		result.Keys += int64(len(keys))
@@ -397,11 +398,13 @@ func (f *fixture) previewDashboard() mockAdminDashboardStats {
 		}
 	}
 	for _, account := range f.preview.Accounts {
-		if account.Status == "active" {
-			result.NormalAccounts++
-		}
-		if account.Status == "error" {
+		switch {
+		case account.Status == "error":
 			result.ErrorAccounts++
+		case account.Status == "active" && account.RateLimited:
+			result.RateLimited++
+		case account.Status == "active":
+			result.NormalAccounts++
 		}
 	}
 	today := time.Now().In(f.usageRows[0].created.Location()).Format(observe.UsageDateLayout)

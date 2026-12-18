@@ -223,3 +223,191 @@ func TestPreviewUsesStaticFallbackForHistoryRoutes(t *testing.T) {
 	up.Close()
 	request("/admin/accounts/1?tab=config", http.StatusOK, "static document")
 }
+
+func TestFixtureConsistencyFixes(t *testing.T) {
+	f := setupFixture(t, http.NotFoundHandler())
+	admin := browserLogin(t, f.app, "admin")
+
+	users := admin.expect("GET", "/admin/users", "", 200)
+	if users["total"] != float64(1) {
+		t.Fatalf("expected /admin/users total=1, got %v", users["total"])
+	}
+	subs := admin.expect("GET", "/admin/subscriptions", "", 200)
+	if subs["total"] != float64(1) {
+		t.Fatalf("expected /admin/subscriptions total=1, got %v", subs["total"])
+	}
+	g8 := admin.expect("GET", "/admin/groups/8", "", 200)
+	if g8["name"] != "Example" {
+		t.Fatalf("expected /admin/groups/8 name=Example, got %v", g8["name"])
+	}
+	g12 := admin.expect("GET", "/admin/groups/12", "", 200)
+	if g12["name"] != "Pro-Composite" {
+		t.Fatalf("expected /admin/groups/12 name=Pro-Composite, got %v", g12["name"])
+	}
+	overview := admin.expect("GET", "/admin/overview", "", 200)
+	if overview["groups"] != float64(2) || overview["announcements"] != float64(0) ||
+		overview["subscriptions"].(map[string]any)["total"] != float64(1) ||
+		overview["proxies"].(map[string]any)["total"] != float64(1) {
+		t.Fatalf("inconsistent overview counts: %#v", overview)
+	}
+}
+
+func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
+	f := setupFixture(t, http.NotFoundHandler())
+	f.applyDefaultPreviewSeed(true)
+	seedPreviewPatrol(t, f.panel)
+	seedPreviewLedger(t, f)
+
+	admin := browserLogin(t, f.app, "admin")
+	user := browserLogin(t, f.app, "user")
+
+	// 1. Overview & ops availability strictly agree on total_accounts=4
+	overview := admin.expect("GET", "/admin/overview", "", 200)
+	accSummary := overview["accounts"].(map[string]any)
+	if accSummary["total"] != float64(4) || accSummary["normal"] != float64(2) ||
+		accSummary["rate_limited"] != float64(1) || accSummary["error"] != float64(1) {
+		t.Fatalf("unexpected overview account stats: %#v", accSummary)
+	}
+	opsConc := admin.expect("GET", "/admin/ops/concurrency?time_range=1h", "", 200)
+	opsAccounts := opsConc["accounts"].([]any)
+	if len(opsAccounts) != 4 {
+		t.Fatalf("expected 4 ops accounts, got %d", len(opsAccounts))
+	}
+	var totalFromPlatforms float64
+	for _, p := range opsConc["platforms"].([]any) {
+		totalFromPlatforms += p.(map[string]any)["total_accounts"].(float64)
+	}
+	if totalFromPlatforms != 4 {
+		t.Fatalf("expected ops platform total_accounts sum=4, got %v", totalFromPlatforms)
+	}
+
+	// 2. Accounts: id=5 Demo upstream (untracked), rates 0.06 / 0.049 / 1.0, tracked & untracked ledger
+	accounts := admin.expect("GET", "/admin/accounts", "", 200)["items"].([]any)
+	if len(accounts) != 4 {
+		t.Fatalf("expected 4 accounts, got %d", len(accounts))
+	}
+	first := accounts[0].(map[string]any)
+	if first["id"] != float64(5) || first["name"] != "Demo upstream" || first["ledger"] != nil {
+		t.Fatalf("unexpected first account: %#v", first)
+	}
+	if accounts[1].(map[string]any)["rate_multiplier"] != 0.06 || accounts[1].(map[string]any)["ledger"] == nil {
+		t.Fatalf("expected account 6 with 0.06x and ledger: %#v", accounts[1])
+	}
+	if accounts[2].(map[string]any)["rate_multiplier"] != 0.049 || accounts[2].(map[string]any)["rate_limited_at"] == nil || accounts[2].(map[string]any)["ledger"] == nil {
+		t.Fatalf("expected account 7 with 0.049x, rate limit and ledger: %#v", accounts[2])
+	}
+	if accounts[3].(map[string]any)["rate_multiplier"] != 1.0 || accounts[3].(map[string]any)["status"] != "error" || accounts[3].(map[string]any)["ledger"] == nil {
+		t.Fatalf("expected account 8 with 1.0x, error and ledger: %#v", accounts[3])
+	}
+
+	// 3. Groups & aggregates & totals
+	if g8 := admin.expect("GET", "/admin/groups/8", "", 200); g8["name"] != "Example" {
+		t.Fatalf("expected group 8 name Example, got %v", g8["name"])
+	}
+	if g12 := admin.expect("GET", "/admin/groups/12", "", 200); g12["name"] != "Pro-Composite" {
+		t.Fatalf("expected group 12 name Pro-Composite, got %v", g12["name"])
+	}
+	admin.expect("GET", "/admin/groups/8/stats", "", 200)
+	admin.expect("GET", "/admin/groups/8/keys", "", 200)
+	if users := admin.expect("GET", "/admin/users", "", 200); users["total"] != float64(4) {
+		t.Fatalf("expected users total=4, got %v", users["total"])
+	}
+	if subs := admin.expect("GET", "/admin/subscriptions", "", 200); subs["total"] != float64(3) {
+		t.Fatalf("expected subscriptions total=3, got %v", subs["total"])
+	}
+
+	// 4. Announcements & unread_only & promo codes
+	adminNotices := admin.expect("GET", "/admin/announcements", "", 200)
+	if adminNotices["total"] != float64(len(adminNotices["items"].([]any))) || adminNotices["total"] != float64(3) {
+		t.Fatalf("announcements total mismatch: %#v", adminNotices)
+	}
+	unreadRes := user.request("GET", "/announcements?unread_only=true", "")
+	checkResponse(t, unreadRes, 200)
+	var unread []map[string]any
+	if json.Unmarshal(unreadRes.Body.Bytes(), &unread) != nil || len(unread) != 1 {
+		t.Fatalf("expected 1 unread announcement, got %s", unreadRes.Body.String())
+	}
+	user.expect("POST", fmt.Sprintf("/announcements/%v/read", unread[0]["id"]), "", 200)
+	unreadAfter := user.request("GET", "/announcements?unread_only=true", "")
+	checkResponse(t, unreadAfter, 200)
+	if strings.TrimSpace(unreadAfter.Body.String()) != "[]" {
+		t.Fatalf("expected 0 unread announcements after mark read, got %s", unreadAfter.Body.String())
+	}
+	promos := admin.expect("GET", "/admin/promo-codes", "", 200)
+	if promos["total"] != float64(2) {
+		t.Fatalf("expected 2 promo codes, got %#v", promos)
+	}
+	promoID := promos["items"].([]any)[0].(map[string]any)["id"]
+	admin.expect("GET", fmt.Sprintf("/admin/promo-codes/%v/usages", promoID), "", 200)
+
+	// 5. Payment user + admin retry/refund/cancel
+	user.expect("GET", "/payment/checkout", "", 200)
+	if orders := user.expect("GET", "/payment/orders", "", 200); orders["items"] == nil {
+		t.Fatalf("unexpected /payment/orders: %#v", orders)
+	}
+	adminOrders := admin.expect("GET", adminOrderPath, "", 200)
+	if adminOrders["total"] != float64(3) {
+		t.Fatalf("expected 3 admin orders, got %#v", adminOrders)
+	}
+	admin.expect("POST", adminOrderPath+"/102/cancel", "", 200)
+	admin.expect("POST", adminOrderPath+"/103/retry", "", 200)
+	refund := admin.expect("POST", adminOrderPath+"/101/refund", `{"amount":10,"reason":"test","deduct_balance":true,"force":false}`, 200)
+	if refund["success"] != true || refund["balance_deducted"] != float64(10) {
+		t.Fatalf("unexpected refund response: %#v", refund)
+	}
+	admin.expect("POST", adminOrderPath+"/101/refund/query", "", 200)
+
+	// 6. Backups & image-storage writes
+	createdBackup := admin.expect("POST", backupPath, `{"expire_days":7,"totp":"123456"}`, 202)
+	backupID := createdBackup["id"].(string)
+	admin.expect("PUT", backupPath+"/s3-config", `{"endpoint":"https://s3.example.test","region":"us-west-2","bucket":"b1","access_key_id":"AK1","prefix":"p/","force_path_style":true,"totp":"123456"}`, 200)
+	admin.expect("POST", backupPath+"/s3-config/test", `{"endpoint":"https://s3.example.test","region":"us-west-2","bucket":"b1","access_key_id":"AK1"}`, 200)
+	admin.expect("PUT", backupPath+"/schedule", `{"enabled":true,"cron_expr":"0 4 * * *","retain_days":7,"retain_count":5}`, 200)
+	admin.expect("POST", backupPath+"/"+backupID+"/download-url", `{"totp":"123456"}`, 200)
+	admin.expect("POST", backupPath+"/"+backupID+"/restore", `{"password":"restore-pass","totp":"123456"}`, 202)
+	admin.expect("DELETE", backupPath+"/"+backupID, "", 200)
+	admin.expect("PUT", backupPath+"/image-storage", `{"enabled":true,"bucket":"images-v2","prefix":"gen/","presign_expiry_hours":12,"totp":"123456"}`, 200)
+
+	// 7. Risk control & unban
+	admin.expect("GET", "/admin/risk-control/config", "", 200)
+	logs := admin.expect("GET", "/admin/risk-control/logs", "", 200)
+	if logs["total"] != float64(2) {
+		t.Fatalf("expected 2 risk logs, got %#v", logs)
+	}
+	admin.expect("POST", "/admin/risk-control/users/3/unban", "", 200)
+	logsAfter := admin.expect("GET", "/admin/risk-control/logs?result=flagged", "", 200)
+	if logsAfter["items"].([]any)[0].(map[string]any)["user_status"] != "active" {
+		t.Fatalf("expected user 3 unbanned in risk logs: %#v", logsAfter)
+	}
+
+	// 8. Channel monitors (v2 + v1) & upstream plugins
+	admin.expect("GET", monitorRulesPath, "", 200)
+	admin.expect("GET", monitorRulesPath+"/1", "", 200)
+	user.expect("GET", "/channel-monitor", "", 200)
+	admin.expect("PUT", "/admin/settings/features", `{"values":{"channel_monitor_enabled":true,"channel_monitor_mode":"v1"}}`, 200)
+	v1Mon := user.expect("GET", "/channel-monitor", "", 200)
+	if v1Mon["mode"] != "v1" || len(v1Mon["active"].([]any)) != 2 {
+		t.Fatalf("unexpected v1 channel monitor: %#v", v1Mon)
+	}
+	pluginsRes := admin.request("GET", "/admin/plugins/upstream", "")
+	checkResponse(t, pluginsRes, 200)
+	admin.expect("GET", "/admin/plugins/upstream/1/config", "", 200)
+	admin.expect("PUT", "/admin/plugins/upstream/1/config", `{"totp":"123456","config":{"endpoint":"https://router2.example.test","timeout_ms":4000,"enabled":true},"preserve_secrets":["api_key"]}`, 200)
+	admin.expect("POST", "/admin/plugins/upstream/1/test", `{"totp":"123456"}`, 200)
+	admin.expect("POST", "/admin/plugins/upstream/1/disable", `{"totp":"123456"}`, 200)
+	admin.expect("POST", "/admin/plugins/upstream/1/enable", `{"totp":"123456","rollout_percent":100,"accept_untested":true}`, 200)
+
+	// 9. Mixed self-use & external usage + patrol board
+	usageItems := admin.expect("GET", "/admin/usage?user_id=all&period=7d", "", 200)["items"].([]any)
+	seenUsers := map[float64]bool{}
+	for _, item := range usageItems {
+		seenUsers[item.(map[string]any)["user_id"].(float64)] = true
+	}
+	if !seenUsers[1] || !seenUsers[2] || !seenUsers[3] || !seenUsers[4] {
+		t.Fatalf("expected mixed self-use and external usage records, got users %v", seenUsers)
+	}
+	patrol := user.expect("GET", "/patrol", "", 200)
+	if patrol["groups"].([]any)[0].(map[string]any)["group_name"] != "Example" {
+		t.Fatalf("expected patrol group 8 named Example: %#v", patrol["groups"])
+	}
+}

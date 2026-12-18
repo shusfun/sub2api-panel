@@ -44,8 +44,20 @@ func (f *fixture) servePreviewContent(w http.ResponseWriter, r *http.Request, pa
 		f.previewNoticeRead = map[int64]map[int64]time.Time{}
 		for i, entry := range f.preview.Announcements {
 			f.previewContentID++
-			f.previewNotices = append(f.previewNotices, map[string]any{"id": f.previewContentID, "title": fmt.Sprintf("样本公告 %02d", i+1),
-				"status": entry.Status, "content": "供固定预览使用的公告。", "notify_mode": "silent", "targeting": struct{}{}, "created_at": time.Now()})
+			title := strings.TrimSpace(entry.Name)
+			if title == "" {
+				title = fmt.Sprintf("样本公告 %02d", i+1)
+			}
+			notes := strings.TrimSpace(entry.Notes)
+			if notes == "" {
+				notes = "供固定预览使用的公告。"
+			}
+			mode := strings.TrimSpace(entry.Type)
+			if mode == "" {
+				mode = "silent"
+			}
+			f.previewNotices = append(f.previewNotices, map[string]any{"id": f.previewContentID, "title": title,
+				"status": entry.Status, "content": notes, "notify_mode": mode, "targeting": struct{}{}, "created_at": time.Now()})
 		}
 	}
 	idText, section, _ := strings.Cut(suffix, "/")
@@ -89,7 +101,16 @@ func (f *fixture) servePreviewContent(w http.ResponseWriter, r *http.Request, pa
 	row := (*rows)[index]
 	switch {
 	case r.Method == http.MethodGet && section == "usages" && base == promos:
-		writePreviewPage(w, r, nil)
+		var usages []map[string]any
+		if used, _ := row["used_count"].(int); used > 0 {
+			bonus, _ := row["bonus_amount"].(float64)
+			usages = []map[string]any{{
+				"id": int64(1), "user_id": int64(2), "user_email": "user@example.test",
+				"bonus_amount": bonus, "used_at": time.Now().Add(-6 * time.Hour),
+				"user": map[string]any{"email": "user@example.test", "username": "user"},
+			}}
+		}
+		writePreviewPage(w, r, usages)
 	case r.Method == http.MethodGet && section == "read-status" && base == announcements:
 		var statuses []map[string]any
 		for userID := int64(1); userID <= 3; userID++ {
@@ -207,23 +228,44 @@ func (f *fixture) servePreviewPayment(w http.ResponseWriter, r *http.Request, pa
 	}
 	switch path {
 	case "/payment/checkout-info":
-		officialSuccess(w, mockPaymentCheckout{Plans: []mockCheckoutPlan{}, Methods: map[string]mockCheckoutMethod{
-			"alipay": {Available: true, Name: "支付宝测试通道", Currency: "CNY", Min: 1, Max: 1000},
-		}})
+		officialSuccess(w, mockPaymentCheckout{
+			Plans: []mockCheckoutPlan{
+				{NamedItem: platform.NamedItem{ID: 1, Name: "Pro-Composite 月度套餐"}, Description: "含主力模型混合路由配额", Price: 19.9, Currency: "CNY", Duration: 30, Unit: "day"},
+				{NamedItem: platform.NamedItem{ID: 2, Name: "Pro-Composite 季度套餐"}, Description: "90 天长周期高并发配额", Price: 49.9, Currency: "CNY", Duration: 90, Unit: "day"},
+			},
+			Methods: map[string]mockCheckoutMethod{
+				"alipay": {Available: true, Name: "支付宝测试通道", Currency: "CNY", Min: 1, Max: 1000},
+				"wxpay":  {Available: true, Name: "微信支付测试通道", Currency: "CNY", Min: 1, Max: 1000},
+			},
+		})
 	case "/payment/orders":
 		var input struct {
 			Amount float64 `json:"amount"`
 			Method string  `json:"payment_type"`
+			Type   string  `json:"order_type"`
+			PlanID int64   `json:"plan_id"`
 			Return string  `json:"return_url"`
 		}
 		if json.NewDecoder(r.Body).Decode(&input) != nil || input.Return == "" || r.Referer() != strings.TrimSuffix(input.Return, "/payment/result")+"/purchase" {
 			w.WriteHeader(http.StatusBadRequest)
 			return true
 		}
+		orderType := input.Type
+		if orderType == "" {
+			orderType = "balance"
+		}
+		amount := input.Amount
+		if orderType == "subscription" && amount <= 0 {
+			if input.PlanID == 2 {
+				amount = 49.9
+			} else {
+				amount = 19.9
+			}
+		}
 		f.previewOrders++
 		now := time.Now()
-		row := mockPaymentOrder{ID: f.previewOrders, Amount: input.Amount, Paid: input.Amount, Currency: "CNY",
-			Method: input.Method, Type: "balance", Status: "PENDING", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)}
+		row := mockPaymentOrder{ID: f.previewOrders, Amount: amount, Paid: amount, Currency: "CNY",
+			Method: input.Method, Type: orderType, Status: "PENDING", CreatedAt: now, ExpiresAt: now.Add(15 * time.Minute)}
 		f.previewPayment[user] = row
 		officialSuccess(w, map[string]any{"order_id": row.ID, "pay_amount": row.Paid, "currency": row.Currency,
 			"qr_code": "https://example.test/preview-pay", "expires_at": row.ExpiresAt})
@@ -232,7 +274,7 @@ func (f *fixture) servePreviewPayment(w http.ResponseWriter, r *http.Request, pa
 		if row, ok := f.previewPayment[user]; ok {
 			rows = append(rows, row)
 		}
-		officialSuccess(w, map[string]any{"items": rows, "total": len(rows)})
+		officialSuccess(w, map[string]any{"items": rows, "total": len(rows), "pages": 1})
 	default:
 		row, ok := f.previewPayment[user]
 		detail, suffix, _ := strings.Cut(strings.TrimPrefix(path, "/payment/orders/"), "/")

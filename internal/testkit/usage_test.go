@@ -112,7 +112,7 @@ func TestUsageSummaryUpstreamUnavailableIncludesRequestID(t *testing.T) {
 	response := user.request("GET", "/usage/summary?period=7d", "")
 	checkResponse(t, response, http.StatusBadGateway)
 	body := object(t, response.Body.Bytes())
-	if body["code"] != "service_unavailable" || body["hint"] != "服务暂不可用，请稍后再试。" ||
+	if body["code"] != "upstream_unavailable" || body["hint"] != "上游服务暂时不可用或响应超时，请稍后再试。" ||
 		body["request_id"] != response.Header().Get("X-Request-ID") {
 		t.Fatalf("upstream failure was not projected with its request ID: %#v", body)
 	}

@@ -1,8 +1,10 @@
 package observe
 
 import (
+	"context"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	"sub2api-panel/internal/platform"
@@ -14,13 +16,17 @@ type countPage struct {
 }
 
 func upstreamCount(s *core.Server, r *http.Request, token, path string, filters url.Values) (int64, error) {
+	return upstreamCountCtx(r.Context(), s, token, path, filters)
+}
+
+func upstreamCountCtx(ctx context.Context, s *core.Server, token, path string, filters url.Values) (int64, error) {
 	query := make(url.Values, len(filters)+2)
 	for key, values := range filters {
 		query[key] = append([]string(nil), values...)
 	}
 	query.Set("page", "1")
 	query.Set("page_size", "1")
-	result, err := platform.Upstream[countPage](r.Context(), s.Upstream, "GET", path+"?"+query.Encode(), token, "", "", nil)
+	result, err := platform.Upstream[countPage](ctx, s.Upstream, "GET", path+"?"+query.Encode(), token, "", "", nil)
 	if err != nil {
 		return 0, err
 	}
@@ -148,20 +154,47 @@ func adminOverview(s *core.Server) core.Task {
 		result.Traffic.AvgDurationMs, result.Traffic.Uptime = stats.AvgDurationMs, stats.Uptime
 		result.Traffic.RPM, result.Traffic.TPM = stats.RPM, stats.TPM
 
-		codeStats, err := platform.Upstream[struct {
-			Total   int64 `json:"total_codes"`
-			Active  int64 `json:"active_codes"`
-			Used    int64 `json:"used_codes"`
-			Expired int64 `json:"expired_codes"`
-		}](r.Context(), s.Upstream, "GET", "/admin/redeem-codes/stats", a.Tokens.Access, "", "", nil)
-		if err != nil {
-			return err
+		// 官方 /admin/redeem-codes/stats 为恒零模拟接口，改为 /admin/redeem-codes 分页计数汇总。
+		codeCtx, cancelCodes := context.WithCancel(r.Context())
+		defer cancelCodes()
+		codeTargets := []struct {
+			status string
+			dest   *int64
+		}{
+			{"", &result.Codes.Total},
+			{"unused", &result.Codes.Active},
+			{"used", &result.Codes.Used},
+			{"expired", &result.Codes.Expired},
 		}
-		result.Codes.Total, result.Codes.Active, result.Codes.Used, result.Codes.Expired = codeStats.Total, codeStats.Active, codeStats.Used, codeStats.Expired
-		for _, count := range []int64{codeStats.Total, codeStats.Active, codeStats.Used, codeStats.Expired} {
-			if count < 0 {
-				return platform.Fail(502, "invalid_upstream")
-			}
+		var (
+			codeWG  sync.WaitGroup
+			codeMu  sync.Mutex
+			codeErr error
+		)
+		for _, target := range codeTargets {
+			codeWG.Add(1)
+			go func(status string, dest *int64) {
+				defer codeWG.Done()
+				var filters url.Values
+				if status != "" {
+					filters = url.Values{"status": {status}}
+				}
+				count, countErr := upstreamCountCtx(codeCtx, s, a.Tokens.Access, "/admin/redeem-codes", filters)
+				if countErr != nil {
+					codeMu.Lock()
+					if codeErr == nil {
+						codeErr = countErr
+						cancelCodes()
+					}
+					codeMu.Unlock()
+					return
+				}
+				*dest = count
+			}(target.status, target.dest)
+		}
+		codeWG.Wait()
+		if codeErr != nil {
+			return codeErr
 		}
 
 		if result.Subscriptions.Total, err = upstreamCount(s, r, a.Tokens.Access, "/admin/subscriptions", nil); err != nil {

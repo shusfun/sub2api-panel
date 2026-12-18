@@ -413,7 +413,7 @@ func adminTriggerPatrolNow(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run))
+		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, true))
 		return nil
 	}
 }

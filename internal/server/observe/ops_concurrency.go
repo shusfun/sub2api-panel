@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strconv"
+	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -37,22 +39,26 @@ type opsGroupConcurrency struct {
 }
 
 type opsAccountRuntime struct {
-	AccountID        int64   `json:"account_id"`
-	AccountName      string  `json:"account_name"`
-	Platform         string  `json:"platform"`
-	GroupID          int64   `json:"group_id"`
-	GroupName        string  `json:"group_name"`
-	Status           string  `json:"status"`
-	CurrentInUse     int64   `json:"current_in_use"`
-	MaxCapacity      int64   `json:"max_capacity"`
-	LoadPercentage   float64 `json:"load_percentage"`
-	WaitingInQueue   int64   `json:"waiting_in_queue"`
-	IsAvailable      bool    `json:"is_available"`
-	IsRateLimited    bool    `json:"is_rate_limited"`
-	RateLimitResetAt string  `json:"rate_limit_reset_at,omitempty"`
-	IsOverloaded     bool    `json:"is_overloaded"`
-	OverloadUntil    string  `json:"overload_until,omitempty"`
-	HasError         bool    `json:"has_error"`
+	AccountID              int64    `json:"account_id"`
+	AccountName            string   `json:"account_name"`
+	Platform               string   `json:"platform"`
+	GroupID                int64    `json:"group_id"`
+	GroupName              string   `json:"group_name"`
+	Status                 string   `json:"status"`
+	CurrentInUse           int64    `json:"current_in_use"`
+	MaxCapacity            int64    `json:"max_capacity"`
+	LoadPercentage         float64  `json:"load_percentage"`
+	WaitingInQueue         int64    `json:"waiting_in_queue"`
+	IsAvailable            bool     `json:"is_available"`
+	IsRateLimited          bool     `json:"is_rate_limited"`
+	RateLimitResetAt       string   `json:"rate_limit_reset_at,omitempty"`
+	RateLimitRemainingSec  int64    `json:"rate_limit_remaining_sec"`
+	IsOverloaded           bool     `json:"is_overloaded"`
+	OverloadUntil          string   `json:"overload_until,omitempty"`
+	OverloadRemainingSec   int64    `json:"overload_remaining_sec"`
+	TempUnschedulableUntil string   `json:"temp_unschedulable_until,omitempty"`
+	TrafficSharePct        *float64 `json:"traffic_share_pct"`
+	HasError               bool     `json:"has_error"`
 }
 
 type opsUserConcurrency struct {
@@ -151,18 +157,21 @@ func fetchOpsConcurrency(s *core.Server, ctx context.Context, token string, para
 			ErrorCount     int64  `json:"error_count"`
 		} `json:"group"`
 		Account map[string]struct {
-			AccountID        int64  `json:"account_id"`
-			AccountName      string `json:"account_name"`
-			Platform         string `json:"platform"`
-			GroupID          int64  `json:"group_id"`
-			GroupName        string `json:"group_name"`
-			Status           string `json:"status"`
-			IsAvailable      bool   `json:"is_available"`
-			IsRateLimited    bool   `json:"is_rate_limited"`
-			RateLimitResetAt string `json:"rate_limit_reset_at"`
-			IsOverloaded     bool   `json:"is_overloaded"`
-			OverloadUntil    string `json:"overload_until"`
-			HasError         bool   `json:"has_error"`
+			AccountID              int64  `json:"account_id"`
+			AccountName            string `json:"account_name"`
+			Platform               string `json:"platform"`
+			GroupID                int64  `json:"group_id"`
+			GroupName              string `json:"group_name"`
+			Status                 string `json:"status"`
+			IsAvailable            bool   `json:"is_available"`
+			IsRateLimited          bool   `json:"is_rate_limited"`
+			RateLimitResetAt       string `json:"rate_limit_reset_at"`
+			RateLimitRemainingSec  *int64 `json:"rate_limit_remaining_sec"`
+			IsOverloaded           bool   `json:"is_overloaded"`
+			OverloadUntil          string `json:"overload_until"`
+			OverloadRemainingSec   *int64 `json:"overload_remaining_sec"`
+			TempUnschedulableUntil string `json:"temp_unschedulable_until"`
+			HasError               bool   `json:"has_error"`
 		} `json:"account"`
 	}](ctx, s.Upstream, "GET", "/admin/ops/account-availability"+suffix, token, "", "", nil)
 
@@ -258,6 +267,7 @@ func fetchOpsConcurrency(s *core.Server, ctx context.Context, token string, para
 	}
 	sort.Slice(result.Groups, func(i, j int) bool { return result.Groups[i].GroupID < result.Groups[j].GroupID })
 
+	now := time.Now()
 	accountMap := make(map[int64]opsAccountRuntime)
 	for _, item := range concurrency.Account {
 		if item.AccountID > 0 {
@@ -296,10 +306,63 @@ func fetchOpsConcurrency(s *core.Server, ctx context.Context, token string, para
 			row.IsAvailable = avail.IsAvailable
 			row.IsRateLimited = avail.IsRateLimited
 			row.RateLimitResetAt = avail.RateLimitResetAt
+			if avail.RateLimitRemainingSec != nil && *avail.RateLimitRemainingSec >= 0 {
+				row.RateLimitRemainingSec = *avail.RateLimitRemainingSec
+			} else if avail.IsRateLimited || avail.RateLimitResetAt != "" {
+				row.RateLimitRemainingSec = parseRemainingSeconds(avail.RateLimitResetAt, now)
+			}
 			row.IsOverloaded = avail.IsOverloaded
 			row.OverloadUntil = avail.OverloadUntil
+			if avail.OverloadRemainingSec != nil && *avail.OverloadRemainingSec >= 0 {
+				row.OverloadRemainingSec = *avail.OverloadRemainingSec
+			} else if avail.IsOverloaded || avail.OverloadUntil != "" {
+				row.OverloadRemainingSec = parseRemainingSeconds(avail.OverloadUntil, now)
+			}
+			row.TempUnschedulableUntil = avail.TempUnschedulableUntil
 			row.HasError = avail.HasError
 			accountMap[avail.AccountID] = row
+		}
+	}
+	if len(accountMap) > 0 && token != "" {
+		if accPage, accErr := platform.Upstream[platform.WirePage[struct {
+			ID                     int64   `json:"id"`
+			TempUnschedulableUntil *string `json:"temp_unschedulable_until"`
+			RateLimitResetAt       *string `json:"rate_limit_reset_at"`
+			OverloadUntil          *string `json:"overload_until"`
+		}]](ctx, s.Upstream, "GET", "/admin/accounts?page=1&page_size=100", token, "", "", nil); accErr == nil {
+			for _, item := range accPage.Items {
+				row, ok := accountMap[item.ID]
+				if !ok {
+					continue
+				}
+				if row.TempUnschedulableUntil == "" && item.TempUnschedulableUntil != nil {
+					row.TempUnschedulableUntil = *item.TempUnschedulableUntil
+				}
+				if row.RateLimitResetAt == "" && item.RateLimitResetAt != nil {
+					row.RateLimitResetAt = *item.RateLimitResetAt
+					if row.RateLimitRemainingSec == 0 && (row.IsRateLimited || row.RateLimitResetAt != "") {
+						row.RateLimitRemainingSec = parseRemainingSeconds(row.RateLimitResetAt, now)
+					}
+				}
+				if row.OverloadUntil == "" && item.OverloadUntil != nil {
+					row.OverloadUntil = *item.OverloadUntil
+					if row.OverloadRemainingSec == 0 && (row.IsOverloaded || row.OverloadUntil != "") {
+						row.OverloadRemainingSec = parseRemainingSeconds(row.OverloadUntil, now)
+					}
+				}
+				accountMap[item.ID] = row
+			}
+		}
+	}
+	var groupIDFilter int64
+	if rawGroup := params.Get("group_id"); rawGroup != "" {
+		groupIDFilter, _ = strconv.ParseInt(rawGroup, 10, 64)
+	}
+	if shares, ok := recentAccountTrafficShares(ctx, s, groupIDFilter, now); ok {
+		for id, row := range accountMap {
+			pct := shares[id]
+			row.TrafficSharePct = &pct
+			accountMap[id] = row
 		}
 	}
 	for _, item := range accountMap {

@@ -128,13 +128,14 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 	}
 
 	apiKey := pol.PatrolAPIKey
+	var patrolKeyID int64
 	cleanup := func() {}
 	if apiKey == "" && adminToken != "" {
 		var kErr error
 		if pol.TargetType == "account" {
 			_, apiKey, _, cleanup, kErr = mintAccountSandbox(ctx, s, adminToken, pol.AccountID, 5*time.Minute)
 		} else {
-			apiKey, _, cleanup, kErr = mintGroupProbeKey(ctx, s, adminToken, pol.GroupID, 5*time.Minute)
+			apiKey, patrolKeyID, _, cleanup, kErr = mintGroupProbeKeyWithID(ctx, s, adminToken, pol.GroupID, 5*time.Minute)
 		}
 		if kErr != nil {
 			return nil, kErr
@@ -192,7 +193,9 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 		}
 	}
 
+	startedAt := time.Now()
 	report, err := executeGatewayProbe(ctx, s, apiKey, req, nil)
+	finishedAt := time.Now()
 	if err != nil {
 		report = probeReportView{
 			Verdict: "failed",
@@ -200,6 +203,15 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 			Model:   req.Model,
 			Effort:  req.Effort,
 			Summary: scrubText(err.Error(), 220),
+		}
+	}
+
+	accountID := pol.AccountID
+	accountName := pol.AccountName
+	if pol.TargetType != "account" && pol.GroupID > 0 {
+		if attrID, attrName := attributeGroupPatrolRun(ctx, s, adminToken, pol, patrolKeyID, req.Model, startedAt, finishedAt); attrID > 0 {
+			accountID = attrID
+			accountName = attrName
 		}
 	}
 
@@ -220,8 +232,8 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 		SetPolicyID(pol.ID).
 		SetGroupID(pol.GroupID).
 		SetGroupName(pol.GroupName).
-		SetAccountID(pol.AccountID).
-		SetAccountName(pol.AccountName).
+		SetAccountID(accountID).
+		SetAccountName(accountName).
 		SetTrigger(trigger).
 		SetVerdict(report.Verdict).
 		SetEngine(pol.Engine).

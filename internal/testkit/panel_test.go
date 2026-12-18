@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -10,13 +11,27 @@ import (
 	"sync"
 	"testing"
 
+	"sub2api-panel/ent/grant"
+	"sub2api-panel/ent/issue"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/system"
 )
 
+func resetTestIssueState(t *testing.T, f *fixture) {
+	t.Helper()
+	ctx := context.Background()
+	if _, err := f.panel.Database.Issue.Delete().Where(issue.OpHasPrefix("00000000-0000-4000-8000-")).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.panel.Database.Grant.Delete().Where(grant.UserIDEQ(2)).Exec(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestPanelSmoke(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
+	resetTestIssueState(t, f)
 	u := browserLogin(t, f.app, "user")
 	a := browserLogin(t, f.app, "admin")
 	if _, exists := u.expect("GET", "/config", "", 200)["dev_accounts"]; exists {
@@ -70,6 +85,7 @@ func TestPanelSmoke(t *testing.T) {
 
 func TestSessionAndRoleBoundaries(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
+	resetTestIssueState(t, f)
 	u := browserLogin(t, f.app, "user")
 	a := browserLogin(t, f.app, "admin")
 	for _, path := range []string{"/session", "/balance", "/issues"} {
@@ -146,6 +162,7 @@ func TestPanelUpdateAdminFlow(t *testing.T) {
 
 func TestIssueReservations(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
+	resetTestIssueState(t, f)
 	u := browserLogin(t, f.app, "user")
 	a := browserLogin(t, f.app, "admin")
 	a.expect("PUT", "/admin/grants/2", `{"invites":2,"budget_cents":0,"amounts_cents":[],"totp":"123456"}`, 200)

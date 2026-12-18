@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/system"
@@ -42,32 +43,158 @@ func (f *fixture) servePreviewProxy(w http.ResponseWriter, r *http.Request, path
 			return true
 		}
 	}
-	id, err := strconv.ParseInt(strings.TrimPrefix(path, base+"/"), 10, 64)
-	if err != nil || r.Method != http.MethodGet {
+	rest := strings.TrimPrefix(path, base+"/")
+	idText, action, _ := strings.Cut(rest, "/")
+	id, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil {
 		return false
 	}
-	for _, row := range f.previewProxies {
-		if row["id"] == id {
-			officialSuccess(w, row)
+	idx := slices.IndexFunc(f.previewProxies, func(row map[string]any) bool { return row["id"] == id })
+	if idx < 0 {
+		w.WriteHeader(http.StatusNotFound)
+		return true
+	}
+	switch {
+	case action == "" && r.Method == http.MethodGet:
+		officialSuccess(w, f.previewProxies[idx])
+	case action == "" && r.Method == http.MethodPut:
+		var input map[string]any
+		if json.NewDecoder(r.Body).Decode(&input) != nil {
+			w.WriteHeader(http.StatusBadRequest)
 			return true
 		}
+		mergePreviewRow(f.previewProxies[idx], input)
+		officialSuccess(w, f.previewProxies[idx])
+	case action == "" && r.Method == http.MethodDelete:
+		f.previewProxies = slices.Delete(f.previewProxies, idx, idx+1)
+		officialSuccess(w, struct{}{})
+	case action == "test" && r.Method == http.MethodPost:
+		officialSuccess(w, map[string]any{"success": true, "message": "ok", "latency_ms": 38})
+	case action == "quality-check" && r.Method == http.MethodPost:
+		officialSuccess(w, map[string]any{"proxy_id": id, "score": 96, "grade": "A", "summary": "原生住宅 IP", "passed_count": 5, "warn_count": 0, "failed_count": 0})
+	case action == "accounts" && r.Method == http.MethodGet:
+		officialSuccess(w, []any{map[string]any{"id": 5, "name": "Demo upstream", "platform": "openai", "type": "oauth"}})
+	default:
+		return false
 	}
-	return false
+	return true
+}
+
+func (f *fixture) ensurePreviewBackups() {
+	if f.previewBackupS3 == nil {
+		f.previewBackupS3 = &mockBackupStorage{Endpoint: "https://s3.example.test", Region: "us-east-1", Bucket: "sub2api-backups", AccessKeyID: "AKIAEXAMPLE", Prefix: "panel/", ForcePathStyle: true}
+	}
+	if f.previewBackupSched == nil {
+		f.previewBackupSched = &mockBackupSchedule{Enabled: true, Cron: "0 3 * * *", RetainDays: 14, Retain: 10}
+	}
+	if f.previewImageStore == nil {
+		f.previewImageStore = &mockImageStorageState{
+			Config: mockImageStorageConfig{
+				Enabled: true, ReuseBackupS3: false, Bucket: "images", Prefix: "gen/",
+				PresignExpiry: 24, MaxDownloadBytes: 1048576, Endpoint: "https://s3.example.test",
+				Region: "us-east-1", AccessKeyID: "AKIAEXAMPLE", ForcePathStyle: true,
+			},
+			SecretConfigured: true,
+		}
+	}
 }
 
 func (f *fixture) servePreviewBackup(w http.ResponseWriter, r *http.Request, path string) bool {
-	if r.Method != http.MethodGet {
+	if path != backupPath && !strings.HasPrefix(path, backupPath+"/") {
 		return false
 	}
-	switch path {
-	case backupPath:
-		officialSuccess(w, map[string]any{"items": []system.BackupRow{}})
-	case backupPath + "/s3-config":
-		officialSuccess(w, mockBackupStorage{})
-	case backupPath + "/schedule":
-		officialSuccess(w, mockBackupSchedule{RetainDays: 14, Retain: 10})
+	f.previewMu.Lock()
+	defer f.previewMu.Unlock()
+	f.ensurePreviewBackups()
+	rest := strings.TrimPrefix(path, backupPath)
+	switch {
+	case rest == "" && r.Method == http.MethodGet:
+		items := f.previewBackups
+		if items == nil {
+			items = []system.BackupRow{}
+		}
+		officialSuccess(w, map[string]any{"items": items})
+	case rest == "" && r.Method == http.MethodPost:
+		var in struct {
+			ExpireDays *int `json:"expire_days"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		f.previewBackupSeq++
+		now := time.Now().UTC()
+		expDays := 14
+		if in.ExpireDays != nil && *in.ExpireDays > 0 {
+			expDays = *in.ExpireDays
+		}
+		row := system.BackupRow{
+			ID: fmt.Sprintf("%08x", 0xa1b20000+f.previewBackupSeq), Status: "completed",
+			File: fmt.Sprintf("sub2api-backup-%s.tar.gz.enc", now.Format("20060102-150405")),
+			Size: 48 * 1024 * 1024, Started: now.Format(time.RFC3339),
+			Expires: now.AddDate(0, 0, expDays).Format(time.RFC3339), Progress: "100%",
+		}
+		f.previewBackups = append([]system.BackupRow{row}, f.previewBackups...)
+		officialSuccess(w, row)
+	case rest == "/s3-config" && r.Method == http.MethodGet:
+		officialSuccess(w, f.previewBackupS3)
+	case rest == "/s3-config" && r.Method == http.MethodPut:
+		var next mockBackupStorage
+		if json.NewDecoder(r.Body).Decode(&next) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		f.previewBackupS3 = &next
+		officialSuccess(w, f.previewBackupS3)
+	case rest == "/s3-config/test" && r.Method == http.MethodPost:
+		officialSuccess(w, map[string]bool{"ok": true})
+	case rest == "/schedule" && r.Method == http.MethodGet:
+		officialSuccess(w, f.previewBackupSched)
+	case rest == "/schedule" && r.Method == http.MethodPut:
+		var next mockBackupSchedule
+		if json.NewDecoder(r.Body).Decode(&next) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		f.previewBackupSched = &next
+		officialSuccess(w, f.previewBackupSched)
+	case rest == "/image-storage" && r.Method == http.MethodGet:
+		officialSuccess(w, f.previewImageStore)
+	case rest == "/image-storage" && r.Method == http.MethodPut:
+		var in struct {
+			mockImageStorageConfig
+			Secret string `json:"secret_access_key"`
+		}
+		if json.NewDecoder(r.Body).Decode(&in) != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		f.previewImageStore.Config = in.mockImageStorageConfig
+		if strings.TrimSpace(in.Secret) != "" {
+			f.previewImageStore.SecretConfigured = true
+		}
+		officialSuccess(w, f.previewImageStore.Config)
+	case rest == "/image-storage/test" && r.Method == http.MethodPost:
+		officialSuccess(w, map[string]any{"ok": true, "message": "ok"})
 	default:
-		return false
+		id, action, _ := strings.Cut(strings.TrimPrefix(rest, "/"), "/")
+		idx := slices.IndexFunc(f.previewBackups, func(row system.BackupRow) bool { return row.ID == id })
+		if idx < 0 {
+			w.WriteHeader(http.StatusNotFound)
+			return true
+		}
+		switch {
+		case action == "" && r.Method == http.MethodDelete:
+			f.previewBackups = slices.Delete(f.previewBackups, idx, idx+1)
+			officialSuccess(w, struct{}{})
+		case action == "download-url" && r.Method == http.MethodGet:
+			officialSuccess(w, map[string]any{"url": "https://s3.example.test/backups/" + id + ".tar.gz.enc"})
+		case action == "restore" && r.Method == http.MethodPost:
+			f.previewBackups[idx].RestoreStatus = "completed"
+			officialSuccess(w, f.previewBackups[idx])
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
 	}
 	return true
 }
@@ -82,8 +209,9 @@ func (f *fixture) servePreviewAdminPayment(w http.ResponseWriter, r *http.Reques
 		q := r.URL.Query()
 		rows := make([]mockAdminPaymentOrder, 0, len(f.previewPayment))
 		for user, order := range f.previewPayment {
-			row := previewAdminOrder(user, order)
+			row := f.previewAdminOrder(user, order)
 			if q.Get("status") != "" && q.Get("status") != row.Status ||
+				q.Get("order_type") != "" && q.Get("order_type") != row.Type ||
 				q.Get("payment_type") != "" && q.Get("payment_type") != row.Method ||
 				q.Get("keyword") != "" && !strings.Contains(fmt.Sprint(row.ID)+row.UserEmail, q.Get("keyword")) {
 				continue
@@ -101,11 +229,34 @@ func (f *fixture) servePreviewAdminPayment(w http.ResponseWriter, r *http.Reques
 		}
 		switch {
 		case r.Method == http.MethodGet && action == "":
-			officialSuccess(w, map[string]any{"order": previewAdminOrder(user, order)})
+			officialSuccess(w, map[string]any{"order": f.previewAdminOrder(user, order)})
 		case r.Method == http.MethodPost && action == "cancel" && order.Status == "PENDING":
 			order.Status = "CANCELLED"
 			f.previewPayment[user] = order
 			officialSuccess(w, struct{}{})
+		case r.Method == http.MethodPost && action == "retry" && (order.Status == "PENDING" || order.Status == "FAILED" || order.Status == "EXPIRED"):
+			now := time.Now()
+			order.Status = "PAID"
+			order.PaidAt = &now
+			f.previewPayment[user] = order
+			officialSuccess(w, struct{}{})
+		case r.Method == http.MethodPost && action == "refund" && order.Status == "PAID":
+			var in struct {
+				Amount float64 `json:"amount"`
+			}
+			if json.NewDecoder(r.Body).Decode(&in) != nil || in.Amount <= 0 || in.Amount > order.Amount {
+				w.WriteHeader(http.StatusBadRequest)
+				return true
+			}
+			order.Status = "REFUNDED"
+			f.previewPayment[user] = order
+			if f.previewOrderRefunds == nil {
+				f.previewOrderRefunds = map[int64]float64{}
+			}
+			f.previewOrderRefunds[order.ID] += in.Amount
+			officialSuccess(w, map[string]any{"success": true, "require_force": false, "balance_deducted": in.Amount, "subscription_days_deducted": 0})
+		case r.Method == http.MethodPost && action == "refund/query":
+			officialSuccess(w, map[string]any{"success": order.Status == "REFUNDED", "require_force": false, "balance_deducted": f.previewOrderRefunds[order.ID], "subscription_days_deducted": 0})
 		default:
 			w.WriteHeader(http.StatusBadRequest)
 		}
@@ -115,14 +266,8 @@ func (f *fixture) servePreviewAdminPayment(w http.ResponseWriter, r *http.Reques
 	return true
 }
 
-func previewAdminOrder(user int64, order mockPaymentOrder) mockAdminPaymentOrder {
-	email := "admin@example.test"
-	if user == 2 {
-		email = "user@example.test"
-	} else if user == 3 {
-		email = "other@example.test"
-	}
-	return mockAdminPaymentOrder{mockPaymentOrder: order, UserID: user, UserEmail: email}
+func (f *fixture) previewAdminOrder(user int64, order mockPaymentOrder) mockAdminPaymentOrder {
+	return mockAdminPaymentOrder{mockPaymentOrder: order, UserID: user, UserEmail: f.previewUserEmail(user), RefundAmount: f.previewOrderRefunds[order.ID]}
 }
 
 func (f *fixture) servePreviewChannelRule(w http.ResponseWriter, r *http.Request, path string) bool {
@@ -246,18 +391,50 @@ func (f *fixture) servePreviewOfficialPlugin(w http.ResponseWriter, r *http.Requ
 }
 
 func (f *fixture) servePreviewRisk(w http.ResponseWriter, r *http.Request, path string) bool {
-	if path == "/admin/risk-control/logs" {
-		writePreviewPage(w, r, []map[string]any{})
+	if !strings.HasPrefix(path, "/admin/risk-control/") {
+		return false
+	}
+	f.previewMu.Lock()
+	defer f.previewMu.Unlock()
+	if strings.HasPrefix(path, "/admin/risk-control/users/") && strings.HasSuffix(path, "/unban") && r.Method == http.MethodPost {
+		uidText := strings.TrimSuffix(strings.TrimPrefix(path, "/admin/risk-control/users/"), "/unban")
+		uid, err := strconv.ParseInt(uidText, 10, 64)
+		if err != nil || uid < 1 {
+			w.WriteHeader(http.StatusBadRequest)
+			return true
+		}
+		for i := range f.previewRiskLogs {
+			if f.previewRiskLogs[i].UserID != nil && *f.previewRiskLogs[i].UserID == uid {
+				f.previewRiskLogs[i].UserState = "active"
+				f.previewRiskLogs[i].Banned = false
+			}
+		}
+		officialSuccess(w, struct{}{})
+		return true
+	}
+	if path == "/admin/risk-control/logs" && r.Method == http.MethodGet {
+		q := r.URL.Query()
+		search := strings.ToLower(strings.TrimSpace(q.Get("search")))
+		resultFilter := q.Get("result")
+		out := make([]system.RiskLogRow, 0, len(f.previewRiskLogs))
+		for _, row := range f.previewRiskLogs {
+			if search != "" && !strings.Contains(strings.ToLower(row.Email+row.RequestID+row.Model), search) {
+				continue
+			}
+			if resultFilter == "flagged" && !row.Flagged || resultFilter == "clean" && row.Flagged {
+				continue
+			}
+			out = append(out, row)
+		}
+		officialSuccess(w, map[string]any{"items": out, "total": len(out), "pages": 1})
 		return true
 	}
 	if path != "/admin/risk-control/config" {
 		return false
 	}
-	f.previewMu.Lock()
-	defer f.previewMu.Unlock()
 	if f.previewRisk == nil {
-		f.previewRisk = &system.RiskConfigView{Engine: "openai", Mode: "observe", Model: "omni-moderation-latest", SampleRate: 100,
-			AllGroups: true, BanThreshold: 5, BaseURL: "https://example.test/v1", Timeout: 5000, BlockStatus: 403, HitRetention: 30, OtherRetention: 7}
+		f.previewRisk = &system.RiskConfigView{Enabled: true, Engine: "openai", Mode: "observe", Model: "omni-moderation-latest", SampleRate: 100,
+			AllGroups: true, AutoBan: true, BanThreshold: 5, KeysConfigured: true, BaseURL: "https://example.test/v1", Timeout: 5000, BlockStatus: 403, HitRetention: 30, OtherRetention: 7}
 	}
 	if r.Method == http.MethodPut && json.NewDecoder(r.Body).Decode(f.previewRisk) != nil {
 		w.WriteHeader(http.StatusBadRequest)

@@ -379,9 +379,9 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 			"today_requests": 140, "total_requests": 9200, "today_tokens": 580000, "total_tokens": 41000000,
 			"today_actual_cost": 4.85, "total_actual_cost": 312.40, "average_duration_ms": 680, "uptime": 172800, "rpm": 14.5, "tpm": 28400})
 	case "/admin/redeem-codes/stats":
-		officialSuccess(w, map[string]any{"total_codes": 9, "active_codes": 4, "used_codes": 3, "expired_codes": 2})
-	case "/admin/subscriptions", "/admin/announcements", "/admin/groups", "/admin/proxies":
-		officialSuccess(w, map[string]any{"items": []any{}, "total": 5, "page": 1, "page_size": 1, "pages": 5})
+		officialSuccess(w, map[string]int{"total_codes": 0, "active_codes": 0, "used_codes": 0, "expired_codes": 0})
+	case "/admin/announcements":
+		officialSuccess(w, map[string]any{"items": []any{}, "total": 0, "page": 1, "page_size": 1, "pages": 0})
 	default:
 		if f.previewKeys != nil && r.Method == http.MethodGet && strings.HasPrefix(path, "/keys/") {
 			for _, key := range f.keys(user) {

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"sub2api-panel/ent/patrolpolicy"
+	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
@@ -145,6 +147,9 @@ func RunBrowserFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("loaded anonymized preview catalog")
+	} else {
+		f.applyDefaultPreviewSeed(os.Getenv("PANEL_TEST_BROWSER_USAGE_FILE") == "")
+		t.Logf("loaded default preview catalog")
 	}
 	f.panel.DevAccounts = []core.DevLoginAccount{
 		{Label: "普通用户", Email: "user@example.test", Password: fixturePassword},
@@ -187,9 +192,6 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 		return
 	}
 	ctx := context.Background()
-	if n, err := app.Database.PatrolPolicy.Query().Count(ctx); err != nil || n > 0 {
-		return
-	}
 	now := time.Now()
 	groups := []struct {
 		id       int64
@@ -201,9 +203,20 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 		effort   string
 		minUsers int
 	}{
-		{8, "旗舰满血高并发主力通道 · 生产级粘性会话保障组", "openai", 0.30, "lmfpd", "gpt-5.4", "low", 3},
-		{9, "Claude Sonnet 研发编码专用直连池", "anthropic", 0.25, "lmfpd", "claude-sonnet-4-6", "medium", 3},
-		{10, "特惠低峰弹性推理通道", "openai", 0.12, "gpt-relay-inspector", "gpt-5.4-mini", "low", 5},
+		{8, "Example", "openai", 1.0, "lmfpd", "gpt-5.4", "low", 3},
+		{9, "Anthropic 编码直连池", "anthropic", 0.25, "lmfpd", "claude-sonnet-4-6", "medium", 3},
+		{10, "Gemini 轻量弹性组", "gemini", 0.12, "gpt-relay-inspector", "gemini-2.5-flash", "low", 5},
+	}
+	if n, err := app.Database.PatrolPolicy.Query().Count(ctx); err != nil {
+		return
+	} else if n > 0 {
+		if stale, _ := app.Database.PatrolPolicy.Query().Where(patrolpolicy.GroupIDEQ(8), patrolpolicy.GroupNameEQ("旗舰满血高并发主力通道 · 生产级粘性会话保障组")).Exist(ctx); stale {
+			for _, g := range groups {
+				_, _ = app.Database.PatrolPolicy.Update().Where(patrolpolicy.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
+				_, _ = app.Database.PatrolRun.Update().Where(patrolrun.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
+			}
+		}
+		return
 	}
 	for _, g := range groups {
 		_, _ = app.Database.PatrolPolicy.Create().
@@ -244,7 +257,7 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 				inTok, outTok, reasonTok, cacheTok, durMs, ttftMs = 0, 0, 0, 0, 0, 0
 				summary = "近 15 分钟仅 1 名活跃用户（阈值 3），自动静默免检省 Token"
 				reply = ""
-			} else if g.id == 10 && i == 11 {
+			} else if g.id == 10 && (i == 11 || i == 1) {
 				verdict = "degraded"
 				conf = 0.41
 				summary = "流式输出特征疑似跨档降级，已触发短周期复检"

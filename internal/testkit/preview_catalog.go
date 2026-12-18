@@ -15,15 +15,18 @@ import (
 )
 
 type previewCatalogEntry struct {
-	Name     string   `json:"name,omitempty"`
-	Email    string   `json:"email,omitempty"`
-	Platform string   `json:"platform,omitempty"`
-	Type     string   `json:"type,omitempty"`
-	Status   string   `json:"status"`
-	Rate     *float64 `json:"rate,omitempty"`
-	Priority *int64   `json:"priority,omitempty"`
-	Value    *float64 `json:"value,omitempty"`
-	Private  bool     `json:"is_exclusive,omitempty"`
+	Name         string   `json:"name,omitempty"`
+	Email        string   `json:"email,omitempty"`
+	Platform     string   `json:"platform,omitempty"`
+	Type         string   `json:"type,omitempty"`
+	Status       string   `json:"status"`
+	Notes        string   `json:"notes,omitempty"`
+	Rate         *float64 `json:"rate,omitempty"`
+	Priority     *int64   `json:"priority,omitempty"`
+	Value        *float64 `json:"value,omitempty"`
+	Private      bool     `json:"is_exclusive,omitempty"`
+	RateLimited  bool     `json:"rate_limited,omitempty"`
+	ErrorMessage string   `json:"error_message,omitempty"`
 }
 
 func previewEntryName(entry previewCatalogEntry, kind string, index int) string {
@@ -151,6 +154,9 @@ func previewValue(value string, allowed ...string) bool {
 }
 
 func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, role string, user int64) bool {
+	if f.preview != nil && f.servePreviewDefaultRoutes(w, r, path, role, user) {
+		return true
+	}
 	if f.preview != nil && role == "admin" {
 		if f.servePreviewProxy(w, r, path) || f.servePreviewBackup(w, r, path) || f.servePreviewAdminPayment(w, r, path) ||
 			f.servePreviewChannelRule(w, r, path) || f.servePreviewOfficialPlugin(w, r, path) || f.servePreviewRisk(w, r, path) {
@@ -217,18 +223,7 @@ func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, rol
 	case "/admin/redeem-codes":
 		writePreviewPage(w, r, f.previewCodes())
 	case "/admin/redeem-codes/stats":
-		stats := map[string]int{"total_codes": len(f.preview.Codes)}
-		for _, entry := range f.preview.Codes {
-			switch entry.Status {
-			case "unused", "active":
-				stats["active_codes"]++
-			case "used":
-				stats["used_codes"]++
-			case "expired":
-				stats["expired_codes"]++
-			}
-		}
-		officialSuccess(w, stats)
+		officialSuccess(w, map[string]int{"total_codes": 0, "active_codes": 0, "used_codes": 0, "expired_codes": 0})
 	case "/admin/subscriptions":
 		if f.previewSubscribed.Load() && len(f.preview.Subscriptions) == 0 {
 			return false
@@ -379,13 +374,19 @@ func writePreviewPage(w http.ResponseWriter, r *http.Request, rows []map[string]
 	filtered := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
 		owner, _ := row["user"].(map[string]any)
+		group, _ := row["group"].(map[string]any)
+		rowPlatform := row["platform"]
+		if rowPlatform == nil && group != nil {
+			rowPlatform = group["platform"]
+		}
 		name := strings.ToLower(fmt.Sprint(row["name"], row["email"], row["title"], row["code"], owner["email"]))
 		if !strings.Contains(name, search) ||
+			q.Get("user_id") != "" && q.Get("user_id") != fmt.Sprint(row["user_id"]) ||
 			q.Get("group_id") != "" && q.Get("group_id") != fmt.Sprint(row["group_id"]) ||
 			q.Get("status") != "" && q.Get("status") != row["status"] ||
 			q.Get("role") != "" && q.Get("role") != row["role"] ||
 			q.Get("type") != "" && q.Get("type") != row["type"] ||
-			q.Get("platform") != "" && q.Get("platform") != row["platform"] {
+			q.Get("platform") != "" && q.Get("platform") != rowPlatform {
 			continue
 		}
 		filtered = append(filtered, row)
@@ -457,6 +458,28 @@ func (f *fixture) previewAccounts() []map[string]any {
 		}
 		if entry.Rate != nil {
 			row["rate_multiplier"] = *entry.Rate
+		}
+		if entry.Notes != "" {
+			row["notes"] = entry.Notes
+		}
+		if entry.Status == "active" {
+			row["last_used_at"] = time.Now().UTC().Add(-time.Duration(i*3+1) * time.Minute).Format(time.RFC3339)
+		}
+		if entry.RateLimited {
+			now := time.Now().UTC()
+			row["rate_limited_at"] = now.Add(-2 * time.Minute).Format(time.RFC3339)
+			row["rate_limit_reset_at"] = now.Add(18 * time.Minute).Format(time.RFC3339)
+			row["last_error_code"] = "429"
+			row["last_error_kind"] = "rate_limit"
+		}
+		if entry.Status == "error" {
+			msg := entry.ErrorMessage
+			if msg == "" {
+				msg = "upstream 401 unauthorized: api_key expired"
+			}
+			row["error_message"] = msg
+			row["last_error_code"] = "401"
+			row["last_error_kind"] = "auth_failed"
 		}
 		if entry.Platform == "deepseek" && kind == "apikey" {
 			row["extra"] = map[string]any{

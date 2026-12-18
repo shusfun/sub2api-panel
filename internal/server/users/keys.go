@@ -38,18 +38,6 @@ type subscriptionView struct {
 	Private  *bool     `json:"is_exclusive,omitempty"`
 }
 
-func projectSubscription(s subscriptionWire) (subscriptionView, error) {
-	group := fmt.Sprintf("分组 %d", s.GroupID)
-	if s.Group != nil && s.Group.Name != "" {
-		group = s.Group.Name
-	}
-	view := subscriptionView{ID: s.ID, Group: group, Status: s.Status, Expires: s.Expires}
-	if s.Group != nil {
-		view.Platform, view.Private = s.Group.Platform, s.Group.Private
-	}
-	return view, platform.RequiredID(s.ID)
-}
-
 type KeyWire struct {
 	platform.NamedItem
 	Key        string `json:"key"`
@@ -178,7 +166,7 @@ func (h *handler) registerKeyRoutes(mux *http.ServeMux) {
 		if err != nil {
 			return err
 		}
-		data, err := platform.ProjectList(rows, projectSubscription)
+		data, err := h.projectSubscriptions(r.Context(), a, rows)
 		return platform.Send(w, 200, data, err)
 	})
 	h.s.Route(mux, "GET /api/keys/{id}/secret", false, h.keySecret)

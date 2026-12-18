@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "check:ui": "node scripts/check-ui.mjs",
-    "check": "pnpm check:ui && tsc --noEmit",
+    "check:e2e": "node scripts/check-e2e.mjs",
+    "e2e": "node e2e/run.mjs",
+    "check": "pnpm check:ui && pnpm check:e2e && tsc --noEmit",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
@@ -27,6 +29,7 @@
     "@types/react": "19.1.12",
     "@types/react-dom": "19.1.9",
     "@vitejs/plugin-react": "4.7.0",
+    "playwright-core": "^1.66.0",
     "tailwindcss": "4.1.18",
     "typescript": "5.8.3",
     "vite": "6.4.5"

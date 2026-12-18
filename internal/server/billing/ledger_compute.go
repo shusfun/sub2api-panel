@@ -1,8 +1,12 @@
 package billing
 
-import "math"
+import (
+	"math"
 
-// 上游账本的纯计算函数，不访问数据库与网络，规则见 docs/decisions/0008-上游账本对账与站内告警.md。
+	"sub2api-panel/ent"
+)
+
+// 上游账本的纯计算函数，不访问数据库与网络，规则见 docs/decisions/0010-上游账本倍率折算、经营净毛利口径与高密度终态.md。
 
 const (
 	ledgerHourSeconds       = 3600
@@ -119,9 +123,9 @@ func ledgerProfit(revenue float64, actual *float64, expected float64) (profit fl
 	return revenue - *actual, false
 }
 
-// ledgerRunwayHours 以最近每小时预计花费估算余额可撑的小时数；花费为 0 时返回 nil。
+// ledgerRunwayHours 以最近实测或估算的小时均值计算余额可撑时长，非正余额或花费返回 nil。
 func ledgerRunwayHours(balance, hourlySpend float64) *float64 {
-	if hourlySpend <= 0 || balance < 0 {
+	if hourlySpend <= 0 || balance <= 0 {
 		return nil
 	}
 	h := balance / hourlySpend
@@ -134,6 +138,17 @@ func ledgerMultiplierChanged(prev, cur *float64) bool {
 		return false
 	}
 	return math.Abs(*prev-*cur) > 1e-9
+}
+
+func ledgerExpectedCost(rawCost float64, samples []*ent.LedgerSample, bucketEnd int64, localMultiplier *float64) float64 {
+	multiplier := ledgerEffectiveMultiplier(samples, bucketEnd)
+	if multiplier == nil {
+		multiplier = localMultiplier
+	}
+	if multiplier == nil {
+		return rawCost
+	}
+	return rawCost * *multiplier
 }
 
 // ledgerSampleUnchanged 余额、两类累计已用与倍率都没变的采样只更新 last_seen，不新增行。

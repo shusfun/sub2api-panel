@@ -2,6 +2,7 @@ package billing
 
 import (
 	"math"
+	"sub2api-panel/ent"
 	"testing"
 )
 
@@ -178,8 +179,8 @@ func TestLedgerRunwayHours(t *testing.T) {
 	if h := ledgerRunwayHours(60, 10); h == nil || !near(*h, 6) {
 		t.Fatalf("got %v", h)
 	}
-	if ledgerRunwayHours(60, 0) != nil || ledgerRunwayHours(-1, 5) != nil {
-		t.Fatal("零花费或负余额不应给出可撑时长")
+	if ledgerRunwayHours(60, 0) != nil || ledgerRunwayHours(0, 5) != nil || ledgerRunwayHours(-1, 5) != nil {
+		t.Fatal("零花费或非正余额不应给出可撑时长")
 	}
 }
 
@@ -187,6 +188,38 @@ func TestLedgerMultiplierChanged(t *testing.T) {
 	if !ledgerMultiplierChanged(fp(1), fp(1.2)) || ledgerMultiplierChanged(fp(1), fp(1)) ||
 		ledgerMultiplierChanged(nil, fp(1)) || ledgerMultiplierChanged(fp(1), nil) {
 		t.Fatal("倍率变化判断错误")
+	}
+}
+
+func TestLedgerExpectedCostUsesUpstreamMultiplier(t *testing.T) {
+	for _, multiplier := range []float64{0.04, 0.06, 0.049} {
+		samples := []*ent.LedgerSample{{LastSeen: 100, Multiplier: &multiplier}}
+		if got := ledgerExpectedCost(25, samples, 200, fp(1)); !near(got, 25*multiplier) {
+			t.Fatalf("multiplier %v got %v", multiplier, got)
+		}
+	}
+}
+
+func TestLedgerExpectedCostFallsBackToLocalMultiplier(t *testing.T) {
+	if got := ledgerExpectedCost(10, nil, 100, fp(0.8)); !near(got, 8) {
+		t.Fatalf("got %v", got)
+	}
+	if got := ledgerExpectedCost(10, []*ent.LedgerSample{{LastSeen: 10}}, 100, fp(0.8)); !near(got, 8) {
+		t.Fatalf("nil upstream multiplier got %v", got)
+	}
+	if got := ledgerExpectedCost(10, nil, 100, nil); !near(got, 10) {
+		t.Fatalf("missing multipliers should default to 1, got %v", got)
+	}
+}
+
+func TestLedgerEffectiveMultiplierUsesLatestBeforeBucketAndFallbackLatest(t *testing.T) {
+	first, later, future := 0.04, 0.06, 0.049
+	samples := []*ent.LedgerSample{{LastSeen: 10, Multiplier: &first}, {LastSeen: 20, Multiplier: &later}, {LastSeen: 40, Multiplier: &future}}
+	if got := ledgerExpectedCost(10, samples, 30, fp(1)); !near(got, 0.6) {
+		t.Fatalf("bucket multiplier got %v", got)
+	}
+	if got := ledgerExpectedCost(10, samples, 5, fp(1)); !near(got, 0.49) {
+		t.Fatalf("latest multiplier fallback got %v", got)
 	}
 }
 
@@ -205,5 +238,17 @@ func TestLedgerSampleUnchanged(t *testing.T) {
 	missing.Multiplier = nil
 	if ledgerSampleUnchanged(base, missing) {
 		t.Fatal("一侧缺值应视为已变化")
+	}
+}
+
+func TestLedgerConsecutiveFailureCount(t *testing.T) {
+	if got := ledgerConsecutiveFailureCount([]string{ledgerKindFailure, ledgerKindFailure, ledgerKindKey, ledgerKindFailure}); got != 2 {
+		t.Fatalf("success sample should end the streak, got %d", got)
+	}
+	if got := ledgerConsecutiveFailureCount([]string{ledgerKindFailure, ledgerKindFailure}); got != 2 {
+		t.Fatalf("each recorded failure should count once, got %d", got)
+	}
+	if got := ledgerConsecutiveFailureCount([]string{ledgerKindKey, ledgerKindFailure}); got != 0 {
+		t.Fatalf("latest success should clear the failure streak, got %d", got)
 	}
 }

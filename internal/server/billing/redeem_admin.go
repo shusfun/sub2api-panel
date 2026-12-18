@@ -1,10 +1,13 @@
 package billing
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"sub2api-panel/internal/platform"
@@ -51,6 +54,14 @@ type adminRedeemCodeView struct {
 	ValidityDays int     `json:"validity_days,omitempty"`
 }
 
+func maskRedeemCode(raw string) string {
+	runes := []rune(strings.TrimSpace(raw))
+	if len(runes) > 8 {
+		return "••••••••" + string(runes[len(runes)-4:])
+	}
+	return "••••••••"
+}
+
 func projectAdminRedeemCode(row adminRedeemCodeWire) (adminRedeemCodeView, error) {
 	if row.ID < 1 || row.Type == "" {
 		return adminRedeemCodeView{}, platform.Fail(502, "invalid_upstream")
@@ -72,11 +83,18 @@ func projectAdminRedeemCode(row adminRedeemCodeWire) (adminRedeemCodeView, error
 		groupName = row.Group.Name
 	}
 	return adminRedeemCodeView{
-		ID: row.ID, Code: row.Code, Type: row.Type, Value: row.Value,
+		ID: row.ID, Code: maskRedeemCode(row.Code), Type: row.Type, Value: row.Value,
 		Status: row.Status, UsedBy: row.UsedBy, UsedEmail: email, UsedAt: row.UsedAt,
 		CreatedAt: row.CreatedAt, ExpiresAt: row.ExpiresAt, Notes: row.Notes,
 		GroupID: row.GroupID, GroupName: groupName, ValidityDays: row.ValidityDays,
 	}, nil
+}
+
+type redeemCodeStatsView struct {
+	Total   int64 `json:"total_codes"`
+	Active  int64 `json:"active_codes"`
+	Used    int64 `json:"used_codes"`
+	Expired int64 `json:"expired_codes"`
 }
 
 type createdRedeemCodeView struct {
@@ -110,14 +128,66 @@ func (h *handler) listAdminRedeemCodes(w http.ResponseWriter, r *http.Request, a
 	return platform.Send(w, 200, rows, err)
 }
 
+func (h *handler) countRedeemCodes(ctx context.Context, token, status string) (int64, error) {
+	query := url.Values{"page": {"1"}, "page_size": {"1"}}
+	if status != "" {
+		query.Set("status", status)
+	}
+	res, err := platform.Upstream[struct {
+		Total *int64 `json:"total"`
+	}](ctx, h.s.Upstream, "GET", "/admin/redeem-codes?"+query.Encode(), token, "", "", nil)
+	if err != nil {
+		return 0, err
+	}
+	if res.Total == nil || *res.Total < 0 {
+		return 0, platform.Fail(502, "invalid_upstream")
+	}
+	return *res.Total, nil
+}
+
 func (h *handler) adminRedeemCodeStats(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	stats, err := platform.Upstream[struct {
-		Total   int64 `json:"total_codes"`
-		Active  int64 `json:"active_codes"`
-		Used    int64 `json:"used_codes"`
-		Expired int64 `json:"expired_codes"`
-	}](r.Context(), h.s.Upstream, "GET", "/admin/redeem-codes/stats", a.Tokens.Access, "", "", nil)
-	return platform.Send(w, 200, stats, err)
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+
+	var stats redeemCodeStatsView
+	// 官方 /admin/redeem-codes/stats 为恒零模拟接口，改为受控分页汇总；官方有效未使用状态为 unused。
+	targets := []struct {
+		status string
+		dest   *int64
+	}{
+		{"", &stats.Total},
+		{"unused", &stats.Active},
+		{"used", &stats.Used},
+		{"expired", &stats.Expired},
+	}
+
+	var (
+		wg       sync.WaitGroup
+		errMu    sync.Mutex
+		firstErr error
+	)
+	for _, target := range targets {
+		wg.Add(1)
+		go func(status string, dest *int64) {
+			defer wg.Done()
+			count, err := h.countRedeemCodes(ctx, a.Tokens.Access, status)
+			if err != nil {
+				errMu.Lock()
+				if firstErr == nil {
+					firstErr = err
+					cancel()
+				}
+				errMu.Unlock()
+				return
+			}
+			*dest = count
+		}(target.status, target.dest)
+	}
+	wg.Wait()
+	if firstErr != nil {
+		return firstErr
+	}
+	return platform.Send(w, 200, stats, nil)
 }
 
 func validRedeemType(kind string) bool {

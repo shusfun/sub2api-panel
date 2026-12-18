@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"net/http"
 	"time"
 
@@ -16,12 +17,15 @@ import (
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
+	officialent "sub2api-panel/official"
+	"sub2api-panel/official/usagelog"
 )
 
 // 账本接口：路由、汇总、单账号序列与设置。事件与告警接口见 ledger_alert_handlers.go。
 // 响应结构只用 ledger_types.go 里定死的白名单类型。
 
 func (h *handler) registerLedgerRoutes(mux *http.ServeMux) {
+	h.s.Route(mux, "GET /api/admin/billing/profit", true, h.ledgerProfit)
 	h.s.Route(mux, "GET /api/admin/ledger/summary", true, h.ledgerSummary)
 	h.s.Route(mux, "GET /api/admin/ledger/accounts/{id}", true, h.ledgerAccountSeries)
 	h.s.Route(mux, "POST /api/admin/ledger/accounts/{id}/events", true, h.ledgerEventCreate)
@@ -45,15 +49,17 @@ func (h *handler) ledgerDB() (*ent.Client, error) {
 }
 
 type ledgerCtx struct {
-	db       *ent.Client
-	loc      *time.Location
-	now      time.Time
-	settings LedgerSettings
-	official bool
+	db               *ent.Client
+	loc              *time.Location
+	now              time.Time
+	settings         LedgerSettings
+	official         bool
+	officialDB       *officialent.Client
+	localMultipliers map[int64]*float64
 }
 
 func (h *handler) newLedgerCtx(ctx context.Context, db *ent.Client) ledgerCtx {
-	return ledgerCtx{db: db, loc: h.s.UsageZone(), now: time.Now(), settings: LoadLedgerSettings(ctx, db), official: h.s.OfficialDB != nil}
+	return ledgerCtx{db: db, loc: h.s.UsageZone(), now: time.Now(), settings: LoadLedgerSettings(ctx, db), official: h.s.OfficialDB != nil, officialDB: h.s.OfficialDB}
 }
 
 func ledgerReconcilable(provider string) bool {
@@ -106,9 +112,36 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 		return card, err
 	}
 	if len(samples) > 0 {
-		card.BalanceUSD, card.Multiplier = samples[0].BalanceUsd, samples[0].Multiplier
+		card.BalanceUSD = samples[0].BalanceUsd
 		if len(samples) > 1 && ledgerMultiplierChanged(samples[1].Multiplier, samples[0].Multiplier) {
 			card.PreviousMultiplier = samples[1].Multiplier
+		}
+	}
+	latestMultiplier, err := lc.db.LedgerSample.Query().Where(ledgersample.AccountIDEQ(acct.AccountID), ledgersample.MultiplierNotNil(), ledgersample.KindNEQ(ledgerKindFailure)).
+		Order(ent.Desc(ledgersample.FieldLastSeen), ent.Desc(ledgersample.FieldID)).First(ctx)
+	if err != nil && !ent.IsNotFound(err) {
+		return card, err
+	}
+	if latestMultiplier != nil {
+		card.Multiplier = latestMultiplier.Multiplier
+	}
+	if lc.officialDB != nil {
+		local := lc.localMultipliers[acct.AccountID]
+		if lc.localMultipliers == nil {
+			latest, err := lc.officialDB.UsageLog.Query().Where(usagelog.AccountIDEQ(acct.AccountID), usagelog.AccountRateMultiplierNotNil()).
+				Order(ent.Desc(usagelog.FieldCreatedAt), ent.Desc(usagelog.FieldID)).First(ctx)
+			if err != nil && !officialent.IsNotFound(err) {
+				return card, err
+			}
+			if latest != nil {
+				local = latest.AccountRateMultiplier
+			}
+		}
+		if local != nil {
+			card.LocalMultiplier = local
+			if card.Multiplier != nil {
+				card.MultiplierMismatch = math.Abs(*card.Multiplier-*local) > 1e-9
+			}
 		}
 	}
 	today, err := ledgerTodayOf(ctx, lc.db, acct.AccountID, lc.now, lc.loc)
@@ -167,6 +200,10 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 	open := map[int64][]*ent.LedgerAlert{}
 	for _, row := range openRows {
 		open[row.AccountID] = append(open[row.AccountID], row)
+	}
+	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, h.s.OfficialDB, accounts)
+	if err != nil {
+		return err
 	}
 	view := LedgerSummaryView{ShowProfit: lc.settings.ShowProfit, Accounts: make([]LedgerAccountCard, 0, len(accounts))}
 	var revenue, profit float64
@@ -238,6 +275,10 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	tracked := acct != nil
 	if !tracked {
 		acct = &ent.LedgerAccount{AccountID: id}
+	}
+	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, h.s.OfficialDB, []*ent.LedgerAccount{acct})
+	if err != nil {
+		return err
 	}
 	q := r.URL.Query()
 	gran := q.Get("granularity")
@@ -336,6 +377,7 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 		view.Connection.BaseURL = config.BaseURL
 		view.Connection.APIKeyConfigured = config.Key != ""
 		view.Connection.AccessTokenConfigured = config.AccessToken != ""
+		view.Connection.APIKeyFromAccount = false
 	}
 	return platform.Send(w, 200, view, nil)
 }
@@ -346,7 +388,7 @@ func validLedgerSettings(s LedgerSettings) bool {
 		s.RunwayHours >= 0 && s.RunwayHours <= 8760 &&
 		s.FailureThreshold >= 1 && s.FailureThreshold <= 100 &&
 		s.HourRetentionDays >= 7 && s.HourRetentionDays <= 3650 &&
-		s.SampleRetentionDays >= 1 && s.SampleRetentionDays <= 365
+		s.SampleRetentionDays >= 1 && s.SampleRetentionDays <= 365 && validExcludedSelfUserIDs(s.ExcludedSelfUserIDs)
 }
 
 func (h *handler) ledgerSettingsGet(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -369,6 +411,7 @@ func (h *handler) ledgerSettingsPut(w http.ResponseWriter, r *http.Request, a co
 	if !validLedgerSettings(input) {
 		return platform.Fail(400, "invalid_input")
 	}
+	input.ExcludedSelfUserIDs = uniqueLedgerUserIDs(input.ExcludedSelfUserIDs)
 	raw, err := json.Marshal(input)
 	if err != nil {
 		return err

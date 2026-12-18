@@ -18,7 +18,7 @@ import (
 	"sub2api-panel/official/usagelog"
 )
 
-// 小时汇总、日汇总与过期清理。规则见 docs/decisions/0008-上游账本对账与站内告警.md。
+// 小时汇总、日汇总与过期清理。规则见 docs/decisions/0010-上游账本倍率折算、经营净毛利口径与高密度终态.md。
 
 const (
 	LedgerSettingsKey       = "ledger_settings"
@@ -40,7 +40,7 @@ func LoadLedgerSettings(ctx context.Context, db *ent.Client) LedgerSettings {
 		return settings
 	}
 	loaded := settings
-	if json.Unmarshal([]byte(row.Value), &loaded) != nil || loaded.HourRetentionDays < 1 || loaded.SampleRetentionDays < 1 {
+	if json.Unmarshal([]byte(row.Value), &loaded) != nil || loaded.HourRetentionDays < 1 || loaded.SampleRetentionDays < 1 || !validExcludedSelfUserIDs(loaded.ExcludedSelfUserIDs) {
 		return settings
 	}
 	return loaded
@@ -78,6 +78,20 @@ type ledgerHourAgg struct {
 	revenue  float64
 	expBal   float64
 	expSub   float64
+}
+
+func ledgerEffectiveMultiplier(samples []*ent.LedgerSample, bucketEnd int64) *float64 {
+	for i := len(samples) - 1; i >= 0; i-- {
+		if samples[i].LastSeen <= bucketEnd && samples[i].Multiplier != nil {
+			return samples[i].Multiplier
+		}
+	}
+	for i := len(samples) - 1; i >= 0; i-- {
+		if samples[i].Multiplier != nil {
+			return samples[i].Multiplier
+		}
+	}
+	return nil
 }
 
 func ledgerHourStart(t time.Time, loc *time.Location) int64 {
@@ -129,6 +143,25 @@ func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, lo
 		Scan(ctx, &rows); err != nil {
 		return err
 	}
+	accountIDs := make([]int64, 0)
+	seenAccounts := map[int64]bool{}
+	for _, row := range rows {
+		if row.AccountID > 0 && !seenAccounts[row.AccountID] {
+			seenAccounts[row.AccountID] = true
+			accountIDs = append(accountIDs, row.AccountID)
+		}
+	}
+	sampleRows, err := s.Database.LedgerSample.Query().Where(ledgersample.AccountIDIn(accountIDs...)).
+		Order(ent.Asc(ledgersample.FieldLastSeen), ent.Asc(ledgersample.FieldID)).All(ctx)
+	if err != nil {
+		return err
+	}
+	samplesByAccount := make(map[int64][]*ent.LedgerSample, len(accountIDs))
+	for _, sample := range sampleRows {
+		if sample.Kind != ledgerKindFailure {
+			samplesByAccount[sample.AccountID] = append(samplesByAccount[sample.AccountID], sample)
+		}
+	}
 	agg := map[int64]map[int64]*ledgerHourAgg{}
 	for _, r := range rows {
 		buckets := agg[r.AccountID]
@@ -147,15 +180,12 @@ func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, lo
 		if r.AccountStatsCost != nil {
 			cost = *r.AccountStatsCost
 		}
-		multiplier := 1.0
-		if r.AccountRateMultiplier != nil {
-			multiplier = *r.AccountRateMultiplier
-		}
+		effectiveCost := ledgerExpectedCost(cost, samplesByAccount[r.AccountID], b+ledgerHourSeconds-1, r.AccountRateMultiplier)
 		if r.BillingType == 0 {
 			cell.revenue += r.ActualCost
-			cell.expBal += cost * multiplier
+			cell.expBal += effectiveCost
 		} else {
-			cell.expSub += cost * multiplier
+			cell.expSub += effectiveCost
 		}
 	}
 	now := time.Now().Unix()

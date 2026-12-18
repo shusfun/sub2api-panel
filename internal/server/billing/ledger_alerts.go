@@ -14,7 +14,7 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-// 告警求值、开启与恢复，以及推断充值事件。规则见 docs/decisions/0008-上游账本对账与站内告警.md。
+// 告警求值、开启与恢复，以及推断充值事件。规则见 docs/decisions/0010-上游账本倍率折算、经营净毛利口径与高密度终态.md。
 
 const (
 	ledgerAlertOpen      = "open"
@@ -92,16 +92,47 @@ func ledgerTodayOf(ctx context.Context, db *ent.Client, accountID int64, now tim
 }
 
 func ledgerRecentHourlySpend(ctx context.Context, db *ent.Client, accountID int64, now time.Time, loc *time.Location) (float64, error) {
-	since := ledgerHourStart(now.Add(-ledgerRunwayWindowHr*time.Hour), loc)
-	rows, err := db.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketGTE(since)).All(ctx)
+	since24 := ledgerHourStart(now.Add(-24*time.Hour), loc)
+	rows24, err := db.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketGTE(since24)).All(ctx)
 	if err != nil {
 		return 0, err
 	}
-	var sum float64
-	for _, r := range rows {
-		sum += r.ExpectedBalanceCostUsd + r.ExpectedSubscriptionCostUsd
+	if actual, count := ledgerAverageActual(rows24); count >= 24 {
+		return actual, nil
 	}
-	return sum / ledgerRunwayWindowHr, nil
+	since6 := ledgerHourStart(now.Add(-ledgerRunwayWindowHr*time.Hour), loc)
+	rows6 := make([]*ent.LedgerHour, 0, ledgerRunwayWindowHr)
+	for _, row := range rows24 {
+		if row.Bucket >= since6 {
+			rows6 = append(rows6, row)
+		}
+	}
+	if actual, count := ledgerAverageActual(rows6); count > 0 {
+		return actual, nil
+	}
+	var sum float64
+	for _, row := range rows24 {
+		sum += row.ExpectedBalanceCostUsd + row.ExpectedSubscriptionCostUsd
+	}
+	if len(rows24) == 0 {
+		return 0, nil
+	}
+	return sum / float64(len(rows24)), nil
+}
+
+func ledgerAverageActual(rows []*ent.LedgerHour) (float64, int) {
+	var sum float64
+	count := 0
+	for _, row := range rows {
+		if row.ActualCostUsd != nil {
+			sum += *row.ActualCostUsd
+			count++
+		}
+	}
+	if count == 0 {
+		return 0, 0
+	}
+	return sum / float64(count), count
 }
 
 // ledgerConsecutiveFailures 统计最近连续的 failure 样本数。
@@ -111,14 +142,22 @@ func ledgerConsecutiveFailures(ctx context.Context, db *ent.Client, accountID in
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for _, r := range rows {
-		if r.Kind != ledgerKindFailure {
+	kinds := make([]string, 0, len(rows))
+	for _, row := range rows {
+		kinds = append(kinds, row.Kind)
+	}
+	return ledgerConsecutiveFailureCount(kinds), nil
+}
+
+func ledgerConsecutiveFailureCount(kinds []string) int {
+	count := 0
+	for _, kind := range kinds {
+		if kind != ledgerKindFailure {
 			break
 		}
-		n++
+		count++
 	}
-	return n, nil
+	return count
 }
 
 // EvaluateLedgerAccount 对一个账号求值全部告警，并在需要时写入推断充值事件。

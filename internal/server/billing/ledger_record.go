@@ -174,8 +174,7 @@ func ledgerCurrency(view core.AccountBalanceView) string {
 	return view.Currency
 }
 
-// RecordLedgerFailure 是采样失败回调：写一条 failure 样本，连续失败次数由告警求值按最近样本统计。
-// 连续失败期间同一钱包只保留一行，只刷新 last_seen。
+// RecordLedgerFailure 每次失败采样写一条 failure 样本，告警求值据此精确统计最近连续失败次数。
 func RecordLedgerFailure(ctx context.Context, s *core.Server, accountID int64, config core.BalanceConfig) error {
 	if s == nil || s.Database == nil {
 		return nil

@@ -19,6 +19,7 @@ type LedgerCardSummary struct {
 	RunwayHours        *float64           `json:"runway_hours"`
 	Multiplier         *float64           `json:"multiplier"`
 	LocalMultiplier    *float64           `json:"local_multiplier"`
+	MultiplierMismatch bool               `json:"multiplier_mismatch"`
 	PreviousMultiplier *float64           `json:"previous_multiplier"`
 	ActualTodayUSD     *float64           `json:"actual_today_usd"`
 	ExpectedTodayUSD   float64            `json:"expected_today_usd"`

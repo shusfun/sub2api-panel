@@ -226,12 +226,25 @@ func (h *handler) ledgerAlertList(w http.ResponseWriter, r *http.Request, a core
 			names[acct.AccountID] = acct.Name
 		}
 	}
+	wallets, err := db.LedgerWallet.Query().All(ctx)
+	if err != nil {
+		return err
+	}
+	walletOrigins := make(map[int64]string, len(wallets))
+	for _, wallet := range wallets {
+		walletOrigins[int64(wallet.ID)] = wallet.Origin
+	}
 	view := LedgerAlertListView{Items: make([]LedgerAlertView, 0, len(rows)), Total: total}
 	for _, row := range rows {
 		accountID := row.AccountID
 		name := names[accountID]
 		if name == "" {
-			name = fmt.Sprintf("账号 #%d", accountID)
+			if row.WalletID != nil && *row.WalletID > 0 {
+				name = walletOrigins[*row.WalletID]
+			}
+			if name == "" {
+				name = fmt.Sprintf("账号 #%d", accountID)
+			}
 		}
 		item := LedgerAlertView{
 			ID: int64(row.ID), AccountID: &accountID, AccountName: name, Kind: row.Kind, Severity: row.Severity,

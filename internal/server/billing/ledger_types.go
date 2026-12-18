@@ -116,6 +116,7 @@ type LedgerSettings struct {
 	FailureThreshold    int     `json:"failure_threshold"`
 	HourRetentionDays   int     `json:"hour_retention_days"`
 	SampleRetentionDays int     `json:"sample_retention_days"`
+	ExcludedSelfUserIDs []int64 `json:"excluded_self_user_ids"`
 }
 
 // DefaultLedgerSettings 是 ledger_settings 键缺失时的默认值。

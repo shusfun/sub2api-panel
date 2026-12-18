@@ -115,8 +115,9 @@ type promoUsage struct {
 }
 
 func MaskRedeemCode(raw string) string {
-	if len(raw) > 8 {
-		return "••••••••" + raw[len(raw)-4:]
+	runes := []rune(strings.TrimSpace(raw))
+	if len(runes) > 8 {
+		return "••••••••" + string(runes[len(runes)-4:])
 	}
 	return "••••••••"
 }
@@ -242,7 +243,7 @@ func (h *handler) adminPromoCodes(w http.ResponseWriter, r *http.Request, a core
 	}
 	rows, err := core.QueryPage(r.Context(), h.s.Upstream, a.Tokens.Access, "/admin/promo-codes", page, query,
 		func(row promoWire) (promoListRow, error) {
-			return promoListRow{row.promoSummary, row.Code}, platform.RequiredID(row.ID)
+			return promoListRow{row.promoSummary, MaskRedeemCode(row.Code)}, platform.RequiredID(row.ID)
 		})
 	return platform.Send(w, http.StatusOK, rows, err)
 }

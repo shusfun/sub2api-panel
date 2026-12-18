@@ -24,7 +24,7 @@
 
 ## 首次安装 Linux systemd
 
-需要 Linux amd64/arm64、systemd、Caddy、与数据库版本匹配的 PostgreSQL 客户端，以及支持 `gh release verify-asset` 的 GitHub CLI。部署前校验对应平台压缩包的发布证明及 SHA-256。首次安装和替换更新执行器使用同一个已验证的面板构建。执行器独立安装，常规面板更新只切换应用目录。
+需要 Linux amd64/arm64、systemd、Caddy 以及与数据库版本匹配的 PostgreSQL 客户端。发布包与更新校验由面板纯 Go 校验 GitHub Release Sigstore 发布证明（Release Attestation）及 SHA-256，不依赖本机安装 `gh` CLI 或外部令牌。首次安装和替换更新执行器使用同一个已验证的面板构建。执行器独立安装，常规面板更新只切换应用目录。
 
 1. 创建系统组 `panel-update-client` 和独立系统用户/组 `panel-serve`、`panel-issuer`、`panel-migrate`。更新 socket 归 `root:panel-update-client`，只有 `serve` 才通过 unit 加入该组。将 `deploy/systemd/` 中的 unit 以 0644 安装到 `/etc/systemd/system/`。文件和应用目录由 root 拥有，应用用户具备读取和执行权限。
 2. 把同一安装包中的 `sub2api-panel` 和 `postgres-grants.sql` 安装到 `/opt/sub2api-panel/releases/<产品版本>/`，让相对符号链接 `current` 和 `pending` 指向 `releases/<产品版本>`。后续迁移使用目标版本自带的授权文件。将执行器二进制安装为 `/opt/sub2api-panel/executor/sub2api-panel`。创建面板数据目录 `/var/lib/sub2api-panel`，所有者为 `panel-serve`。维护标记目录 `/var/lib/sub2api-panel-maintenance` 设为 root 拥有、0755。已有 RC 实例先备份数据库及当前部署配置，并在换服务管理方式前停止旧面板的两个进程。初始化后，两进程使用同一面板数据库。
@@ -34,7 +34,7 @@
 | --- | --- |
 | `serve.env` | README 的 `serve` 变量。使用 `panel_serve` 连接，`PANEL_DATA_DIR=/var/lib/sub2api-panel` |
 | `issuer.env` | README 的 `issuer` 变量。使用 `panel_issuer` 连接，官方管理 Key 只在本文件 |
-| `updater.env` | 与两个应用服务相同的 `PANEL_ADDR`、`PANEL_ISSUER_ADDR`。生产默认 `PANEL_UPDATE_CHANNEL=stable`，预发布可设 `rc`。按 GitHub CLI 要求提供仅有仓库读取权限的 `GH_TOKEN` |
+| `updater.env` | 与两个应用服务相同的 `PANEL_ADDR`、`PANEL_ISSUER_ADDR` 与 `PANEL_UPDATE_SOCKET`。生产默认 `PANEL_UPDATE_CHANNEL=stable`，预发布可设 `rc`（校验发布产物不依赖 `GH_TOKEN`） |
 | `migrate.env` | 同一个迁移角色的 `PANEL_DATABASE_URL` 和供 psql 使用的 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSFILE`，按数据库要求配置 TLS |
 | `backup.env` | 面板库备份角色的 libpq 连接参数。该账号可读整座面板数据库，并能完整导出 schema、数据和对象权限 |
 

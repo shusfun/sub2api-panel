@@ -41,17 +41,22 @@
 
 ## 上游账本依赖的接口与字段
 
-账本对账（见 ADR 0008）依赖下列官方与第三方接口。
+账本对账（见 ADR 0010）依赖下列官方与第三方接口。
 
 - 官方只读库 `usage_logs` 新增读取 `total_cost`、`account_rate_multiplier`、`account_stats_cost`（可空 `NUMERIC(20,10)`，迁移 `101_add_account_stats_pricing.sql`）、`billing_type`、`duration_ms`。未接只读库时，按天退回 `GET /admin/usage/stats`，其次 `GET /admin/accounts/:id/stats`。
 - `GET /v1/usage` 读取 `balance`、`remaining`、`usage.total.actual_cost`、`quota.limit`。
 - `GET /v1/sub2api/billing` 需要 Sub2API v0.1.157 及以上。
-- 账号详情 `GET /admin/accounts/:id` 对 apikey 账号只返回 `has_api_key`，不返回 `api_key`，`base_url` 原样返回。带明文的 `GET /admin/accounts/data` 需要官方二次验证，面板不使用。
+- 账号详情 `GET /admin/accounts/:id` 对 apikey 账号只返回 `has_api_key`，不返回 `api_key`，`base_url` 原样返回。需要读取上游账号密钥以复用账本采样或对账时，仅允许服务端在信任边界内调用 `GET /admin/accounts/data`，明文凭证只在服务端参与校验或加密落库，永不返回给浏览器或写入日志。
 - New API：`GET /api/status`（`quota_per_unit`）、`GET /api/usage/token/`（`data.user_quota.total_available`、`data.total_used`）、`GET /api/user/self`（`quota`、`used_quota`，访问令牌加 `New-Api-User` 头）、`GET /api/log/self`。令牌页路径为 `/keys`，依据其前端 `_authenticated/keys` 路由目录推断，未读到路由声明本身。
 - One API：`GET /api/status`、`GET /api/user/self`、`GET /api/log/self`，没有 `/api/usage/token`。令牌页路径为 `/token`。
 - Sub2API 令牌页路径为 `/keys`，前端路由声明见 `frontend/src/router/index.ts:207`（`path: '/keys'`，组件 `KeysView.vue`）。
 - 未接官方只读库时的按天退回：选用 `GET /admin/accounts/:id/stats?days=N`（N 取 1 到 90，默认 30），返回 `history[]`，每项含 `date`、`requests`、`cost`、`actual_cost`（账号口径）、`user_cost`（用户口径）。面板把 `actual_cost` 作为预计花费、`user_cost` 作为本站收入，只在账号序列接口按天请求时用管理员会话补，不落库，上游真实扣费留空，`granularity` 返回 `day`。未选 `GET /admin/usage/stats`：它是全站聚合，只给总额，没有按天明细。后台汇总没有管理员令牌，所以这条退回不进入小时汇总与告警。字段依据 `usagestats.AccountUsageHistory`，未在真实实例上验证。
 - 上述第三方接口来自对 GitHub 源码的调查，未在真实实例上验证，升级时需复核。
+
+## 官方接口已知行为与统计兜底
+
+- `GET /admin/redeem-codes/stats` 与 `GET /admin/groups/:id/stats` 在对齐的官方版本源码中均为固定返回全零的模拟接口（非真实数据库聚合）；面板禁止直接透传这两类统计响应，对应统计改为基于面板 PostgreSQL 账本/记录、官方只读库或显式缺失状态计算。
+- `GET /admin/settings` 返回的 `openai_advanced_scheduler_effective_weight_*` 反映官方配置或内置默认值，不等同于非空运行时动态覆写。
 
 ## 版本切换
 

@@ -4,7 +4,7 @@
 
 ## 构建
 
-需要 Go 1.25、Node.js 22 和 pnpm 10。从仓库根目录运行下列命令。Windows 下将 Go 输出文件命名为 `sub2api-panel.exe`。
+需要 Go 1.26、Node.js 22 和 pnpm 10。从仓库根目录运行下列命令。Windows 下将 Go 输出文件命名为 `sub2api-panel.exe`。
 
 ```sh
 pnpm --dir web install --frozen-lockfile
@@ -12,7 +12,7 @@ pnpm --dir web build
 go build -tags panel_release -o sub2api-panel .
 ```
 
-正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。会话与加密密钥保存在面板进程内存中，重启后重新登录。发码、审计和运行配置统一保存在 PostgreSQL 中。
+正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。配置 `PANEL_REDIS_URL` 时，会话（由 `PANEL_SESSION_SECRET` 或默认 `PANEL_ISSUER_SECRET` 签名加密）与运行态协同状态持久化在 Redis（`sub2api-panel:` 键前缀 + ACL），服务重启后保持登录态；未配置 Redis 时会话回退到面板进程内存中，重启后需重新登录。发码、账本、审计和运行配置统一保存在 PostgreSQL 中。
 
 `sub2api-panel --help` 查看命令，`sub2api-panel version` 查看版本。下载对应平台与架构的发布包后，先对照发布的 `checksums.txt` 验证压缩包。面板的 `update check` 和 `update install` 使用本地 JSON 清单，其字段为 `version`、`os`、`arch` 和候选二进制的 `sha256`。安装命令需要指定现行二进制路径，恢复时使用 `update rollback --target`。更换前停止服务管理器中的面板进程，更换完成后启动。官方实例版本在「设置 → 系统信息」查看和管理。
 
@@ -38,11 +38,14 @@ panel.example.com {
 | `PANEL_UPSTREAM` | 首次启动 | 可选的本机 Sub2API 地址种子，确认后写入 runtime 配置 |
 | `PANEL_ISSUER_ADDR` | 两个进程 | `127.0.0.1:8742` |
 | `PANEL_ISSUER_SECRET` | 两个进程 | 两个进程共享的随机通信密钥，可用 `openssl rand -hex 32` 生成 |
+| `PANEL_SESSION_SECRET` | `serve` | 可选。会话加密/签名密钥（至少 32 字符）；未设置时复用 `PANEL_ISSUER_SECRET` |
+| `PANEL_REDIS_URL` | `serve` | 可选。Redis 连接串（配合 `sub2api-panel:` 键前缀与 ACL），持久化会话、巡检锁与 SSE Pub/Sub；未设置时仅内存保存会话 |
 | `PANEL_UPSTREAM_ADMIN_KEY` | `issuer` | 为发码进程单独签发的官方管理密钥 |
 | `PANEL_ADDR` | `serve` | `127.0.0.1:8741` |
 | `PANEL_ORIGIN` | `serve` | `https://panel.example.com`，与浏览器看到的源完全一致 |
 | `PANEL_OFFICIAL_ORIGIN` | `serve` | `https://api.example.com`，官方注册和购买所在站点 |
 | `PANEL_WEB_DIST` | `serve` | 调试构建的外置前端目录，例如 `/opt/sub2api-panel/web/dist` |
+| `PANEL_UPDATE_SOCKET` | `serve` | 可选。独立更新执行器 UNIX socket 路径，例如 `/run/sub2api-panel-updater.sock` |
 | `PANEL_OFFICIAL_DATABASE_URL` | `serve` | 可选。官方 Sub2API 数据库的只读连接，用于上游账号当日扣费/成败统计及智能巡检的滑动窗口去重活跃用户聚合；未配置时自动回退官方接口 |
 | `PANEL_USAGE_TIMEZONE` | `serve` | 用量日期和趋势使用的 IANA 时区，与官方 Sub2API 的 `timezone` 保持一致，默认 `Asia/Shanghai` |
 | `PANEL_DATA_DIR` | `serve` | 可选。插件受控配置（`managed/*.toml`）、外部插件包与模型指纹缓存目录，默认 `./data` |
@@ -84,10 +87,13 @@ panel.example.com {
 
 ## Windows 本地预览
 
-构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游和 `PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL。预览账号为 `admin@example.test`、`user@example.test` 和 `other@example.test`，测试密码均为 `fixture-password`，主管理员的验证码为 `123456`。
+构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游、`PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL，以及可选的 `PANEL_TEST_REDIS_URL` 指定的 Redis（搭配 `deploy/test-redis.acl`，开发期常驻容器设为 `restart: no` 按需启停）。预览账号为 `admin@example.test`、`user@example.test` 和 `other@example.test`，测试密码均为 `fixture-password`，主管理员的验证码为 `123456`。
 
 ```powershell
 $env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'
+# 示例：复用本机 dev 容器时同步传入 PostgreSQL 与 Redis（ACL 见 deploy/test-redis.acl）
+# $env:PANEL_TEST_DATABASE_URL = 'postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable'
+# $env:PANEL_TEST_REDIS_URL = 'redis://panel:panel-dev-only@127.0.0.1:28744/0'
 go test -run '^TestBrowserFixture$' -v -timeout 0
 ```
 

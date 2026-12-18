@@ -106,6 +106,16 @@ export const accountStatsSummary = z.object({
   summary: z.object({total_requests: z.number(), total_tokens: z.number(), total_cost: z.number()}),
 });
 
+export const accountModelDriftSchema = z.object({
+  upstream_count: z.number(),
+  mapped_count: z.number(),
+  matched_count: z.number(),
+  missing_upstream: z.array(z.string()),
+  new_upstream: z.array(z.string()),
+  checked_at: z.string(),
+});
+export type AccountModelDrift = z.infer<typeof accountModelDriftSchema>;
+
 export const channelPricingIntervalSchema = z.object({
   id: z.number().optional(),
   min_tokens: z.number(),

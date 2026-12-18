@@ -60,7 +60,6 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
       return `${item.title} ${hint} ${item.id}`.toLowerCase().includes(q);
     });
   }, [navSearch, sections]);
-  const activeHint = active && "hint" in active && typeof active.hint === "string" ? active.hint : "";
 
   return (
     <div className="settings-layout" data-detail={section ? "" : undefined}>
@@ -86,6 +85,7 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
                 key={item.id}
                 role="button"
                 tabIndex={0}
+                aria-current={isActive ? "page" : undefined}
                 className={`settings-nav-item${isActive ? " is-active" : ""}`}
                 onClick={() => go(item.id)}
                 onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(item.id); } }}
@@ -116,7 +116,6 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
             <div className="settings-header">
               <div className="settings-header-text">
                 <h2 className="settings-title">{active.title}</h2>
-                {activeHint && <p className="settings-hint">{activeHint}</p>}
               </div>
               <InlineStack density="compact" wrap>
                 {dirty && <Badge variant="soft" tone="warn">有未保存改动</Badge>}

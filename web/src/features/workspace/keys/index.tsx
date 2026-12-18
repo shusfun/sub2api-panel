@@ -11,11 +11,10 @@ import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, ErrorLine, FilterBar,
   FilterSlot, Form, InlineStack, Input, Inspector, KpiStrip, MenuItem, MeterBar, MoreActions,
   Overlay, PlanIdentity, PlanSummary, QuickPills, RefreshButton, RemoteTable, RowActions,
-  SearchInput, SecretRevealDialog, Segmented, Select, Status, Switch, WorkspaceContent, WorkspaceStage, toast,
+  SearchInput, SecretRevealDialog, Select, Status, Switch, WorkspaceContent, WorkspaceStage, toast,
   type Column,
 } from "@/ui";
 import {CreateKeyDialog, EditKeyBatch, SubAdminCodeBox} from "./key-dialogs";
-import {KeyCard} from "./key-card";
 import {KeyInspectorForm} from "./key-inspector";
 
 const balanceSchema = z.object({balance: z.number().nullable()});
@@ -28,7 +27,6 @@ type KeyClient = "magpie" | "ccswitch";
 
 export function KeysWorkspace({config, admin, queryString = ""}: {config: Config; admin: boolean; queryString?: string}) {
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [viewMode, setViewMode] = useState<"cards" | "table">("cards");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
@@ -120,6 +118,7 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
     {
       id: "group",
       title: "调用分组",
+      grow: true,
       hideWhenCompact: true,
       render: row => {
         const g = groups?.value?.find(item => item.id === row.group_id);
@@ -198,7 +197,14 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
       render: row => (
         <RowActions>
           <Button
-            size="xs"
+            size="sm"
+            variant="outline"
+            onClick={() => setInspected(row)}
+          >
+            编辑
+          </Button>
+          <Button
+            size="sm"
             variant="ghost"
             onClick={() => navigateTo("usage", {user: admin ? "self" : undefined, key: row.id})}
           >
@@ -296,10 +302,12 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
               refresh();
             })}
           >
-            <InlineStack density="compact" wrap>
-              <Input required maxLength={128} placeholder="输入兑换码充值…" aria-label="兑换码" value={redeemCode} onChange={e => setRedeemCode(e.target.value)} />
-              <Button type="submit" size="sm" variant="outline" busy={redeemAction.busy}><Wallet aria-hidden />兑换</Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setHistoryOpen(true)}>兑换历史</Button>
+            <InlineStack density="compact">
+              <div className="obs-filter-slot">
+                <Input required maxLength={128} placeholder="输入兑换码充值…" aria-label="兑换码" value={redeemCode} onChange={e => setRedeemCode(e.target.value)} />
+              </div>
+              <Button type="submit" variant="outline" busy={redeemAction.busy}><Wallet aria-hidden />兑换</Button>
+              <Button type="button" variant="ghost" onClick={() => setHistoryOpen(true)}>兑换历史</Button>
             </InlineStack>
           </Form>
         </div>
@@ -342,12 +350,6 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
             </Select>
           </FilterSlot>
           <div className="obs-filter-spacer">
-            <Segmented
-              label="密钥视图切换"
-              value={viewMode}
-              options={[["cards", "卡片"], ["table", "表格"]] as const}
-              onChange={setViewMode}
-            />
             {config.affiliate && (
               <Button
                 variant="outline"
@@ -441,30 +443,6 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
               if (updated) setInspected(updated);
             }
           }}
-          renderItems={viewMode === "cards" ? rows => (
-            <WorkspaceContent>
-              <div className="key-card-grid">
-                {rows.map(row => (
-                  <KeyCard
-                    key={row.id}
-                    row={row}
-                    group={groups?.value?.find(item => item.id === row.group_id)}
-                    admin={admin}
-                    toggleBusy={toggleAction.busy}
-                    clientBusy={clientAction.busy}
-                    deletionTrigger={deletionTrigger}
-                    onToggle={checked => void toggleAction.run(async () => {
-                      await api(`/keys/${row.id}`, empty, "PUT", {status: checked ? "active" : "inactive"});
-                      refresh();
-                    })}
-                    onInspect={() => setInspected(row)}
-                    onTransfer={client => void transferKey(row, client)}
-                    onDelete={() => { deleteAction.clearError(); setDeleting(row); }}
-                  />
-                ))}
-              </div>
-            </WorkspaceContent>
-          ) : undefined}
           empty={
             <EmptyState
               title="还没有 API Key"
@@ -536,5 +514,3 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
     </WorkspaceStage>
   );
 }
-
-export {KeysWorkspace as Keys};

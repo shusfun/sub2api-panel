@@ -118,6 +118,7 @@
   align-items: center;
   gap: var(--weir-space-2);
   min-width: 0;
+  overflow: hidden;
   flex: 1 1 auto;
 }
 .weir-stage-header-title {
@@ -148,7 +149,6 @@
 @media (max-width: 767.98px) {
   .swift-stage-main { height: auto; overflow: visible; padding: var(--weir-space-3); }
   .swift-stage-main.swift-stage-flush { padding: 0; }
-  .entity-grid { padding: var(--weir-space-3); }
   .obs-filter-bar, .swift-batch-bar { padding-inline: var(--weir-space-3); }
 }
 
@@ -177,7 +177,7 @@
 .workspace-content-grid[data-divided] { height: auto; overflow: visible; border-block-start: 1px solid var(--weir-line-soft); }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { display: grid; gap: var(--weir-space-2); min-width: 0; }
-.table-relations { max-inline-size: var(--weir-table-identity); }
+.table-relations { max-inline-size: var(--weir-table-identity); overflow: hidden; }
 .table-relations > * { min-inline-size: 0; }
 @container weir-table (max-width: 30rem) {
   .table-label-value { display: grid; justify-items: end; gap: var(--weir-gap-1); }

@@ -2,6 +2,7 @@ import {useMemo, useState} from "react";
 import {z} from "zod";
 import {Plus} from "lucide-react";
 import {api} from "@/lib/http";
+import {enumLabel} from "@/lib/format";
 import {channelRowSchema} from "@/schemas";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -54,7 +55,20 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
       ),
     },
     {id: "rules", title: "自定义价目", align: "number", render: row => `${row.model_pricing.length} 组`},
-    {id: "source", title: "计费模型", render: row => <Badge variant="tag">{row.billing_model_source === "upstream" ? "上游模型" : "请求模型"}</Badge>},
+    {
+      id: "source",
+      title: "计费模型",
+      render: row => {
+        const label = row.billing_model_source === "upstream"
+          ? "上游模型"
+          : row.billing_model_source === "response_model"
+            ? "响应模型"
+            : row.billing_model_source === "requested"
+              ? "请求模型"
+              : enumLabel(row.billing_model_source);
+        return <Badge variant="tag">{label}</Badge>;
+      },
+    },
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
   ];
 
@@ -101,8 +115,8 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
             empty={
               <EmptyState
                 title="没有调价模板"
-                description="不建模板时按分组倍率和官方单价计费。"
-                action={<Button size="sm" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button>}
+                description="未配置时按分组倍率和官方单价计费。"
+                action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button>}
               />
             }
           />

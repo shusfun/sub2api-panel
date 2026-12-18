@@ -2,11 +2,12 @@ import {useId, useState, type ReactNode} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {enumLabel} from "@/lib/format";
 import {empty, passthroughRuleSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
-  RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, toast, type Column,
+  RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, platformLabel, toast, type Column,
 } from "@/ui";
 import {joinNumbers, parseNumbers, validNumbers} from "./rule-helpers";
 
@@ -41,7 +42,14 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
         </span>
       ),
     },
-    {id: "platforms", title: "平台", hideWhenCompact: true, render: row => row.platforms.length ? row.platforms.join(", ") : <span className="muted">全部平台</span>},
+    {
+      id: "platforms",
+      title: "平台",
+      hideWhenCompact: true,
+      render: row => row.platforms.length
+        ? row.platforms.map(p => enumLabel(p, platformLabel(p))).join("、")
+        : <span className="muted">全部平台</span>,
+    },
     {
       id: "result",
       title: "响应处理",
@@ -83,7 +91,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
             label="错误透传规则"
             revision={revision}
             onRowClick={row => setEditing(row)}
-            empty={<EmptyState title="没有错误透传规则" description="未命中任何规则时，上游错误按默认方式处理。" action={<Button size="sm" onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>} />}
+            empty={<EmptyState title="没有错误透传规则" description="未命中任何规则时，上游错误按默认方式处理。" action={<Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>} />}
           />
         </div>
       </WorkspaceStage>
@@ -177,7 +185,7 @@ function RuleDialog({rule, onClose, onSaved}: {rule?: Rule; onClose: () => void;
         </FormGrid>
         <Field label="上游状态码（逗号分隔）"><Input value={codes} placeholder="429, 503" onChange={e => setCodes(e.target.value)} /></Field>
         <Field label="错误关键词"><TagInput value={keywords} onChange={setKeywords} /></Field>
-        <Field label="作用平台（留空为全部）"><TagInput value={platforms} placeholder="如 openai，回车添加" onChange={setPlatforms} /></Field>
+        <Field label="作用平台（留空为全部）"><TagInput value={platforms} placeholder="输入平台标识，回车添加" onChange={setPlatforms} /></Field>
         <Field label="透传上游状态码"><Switch label="透传上游状态码" checked={passCode} onChange={setPassCode} /></Field>
         {!passCode && <Field label="自定义响应状态码"><Input type="number" min="100" max="599" value={responseCode} onChange={e => setResponseCode(e.target.value)} /></Field>}
         <Field label="透传上游错误正文"><Switch label="透传上游错误正文" checked={passBody} onChange={setPassBody} /></Field>

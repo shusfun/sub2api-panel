@@ -1,12 +1,12 @@
 import {type ReactNode} from "react";
 import {ExternalLink} from "lucide-react";
+import {type AccountModelDrift} from "@/schemas";
 import {count, currencyMoney, percent, smartMoney} from "@/lib/format";
 import {
   Badge,
-  EntityLink,
+  Button,
   EntityResult,
   InlineStack,
-  PlanSummary,
   PlatformBadge,
   PlatformDot,
   RowActions,
@@ -20,57 +20,78 @@ import {type AccountRow} from "@/features/pool/shared";
 import {
   accountProblem,
   concurrencyLabel,
+  isQuotaCapable,
   resolveAccountJumpURL,
   type BalanceInfo,
+  type QuotaInfo,
 } from "./account-helpers";
 
 function runwayShort(hours: number | null | undefined) {
   if (hours == null || !Number.isFinite(hours)) return "";
-  if (hours < 48) return `${Math.max(1, Math.round(hours))}h`;
-  return `${Math.round(hours / 24)}天`;
+  if (hours < 48) return `约 ${Math.max(1, Math.round(hours))}h`;
+  return `约 ${Math.round(hours / 24)} 天`;
 }
 
 export function buildAccountColumns({
   results,
+  quotaMap,
   balanceMap,
-  groupsOf,
+  driftMap,
+  openAccount,
   accountRecovery,
+  syncMultiplier,
   scheduleSwitch,
   rowActions,
   rowMore,
 }: {
   results: Record<number, EntityCardResult>;
+  quotaMap: Record<number, QuotaInfo>;
   balanceMap: Record<number, BalanceInfo>;
-  groupsOf: (row: AccountRow) => {id: number; name: string}[];
+  driftMap: Record<number, AccountModelDrift>;
+  openAccount: (id: number, tab?: string) => void;
   accountRecovery: (row: AccountRow) => ReactNode;
+  syncMultiplier: (row: AccountRow, multiplier: number) => ReactNode;
   scheduleSwitch: (row: AccountRow) => ReactNode;
-  rowActions: (row: AccountRow, card?: boolean) => ReactNode;
-  rowMore: (row: AccountRow, card?: boolean) => ReactNode;
+  rowActions: (row: AccountRow) => ReactNode;
+  rowMore: (row: AccountRow) => ReactNode;
 }): Column<AccountRow>[] {
-  const columns: Column<AccountRow>[] = [
+  return [
     {
       id: "name",
-      title: "上游账号",
+      title: "上游站点",
       render: row => {
         const jumpURL = resolveAccountJumpURL(row);
+        const drift = driftMap[row.id];
         return (
           <div>
-            {jumpURL ? (
-              <a
-                className="compact-text acct-table-link"
-                href={jumpURL}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`打开上游控制台：${jumpURL}`}
-                onClick={event => event.stopPropagation()}
-              >
-                <PlatformDot platform={row.platform} />
-                <span className="acct-table-link-text">{row.name}</span>
-                <ExternalLink className="acct-link-icon" aria-hidden />
-              </a>
-            ) : (
-              <strong className="compact-text" title={row.name}><PlatformDot platform={row.platform} />{row.name}</strong>
-            )}
+            <InlineStack density="compact">
+              {jumpURL ? (
+                <a
+                  className="compact-text acct-table-link"
+                  href={jumpURL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title={`打开上游控制台：${jumpURL}`}
+                  onClick={event => event.stopPropagation()}
+                >
+                  <PlatformDot platform={row.platform} />
+                  <span className="acct-table-link-text">{row.name}</span>
+                  <ExternalLink className="acct-link-icon" aria-hidden />
+                </a>
+              ) : (
+                <strong className="compact-text" title={row.name}><PlatformDot platform={row.platform} />{row.name}</strong>
+              )}
+              {drift && drift.missing_upstream.length > 0 && (
+                <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); openAccount(row.id, "config"); }}>
+                  <Badge variant="soft" tone="bad">下线 {drift.missing_upstream.length}</Badge>
+                </Button>
+              )}
+              {drift && drift.missing_upstream.length === 0 && drift.new_upstream.length > 0 && (
+                <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); openAccount(row.id, "config"); }}>
+                  <Badge variant="soft" tone="ok">新模型 +{drift.new_upstream.length}</Badge>
+                </Button>
+              )}
+            </InlineStack>
             {(results[row.id] || row.notes) && <EntityResult result={results[row.id]} fallback={row.notes} />}
           </div>
         );
@@ -78,77 +99,10 @@ export function buildAccountColumns({
     },
     {
       id: "platform",
-      title: "平台与接入",
+      title: "平台",
       hideWhenCompact: true,
       render: row => <PlatformBadge platform={row.platform} type={row.type} />,
     },
-    {
-      id: "relations",
-      title: "分组",
-      hideWhenNarrow: true,
-      render: row => (
-        <InlineStack density="compact" className="table-relations" onClick={event => event.stopPropagation()}>
-          <PlanSummary label="分组" empty="未绑组" items={groupsOf(row)} />
-          {row.proxy_id ? <EntityLink kind="proxy" id={row.proxy_id} label={row.proxy_name || `代理 #${row.proxy_id}`} /> : null}
-        </InlineStack>
-      ),
-    },
-    {
-      id: "today",
-      title: "今日用量",
-      hideWhenNarrow: true,
-      align: "number",
-      render: row =>
-        row.today_cost === undefined ? (
-          <span className="muted">—</span>
-        ) : (
-          <span className="weir-digits">
-            {count.format(row.today_requests ?? 0)} 次 · {smartMoney(row.today_cost)}
-          </span>
-        ),
-    },
-    {
-      id: "balance",
-      title: "余额 / 对账",
-      hideWhenNarrow: true,
-      align: "number",
-      render: row => {
-        const ledger = row.ledger;
-        const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
-        const value = ledger?.balance_usd ?? (bal && bal.kind !== "subscription" ? bal.balance : null);
-        const currency = ledger?.balance_usd != null ? "USD" : bal?.currency ?? "USD";
-        const runway = runwayShort(ledger?.runway_hours);
-        const dev = ledger?.reconcile ? ledger.deviation_pct : null;
-        if (value == null && !ledger?.reconcile) return <span className="muted">—</span>;
-        return (
-          <span className="weir-digits" data-stale={ledger?.stale || bal?.stale || undefined}>
-            {value != null ? (
-              <>{currencyMoney(value, currency)}{runway && <span className="muted"> · {runway}</span>}</>
-            ) : (
-              <>{ledger?.actual_today_usd != null ? smartMoney(ledger.actual_today_usd) : "未知"}</>
-            )}
-            {dev != null && (
-              <> <Badge variant="soft" tone={Math.abs(dev) >= 10 ? "bad" : "neutral"}>{(dev > 0 ? "+" : "") + dev.toFixed(0)}%</Badge></>
-            )}
-          </span>
-        );
-      },
-    },
-    {
-      id: "watermark",
-      title: "配额",
-      hideWhenNarrow: true,
-      align: "number",
-      render: row =>
-        row.five_hours_used === null && row.week_used === null ? (
-          <span className="muted">—</span>
-        ) : (
-          <span className="weir-digits">
-            {percent(row.five_hours_used)} / {percent(row.week_used)}
-          </span>
-        ),
-    },
-    {id: "conc", title: "并发", align: "number", render: row => <span className="weir-digits">{concurrencyLabel(row)}</span>},
     {
       id: "status",
       title: "状态",
@@ -162,6 +116,8 @@ export function buildAccountColumns({
                 <Badge variant="soft" tone={problem.tone}>{problem.label}</Badge>
                 <SecondaryTableAction>{accountRecovery(row)}</SecondaryTableAction>
               </>
+            ) : !row.schedulable ? (
+              <Status value="suspended" label="已停调度" />
             ) : (
               <Status value={row.status} />
             )}
@@ -170,8 +126,106 @@ export function buildAccountColumns({
         );
       },
     },
-    {id: "sched", title: "调度", align: "center", hideWhenNarrow: true, render: row => <span onClick={event => event.stopPropagation()}>{scheduleSwitch(row)}</span>},
-    {id: "ops", title: "", align: "end", render: row => <RowActions>{rowActions(row)}{rowMore(row)}</RowActions>},
+    {
+      id: "balance",
+      title: "上游余额 / 可撑",
+      hideWhenNarrow: true,
+      align: "number",
+      render: row => {
+        const ledger = row.ledger;
+        const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
+        const walletBalance = ledger?.balance_usd ?? (bal && bal.kind !== "subscription" ? bal.balance : null);
+        const currency = ledger?.balance_usd != null ? "USD" : bal?.currency ?? "USD";
+        const runway = runwayShort(ledger?.runway_hours);
+        if (walletBalance != null) {
+          return (
+            <span className="weir-digits" data-stale={ledger?.stale || bal?.stale || undefined}>
+              {currencyMoney(walletBalance, currency)}
+              {runway && <span className="muted"> · {runway}</span>}
+            </span>
+          );
+        }
+        if (row.type === "apikey" && !ledger?.provider) {
+          return (
+            <Button size="xs" variant="outline" onClick={event => { event.stopPropagation(); openAccount(row.id, "ledger"); }}>
+              未接入 · 一键接入
+            </Button>
+          );
+        }
+        const quota = quotaMap[row.id];
+        if (isQuotaCapable(row, quota)) {
+          const fiveH = quota?.five_hours?.percent_used ?? row.five_hours_used;
+          const week = quota?.week?.percent_used ?? row.week_used;
+          if (fiveH !== null || week !== null) {
+            return <span className="weir-digits">{percent(fiveH)} / {percent(week)}</span>;
+          }
+        }
+        return <span className="muted">—</span>;
+      },
+    },
+    {
+      id: "today",
+      title: "今日成本 / 偏差",
+      hideWhenNarrow: true,
+      align: "number",
+      render: row => {
+        const ledger = row.ledger;
+        const dev = ledger?.reconcile ? ledger.deviation_pct : null;
+        if (row.today_cost === undefined && dev == null) return <span className="muted">—</span>;
+        return (
+          <InlineStack density="compact">
+            <span className="weir-digits">
+              {row.today_requests != null ? `${count.format(row.today_requests)}次 · ` : ""}
+              {smartMoney(row.today_cost)}
+            </span>
+            {dev != null && (
+              <Badge variant="soft" tone={Math.abs(dev) >= 10 ? "bad" : "neutral"}>
+                {(dev > 0 ? "+" : "") + dev.toFixed(0)}%
+              </Badge>
+            )}
+          </InlineStack>
+        );
+      },
+    },
+    {
+      id: "conc",
+      title: "并发",
+      align: "number",
+      render: row => <span className="weir-digits">{concurrencyLabel(row)}</span>,
+    },
+    {
+      id: "priority_rate",
+      title: "优先级 / 倍率",
+      hideWhenNarrow: true,
+      align: "number",
+      render: row => {
+        const ledger = row.ledger;
+        const mismatch = Boolean(ledger?.multiplier_mismatch && ledger.multiplier != null);
+        return (
+          <InlineStack density="compact" onClick={event => event.stopPropagation()}>
+            <span className="weir-digits">P{row.priority} · ×{row.rate_multiplier}</span>
+            {mismatch && ledger?.multiplier != null && (
+              <>
+                <Badge variant="soft" tone="warn">本地倍率未同步</Badge>
+                {syncMultiplier(row, ledger.multiplier)}
+              </>
+            )}
+          </InlineStack>
+        );
+      },
+    },
+    {
+      id: "sched",
+      title: "调度",
+      align: "center",
+      hideWhenNarrow: true,
+      render: row => <span onClick={event => event.stopPropagation()}>{scheduleSwitch(row)}</span>,
+    },
+    {
+      id: "ops",
+      title: "",
+      align: "end",
+      render: row => <RowActions>{rowActions(row)}{rowMore(row)}</RowActions>,
+    },
   ];
-  return columns;
 }

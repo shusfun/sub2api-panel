@@ -65,7 +65,7 @@
   .swift-row-interactive:is(:hover, :focus-visible) .swift-row-chevron { translate: var(--weir-gap-3) 0; }
 }
 /* 行尾的短输入（数字、日期）：统一宽度 */
-.row-field { width: min(var(--weir-short-field-width), 100%); flex: none; }
+.row-field { width: var(--weir-short-field-width); max-width: 100%; min-width: 0; flex: 0 1 var(--weir-short-field-width); }
 
 /* ---- 折叠区（CollapsibleSection） ---- */
 .swift-disclosure {

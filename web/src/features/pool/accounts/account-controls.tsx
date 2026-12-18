@@ -2,7 +2,7 @@ import {type MutableRefObject, type RefObject} from "react";
 import {Boxes, Copy as DuplicateIcon, PanelRight, Plus, Trash2, Wrench, Zap} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty, type adminOverview} from "@/schemas";
+import {account, empty, type adminOverview} from "@/schemas";
 import {count, smartMoney} from "@/lib/format";
 import {type LedgerSummary} from "@/schemas/ledger";
 import {navigateTo} from "@/app/route";
@@ -24,15 +24,19 @@ import {
   RefreshMorphIcon,
   SearchInput,
   SecondaryTableAction,
-  Segmented,
   Select,
   Switch,
-  ViewToggle,
   toast,
-  type ViewMode,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountPrivacyAction, ShadowAccountAction} from "./account-privacy";
+import {
+  accountProblem,
+  canRefreshBalance,
+  recoveryLabel,
+  sortOptions,
+  type AccountSort,
+} from "./account-helpers";
 
 const accountStatusPills = [
   {value: "", label: "全部"},
@@ -47,21 +51,10 @@ const accountTypeOptions = [
   {value: "oauth", label: "OAuth"},
   {value: "setup-token", label: "Setup Token"},
   {value: "apikey", label: "API Key"},
-  {value: "upstream", label: "上游中转"},
-  {value: "bedrock", label: "AWS Bedrock"},
-  {value: "service_account", label: "GCP SA"},
+  {value: "upstream", label: "上游转发"},
+  {value: "bedrock", label: "Bedrock"},
+  {value: "service_account", label: "服务账号"},
 ];
-import {
-  accountProblem,
-  canRefreshBalance,
-  quotaDisplayKey,
-  recoveryLabel,
-  sortOptions,
-  viewKey,
-  type AccountSort,
-  type QuotaDisplay,
-  type UsageWindow,
-} from "./account-helpers";
 
 type OverviewAccounts = z.infer<typeof adminOverview>["accounts"];
 
@@ -72,12 +65,8 @@ export function AccountWorkspaceHeader({
   attentionOnly = false,
   onToggleAttention,
   platform,
-  providerPills,
   status,
   typeFilter = "",
-  view,
-  defaultWindow,
-  quotaDisplay,
   search,
   groupFilter,
   proxyFilter,
@@ -90,9 +79,6 @@ export function AccountWorkspaceHeader({
   onResetFilters,
   onSetStatus,
   onUpdateQuery,
-  onDefaultWindowChange,
-  onQuotaDisplayChange,
-  onViewChange,
   onRefresh,
   onAddOpen,
   onSearchChange,
@@ -110,12 +96,8 @@ export function AccountWorkspaceHeader({
   attentionOnly?: boolean;
   onToggleAttention: () => void;
   platform: string;
-  providerPills: {value: string; label: string}[];
   status: string;
   typeFilter?: string;
-  view: ViewMode;
-  defaultWindow: UsageWindow;
-  quotaDisplay: QuotaDisplay;
   search: string;
   groupFilter: string;
   proxyFilter: string;
@@ -128,9 +110,6 @@ export function AccountWorkspaceHeader({
   onResetFilters: () => void;
   onSetStatus: (next: string) => void;
   onUpdateQuery: (update: Record<string, string>) => void;
-  onDefaultWindowChange: (next: UsageWindow) => void;
-  onQuotaDisplayChange: (next: QuotaDisplay) => void;
-  onViewChange: (next: ViewMode) => void;
   onRefresh: () => void;
   onAddOpen: () => void;
   onSearchChange: (next: string) => void;
@@ -142,31 +121,26 @@ export function AccountWorkspaceHeader({
   onBatchRun: (work: () => Promise<void>) => void;
   onDeleteBatch: () => void;
 }) {
+  const issueCount = totals ? totals.error + totals.rate_limited + totals.overloaded : null;
   return (
     <>
       <MetricStrip
         flush
         items={[
-          {id: "total", label: "账号总数", value: totals ? count.format(totals.total) : null, onClick: onResetFilters},
+          {id: "total", label: "总账号", value: totals ? count.format(totals.total) : null, onClick: onResetFilters},
           {id: "normal", label: "可调度", value: totals ? count.format(totals.normal) : null, tone: "ok", onClick: () => onSetStatus("active")},
           {
             id: "health",
-            label: "异常 / 限流",
-            value: totals ? count.format(totals.error + totals.rate_limited + totals.overloaded) : null,
-            hint: totals && (totals.error + totals.rate_limited + totals.overloaded) > 0
-              ? `异常 ${totals.error} · 限流 ${totals.rate_limited} · 过载 ${totals.overloaded}`
-              : "运行正常",
+            label: "异常限流",
+            value: issueCount !== null ? count.format(issueCount) : null,
+            hint: issueCount && issueCount > 0 ? `异常 ${totals!.error} · 限流 ${totals!.rate_limited} · 过载 ${totals!.overloaded}` : undefined,
             tone: totals && totals.error > 0 ? "bad" : totals && (totals.rate_limited + totals.overloaded) > 0 ? "warn" : "ok",
             onClick: () => onSetStatus(totals && totals.error > 0 ? "error" : "rate_limited"),
           },
-          ...(ledgerTotals
-            ? [
-                {id: "balance", label: "总余额", value: smartMoney(ledgerTotals.balance_usd)},
-                {id: "upstream-cost", label: "今日上游花费", value: smartMoney(ledgerTotals.upstream_cost_today_usd)},
-                ...(showProfit && ledgerTotals.profit_today_usd != null
-                  ? [{id: "profit", label: "今日毛利", value: smartMoney(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
-                  : []),
-              ]
+          {id: "balance", label: "已接账本总余额", value: ledgerTotals ? smartMoney(ledgerTotals.balance_usd) : null},
+          {id: "upstream-cost", label: "今日上游成本", value: ledgerTotals ? smartMoney(ledgerTotals.upstream_cost_today_usd) : null},
+          ...(showProfit && ledgerTotals?.profit_today_usd != null
+            ? [{id: "profit", label: "今日毛利", value: smartMoney(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
             : []),
         ]}
       />
@@ -175,32 +149,6 @@ export function AccountWorkspaceHeader({
           <QuickPills label="状态筛选" value={status} options={accountStatusPills} onChange={value => onUpdateQuery({status: value})} />
           <Button size="sm" variant={attentionOnly ? "outline" : "ghost"} aria-pressed={attentionOnly} onClick={onToggleAttention}>需要处理</Button>
           <div className="obs-filter-spacer">
-            {view === "card" && (
-              <>
-                <Segmented
-                  label="默认统计周期"
-                  value={defaultWindow}
-                  options={[["1", "今日"], ["7", "7d"], ["30", "30d"]] as const}
-                  onChange={onDefaultWindowChange}
-                />
-                <Segmented
-                  label="配额展示口径"
-                  value={quotaDisplay}
-                  options={[["used", "已用"], ["remaining", "剩余"]] as const}
-                  onChange={next => {
-                    onQuotaDisplayChange(next);
-                    localStorage.setItem(quotaDisplayKey, next);
-                  }}
-                />
-              </>
-            )}
-            <ViewToggle
-              value={view}
-              onChange={next => {
-                onViewChange(next);
-                localStorage.setItem(viewKey, next);
-              }}
-            />
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新账号" onClick={onRefresh} />
             <MoreActions label="导入导出与批量">
               <MenuItem onSelect={() => onAccountData("import")}>导入配置</MenuItem>
@@ -276,7 +224,7 @@ export function createAccountRowControls({
   act,
   post,
   probe,
-  refreshCardTelemetry,
+  refreshRowTelemetry,
   recoverAccount,
   onRequestDelete,
   onChanged,
@@ -285,11 +233,11 @@ export function createAccountRowControls({
   deletionTrigger: MutableRefObject<HTMLElement | null>;
   setRowMenuOpen: (open: boolean) => void;
   setModelsAccount: (row: AccountRow) => void;
-  openAccount: (id: number) => void;
+  openAccount: (id: number, tab?: string) => void;
   act: (row: AccountRow, done: string, work: () => Promise<unknown>) => Promise<void>;
   post: (row: AccountRow, action: string) => Promise<unknown>;
   probe: (row: AccountRow) => Promise<void>;
-  refreshCardTelemetry: (row: AccountRow) => Promise<void>;
+  refreshRowTelemetry: (row: AccountRow) => Promise<void>;
   recoverAccount: (row: AccountRow) => void;
   onRequestDelete: (row: AccountRow) => void;
   onChanged?: () => void;
@@ -313,7 +261,22 @@ export function createAccountRowControls({
     </Button>
   );
 
-  const rowActions = (row: AccountRow, _card = false) => {
+  const syncMultiplier = (row: AccountRow, multiplier: number) => (
+    <Button
+      size="xs"
+      variant="outline"
+      disabled={busyID !== undefined}
+      onClick={() =>
+        void act(row, `已同步本地倍率 ×${multiplier}`, () =>
+          api(`/admin/accounts/${row.id}`, account, "PUT", {rate_multiplier: multiplier}),
+        )
+      }
+    >
+      同步 ×{multiplier}
+    </Button>
+  );
+
+  const rowActions = (row: AccountRow) => {
     const busy = busyID === row.id;
     const blocked = busyID !== undefined && !busy;
     return (
@@ -323,7 +286,7 @@ export function createAccountRowControls({
     );
   };
 
-  const rowMore = (row: AccountRow, card = false) => {
+  const rowMore = (row: AccountRow) => {
     const problem = accountProblem(row);
     const detail = (
       <Button size="icon-sm" variant="ghost" title="详情" aria-label={`打开 ${row.name} 的详情`} onClick={() => openAccount(row.id)}>
@@ -332,14 +295,14 @@ export function createAccountRowControls({
     );
     return (
       <>
-        {!card && <SecondaryTableAction>{detail}</SecondaryTableAction>}
+        <SecondaryTableAction>{detail}</SecondaryTableAction>
         <MoreActions keepMounted onOpenChange={(open, trigger) => {
           setRowMenuOpen(open);
           if (open) deletionTrigger.current = trigger;
         }} label={`${row.name} 的更多操作`}>
           <MenuItem onSelect={() => openAccount(row.id)}><PanelRight aria-hidden />打开详情</MenuItem>
           <MenuItem onSelect={() => setModelsAccount(row)}><Boxes aria-hidden />查看模型</MenuItem>
-          <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshCardTelemetry(row)}>
+          <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshRowTelemetry(row)}>
             <RefreshMorphIcon />{canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}
           </MenuItem>
           <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "凭据已刷新", () => post(row, "refresh"))}>刷新凭据</MenuItem>
@@ -359,5 +322,5 @@ export function createAccountRowControls({
     );
   };
 
-  return {scheduleSwitch, accountRecovery, rowActions, rowMore};
+  return {scheduleSwitch, accountRecovery, syncMultiplier, rowActions, rowMore};
 }

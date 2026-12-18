@@ -1,18 +1,13 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useState} from "react";
 import {type z} from "zod";
 import {api} from "@/lib/http";
-import {accountBalance, accountQuota, accountQuotaBatch, accountStatsSummary} from "@/schemas";
-import {currencyMoney, date, relativeUntil} from "@/lib/format";
-import {MeterBar, type ViewMode} from "@/ui";
+import {accountBalance, accountModelDriftSchema, accountQuota, accountQuotaBatch, type AccountModelDrift} from "@/schemas";
+import {relativeUntil} from "@/lib/format";
 import {type AccountRow} from "@/features/pool/shared";
 
 export type AccountSort = "priority" | "today_cost" | "five_hours" | "week" | "last_used" | "activity";
 export type QuotaInfo = z.infer<typeof accountQuota>;
 export type BalanceInfo = z.infer<typeof accountBalance>;
-export type CardMode = "quota" | "usage";
-export type UsageWindow = "1" | "7" | "30";
-export type QuotaDisplay = "used" | "remaining";
-export type WindowStat = {requests: number; tokens: number; cost: number};
 
 export const sortOptions = [
   {value: "priority", label: "按优先级"},
@@ -23,22 +18,7 @@ export const sortOptions = [
   {value: "activity", label: "按活动排序"},
 ] as const;
 
-export const viewKey = "panel-accounts-view-grid";
-export const quotaDisplayKey = "panel-accounts-quota-mode";
 export const balancePlatforms = new Set(["deepseek", "kimi"]);
-
-export function balanceText(balance: BalanceInfo) {
-  const label = balance.kind === "key_quota" ? "密钥额度" : balance.kind === "subscription" ? "订阅额度" : "余额";
-  return label + " " + currencyMoney(balance.balance, balance.currency) + (balance.stale ? " · 待更新" : "");
-}
-
-export function balanceHint(balance: BalanceInfo) {
-  const sampled = balance.fetched_at ? "余额更新于 " + date(balance.fetched_at * 1000) : "";
-  const billing = balance.billing;
-  if (!billing) return sampled || undefined;
-  const detail = "上游 Token 计费倍率 ×" + billing.effective_multiplier + " · " + date(billing.observed_at);
-  return [sampled, detail + (balance.stale || billing.stale ? " · 待更新" : "")].filter(Boolean).join(" / ");
-}
 
 export function sortAccounts(rows: AccountRow[], sort: AccountSort) {
   const list = [...rows];
@@ -73,10 +53,6 @@ export function accountProblem(row: AccountRow) {
   if (row.temp_unschedulable_until) return {label: "冷却 " + relativeUntil(row.temp_unschedulable_until), tone: "warn", action: "temp-unschedulable"} as const;
 }
 
-export function accountHold(row: AccountRow) {
-  return accountProblem(row)?.label;
-}
-
 export function recoveryLabel(row: AccountRow) {
   const problem = accountProblem(row);
   return problem?.action === "edit" ? "查看详情" : problem?.action === "recover" ? "恢复" : "解除异常";
@@ -94,6 +70,10 @@ export function isQuotaCapable(row: AccountRow, quota?: QuotaInfo) {
 
 export function canRefreshBalance(row: AccountRow) {
   return row.type === "apikey" && balancePlatforms.has(row.platform);
+}
+
+export function hasModelDriftScope(row: AccountRow) {
+  return Object.keys(row.model_mapping ?? {}).length > 0 || (row.extra?.model_allowlist?.length ?? 0) > 0;
 }
 
 function parseHttpUrl(raw?: string | null): URL | null {
@@ -128,65 +108,12 @@ export function resolveAccountJumpURL(row: Pick<AccountRow, "name" | "base_url" 
   return null;
 }
 
-export function buildQuotaMeters(row: AccountRow, quota: QuotaInfo | undefined, display: QuotaDisplay) {
-  const rawWindows: {label: string; used: number | null; reset?: string | null}[] = [
-    {
-      label: "5 小时",
-      used: quota?.five_hours ? quota.five_hours.percent_used : row.five_hours_used,
-      reset: quota?.five_hours?.resets_at ?? row.five_hours_reset_at,
-    },
-    {
-      label: "7 天",
-      used: quota?.week ? quota.week.percent_used : row.week_used,
-      reset: quota?.week?.resets_at ?? row.week_reset_at,
-    },
-    ...(quota?.sonnet_week ? [{label: "Sonnet", used: quota.sonnet_week.percent_used, reset: quota.sonnet_week.resets_at}] : []),
-    ...(quota?.gemini_daily ? [{label: "日配额", used: quota.gemini_daily.percent_used, reset: quota.gemini_daily.resets_at}] : []),
-    ...(quota?.gemini_pro_daily ? [{label: "Pro 日", used: quota.gemini_pro_daily.percent_used, reset: quota.gemini_pro_daily.resets_at}] : []),
-    ...(quota?.thirty_day ? [{label: "30 天", used: quota.thirty_day.percent_used, reset: quota.thirty_day.resets_at}] : []),
-  ];
-  const active = rawWindows.filter(w => w.used !== null);
-  const target = active.length > 0 ? active : rawWindows.slice(0, 2);
-  return target.map(w => {
-    const used = w.used;
-    const shown = used === null ? null : display === "remaining" ? Math.max(0, 100 - used) : used;
-    const tone: "ok" | "warn" | "bad" | "auto" = used === null ? "auto" : used >= 85 ? "bad" : used >= 60 ? "warn" : "ok";
-    const resetText = w.reset ? relativeUntil(w.reset) : "";
-    return {
-      label: w.label,
-      reset: resetText || undefined,
-      bar: <MeterBar size="sm" value={shown} tone={tone} label={shown === null ? "未知" : `${shown.toFixed(0)}%`} />,
-    };
-  });
-}
-
-export function useAccountTelemetry({
-  rows,
-  revision,
-  view,
-  defaultWindow,
-  cardModes,
-  cardWindows,
-}: {
-  rows: AccountRow[];
-  revision: number;
-  view: ViewMode;
-  defaultWindow: UsageWindow;
-  cardModes: Record<number, CardMode>;
-  cardWindows: Record<number, UsageWindow>;
-}) {
+export function useAccountTelemetry({rows, revision}: {rows: AccountRow[]; revision: number}) {
   const [quotaMap, setQuotaMap] = useState<Record<number, QuotaInfo>>({});
   const [balanceMap, setBalanceMap] = useState<Record<number, BalanceInfo>>({});
-  const [statsCache, setStatsCache] = useState<Record<string, WindowStat>>({});
-  const [loadingStats, setLoadingStats] = useState<Record<string, boolean>>({});
-  const statsInFlight = useRef(new Set<string>());
+  const [driftMap, setDriftMap] = useState<Record<number, AccountModelDrift>>({});
 
-  function clearStats() {
-    statsInFlight.current.clear();
-    setStatsCache({});
-  }
-
-  // 当页含 OAuth 账号时批量预拉配额窗口，避免逐卡 N+1 请求。
+  // 当页含 OAuth 账号时批量预拉配额窗口，避免逐行 N+1 请求。
   useEffect(() => {
     const oauthIDs = rows.filter(r => r.type === "oauth" || r.type === "setup-token").map(r => r.id);
     if (oauthIDs.length === 0) return;
@@ -206,44 +133,27 @@ export function useAccountTelemetry({
     };
   }, [rows, revision]);
 
-  async function ensureWindowStats(accountID: number, days: "7" | "30") {
-    const key = `${accountID}:${days}`;
-    if (statsCache[key] || statsInFlight.current.has(key)) return;
-    statsInFlight.current.add(key);
-    setLoadingStats(prev => ({...prev, [key]: true}));
-    try {
-      const res = await api(`/admin/accounts/${accountID}/stats?days=${days}`, accountStatsSummary);
-      setStatsCache(prev => ({
-        ...prev,
-        [key]: {
-          requests: res.summary.total_requests,
-          tokens: res.summary.total_tokens,
-          cost: res.summary.total_cost,
-        },
-      }));
-    } catch {
-      // 单卡统计拉取失败时保留「未知」，不打断整页浏览
-    } finally {
-      statsInFlight.current.delete(key);
-      setLoadingStats(prev => {
+  // 仅对配置了模型映射或单号模型白名单的账号拉取漂移摘要。
+  useEffect(() => {
+    const targets = rows.filter(hasModelDriftScope).map(r => r.id);
+    if (targets.length === 0) return;
+    let cancelled = false;
+    void Promise.allSettled(
+      targets.map(async id => ({id, drift: await api(`/admin/accounts/${id}/models/drift`, accountModelDriftSchema)})),
+    ).then(results => {
+      if (cancelled) return;
+      setDriftMap(prev => {
         const next = {...prev};
-        delete next[key];
+        for (const res of results) {
+          if (res.status === "fulfilled") next[res.value.id] = res.value.drift;
+        }
         return next;
       });
-    }
-  }
-
-  // 全局周期切到 7d / 30d 时，为当前处于用量视图的卡片按需补拉窗口统计。
-  useEffect(() => {
-    if (view !== "card" || defaultWindow === "1") return;
-    for (const row of rows) {
-      const mode = cardModes[row.id] ?? (isQuotaCapable(row, quotaMap[row.id]) ? "quota" : "usage");
-      const win = cardWindows[row.id] ?? defaultWindow;
-      if (mode === "usage" && (win === "7" || win === "30")) {
-        void ensureWindowStats(row.id, win);
-      }
-    }
-  }, [view, defaultWindow, rows, cardModes, cardWindows, quotaMap]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [rows, revision]);
 
   async function refreshRowTelemetry(row: AccountRow) {
     if (canRefreshBalance(row)) {
@@ -253,19 +163,11 @@ export function useAccountTelemetry({
       const q = await api(`/admin/accounts/${row.id}/quota?source=active`, accountQuota);
       setQuotaMap(prev => ({...prev, [row.id]: q}));
     }
-    const win = cardWindows[row.id] ?? defaultWindow;
-    if (win === "7" || win === "30") {
-      const res = await api(`/admin/accounts/${row.id}/stats?days=${win}`, accountStatsSummary);
-      setStatsCache(prev => ({
-        ...prev,
-        [`${row.id}:${win}`]: {
-          requests: res.summary.total_requests,
-          tokens: res.summary.total_tokens,
-          cost: res.summary.total_cost,
-        },
-      }));
+    if (hasModelDriftScope(row)) {
+      const drift = await api(`/admin/accounts/${row.id}/models/drift`, accountModelDriftSchema);
+      setDriftMap(prev => ({...prev, [row.id]: drift}));
     }
   }
 
-  return {quotaMap, balanceMap, statsCache, loadingStats, clearStats, ensureWindowStats, refreshRowTelemetry};
+  return {quotaMap, balanceMap, driftMap, refreshRowTelemetry};
 }

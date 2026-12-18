@@ -39,8 +39,8 @@ export function PersonalSection({id}: {id: string}) {
   if (id === "appearance") return <Appearance />;
   if (id === "password") return <><PasswordGroup /><InsetGroup title="两步验证"><TotpRow /></InsetGroup><Passkeys /></>;
   return <Resource state={profile}>{value => id === "identities" ? <Identities items={value.identities} onChanged={refresh} />
-    : id === "notify" ? <Notify profile={value} onChanged={refresh} />
-    : <Account profile={value} onChanged={refresh} />}</Resource>;
+    : id === "notify" ? <Notify key={`${value.notify_enabled}:${value.notify_threshold ?? ""}`} profile={value} onChanged={refresh} />
+    : <Account key={value.username} profile={value} onChanged={refresh} />}</Resource>;
 }
 
 type Profile = z.infer<typeof profileSchema>;
@@ -61,7 +61,7 @@ function Account({profile, onChanged}: {profile: Profile; onChanged: () => void}
       toast("个人资料已保存");
       onChanged();
     })}>
-      <Field label="用户名" name="username" hint="显示在站点和通知邮件里。">
+      <Field label="用户名" name="username">
         <Input aria-label="用户名" maxLength={100} value={name} onChange={event => setName(event.target.value)} />
       </Field>
       <SaveBar dirty={dirty} busy={save.busy} error={save.error} onReset={() => { setName(profile.username); save.clearError(); }} />
@@ -105,7 +105,7 @@ function Passkeys() {
   const action = useAction();
   const close = () => setTask(undefined);
   return <>
-    <InsetGroup title="通行密钥" footer={list?.value && !list.value.enabled ? "站点没有开启通行密钥登录。" : "用设备的指纹、面容或安全密钥登录，不需要密码。"}>
+    <InsetGroup title="通行密钥" footer={list?.value && !list.value.enabled ? "站点没有开启通行密钥登录。" : undefined}>
       <Resource state={list}>{value => <>
         {value.items.map(item => <InsetRow key={item.id} label={item.name} hint={`添加于 ${date(item.created_at)}${item.last_used_at ? `，最近使用 ${date(item.last_used_at)}` : ""}`}>
           <InlineStack density="compact">
@@ -163,7 +163,7 @@ function Identities({items, onChanged}: {items: Profile["identities"]; onChanged
   const action = useAction();
   const [removing, setRemoving] = useState<Profile["identities"][number]>();
   return <>
-    <InsetGroup footer="绑定在授权页完成后自动回到此处。">
+    <InsetGroup>
       {items.map(item => <InsetRow key={item.provider} label={item.label} hint={item.bound ? item.display || "已绑定" : "未绑定"}>
         {item.bound
           ? item.can_unbind && <Button size="sm" variant="destructive" onClick={() => { action.clearError(); setRemoving(item); }}>解除绑定</Button>
@@ -195,7 +195,7 @@ function Notify({profile, onChanged}: {profile: Profile; onChanged: () => void})
   });
   if (!profile.notify_available) return <InsetGroup><InsetRow label="站点没有开启余额不足提醒" /></InsetGroup>;
   return <>
-    <FormSection title="余额不足提醒" description="余额低于阈值时发邮件到账号邮箱和下面的额外邮箱。">
+    <FormSection title="余额不足提醒">
       <InsetRow label="开启提醒"><Switch label="余额不足提醒" checked={profile.notify_enabled} disabled={action.busy}
         onChange={next => run(() => api("/settings/profile", profileSchema, "PUT", {balance_notify_enabled: next}), next ? "已开启余额提醒" : "已关闭余额提醒")} /></InsetRow>
       {profile.notify_enabled && <Field label="阈值" hint="留空使用站点默认值">

@@ -1,5 +1,6 @@
 import {useId, useState} from "react";
 import {z} from "zod";
+import {enumLabel} from "@/lib/format";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {
@@ -27,7 +28,7 @@ export function AccountPrivacyAction({accountId, onChanged}: {accountId: number;
         onConfirm={() => void op.run(async () => {
           const res = await api(`/admin/accounts/${accountId}/set-privacy`, privacyResult, "POST", {});
           setOpen(false);
-          toast(res.privacy_mode ? `隐私模式：${res.privacy_mode}` : "已提交隐私设置");
+          toast(res.privacy_mode ? `隐私模式：${enumLabel(res.privacy_mode)}` : "已提交隐私设置");
           onChanged?.();
         })}
       />

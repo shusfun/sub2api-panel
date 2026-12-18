@@ -1,11 +1,12 @@
-import {useState} from "react";
+import {useMemo, useState} from "react";
 import {Copy as DuplicateIcon, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
-import {count, smartMoney} from "@/lib/format";
+import {count, smartMoney, statusLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
+import {navigateTo} from "@/app/route";
 import {
   Badge,
   Button,
@@ -33,6 +34,7 @@ import {
   Status,
   Switch,
   Tabs,
+  WorkspaceContent,
   type Column,
 } from "@/ui";
 import {type GroupRow, type PricingRule} from "@/features/pool/shared";
@@ -58,116 +60,168 @@ const groupKeyRowSchema = z.object({
 });
 
 type GroupKeyRow = z.infer<typeof groupKeyRowSchema>;
+type GroupTab = "core" | "models" | "composite" | "rates" | "keys";
+
+function normalizeGroupTab(raw: string | null, isComposite: boolean): GroupTab {
+  if (raw === "models") return "models";
+  if (raw === "composite" && isComposite) return "composite";
+  if (raw === "rates") return "rates";
+  if (raw === "keys") return "keys";
+  return "core";
+}
 
 export function GroupDetailWorkspace({
   id,
+  queryString = "",
   revision,
   onBack,
   onChanged,
   onDeleted,
 }: {
   id: number;
+  queryString?: string;
   revision: number;
   onBack: () => void;
   onChanged: () => void;
   onDeleted: () => void;
 }) {
-  const [tab, setTab] = useState("core");
+  const params = useMemo(() => Object.fromEntries(new URLSearchParams(queryString)), [queryString]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hint, setHint] = useState("");
   const detail = useResource(() => api(`/admin/groups/${id}`, adminGroupRow), `grp-detail-${id}`, true, revision);
+  const stats = useResource(() => api(`/admin/groups/${id}/stats`, groupStatsSchema), `grp-stats-${id}`, true, revision);
   const dup = useAction();
   const del = useAction();
 
   return (
-    <div className="workspace-content">
-      <Resource state={detail}>
-        {grp => (
-          <Stack>
-            <DetailHeader
-              title={grp.name}
-              backLabel="返回分组列表"
-              onBack={onBack}
-              badges={
-                <InlineStack density="compact">
-                  <PlatformBadge platform={grp.platform} />
-                  <Status value={grp.status} />
-                  {grp.is_exclusive && <Badge variant="tag">私有</Badge>}
-                </InlineStack>
-              }
-              actions={
-                <Button
-                  size="sm"
-                  variant="outline"
-                  busy={dup.busy}
-                  onClick={() => void dup.run(async () => {
-                    await api(`/admin/groups/${grp.id}/duplicate`, adminGroupRow, "POST", {operation_id: crypto.randomUUID()});
-                    setHint("已复制生成新分组");
-                    onChanged();
-                  })}
-                >
-                  <DuplicateIcon aria-hidden />复制分组
-                </Button>
-              }
-            />
+    <WorkspaceContent>
+      <Resource
+        state={detail}
+        notFound={
+          <EmptyState
+            title="未找到该分组"
+            action={<Button size="sm" variant="outline" onClick={onBack}>返回分组列表</Button>}
+          />
+        }
+      >
+        {grp => {
+          const isComposite = grp.platform === "composite";
+          const activeTab = normalizeGroupTab(params.tab ?? null, isComposite);
+          const healthTone = grp.health === "healthy" ? "ok" : grp.health === "critical" ? "bad" : grp.health === "warning" ? "warn" : "neutral";
+          const healthValue = grp.health_score !== null
+            ? `${Math.round(grp.health_score)} 分`
+            : grp.health && grp.health !== "unknown" && grp.health !== "unavailable"
+              ? statusLabel(grp.health)
+              : "无样本";
 
-            {hint && <Feedback tone="success">{hint}</Feedback>}
-            <ErrorLine value={dup.error} />
+          const tabItems = [
+            {value: "core" as const, label: "核心与调度策略"},
+            {value: "models" as const, label: "白名单与模型定价"},
+            ...(isComposite ? [{value: "composite" as const, label: "复合路由"}] : []),
+            {value: "rates" as const, label: "专属倍率与限流"},
+            {value: "keys" as const, label: "组内密钥与统计"},
+          ];
 
-            <Tabs
-              label="分组详情分页"
-              value={tab}
-              onChange={setTab}
-              items={[
-                {value: "core", label: "核心与调度策略"},
-                {value: "models", label: "白名单与模型定价"},
-                {value: "composite", label: "复合路由"},
-                {value: "rates", label: "专属倍率与限流"},
-                {value: "keys", label: "组内密钥与统计"},
-              ]}
-            />
-
-            {tab === "core" && (
-              <GroupCoreForm
-                grp={grp}
-                revision={revision}
-                onSaved={() => { setHint("分组配置已保存"); onChanged(); }}
-                onRequestDelete={() => setConfirmDelete(true)}
+          return (
+            <Stack>
+              <DetailHeader
+                title={grp.name}
+                backLabel="返回分组列表"
+                onBack={onBack}
+                badges={
+                  <InlineStack density="compact">
+                    <PlatformBadge platform={grp.platform} />
+                    <Status value={grp.status} />
+                    {grp.is_exclusive && <Badge variant="tag">私有</Badge>}
+                  </InlineStack>
+                }
+                actions={
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    busy={dup.busy}
+                    onClick={() => void dup.run(async () => {
+                      await api(`/admin/groups/${grp.id}/duplicate`, adminGroupRow, "POST", {operation_id: crypto.randomUUID()});
+                      setHint("已复制生成新分组");
+                      onChanged();
+                    })}
+                  >
+                    <DuplicateIcon aria-hidden />复制分组
+                  </Button>
+                }
               />
-            )}
 
-            {tab === "models" && (
-              <GroupModelsPricingTab
-                grp={grp}
-                revision={revision}
-                onSaved={() => { setHint("白名单与定价已保存"); onChanged(); }}
+              <MetricStrip
+                items={[
+                  {id: "health", label: "24h 健康", value: healthValue, tone: healthTone},
+                  {
+                    id: "keys",
+                    label: "活跃 / 总密钥",
+                    value: stats?.value ? `${count.format(stats.value.active_api_keys)} / ${count.format(stats.value.total_api_keys)}` : null,
+                  },
+                  {id: "reqs", label: "累计请求", value: stats?.value ? count.format(stats.value.total_requests) : null},
+                  {id: "today", label: "今日消耗", value: smartMoney(grp.today_cost)},
+                  {id: "total", label: "累计消耗", value: smartMoney(stats?.value ? stats.value.total_cost : grp.total_cost)},
+                ]}
               />
-            )}
 
-            {tab === "composite" && <CompositeRoutesEditor groupID={grp.id} revision={revision} onChanged={onChanged} />}
+              {hint && <Feedback tone="success">{hint}</Feedback>}
+              <ErrorLine value={dup.error} />
 
-            {tab === "rates" && <GroupUserRatesEditor groupID={grp.id} revision={revision} onChanged={onChanged} />}
+              <Tabs
+                label="分组详情分页"
+                value={activeTab}
+                onChange={next => {
+                  if (next === activeTab && params.tab === next) return;
+                  navigateTo("groups", {...params, inspect: id, tab: next});
+                }}
+                items={tabItems}
+              />
 
-            {tab === "keys" && <GroupStatsKeysTab groupID={grp.id} revision={revision} />}
+              {activeTab === "core" && (
+                <GroupCoreForm
+                  grp={grp}
+                  revision={revision}
+                  onSaved={() => { setHint("分组配置已保存"); onChanged(); }}
+                  onRequestDelete={() => setConfirmDelete(true)}
+                />
+              )}
 
-            <ConfirmDialog
-              open={confirmDelete}
-              title="删除调度分组"
-              description={`确定删除分组「${grp.name}」吗？`}
-              confirm="删除"
-              busy={del.busy}
-              error={del.error}
-              onClose={() => setConfirmDelete(false)}
-              onConfirm={() => void del.run(async () => {
-                await api(`/admin/groups/${grp.id}`, empty, "DELETE");
-                setConfirmDelete(false);
-                onDeleted();
-              })}
-            />
-          </Stack>
-        )}
+              {activeTab === "models" && (
+                <GroupModelsPricingTab
+                  grp={grp}
+                  revision={revision}
+                  onSaved={() => { setHint("白名单与定价已保存"); onChanged(); }}
+                />
+              )}
+
+              {activeTab === "composite" && isComposite && (
+                <CompositeRoutesEditor groupID={grp.id} revision={revision} onChanged={onChanged} />
+              )}
+
+              {activeTab === "rates" && <GroupUserRatesEditor groupID={grp.id} revision={revision} onChanged={onChanged} />}
+
+              {activeTab === "keys" && <GroupStatsKeysTab groupID={grp.id} stats={stats?.value} revision={revision} />}
+
+              <ConfirmDialog
+                open={confirmDelete}
+                title="删除调度分组"
+                description={`确定删除分组「${grp.name}」吗？`}
+                confirm="删除"
+                busy={del.busy}
+                error={del.error}
+                onClose={() => setConfirmDelete(false)}
+                onConfirm={() => void del.run(async () => {
+                  await api(`/admin/groups/${grp.id}`, empty, "DELETE");
+                  setConfirmDelete(false);
+                  onDeleted();
+                })}
+              />
+            </Stack>
+          );
+        }}
       </Resource>
-    </div>
+    </WorkspaceContent>
   );
 }
 
@@ -205,7 +259,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
         )}
       </FormSection>
 
-      <FormSection title="组级模型定价覆写 (USD / 1M)">
+      <FormSection title="组级模型定价覆写 ($ / 1M)">
         <InsetRow label="启用长上下文阶梯计费">
           <Switch label="长上下文计费" checked={longContext} onChange={setLongContext} />
         </InsetRow>
@@ -255,8 +309,15 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
   );
 }
 
-function GroupStatsKeysTab({groupID, revision}: {groupID: number; revision: number}) {
-  const stats = useResource(() => api(`/admin/groups/${groupID}/stats`, groupStatsSchema), `grp-stats-${groupID}`, true, revision);
+function GroupStatsKeysTab({
+  groupID,
+  stats,
+  revision,
+}: {
+  groupID: number;
+  stats?: z.infer<typeof groupStatsSchema>;
+  revision: number;
+}) {
   const keyCols: Column<GroupKeyRow>[] = [
     {id: "name", title: "密钥名称", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
     {id: "user", title: "归属用户", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
@@ -266,13 +327,13 @@ function GroupStatsKeysTab({groupID, revision}: {groupID: number; revision: numb
 
   return (
     <Stack>
-      {stats?.value && (
+      {stats && (
         <MetricStrip
           items={[
-            {id: "keys", label: "组内密钥数", value: count.format(stats.value.total_api_keys)},
-            {id: "active-keys", label: "活跃密钥", value: count.format(stats.value.active_api_keys), tone: "ok"},
-            {id: "reqs", label: "累计请求", value: count.format(stats.value.total_requests)},
-            {id: "cost", label: "累计消耗", value: smartMoney(stats.value.total_cost)},
+            {id: "keys", label: "组内密钥数", value: count.format(stats.total_api_keys)},
+            {id: "active-keys", label: "活跃密钥", value: count.format(stats.active_api_keys), tone: "ok"},
+            {id: "reqs", label: "累计请求", value: count.format(stats.total_requests)},
+            {id: "cost", label: "累计消耗", value: smartMoney(stats.total_cost)},
           ]}
         />
       )}

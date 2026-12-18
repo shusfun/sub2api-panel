@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {date} from "@/lib/format";
+import {date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast,
@@ -34,12 +34,12 @@ export function PromptAuditConfig({revision, onSaved}: {revision: number; onSave
       <Resource state={runtime}>
         {rt => (
           <InsetGroup title="审计运行状态">
-            <InsetRow label="进程 / 生效模式">{rt.process_status} · {rt.effective_mode}</InsetRow>
+            <InsetRow label="进程 / 生效模式">{enumLabel(rt.process_status)} · {enumLabel(rt.effective_mode)}</InsetRow>
             <InsetRow label="配置版本">{rt.active_config_version} / 期望 {rt.expected_config_version}</InsetRow>
             <InsetRow label="工作线程">{rt.worker_active} / {rt.worker_total} 活跃</InsetRow>
             <InsetRow label="已处理 / 失败 / 丢弃">{rt.processed_total} / {rt.failed_total} / {rt.dropped_total}</InsetRow>
             <InsetRow label="队列">{Object.entries(rt.queue).map(([k, v]) => `${k} ${v}`).join(" · ") || "空"}（容量 {rt.queue_capacity}）</InsetRow>
-            <InsetRow label="数据库 / Redis">{rt.database_status} / {rt.redis_status}</InsetRow>
+            <InsetRow label="数据库 / Redis">{enumLabel(rt.database_status)} / {enumLabel(rt.redis_status)}</InsetRow>
             {rt.last_error_code && <InsetRow label="最近错误码">{rt.last_error_code}</InsetRow>}
           </InsetGroup>
         )}

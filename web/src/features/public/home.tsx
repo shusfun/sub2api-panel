@@ -1,4 +1,4 @@
-import {ArrowRight, BookOpen, Gauge} from "lucide-react";
+import {ArrowLeft, ArrowRight, BookOpen, Gauge} from "lucide-react";
 import {api} from "@/lib/http";
 import {mountedPluginsSchema, type Config, type SessionInfo} from "@/schemas";
 import {useResource} from "@/lib/requests";
@@ -96,10 +96,10 @@ export function PublicHome({
       {config.patrol_home_visible && (
         <Button
           size="sm"
-          variant={page === "public-patrol" ? "secondary" : "ghost"}
+          variant="ghost"
           onClick={() => navigatePublic(page === "public-patrol" ? "home" : "public-patrol")}
         >
-          <Gauge aria-hidden />
+          {page === "public-patrol" ? <ArrowLeft aria-hidden /> : <Gauge aria-hidden />}
           <span>{page === "public-patrol" ? "返回首页" : "渠道状态"}</span>
         </Button>
       )}

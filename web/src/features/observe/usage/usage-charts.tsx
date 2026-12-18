@@ -1,9 +1,16 @@
-import { memo,useMemo,useState } from "react";
+import {memo, useMemo, useState} from "react";
 import {compact, count, rate, smartMoney} from "@/lib/format";
-import {DonutChart, EmptyState, MetricTrend, Panel, RankedBarList, Segmented, useChartPalette, type HeroChartTab} from "@/ui";
-import type {UsageData, UsageBucket, ModelUsage, UserUsage} from "./index";
+import {
+  DonutChart, EmptyState, KpiStrip, MetricTrend, Panel, RankedBarList, Segmented,
+  useChartPalette, type HeroChartTab,
+} from "@/ui";
+import type {ModelUsage, UsageBucket, UsageData, UserUsage} from "./index";
 
 const metrics = [["actual_cost", "按扣费"], ["total_tokens", "按 Token"], ["requests", "按请求数"]] as const;
+const leftHeroOptions = [["cost", "实际扣费"], ["requests", "请求次数"]] as const;
+const rightHeroOptions = [["tokens", "输入/输出"], ["cache-tokens", "缓存读写"], ["cache", "命中率"]] as const;
+const modelViewOptions = [["rank", "排行"], ["donut", "占比"]] as const;
+
 const other = "其他模型";
 const otherUsers = "其他用户";
 type Metric = (typeof metrics)[number][0];
@@ -38,42 +45,41 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
   onBucket: (bucket: string) => void;
 }) {
   const palette = useChartPalette();
+  const [leftTab, setLeftTab] = useState<"cost" | "requests">("cost");
+  const [rightTab, setRightTab] = useState<"tokens" | "cache-tokens" | "cache">("tokens");
   const categories = useMemo(() => buckets.map(b => bucketLabel(b, hourly)), [buckets, hourly]);
   const hit = cacheRate(totals);
 
-  const tabs = useMemo<HeroChartTab[]>(() => {
+  const tabs = useMemo<Record<string, HeroChartTab>>(() => {
     const clickBucket = (idx: number) => {
       const bucket = buckets[idx];
       if (bucket) onBucket(bucket.start);
     };
-    return [
-      {
+    return {
+      cost: {
         id: "cost",
-        label: "实际扣费",
+        label: "实际扣费趋势",
         value: smartMoney(totals.actual_cost),
-        hint: "点击曲线点可下钻对应时段明细",
         accent: palette.c1,
         categories,
         format: smartMoney,
         onPointClick: clickBucket,
         series: [{name: "实际扣费", values: buckets.map(b => (b.pending ? null : b.actual_cost)), color: palette.c1, kind: "area"}],
       },
-      {
+      requests: {
         id: "requests",
-        label: "请求次数",
+        label: "请求次数趋势",
         value: count.format(totals.requests),
-        hint: hourly ? "小时级吞吐脉冲" : "日级调用频次",
         accent: palette.c3,
         categories,
         format: formatCount,
         onPointClick: clickBucket,
         series: [{name: "请求数", values: buckets.map(b => (b.pending ? null : b.requests)), color: palette.c3, kind: "bar"}],
       },
-      {
+      tokens: {
         id: "tokens",
         label: "输入与输出 Token",
         value: compact.format(tokenTotal(totals)),
-        hint: `入 ${compact.format(totals.input_tokens)} · 出 ${compact.format(totals.output_tokens)}`,
         accent: palette.c2,
         categories,
         format: formatCount,
@@ -83,30 +89,90 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
           {name: "输出 Token", values: buckets.map(b => (b.pending ? null : b.output_tokens)), color: palette.c2, kind: "area"},
         ],
       },
-      {
-        id: "cache-tokens", label: "缓存读写 Token", value: compact.format(totals.cache_read_tokens + totals.cache_creation_tokens),
-        categories, format: formatCount, onPointClick: clickBucket,
+      "cache-tokens": {
+        id: "cache-tokens",
+        label: "缓存读写 Token",
+        value: compact.format(totals.cache_read_tokens + totals.cache_creation_tokens),
+        categories,
+        format: formatCount,
+        onPointClick: clickBucket,
         series: [
           {name: "缓存读取", values: buckets.map(b => b.pending ? null : b.cache_read_tokens), color: palette.c3},
           {name: "缓存写入", values: buckets.map(b => b.pending ? null : b.cache_creation_tokens), color: palette.c5},
         ],
       },
-      {
+      cache: {
         id: "cache",
         label: "缓存命中率",
         value: hit === null ? null : rate.format(hit),
-        hint: `缓存读 ${compact.format(totals.cache_read_tokens)} · 写 ${compact.format(totals.cache_creation_tokens)}`,
         accent: palette.c4,
         categories,
         format: formatRate,
         onPointClick: clickBucket,
         series: [{name: "缓存命中率", values: buckets.map(b => (b.pending ? null : cacheRate(b))), color: palette.c4, kind: "area", connectNulls: true}],
       },
-    ];
-  }, [buckets, categories, hit, hourly, onBucket, palette, totals]);
+    };
+  }, [buckets, categories, hit, onBucket, palette, totals]);
 
   const emptyTitle = buckets.some(bucket => bucket.pending) ? "所选时段正在同步，暂无可用样本" : undefined;
-  return <div className="split-grid-2">{tabs.map((metric, index) => <MetricTrend key={metric.id} metric={metric} primary={index === 0} group={group} emptyTitle={emptyTitle} />)}</div>;
+
+  return (
+    <>
+      <KpiStrip
+        items={[
+          {
+            id: "cost",
+            label: "实际扣费",
+            value: smartMoney(totals.actual_cost),
+            delta: "点击曲线点可下钻对应时段明细",
+            tone: "accent",
+            spark: buckets.map(b => (b.pending ? 0 : b.actual_cost)),
+          },
+          {
+            id: "requests",
+            label: "请求次数",
+            value: count.format(totals.requests),
+            delta: hourly ? "按小时聚合" : "按天聚合",
+            tone: "cyan",
+            spark: buckets.map(b => (b.pending ? 0 : b.requests)),
+          },
+          {
+            id: "tokens",
+            label: "Token 总量",
+            value: compact.format(tokenTotal(totals)),
+            delta: `入 ${compact.format(totals.input_tokens)} · 出 ${compact.format(totals.output_tokens)}`,
+            tone: "violet",
+            spark: buckets.map(b => (b.pending ? 0 : b.input_tokens + b.output_tokens)),
+          },
+          {
+            id: "cache",
+            label: "缓存命中率",
+            value: hit === null ? "—" : rate.format(hit),
+            delta: `读 ${compact.format(totals.cache_read_tokens)} · 写 ${compact.format(totals.cache_creation_tokens)}`,
+            tone: "ok",
+            spark: buckets.map(b => (b.pending ? 0 : (cacheRate(b) ?? 0) * 100)),
+          },
+        ]}
+      />
+
+      <div className="split-grid-2">
+        <MetricTrend
+          metric={tabs[leftTab]}
+          hideValue
+          group={group}
+          emptyTitle={emptyTitle}
+          extra={<Segmented label="费用与请求切换" options={leftHeroOptions} value={leftTab} onChange={setLeftTab} />}
+        />
+        <MetricTrend
+          metric={tabs[rightTab]}
+          hideValue
+          group={group}
+          emptyTitle={emptyTitle}
+          extra={<Segmented label="Token 与缓存切换" options={rightHeroOptions} value={rightTab} onChange={setRightTab} />}
+        />
+      </div>
+    </>
+  );
 });
 
 export const UsageModels = memo(function UsageModels({
@@ -129,6 +195,7 @@ export const UsageModels = memo(function UsageModels({
   onPoint: (model: string, bucket: string) => void;
 }) {
   const [metric, setMetric] = useState<Metric>("actual_cost");
+  const [view, setView] = useState<"rank" | "donut">("rank");
   const palette = useChartPalette();
   const format = metric === "actual_cost" ? smartMoney : formatCount;
 
@@ -179,33 +246,53 @@ export const UsageModels = memo(function UsageModels({
   return (
     <div className="split-grid-2">
       <Panel
-        title="模型排行"
-        actions={<Segmented label="模型排行口径" options={metrics} value={metric} onChange={setMetric} />}
+        title={view === "rank" ? "模型排行" : "模型占比"}
+        actions={
+          <>
+            <Segmented label="模型展示方式" options={modelViewOptions} value={view} onChange={setView} />
+            <Segmented label="模型排行口径" options={metrics} value={metric} onChange={setMetric} />
+          </>
+        }
       >
-        <RankedBarList
-          emptyTitle={syncing ? "正在同步模型消耗，暂无排行" : "暂无非零模型消耗"}
-          items={slices.map(item => ({
-            id: item.name,
-            label: item.name,
-            value: item.value,
-            formatted: format(item.value),
-            sub: item.requests > 0 ? `${count.format(item.requests)} 次` : undefined,
-            color: item.color,
-            onClick: item.name !== other ? () => onModel(item.name) : undefined,
-          }))}
-        />
+        {view === "rank" ? (
+          <RankedBarList
+            emptyTitle={syncing ? "正在同步模型消耗，暂无排行" : "暂无非零模型消耗"}
+            items={slices.map(item => ({
+              id: item.name,
+              label: item.name,
+              value: item.value,
+              formatted: format(item.value),
+              sub: item.requests > 0 ? `${count.format(item.requests)} 次` : undefined,
+              color: item.color,
+              onClick: item.name !== other ? () => onModel(item.name) : undefined,
+            }))}
+          />
+        ) : slices.some(item => item.value > 0) ? (
+          <DonutChart
+            ariaLabel="模型占比"
+            formatShare={formatRate}
+            slices={slices.map(item => ({
+              label: item.name,
+              value: item.value,
+              color: item.color,
+              onSelect: item.name !== other ? () => onModel(item.name) : undefined,
+            }))}
+          />
+        ) : (
+          <EmptyState title="暂无模型占比" />
+        )}
       </Panel>
 
-      <Panel title="模型占比">
-        {slices.some(item => item.value > 0) ? <DonutChart ariaLabel="模型占比" formatShare={formatRate}
-          slices={slices.map(item => ({
-            label: item.name, value: item.value, color: item.color,
-            onSelect: item.name !== other ? () => onModel(item.name) : undefined,
-          }))} /> : <EmptyState title="暂无模型占比" />}
-      </Panel>
-      {analysis.unavailable ? <Panel title="模型时间趋势"><EmptyState title="暂时读不到分模型时段分布" /></Panel> :
-        <MetricTrend metric={modelTrend} group={group} emptyTitle={syncing ? "正在同步模型样本" : "当前时间窗口暂无分模型样本"}
-          extra={syncing && <span className="muted text-fine">同步中 {analysis.ready_days}/{analysis.total_days} 天</span>} />}
+      {analysis.unavailable ? (
+        <Panel title="模型时间趋势"><EmptyState title="暂时读不到分模型时段分布" /></Panel>
+      ) : (
+        <MetricTrend
+          metric={modelTrend}
+          group={group}
+          emptyTitle={syncing ? "正在同步模型样本" : "当前时间窗口暂无分模型样本"}
+          extra={syncing && <span className="muted text-fine">同步中 {analysis.ready_days}/{analysis.total_days} 天</span>}
+        />
+      )}
     </div>
   );
 });

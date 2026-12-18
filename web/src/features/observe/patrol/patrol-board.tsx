@@ -1,43 +1,21 @@
 import {useEffect, useState} from "react";
-import {ChevronDown, ChevronUp, Play, Plus, Settings2} from "lucide-react";
+import {Play, Plus, Settings2} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
 import {compactTokens, count, date} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {patrolBoardSchema, patrolRunDetailSchema} from "@/schemas";
 import {
-  Badge, Button, CopyButton, EmptyState, ErrorLine, InlineStack, KpiStrip, PlatformBadge,
-  QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict,
-  type KpiItem,
+  Badge, Button, ChevronMorphIcon, EmptyState, ErrorLine, FilterSlot, InlineStack, KpiStrip,
+  PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, type KpiItem,
 } from "@/ui";
 import {GuestSelfCheckSection, PatrolRunDetailDialog} from "./patrol-details";
-
-const triggerLabels: Record<string, string> = {
-  manual: "手动触发",
-  scheduled: "定时巡检",
-  peak: "高峰加频",
-  recheck: "异常复检",
-  idle_skip: "低峰免检",
-  budget_fuse: "预算熔断",
-};
+import {PatrolAccountBreakdownStrip, PatrolHistorySection, patrolVerdictBadge} from "./patrol-history";
 
 type PatrolBoard = z.infer<typeof patrolBoardSchema>;
 type PatrolGroupRow = PatrolBoard["groups"][number];
 
-export function verdictBadge(verdict: string) {
-  switch (verdict) {
-    case "ok":
-      return <Badge variant="soft" tone="ok">不降智</Badge>;
-    case "degraded":
-      return <Badge variant="soft" tone="bad">降智需关注</Badge>;
-    case "failed":
-      return <Badge variant="soft" tone="warn">检测失败</Badge>;
-    case "skipped_idle":
-      return <Badge variant="soft" tone="neutral">低峰免检</Badge>;
-    default:
-      return <Badge variant="soft" tone="neutral">待检测</Badge>;
-  }
-}
+export const verdictBadge = patrolVerdictBadge;
 
 export function engineLabel(engine: string) {
   switch (engine) {
@@ -49,6 +27,19 @@ export function engineLabel(engine: string) {
       return "自定义模板";
     default:
       return "糖果快检";
+  }
+}
+
+export function effortLabel(effort?: string) {
+  switch (effort) {
+    case "low":
+      return "低推理";
+    case "medium":
+      return "中推理";
+    case "high":
+      return "高推理";
+    default:
+      return effort || "";
   }
 }
 
@@ -116,6 +107,7 @@ export function PublicPatrolSection({
   return (
     <Resource state={boardState}>
       {board => {
+        const isAdminView = admin && !publicMode;
         const visibleGroups = groupScope === "all"
           ? board.groups
           : board.groups.filter(g => String(g.policy_id) === groupScope);
@@ -155,24 +147,26 @@ export function PublicPatrolSection({
               title={!board.enabled ? "巡检已暂停" : board.degraded_groups > 0 ? `${board.degraded_groups} 个分组需要关注` : "所有分组运行正常"}
               detail={`${board.enabled ? "智能流量门控巡检运行中 · " : ""}同步于 ${date(board.synced_at)}`}
               actions={
-                <>
+                <InlineStack wrap>
                   {board.groups.length > 1 && (
-                    <Select aria-label="计划范围" value={groupScope} onChange={e => setGroupScope(e.target.value)}>
-                      <option value="all">全部计划 ({board.groups.length})</option>
-                      {board.groups.map(g => (
-                        <option key={g.policy_id} value={String(g.policy_id)}>
-                          {g.plan_name || (g.target_type === "account" ? (g.account_name || `账号 #${g.account_id}`) : (g.group_name || `分组 #${g.group_id}`))}
-                        </option>
-                      ))}
-                    </Select>
+                    <FilterSlot>
+                      <Select aria-label="计划范围" value={groupScope} onChange={e => setGroupScope(e.target.value)}>
+                        <option value="all">全部计划 ({board.groups.length})</option>
+                        {board.groups.map(g => (
+                          <option key={g.policy_id} value={String(g.policy_id)}>
+                            {g.plan_name || (g.target_type === "account" ? (g.account_name || `上游账号 ${g.account_id}`) : (g.group_name || `渠道分组 ${g.group_id}`))}
+                          </option>
+                        ))}
+                      </Select>
+                    </FilterSlot>
                   )}
-                  {admin && onOpenTemplates && (
+                  {isAdminView && onOpenTemplates && (
                     <Button size="sm" variant="outline" onClick={onOpenTemplates}><Settings2 aria-hidden />探针模板</Button>
                   )}
-                  {admin && onEditPolicy && (
+                  {isAdminView && onEditPolicy && (
                     <Button size="sm" onClick={() => onEditPolicy(undefined)}><Plus aria-hidden />新增巡检计划</Button>
                   )}
-                </>
+                </InlineStack>
               }
             />
 
@@ -192,26 +186,36 @@ export function PublicPatrolSection({
                 <div className="patrol-legend-items">
                   <span className="patrol-legend-key"><i className="patrol-legend-swatch" data-tone="ok" aria-hidden />不降智</span>
                   <span className="patrol-legend-key"><i className="patrol-legend-swatch" data-tone="bad" aria-hidden />降智需关注</span>
-                  <span className="patrol-legend-key"><i className="patrol-legend-swatch" data-tone="skipped" aria-hidden />无人使用智能免检（0 Token）</span>
+                  <span className="patrol-legend-key"><i className="patrol-legend-swatch" data-tone="skipped" aria-hidden />无人使用免检（0 Token）</span>
                   <span className="patrol-legend-key"><i className="patrol-legend-swatch" aria-hidden />请求失败 / 无数据</span>
                 </div>
-                <span>支持按渠道或单个上游账号建多条计划；开启「仅在使用时检测」后，无流量自动免检省 Token。</span>
+                {isAdminView && (
+                  <span>支持按渠道或单个上游账号建多条计划；开启「仅在使用时检测」后，无流量自动免检省 Token。</span>
+                )}
               </div>
 
               {visibleGroups.length === 0 ? (
                 <div className="stage-body">
                   <EmptyState
                     title="暂无巡检计划"
-                    description={admin ? "按渠道或指定上游账号添加检测计划，无人使用时自动休眠省 Token。" : "管理员尚未开放公开巡检计划。"}
-                    action={admin && onEditPolicy ? <Button size="sm" onClick={() => onEditPolicy(undefined)}>新增首个巡检计划</Button> : undefined}
+                    description={isAdminView ? "按渠道或指定上游账号添加检测计划，无人使用时自动休眠省 Token。" : "当前暂无公开展示的渠道巡检计划。"}
+                    action={isAdminView && onEditPolicy ? <Button size="sm" onClick={() => onEditPolicy(undefined)}>新增首个巡检计划</Button> : undefined}
                   />
                 </div>
               ) : (
                 visibleGroups.map((row: PatrolGroupRow) => {
                   const isAccount = row.target_type === "account";
-                  const title = row.plan_name || (isAccount ? (row.account_name || `账号 #${row.account_id}`) : (row.group_name || `分组 #${row.group_id}`));
+                  const title = row.plan_name || (isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`));
                   const historyOpen = Boolean(expandedIDs[row.policy_id]);
-                  const recentRuns = [...row.bars].reverse().slice(0, 10);
+                  const tags = [
+                    row.model || "默认模型",
+                    effortLabel(row.effort),
+                    !isAccount ? `倍率 ${row.rate_multiplier}×` : "",
+                    engineLabel(row.engine),
+                    formatIntervalLabel(row.interval_minutes),
+                    row.active_only ? (isAccount ? "账号在用触发" : `≥${row.min_active_users} 人在用触发`) : "固定周期",
+                  ].filter(Boolean);
+
                   return (
                     <div key={row.policy_id} className="patrol-group-block">
                       <div className="patrol-group-row">
@@ -222,14 +226,11 @@ export function PublicPatrolSection({
                             <span className="patrol-group-title" title={title}>{title}</span>
                           </InlineStack>
                           <div className="patrol-group-tags">
-                            <span>{row.model || "默认模型"}</span>
-                            {row.effort && <span>· {row.effort}</span>}
-                            {!isAccount && <span>· 倍率 {row.rate_multiplier}×</span>}
-                            <span>· {engineLabel(row.engine)}</span>
-                            <span>· {formatIntervalLabel(row.interval_minutes)}</span>
-                            <span>· {row.active_only ? (isAccount ? "账号在用触发" : `≥${row.min_active_users} 人在用触发`) : "固定周期"}</span>
+                            {tags.map(tag => (
+                              <Badge key={tag} variant="tag">{tag}</Badge>
+                            ))}
                           </div>
-                          <div>{verdictBadge(row.latest_verdict)}</div>
+                          <div>{patrolVerdictBadge(row.latest_verdict)}</div>
                         </div>
 
                         <div className="patrol-group-metrics">
@@ -256,11 +257,11 @@ export function PublicPatrolSection({
                           <InlineStack wrap>
                             {row.bars.length > 0 && (
                               <Button size="xs" variant="ghost" onClick={() => toggleHistory(row.policy_id)}>
-                                {historyOpen ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+                                <ChevronMorphIcon open={historyOpen} />
                                 历史回答 ({row.bars.length})
                               </Button>
                             )}
-                            {admin && (
+                            {isAdminView && (
                               <Button
                                 size="xs"
                                 variant="outline"
@@ -274,34 +275,24 @@ export function PublicPatrolSection({
                                 <Play aria-hidden />测一次
                               </Button>
                             )}
-                            {admin && onEditPolicy && <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id)}>编辑计划</Button>}
+                            {isAdminView && onEditPolicy && (
+                              <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id)}>编辑计划</Button>
+                            )}
                           </InlineStack>
                         </div>
                       </div>
 
-                      {historyOpen && recentRuns.length > 0 && (
-                        <div className="patrol-history-panel">
-                          {recentRuns.map(item => (
-                            <div key={item.id} className="patrol-history-item">
-                              <div className="patrol-history-head">
-                                <InlineStack wrap>
-                                  {verdictBadge(item.verdict)}
-                                  {item.trigger && <Badge variant="tag">{triggerLabels[item.trigger] ?? item.trigger}</Badge>}
-                                  {item.model && <span className="text-fine code-mono">{item.model}</span>}
-                                  <span className="muted text-fine weir-digits">{date(item.created_at)}</span>
-                                  {item.duration_ms > 0 && <span className="muted text-fine weir-digits">{(item.duration_ms / 1000).toFixed(1)}s</span>}
-                                  {item.tokens > 0 && <span className="muted text-fine weir-digits">{compactTokens(item.tokens)} tok</span>}
-                                </InlineStack>
-                                <InlineStack wrap>
-                                  {item.reply_excerpt && <CopyButton value={item.reply_excerpt} label="复制模型回答" size="icon-xs" />}
-                                  <Button size="xs" variant="ghost" onClick={() => setDetailRunID(item.id)}>完整指标</Button>
-                                </InlineStack>
-                              </div>
-                              {item.summary && <div className="text-fine muted">{item.summary}</div>}
-                              {item.reply_excerpt && <pre className="patrol-reply-box">{item.reply_excerpt}</pre>}
-                            </div>
-                          ))}
-                        </div>
+                      {isAdminView && row.account_breakdown && row.account_breakdown.length > 0 && (
+                        <PatrolAccountBreakdownStrip items={row.account_breakdown} />
+                      )}
+
+                      {historyOpen && row.bars.length > 0 && (
+                        <PatrolHistorySection
+                          bars={row.bars}
+                          admin={admin}
+                          publicMode={publicMode}
+                          onOpenDetail={setDetailRunID}
+                        />
                       )}
                     </div>
                   );

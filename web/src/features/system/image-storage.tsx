@@ -1,12 +1,15 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {formatBytes} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Button, Field, Form, FormGrid, Input, InsetGroup, InsetRow, PasswordInput, Resource, SaveBar, StepUpDialog, Switch, toast,
 } from "@/ui";
 
 const path = "/admin/backups/image-storage";
+const BYTES_PER_MB = 1024 * 1024;
+
 const configSchema = z.object({
   enabled: z.boolean(), reuse_backup_s3: z.boolean(), bucket: z.string(), prefix: z.string(), public_base_url: z.string(),
   presign_expiry_hours: z.number(), max_download_bytes: z.number(), endpoint: z.string(), region: z.string(),
@@ -15,12 +18,41 @@ const configSchema = z.object({
 const stateSchema = z.object({config: configSchema, secret_configured: z.boolean()});
 const testSchema = z.object({ok: z.boolean(), message: z.string().optional()});
 type Config = z.infer<typeof configSchema>;
-type Values = Config & {secret_access_key: string};
+type Values = Omit<Config, "max_download_bytes"> & {max_download_mb: string; secret_access_key: string};
 
 const textFields = [
   ["endpoint", "端点地址"], ["region", "存储区域"], ["bucket", "存储桶"], ["access_key_id", "访问密钥 ID"],
   ["prefix", "对象前缀"], ["public_base_url", "公开访问地址（可选）"],
 ] as const;
+
+function bytesToMBString(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0";
+  const mb = bytes / BYTES_PER_MB;
+  return Number.isInteger(mb) ? String(mb) : String(Number(mb.toFixed(2)));
+}
+
+function mbStringToBytes(mbText: string): number {
+  const num = Number(mbText);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.round(num * BYTES_PER_MB);
+}
+
+function toValues(config: Config): Values {
+  return {
+    enabled: config.enabled,
+    reuse_backup_s3: config.reuse_backup_s3,
+    bucket: config.bucket,
+    prefix: config.prefix,
+    public_base_url: config.public_base_url,
+    presign_expiry_hours: config.presign_expiry_hours,
+    max_download_mb: bytesToMBString(config.max_download_bytes),
+    endpoint: config.endpoint,
+    region: config.region,
+    access_key_id: config.access_key_id,
+    force_path_style: config.force_path_style,
+    secret_access_key: "",
+  };
+}
 
 export function ImageStorageSection({stepUp}: {stepUp: boolean}) {
   const state = useResource(() => api(path, stateSchema), path);
@@ -31,12 +63,17 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
   const formID = useId();
   const [saved, setSaved] = useState(initial);
   const [hasSecret, setHasSecret] = useState(secretConfigured);
-  const [values, setValues] = useState<Values>(() => ({...initial, secret_access_key: ""}));
+  const [values, setValues] = useState<Values>(() => toValues(initial));
   const [confirming, setConfirming] = useState(false);
   const action = useAction();
   const set = (patch: Partial<Values>) => setValues(prev => ({...prev, ...patch}));
 
-  const dirty = values.secret_access_key !== "" || (Object.keys(saved) as (keyof Config)[]).some(k => values[k] !== saved[k]);
+  const maxDownloadBytes = mbStringToBytes(values.max_download_mb);
+  const dirty =
+    values.secret_access_key !== "" ||
+    maxDownloadBytes !== saved.max_download_bytes ||
+    (["enabled", "reuse_backup_s3", "bucket", "prefix", "public_base_url", "presign_expiry_hours", "endpoint", "region", "access_key_id", "force_path_style"] as const)
+      .some(k => values[k] !== saved[k]);
 
   const payload = () => ({
     enabled: values.enabled,
@@ -45,7 +82,7 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
     prefix: values.prefix.trim(),
     public_base_url: values.public_base_url.trim(),
     presign_expiry_hours: Math.max(0, Number(values.presign_expiry_hours) || 0),
-    max_download_bytes: Math.max(0, Number(values.max_download_bytes) || 0),
+    max_download_bytes: maxDownloadBytes,
     endpoint: values.endpoint.trim(),
     region: values.region.trim(),
     access_key_id: values.access_key_id.trim(),
@@ -58,7 +95,7 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
       const updated = await api(path, configSchema, "PUT", {...payload(), ...(totp ? {totp} : {})});
       if (values.secret_access_key) setHasSecret(true);
       setSaved(updated);
-      setValues({...updated, secret_access_key: ""});
+      setValues(toValues(updated));
       setConfirming(false);
       toast("生图对象存储配置已保存");
     });
@@ -66,72 +103,85 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
   const own = !values.reuse_backup_s3;
 
   return (
-    <InsetGroup title="生图对象存储">
-      <InsetRow label="生成图片的存放位置" vertical>
-        <Form
-          id={formID}
-          busy={action.busy}
-          errors={action.fieldErrors}
-          onSubmit={() => {
-            if (stepUp) { action.clearError(); setConfirming(true); } else void save();
-          }}
-        >
-          <InsetRow label="启用生图对象存储"><Switch label="启用生图对象存储" checked={values.enabled} onChange={enabled => set({enabled})} /></InsetRow>
-          <InsetRow label="复用备份的对象存储连接"><Switch label="复用备份存储" checked={values.reuse_backup_s3} onChange={reuse_backup_s3 => set({reuse_backup_s3})} /></InsetRow>
-          <FormGrid>
-            {textFields.filter(([name]) => own || name === "prefix" || name === "public_base_url").map(([name, label]) => (
-              <Field key={name} label={label} name={name}>
-                <Input name={name} value={values[name]} onChange={e => set({[name]: e.currentTarget.value})} />
-              </Field>
-            ))}
-            {own && (
-              <Field label="访问密钥 Secret" name="secret_access_key" hint={hasSecret ? "已配置，留空保持不变" : "尚未配置"}>
-                <PasswordInput
-                  name="secret_access_key"
-                  toggleLabel="访问密钥"
-                  autoComplete="new-password"
-                  value={values.secret_access_key}
-                  onChange={e => set({secret_access_key: e.currentTarget.value})}
-                />
-              </Field>
-            )}
-            <Field label="预签名链接有效期" name="presign_expiry_hours" hint="0 表示使用官方默认值">
-              <Input name="presign_expiry_hours" type="number" min={0} suffix="小时" value={String(values.presign_expiry_hours)} onChange={e => set({presign_expiry_hours: Number(e.currentTarget.value)})} />
-            </Field>
-            <Field label="单次下载上限" name="max_download_bytes" hint="单位字节，0 表示使用官方默认值">
-              <Input name="max_download_bytes" type="number" min={0} suffix="字节" value={String(values.max_download_bytes)} onChange={e => set({max_download_bytes: Number(e.currentTarget.value)})} />
-            </Field>
-          </FormGrid>
-          {own && (
-            <InsetRow label="使用路径式寻址（Path-Style）">
-              <Switch label="使用路径式寻址" checked={values.force_path_style} onChange={force_path_style => set({force_path_style})} />
-            </InsetRow>
-          )}
-          <SaveBar
-            dirty={dirty}
+    <Form
+      id={formID}
+      busy={action.busy}
+      errors={action.fieldErrors}
+      onSubmit={() => {
+        if (stepUp) { action.clearError(); setConfirming(true); } else void save();
+      }}
+    >
+      <InsetGroup
+        title="生图对象存储"
+        actions={
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
             busy={action.busy}
-            error={!confirming ? action.error : ""}
-            submitLabel="保存生图存储"
-            onReset={() => { setValues({...saved, secret_access_key: ""}); action.clearError(); }}
-            extra={
-              <Button
-                type="button"
-                variant="outline"
-                busy={action.busy}
-                onClick={() =>
-                  void action.run(async () => {
-                    const result = await api(path + "/test", testSchema, "POST", payload());
-                    if (!result.ok) throw new Error(result.message || "无法访问对象存储，请核对配置。");
-                    toast("生图对象存储连接测试通过");
-                  })
-                }
-              >
-                测试连接
-              </Button>
+            onClick={() =>
+              void action.run(async () => {
+                const result = await api(path + "/test", testSchema, "POST", payload());
+                if (!result.ok) throw new Error(result.message || "无法访问对象存储，请核对配置。");
+                toast("生图对象存储连接测试通过");
+              })
             }
+          >
+            测试连接
+          </Button>
+        }
+      >
+        <InsetRow label="启用生图对象存储"><Switch label="启用生图对象存储" checked={values.enabled} onChange={enabled => set({enabled})} /></InsetRow>
+        <InsetRow label="复用备份对象存储"><Switch label="复用备份存储" checked={values.reuse_backup_s3} onChange={reuse_backup_s3 => set({reuse_backup_s3})} /></InsetRow>
+        {own && (
+          <InsetRow label="使用路径式寻址（Path-Style）">
+            <Switch label="使用路径式寻址" checked={values.force_path_style} onChange={force_path_style => set({force_path_style})} />
+          </InsetRow>
+        )}
+      </InsetGroup>
+
+      <FormGrid>
+        {textFields.filter(([name]) => own || name === "prefix" || name === "public_base_url").map(([name, label]) => (
+          <Field key={name} label={label} name={name}>
+            <Input name={name} value={values[name]} onChange={e => set({[name]: e.currentTarget.value})} />
+          </Field>
+        ))}
+        {own && (
+          <Field label="访问密钥 Secret" name="secret_access_key">
+            <PasswordInput
+              name="secret_access_key"
+              toggleLabel="访问密钥"
+              autoComplete="new-password"
+              placeholder={hasSecret ? "已配置，留空保持不变" : "输入访问密钥"}
+              value={values.secret_access_key}
+              onChange={e => set({secret_access_key: e.currentTarget.value})}
+            />
+          </Field>
+        )}
+        <Field label="预签名链接有效期" name="presign_expiry_hours">
+          <Input name="presign_expiry_hours" type="number" min={0} suffix="小时" placeholder="0 为默认" value={String(values.presign_expiry_hours)} onChange={e => set({presign_expiry_hours: Number(e.currentTarget.value)})} />
+        </Field>
+        <Field label="单次下载上限" name="max_download_bytes" hint={maxDownloadBytes > 0 ? `合 ${formatBytes(maxDownloadBytes)}` : "0 表示使用官方默认值"}>
+          <Input
+            name="max_download_bytes"
+            type="number"
+            min={0}
+            step="any"
+            suffix="MB"
+            value={values.max_download_mb}
+            onChange={e => set({max_download_mb: e.currentTarget.value})}
           />
-        </Form>
-      </InsetRow>
+        </Field>
+      </FormGrid>
+
+      <SaveBar
+        dirty={dirty}
+        busy={action.busy}
+        error={!confirming ? action.error : ""}
+        submitLabel="保存生图存储"
+        onReset={() => { setValues(toValues(saved)); action.clearError(); }}
+      />
+
       {confirming && (
         <StepUpDialog
           title="确认保存生图对象存储配置"
@@ -143,6 +193,6 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
           onConfirm={({totp}) => void save(totp)}
         />
       )}
-    </InsetGroup>
+    </Form>
   );
 }

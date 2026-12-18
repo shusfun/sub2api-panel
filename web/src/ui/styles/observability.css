@@ -848,6 +848,7 @@
 }
 .plat-card[data-selected] .plat-card-label { font-weight: var(--weir-weight-semibold); }
 .plat-card[data-selected] .group-card-check {
+  opacity: 1;
   border-color: var(--gc-color);
   background: var(--gc-color);
 }
@@ -965,13 +966,15 @@
   display: grid;
   place-items: center;
   border-radius: var(--weir-radius-full);
-  border: 1px solid var(--weir-line);
+  border: 1px solid transparent;
   background: transparent;
   color: #ffffff;
-  transition: background-color var(--weir-fast) var(--weir-ease), border-color var(--weir-fast) var(--weir-ease);
+  opacity: 0;
+  transition: opacity var(--weir-fast) var(--weir-ease), background-color var(--weir-fast) var(--weir-ease), border-color var(--weir-fast) var(--weir-ease);
 }
 .group-card-check svg { width: 11px; height: 11px; stroke-width: 2.6; }
 .group-card[data-selected] .group-card-check {
+  opacity: 1;
   border-color: var(--gc-color);
   background: var(--gc-color);
 }

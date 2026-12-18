@@ -6,7 +6,7 @@ import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  Button, ConfirmDialog, CopyButton, DatePicker, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
+  Button, ConfirmDialog, CopyButton, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
   InlineStack, Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
   Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, type Column,
 } from "@/ui";
@@ -105,7 +105,16 @@ export function PromoCodes() {
       </div>
     </FilterBar>
     <div className="swift-pane-table">
-      <RemoteTable path={path} schema={promoCode} columns={columns} rowID={row => row.id} pinActions label="优惠码" revision={revision} />
+      <RemoteTable
+        path={path}
+        schema={promoCode}
+        columns={columns}
+        rowID={row => row.id}
+        pinActions
+        label="优惠码"
+        revision={revision}
+        empty={<EmptyState title="暂无优惠码" action={<Button size="sm" variant="outline" onClick={() => edit({})}>创建优惠码</Button>} />}
+      />
     </div>
     {editing && <PromoEditor row={editing.row} onClose={() => edit(undefined)} onSaved={code => {
       edit(undefined);

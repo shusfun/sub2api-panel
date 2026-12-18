@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty, proxyRow} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
-import {count} from "@/lib/format";
+import {count, dateInputValue, enumLabel} from "@/lib/format";
 import {
   Button,
   ConfirmDialog,
@@ -25,6 +25,7 @@ import {
   Resource,
   Select,
   Switch,
+  platformLabel,
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
@@ -76,7 +77,7 @@ export function ProxyInspector({
           <InsetGroup title={`挂载在此代理的账号 (${linked?.value?.length ?? 0})`}>
             {(linked?.value ?? []).length ? (
               (linked?.value ?? []).map(a => (
-                <InsetRow key={a.id} label={a.name} hint={a.platform}>
+                <InsetRow key={a.id} label={a.name} hint={enumLabel(a.platform, platformLabel(a.platform))}>
                   <EntityLink kind="account" id={a.id} label="查看账号" />
                 </InsetRow>
               ))
@@ -126,7 +127,7 @@ function ProxyEditForm({
   const [backupID, setBackupID] = useState(px.backup_proxy_id ? String(px.backup_proxy_id) : "");
   const [active, setActive] = useState(px.status === "active");
   const [clearAuth, setClearAuth] = useState(false);
-  const [expiresDate, setExpiresDate] = useState(px.expires_at ? px.expires_at.slice(0, 10) : "");
+  const [expiresDate, setExpiresDate] = useState(dateInputValue(px.expires_at));
   const [expiryWarnDays, setExpiryWarnDays] = useState(String(px.expiry_warn_days ?? 0));
 
   return (
@@ -167,12 +168,10 @@ function ProxyEditForm({
             </Select>
           </div>
         </Field>
-        <FormSection title="主机与端口">
-          <FormGrid cols={3}>
-            <div className="col-span-2"><Field label="127.0.0.1"><Input required value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field></div>
-            <Field label="端口"><Input required type="number" min="1" max="65535" value={port} onChange={e => setPort(e.target.value)} /></Field>
-          </FormGrid>
-        </FormSection>
+        <FormGrid cols={3}>
+          <div className="col-span-2"><Field label="主机地址"><Input required value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field></div>
+          <Field label="端口"><Input required type="number" min="1" max="65535" value={port} onChange={e => setPort(e.target.value)} /></Field>
+        </FormGrid>
       </FormSection>
 
       <FormSection title="故障回退与认证更新">
@@ -187,15 +186,13 @@ function ProxyEditForm({
         </Field>
         {fallbackMode === "proxy" && (
           <Field label="选择备用代理">
-            <ProxySelect value={backupID} excludeID={px.id} placeholder="选择备用代理节点…" revision={revision} onChange={setBackupID} />
+            <ProxySelect value={backupID} excludeID={px.id} placeholder="选择备用代理节点" revision={revision} onChange={setBackupID} />
           </Field>
         )}
-        <FormSection title="新用户名 / 密码（留空保留原认证）">
-          <FormGrid>
-            <Field label={px.has_auth ? "已配置" : "可选用户名"}><Input value={username} onChange={e => setUsername(e.target.value)} placeholder={px.has_auth ? "已配置" : "可选用户名"} /></Field>
-            <Field label="可选密码"><PasswordInput toggleLabel="代理密码" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder="可选密码" /></Field>
-          </FormGrid>
-        </FormSection>
+        <FormGrid>
+          <Field label="新用户名"><Input value={username} onChange={e => setUsername(e.target.value)} placeholder={px.has_auth ? "留空保留原认证" : "选填"} /></Field>
+          <Field label="新密码"><PasswordInput toggleLabel="代理密码" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder={px.has_auth ? "留空保留原认证" : "选填"} /></Field>
+        </FormGrid>
         {px.has_auth && (
           <InsetRow label="清除已有代理认证">
             <Switch label="清除代理认证" checked={clearAuth} onChange={setClearAuth} />

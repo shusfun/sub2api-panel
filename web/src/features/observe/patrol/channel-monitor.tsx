@@ -28,7 +28,7 @@ export function ChannelMonitor({admin}: {admin: boolean}) {
         {id: "uptime", title: "7 天可用率", align: "number", render: row => row.availability_7d.toFixed(2) + "%"},
       ]} /> : <EmptyState title="暂无主动探测记录" /> : rows.health.length ?
       <DataTable label="真实流量" rows={rows.health} rowID={row => row.platform + ":" + (row.group_id ?? row.group_name)} columns={[
-        {id: "group", title: "分组", render: row => <EllipsisText text={row.group_name || (row.group_id ? "分组 #" + row.group_id : "—")} />},
+        {id: "group", title: "分组", render: row => <EllipsisText text={row.group_name || (row.group_id ? `渠道分组 ${row.group_id}` : "—")} />},
         {id: "platform", title: "平台", hideWhenCompact: true, render: row => <PlatformBadge platform={row.platform} />},
         {id: "state", title: "健康状态", align: "center", render: row => <Status value={row.health.overall} />},
         {id: "score", title: "健康分", align: "number", render: row => row.health.score?.toFixed(1) ?? "样本不足"},

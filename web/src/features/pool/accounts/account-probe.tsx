@@ -231,16 +231,13 @@ export function AccountScheduledTests({accountID}: {accountID: number}) {
         {items => (
           <>
             {items.length === 0 ? (
-              <InsetRow
-                label="暂未单独配置账号巡检计划"
-                hint="定时测活已统一收口至「渠道健康 → 智能巡检计划」，支持按渠道或单账号建多条计划，并按在用活跃度自动免检省 Token。"
-              />
+              <InsetRow label="暂未单独配置账号巡检计划" />
             ) : (
               items.map(plan => (
                 <InsetRow
                   key={plan.id}
                   label={plan.name || plan.model || `计划 #${plan.id}`}
-                  hint={`${formatPlanInterval(plan.interval_minutes)} · ${plan.active_only ? "仅在使用时检测（无人用免检）" : "固定周期检测"}`}
+                  hint={`${formatPlanInterval(plan.interval_minutes)} · ${plan.active_only ? "仅在用时检测" : "固定周期检测"}`}
                 >
                   <InlineStack density="compact">
                     <Badge variant="soft" tone={plan.enabled ? "ok" : "neutral"}>{plan.enabled ? "已启用" : "已暂停"}</Badge>

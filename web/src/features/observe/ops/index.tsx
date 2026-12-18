@@ -1,20 +1,20 @@
 import {useEffect, useMemo, useState} from "react";
 import {Bell, ShieldAlert} from "lucide-react";
 import {z} from "zod";
-import {api, streamOps, type UsageStreamStatus} from "@/lib/http";
+import {api, describeError, streamOps, type UsageStreamStatus} from "@/lib/http";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {
-  adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsErrorRowSchema,
-  opsLiveSchema, opsOverviewSchema, opsRequestRowSchema,
+  adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsErrorDetailSchema,
+  opsErrorRowSchema, opsLiveSchema, opsOverviewSchema, opsRequestRowSchema,
 } from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   AccountSelect, Badge, Button, DashboardSkeleton, FilterBar, FilterSlot, GroupSelect, InlineStack,
   PlatformSelect, QuickPills, RefreshButton, RemoteTable, SearchInput, Segmented, StatusDot, Switch,
-  UserSelect, WorkspaceContent, WorkspaceStage,
+  UserSelect, WorkspaceContent, WorkspaceStage, toast,
 } from "@/ui";
 import {OpsAlertsAndSettings} from "./ops-alerts";
-import {opsErrorColumns, OpsErrorInspector, opsRequestColumns, type OpsErrorRow} from "./ops-inspector";
+import {opsErrorColumns, OpsErrorInspector, opsRequestColumns, type OpsErrorRow, type OpsRequestRow} from "./ops-inspector";
 import {OpsLiveOverview} from "./ops-live";
 
 type OpsTab = "live" | "errors" | "alerts";
@@ -78,6 +78,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
   const [live, setLive] = useState<{scope: string; snapshot: z.infer<typeof opsLiveSchema>}>();
   const [streamState, setStreamState] = useState<UsageStreamStatus>("connecting");
   const [inspectedError, setInspectedError] = useState<OpsErrorRow>();
+  const [inspectedFromRequests, setInspectedFromRequests] = useState(false);
   const [errorRows, setErrorRows] = useState<OpsErrorRow[]>([]);
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
 
@@ -153,7 +154,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
         map.set(key, {
           key,
           accountID: row.account_id,
-          accountName: row.account_name || `账号 #${row.account_id}`,
+          accountName: row.account_name || `上游账号 ${row.account_id}`,
           statusCode: code,
           count: 1,
           sample: row,
@@ -170,7 +171,21 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
     setInspectedError(undefined);
   };
 
-  const errIdx = inspectedError ? errorRows.findIndex(r => r.id === inspectedError.id) : -1;
+  const openRequestError = async (row: OpsRequestRow) => {
+    if (!row.error_id) {
+      toast("该请求正常完成，无关联报错记录");
+      return;
+    }
+    try {
+      const detail = await api(`/admin/ops/request-errors/${row.error_id}`, opsErrorDetailSchema);
+      setInspectedFromRequests(true);
+      setInspectedError(detail);
+    } catch (err) {
+      toast(describeError(err), "error");
+    }
+  };
+
+  const errIdx = !inspectedFromRequests && inspectedError ? errorRows.findIndex(r => r.id === inspectedError.id) : -1;
   const inspectorOpen = tab === "errors" && !!inspectedError;
 
   return (
@@ -181,8 +196,8 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
         <OpsErrorInspector
           open={inspectorOpen}
           errorRow={inspectedError}
-          errorSource={errorSource}
-          onClose={() => setInspectedError(undefined)}
+          errorSource={inspectedFromRequests ? "request-errors" : errorSource}
+          onClose={() => { setInspectedError(undefined); setInspectedFromRequests(false); }}
           onPrev={errIdx > 0 ? () => setInspectedError(errorRows[errIdx - 1]) : undefined}
           onNext={errIdx >= 0 && errIdx < errorRows.length - 1 ? () => setInspectedError(errorRows[errIdx + 1]) : undefined}
           onUpdated={next => { setInspectedError(next); revise(v => v + 1); }}
@@ -229,12 +244,15 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
               label="日志数据源"
               value={errorSource}
               options={[["upstream-errors", "上游报错"], ["request-errors", "客户端报错"], ["requests", "全量请求"]] as const}
-              onChange={next => { setErrorSource(next); setInspectedError(undefined); }}
+              onChange={next => { setErrorSource(next); setInspectedError(undefined); setInspectedFromRequests(false); }}
             />
             {errorSource !== "requests" && (
               <>
                 <QuickPills label="状态码筛选" value={statusCodes} options={statusCodePresets} onChange={setStatusCodes} />
-                <Switch label="仅看未处理" checked={unresolvedOnly} onChange={setUnresolvedOnly} />
+                <label className="inline-stack cursor-pointer" data-density="compact">
+                  <Switch label="仅看未处理" checked={unresolvedOnly} onChange={setUnresolvedOnly} />
+                  <span className="text-meta whitespace-nowrap">仅看未处理</span>
+                </label>
               </>
             )}
             <SearchInput value={search} onChange={setSearch} placeholder="搜请求编号或模型…" ariaLabel="搜索请求编号或模型" />
@@ -254,6 +272,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
                   variant={accountID === String(h.accountID) ? "default" : "outline"}
                   onClick={() => {
                     setAccountID(String(h.accountID));
+                    setInspectedFromRequests(false);
                     setInspectedError(h.sample);
                   }}
                 >
@@ -300,6 +319,8 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
               rowID={row => row.request_id || `${row.created_at}-${row.model}`}
               label="请求追踪"
               revision={revision}
+              activeRowID={inspectedFromRequests ? inspectedError?.request_id : undefined}
+              onRowClick={row => void openRequestError(row)}
             />
           ) : (
             <RemoteTable
@@ -311,7 +332,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
               label="故障记录"
               revision={revision}
               activeRowID={inspectedError?.id}
-              onRowClick={setInspectedError}
+              onRowClick={row => { setInspectedFromRequests(false); setInspectedError(row); }}
               onItemsLoaded={setErrorRows}
             />
           )}

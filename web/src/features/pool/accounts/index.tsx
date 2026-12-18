@@ -7,23 +7,18 @@ import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Button,
-  CardGridSkeleton,
   ConfirmDialog,
   DataTable,
   EmptyState,
-  EntityGrid,
-  PLATFORM_OPTIONS,
   RemoteTable,
   WorkspaceStage,
   toast,
   type EntityCardResult,
-  type ViewMode,
 } from "@/ui";
 import {ReorderMotion} from "@/ui/primitives/activity-motion";
-import {groupBriefSchema, type AccountRow} from "@/features/pool/shared";
+import {type AccountRow} from "@/features/pool/shared";
 import {AddAccountDialog} from "./account-add-dialog";
 import {AccountBatch} from "./account-batch";
-import {AccountCardItem} from "./account-card";
 import {buildAccountColumns} from "./account-columns";
 import {needsAttention, useLedgerTotals} from "./account-ledger-summary";
 import {AccountWorkspaceHeader, createAccountRowControls} from "./account-controls";
@@ -33,15 +28,10 @@ import {
   accountProblem,
   canRefreshBalance,
   isQuotaCapable,
-  quotaDisplayKey,
   sortAccounts,
   sortOptions,
   useAccountTelemetry,
-  viewKey,
   type AccountSort,
-  type CardMode,
-  type QuotaDisplay,
-  type UsageWindow,
 } from "./account-helpers";
 import {AccountModelsDialog, BulkBindAccountsDialog} from "./account-overlays";
 
@@ -59,26 +49,11 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
   const [rowInteraction, setRowInteraction] = useState(false);
   const [rowMenuOpen, setRowMenuOpen] = useState(false);
   const [liveStatus, setLiveStatus] = useState<UsageStreamStatus>("connecting");
-  const [view, setView] = useState<ViewMode>(() => (localStorage.getItem(viewKey) === "list" ? "list" : "card"));
-  const [quotaDisplay, setQuotaDisplay] = useState<QuotaDisplay>(() =>
-    localStorage.getItem(quotaDisplayKey) === "remaining" ? "remaining" : "used",
-  );
-  const [defaultWindow, setDefaultWindow] = useState<UsageWindow>("1");
-  const [cardModes, setCardModes] = useState<Record<number, CardMode>>({});
-  const [cardWindows, setCardWindows] = useState<Record<number, UsageWindow>>({});
 
   const [revision, revise] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [rows, setRows] = useState<AccountRow[]>([]);
-  const {quotaMap, balanceMap, statsCache, loadingStats, clearStats, ensureWindowStats, refreshRowTelemetry} = useAccountTelemetry({
-    rows,
-    revision,
-    view,
-    defaultWindow,
-    cardModes,
-    cardWindows,
-  });
-  const [platformCounts, setPlatformCounts] = useState<Record<string, number>>({});
+  const {quotaMap, balanceMap, driftMap, refreshRowTelemetry} = useAccountTelemetry({rows, revision});
   const [modelsAccount, setModelsAccount] = useState<AccountRow>();
   const [results, setResults] = useState<Record<number, EntityCardResult>>({});
   const [busyID, setBusyID] = useState<number>();
@@ -92,10 +67,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
   const addTrigger = useRef<HTMLButtonElement>(null);
 
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
-  const refresh = () => {
-    clearStats();
-    revise(v => v + 1);
-  };
+  const refresh = () => revise(v => v + 1);
   const [attentionOnly, setAttentionOnly] = useState(false);
   const ledgerHeader = useLedgerTotals(revision);
   const batchAction = useAction();
@@ -112,7 +84,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     setSort(sortOptions.find(option => option.value === params.get("sort"))?.value ?? "priority");
   }, [queryString]);
 
-  const groups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "account-groups", true, revision);
   const overview = useResource(() => api("/admin/overview", adminOverview), "admin-overview", true, revision);
   const totals = overview?.value?.accounts;
 
@@ -129,15 +100,14 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     return "/admin/accounts" + (qs ? "?" + qs : "");
   }, [debouncedSearch, groupFilter, platform, proxyFilter, status, typeFilter, sort]);
 
-  const unfiltered = !debouncedSearch && !platform && !status && !typeFilter && !groupFilter && !proxyFilter;
-  const filtered = !unfiltered;
+  const filtered = Boolean(debouncedSearch || platform || status || typeFilter || groupFilter || proxyFilter);
   function updateAccountQuery(update: Record<string, string>) {
     navigateTo("accounts", {...Object.fromEntries(new URLSearchParams(location.search)), ...update}, true);
   }
-  function openAccount(id: number) {
+  function openAccount(id: number, tab?: string) {
     const params = Object.fromEntries(new URLSearchParams(location.search));
     delete params.inspect;
-    navigateTo("accounts", {...params, detail: id});
+    navigateTo("accounts", {...params, detail: id, ...(tab ? {tab} : {})});
   }
   useEffect(() => {
     if (search.trim() !== debouncedSearch) return;
@@ -150,14 +120,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     updateAccountQuery({group: "", proxy: "", platform: "", status: "", type: "", search: ""});
   };
 
-  useEffect(() => {
-    if (!unfiltered || rows.length === 0) return;
-    const next: Record<string, number> = {};
-    for (const r of rows) next[r.platform] = (next[r.platform] ?? 0) + 1;
-    setPlatformCounts(next);
-  }, [rows, unfiltered]);
-
-  // 单个账号的操作：结果写回它自己的卡片或行，不占用页面级提示。
   async function act(row: AccountRow, done: string, work: () => Promise<unknown>) {
     if (busyID !== undefined) return;
     setBusyID(row.id);
@@ -187,16 +149,12 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
       if (last !== "passed") throw new Error("测活失败");
     });
 
-  const refreshCardTelemetry = (row: AccountRow) =>
+  const refreshRow = (row: AccountRow) =>
     act(
       row,
       canRefreshBalance(row) ? "余额与用量已刷新" : isQuotaCapable(row, quotaMap[row.id]) ? "配额已刷新" : "用量已刷新",
       () => refreshRowTelemetry(row),
     );
-
-  const groupsOf = (row: AccountRow) =>
-    (row.groups.length ? row.groups : row.group_ids.map(id => ({id, name: `分组 #${id}`})))
-      .map(group => groups?.value?.find(item => item.id === group.id) ?? group);
 
   function recoverAccount(row: AccountRow) {
     const problem = accountProblem(row);
@@ -208,7 +166,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     );
   }
 
-  const {scheduleSwitch, accountRecovery, rowActions, rowMore} = createAccountRowControls({
+  const {scheduleSwitch, accountRecovery, syncMultiplier, rowActions, rowMore} = createAccountRowControls({
     busyID,
     deletionTrigger,
     setRowMenuOpen,
@@ -217,80 +175,35 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     act,
     post,
     probe,
-    refreshCardTelemetry,
+    refreshRowTelemetry: refreshRow,
     recoverAccount,
     onRequestDelete: row => { removeAction.clearError(); setDeleting(row); },
     onChanged: refresh,
   });
 
-  const providerPills = useMemo(() => {
-    const known = PLATFORM_OPTIONS.filter(p => p.value !== "composite" && ((platformCounts[p.value] ?? 0) > 0 || p.value === platform));
-    return [
-      {value: "", label: totals ? `全部 ${totals.total}` : "全部"},
-      ...known.map(p => {
-        const c = platformCounts[p.value];
-        return {value: p.value, label: c !== undefined ? `${p.label} ${c}` : p.label};
-      }),
-    ];
-  }, [platform, platformCounts, totals]);
+  const columns = buildAccountColumns({
+    results,
+    quotaMap,
+    balanceMap,
+    driftMap,
+    openAccount,
+    accountRecovery,
+    syncMultiplier,
+    scheduleSwitch,
+    rowActions,
+    rowMore,
+  });
 
-  const columns = buildAccountColumns({results, balanceMap, groupsOf, accountRecovery, scheduleSwitch, rowActions, rowMore});
   const emptyState = (
     <EmptyState
       title={filtered ? "没有符合筛选条件的账号" : "还没有上游账号"}
       action={
         filtered
           ? <Button size="sm" variant="outline" onClick={resetFilters}>清除筛选</Button>
-          : <Button size="sm" onClick={() => setAddOpen(true)}><Plus aria-hidden />添加账号</Button>
+          : <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}><Plus aria-hidden />添加账号</Button>
       }
     />
   );
-
-  function renderCard(row: AccountRow) {
-    const quota = quotaMap[row.id];
-    const hasQuota = isQuotaCapable(row, quota);
-    const mode: CardMode = cardModes[row.id] ?? (hasQuota ? "quota" : "usage");
-    const win: UsageWindow = cardWindows[row.id] ?? defaultWindow;
-    const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
-    const statKey = `${row.id}:${win}`;
-    const cachedWin = win === "1"
-      ? row.today_cost !== undefined || row.today_requests !== undefined
-        ? {requests: row.today_requests ?? 0, tokens: row.today_tokens ?? 0, cost: row.today_cost ?? 0}
-        : undefined
-      : statsCache[statKey];
-
-    return (
-      <AccountCardItem
-        key={row.id}
-        row={row}
-        quota={quota}
-        balance={bal}
-        mode={mode}
-        win={win}
-        quotaDisplay={quotaDisplay}
-        cachedWin={cachedWin}
-        statBusy={win !== "1" && Boolean(loadingStats[statKey])}
-        selected={selected.includes(row.id)}
-        active={false}
-        groups={groupsOf(row)}
-        result={results[row.id]}
-        onSelect={next => setSelected(next ? [...selected, row.id] : selected.filter(id => id !== row.id))}
-        onOpen={() => openAccount(row.id)}
-        onModeChange={next => {
-          setCardModes(prev => ({...prev, [row.id]: next}));
-          if (next === "usage" && (win === "7" || win === "30")) void ensureWindowStats(row.id, win);
-        }}
-        onWindowChange={next => {
-          setCardWindows(prev => ({...prev, [row.id]: next}));
-          if (next === "7" || next === "30") void ensureWindowStats(row.id, next);
-        }}
-        scheduleSwitch={scheduleSwitch(row)}
-        recoveryAction={accountRecovery(row)}
-        actions={rowActions(row, true)}
-        more={rowMore(row, true)}
-      />
-    );
-  }
 
   return (
     <>
@@ -302,12 +215,8 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
           attentionOnly={attentionOnly}
           onToggleAttention={() => setAttentionOnly(value => !value)}
           platform={platform}
-          providerPills={providerPills}
           status={status}
           typeFilter={typeFilter}
-          view={view}
-          defaultWindow={defaultWindow}
-          quotaDisplay={quotaDisplay}
           search={search}
           groupFilter={groupFilter}
           proxyFilter={proxyFilter}
@@ -320,9 +229,6 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
           onResetFilters={resetFilters}
           onSetStatus={next => updateAccountQuery({status: next})}
           onUpdateQuery={updateAccountQuery}
-          onDefaultWindowChange={next => { setDefaultWindow(next); setCardWindows({}); }}
-          onQuotaDisplayChange={setQuotaDisplay}
-          onViewChange={setView}
           onRefresh={refresh}
           onAddOpen={() => setAddOpen(true)}
           onSearchChange={setSearch}
@@ -339,11 +245,13 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
           onDeleteBatch={() => { removeAction.clearError(); setDeleting("batch"); }}
         />
 
-        <div className={view === "list" ? "swift-pane-table account-results" : "account-results"}
+        <div
+          className="swift-pane-table account-results"
           onFocusCapture={() => setRowInteraction(true)}
           onBlurCapture={event => { if (!event.currentTarget.contains(event.relatedTarget)) setRowInteraction(false); }}
           onPointerDownCapture={() => setRowInteraction(true)}
-          onPointerLeave={() => { if (!document.activeElement?.closest(".account-results")) setRowInteraction(false); }}>
+          onPointerLeave={() => { if (!document.activeElement?.closest(".account-results")) setRowInteraction(false); }}
+        >
           <RemoteTable
             path={query}
             schema={account}
@@ -356,20 +264,25 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
             onLiveStatus={setLiveStatus}
             holdLiveUpdates={rowInteraction || rowMenuOpen || selected.length > 0 || addOpen || bulkBindOpen || crsOpen || !!accountData || !!batchTargets || !!modelsAccount || !!deleting || busyID !== undefined || batchAction.busy}
             empty={emptyState}
-            fallback={view === "card" ? <CardGridSkeleton /> : undefined}
             renderItems={(items, stale) => {
               const activityAvailable = liveStatus !== "reconnecting" && liveStatus !== "denied";
               const visible = attentionOnly ? items.filter(needsAttention) : items;
               const ordered = sortAccounts(activityAvailable ? visible : visible.map(row => ({...row, activity_known: false})), sort);
-              return <ReorderMotion key={view} order={ordered.map(item => item.id).join(",")}>
-                {view === "list" ? (
-                  <DataTable label="上游账号" rows={ordered} columns={columns} rowID={row => row.id}
-                    onRowClick={row => openAccount(row.id)} selection={{selected, onChange: setSelected}}
-                    stale={stale} motion pinActions />
-                ) : (
-                  <EntityGrid label="上游账号">{ordered.map(renderCard)}</EntityGrid>
-                )}
-              </ReorderMotion>;
+              return (
+                <ReorderMotion order={ordered.map(item => item.id).join(",")}>
+                  <DataTable
+                    label="上游账号"
+                    rows={ordered}
+                    columns={columns}
+                    rowID={row => row.id}
+                    onRowClick={row => openAccount(row.id)}
+                    selection={{selected, onChange: setSelected}}
+                    stale={stale}
+                    motion
+                    pinActions
+                  />
+                </ReorderMotion>
+              );
             }}
           />
         </div>

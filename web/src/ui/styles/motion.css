@@ -6,6 +6,16 @@
   .weir-copy-icon path, .weir-theme-icon path, .weir-morph-icon path {
     transition: d var(--weir-mid) var(--weir-ease);
   }
+  .weir-enable-icon .weir-enable-cap {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transition: stroke-dashoffset var(--weir-mid) var(--weir-ease), opacity var(--weir-fast) var(--weir-ease);
+  }
+  .weir-enable-icon[data-enabled] .weir-enable-cap {
+    stroke-dashoffset: 1;
+    opacity: 0;
+  }
   .weir-eye-icon {
     transform-origin: center;
     transition: scale var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease);

@@ -93,11 +93,11 @@ export function CreateKeyDialog({
 
         <CollapsibleSection title="预算限额与来源 IP 限制（可选）" summary="默认不限额">
           <FormGrid>
-            <Field label="总额度上限 (USD)"><Input type="number" name="quota" min="0" step="0.01" defaultValue="0" /></Field>
+            <Field label="总额度上限"><Input type="number" prefix="$" name="quota" min="0" step="0.01" defaultValue="0" /></Field>
             <Field label="有效天数（0 为永久）"><Input type="number" name="expires_in_days" min="0" defaultValue="0" /></Field>
-            <Field label="5 小时限额 (USD)"><Input type="number" name="rate_limit_5h" min="0" step="0.01" defaultValue="0" /></Field>
-            <Field label="24 小时限额 (USD)"><Input type="number" name="rate_limit_1d" min="0" step="0.01" defaultValue="0" /></Field>
-            <Field label="7 天限额 (USD)"><Input type="number" name="rate_limit_7d" min="0" step="0.01" defaultValue="0" /></Field>
+            <Field label="5 小时限额"><Input type="number" prefix="$" name="rate_limit_5h" min="0" step="0.01" defaultValue="0" /></Field>
+            <Field label="24 小时限额"><Input type="number" prefix="$" name="rate_limit_1d" min="0" step="0.01" defaultValue="0" /></Field>
+            <Field label="7 天限额"><Input type="number" prefix="$" name="rate_limit_7d" min="0" step="0.01" defaultValue="0" /></Field>
           </FormGrid>
           <FormGrid>
             <Field label="IP 白名单"><Textarea name="ip_whitelist" rows={2} placeholder="每行一个 IP 或 CIDR" /></Field>
@@ -191,7 +191,7 @@ export function EditKeyBatch({ids, onClose, onApplied}: {ids: number[]; onClose:
         {batchKeyLimits.map(([key, label]) => (
           <FormSection key={key}>
             {enable(key, "修改" + label)}
-            {enabled.includes(key) && <Field label={label}><Input name={key} type="number" min="0" step="any" required /></Field>}
+            {enabled.includes(key) && <Field label={label}><Input name={key} type="number" prefix="$" min="0" step="any" required /></Field>}
           </FormSection>
         ))}
         {batchKeyIP.map(([key, label]) => (

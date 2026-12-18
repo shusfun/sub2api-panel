@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Download, Power, Ticket, TimerOff, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, money} from "@/lib/format";
+import {count, date, enumLabel, money, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {empty, redeemCodeRow, type Config} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -17,6 +17,14 @@ import {IssuerAuditSection} from "./issue-panel";
 import {PromoCodes} from "./promo-codes";
 
 type RedeemRow = z.infer<typeof redeemCodeRow>;
+
+const typeNames: Record<string, string> = {
+  balance: "余额码",
+  admin_balance: "后台调账",
+  subscription: "订阅码",
+  concurrency: "并发码",
+  invitation: "邀请码",
+};
 
 export function CodesWorkspace({config}: {config: Config}) {
   const [search, setSearch] = useState("");
@@ -51,7 +59,16 @@ export function CodesWorkspace({config}: {config: Config}) {
 
   const exportMasked = () => void batchAction.run(async () => {
     const rows = await api(codeListPath.replace("redeem-codes", "redeem-codes/export"), z.array(redeemCodeRow));
-    const entries = [["编号", "兑换码", "类型", "状态", "到期时间"], ...rows.map(row => [row.id, row.code, row.type, row.status, row.expires_at])];
+    const entries = [
+      ["编号", "兑换码", "类型", "状态", "到期时间"],
+      ...rows.map(row => [
+        row.id,
+        row.code,
+        typeNames[row.type] ?? enumLabel(row.type),
+        statusLabel(row.status),
+        row.expires_at ? date(row.expires_at) : "",
+      ]),
+    ];
     const cell = (value: unknown) => {
       const text = String(value ?? "");
       return '"' + (/^[=+@\-]/.test(text) ? "'" : "") + text.replaceAll('"', '""') + '"';
@@ -76,27 +93,25 @@ export function CodesWorkspace({config}: {config: Config}) {
     {
       id: "code",
       title: "兑换码",
-      render: row => (
-        <InlineStack density="compact">
-          <code className="code-mono">{row.code}</code>
-          <CopyButton value={row.code} label="复制兑换码" size="icon-xs" />
-        </InlineStack>
-      ),
+      render: row => <code className="code-mono">{row.code}</code>,
     },
     {
       id: "type",
       title: "类型 / 面值",
-      render: row => {
-        const typeNames: Record<string, string> = {balance: "余额码", subscription: "订阅码", concurrency: "并发码", invitation: "邀请码"};
-        return (
-          <InlineStack density="compact" className="table-label-value">
-            <Badge variant="soft" tone="neutral">{typeNames[row.type] ?? row.type}</Badge>
-            <strong className="weir-digits">
-              {row.type === "balance" ? money(row.value) : row.type === "subscription" ? `${row.validity_days} 天` : row.type === "concurrency" ? `+${row.value}` : "注册资格"}
-            </strong>
-          </InlineStack>
-        );
-      },
+      render: row => (
+        <InlineStack density="compact" className="table-label-value">
+          <Badge variant="soft" tone="neutral">{typeNames[row.type] ?? enumLabel(row.type)}</Badge>
+          <strong className="weir-digits">
+            {row.type === "balance" || row.type === "admin_balance"
+              ? money(row.value)
+              : row.type === "subscription"
+                ? `${row.validity_days} 天`
+                : row.type === "concurrency"
+                  ? `+${row.value}`
+                  : "注册资格"}
+          </strong>
+        </InlineStack>
+      ),
     },
     {
       id: "group",
@@ -198,16 +213,20 @@ export function CodesWorkspace({config}: {config: Config}) {
   return (
     <>
       <WorkspaceStage flush>
-        {codePoolMode !== "promo" && codeStats?.value && (
-          <MetricStrip
-            flush
-            items={[
-              {id: "active", label: "未使用", value: count.format(codeStats.value.active_codes), tone: "ok"},
-              {id: "used", label: "已使用", value: count.format(codeStats.value.used_codes), tone: "accent"},
-              {id: "expired", label: "已过期", value: count.format(codeStats.value.expired_codes), tone: "warn"},
-              {id: "total", label: "累计生成", value: count.format(codeStats.value.total_codes)},
-            ]}
-          />
+        {codePoolMode === "official" && (
+          codeStats?.error ? (
+            <ErrorLine value={codeStats.error} />
+          ) : (
+            <MetricStrip
+              flush
+              items={[
+                {id: "active", label: "未使用", value: codeStats?.value ? count.format(codeStats.value.active_codes) : "…", tone: "ok"},
+                {id: "used", label: "已使用", value: codeStats?.value ? count.format(codeStats.value.used_codes) : "…", tone: "accent"},
+                {id: "expired", label: "已过期", value: codeStats?.value ? count.format(codeStats.value.expired_codes) : "…", tone: "warn"},
+                {id: "total", label: "累计生成", value: codeStats?.value ? count.format(codeStats.value.total_codes) : "…"},
+              ]}
+            />
+          )
         )}
 
         <FilterBar sticky>
@@ -262,10 +281,10 @@ export function CodesWorkspace({config}: {config: Config}) {
                 <Button variant="ghost" size="sm" busy={batchAction.busy} onClick={exportMasked}><Download aria-hidden />导出</Button>
               )}
               {codePoolMode !== "promo" && (
-                <>
-                  <RefreshButton iconOnly size="default" variant="ghost" label="刷新兑换码" onClick={refresh} />
-                  <Button onClick={() => { setGeneratedCodes([]); setGenerateOpen(true); }}><Ticket aria-hidden />生成兑换码</Button>
-                </>
+                <RefreshButton iconOnly size="default" variant="ghost" label="刷新兑换码" onClick={refresh} />
+              )}
+              {codePoolMode === "official" && (
+                <Button onClick={() => { setGeneratedCodes([]); setGenerateOpen(true); }}><Ticket aria-hidden />生成兑换码</Button>
               )}
             </div>
           </div>
@@ -347,7 +366,7 @@ export function CodesWorkspace({config}: {config: Config}) {
                 empty={
                   <EmptyState
                     title="没有符合条件的兑换码"
-                    action={<Button size="sm" onClick={() => setGenerateOpen(true)}><Ticket aria-hidden />生成兑换码</Button>}
+                    action={<Button size="sm" variant="outline" onClick={() => setGenerateOpen(true)}><Ticket aria-hidden />生成兑换码</Button>}
                   />
                 }
               />

@@ -5,7 +5,7 @@ import {empty} from "@/schemas";
 import {date} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
-  Button, ChoiceCards, ConfirmDialog, EllipsisText, EntityLink, Field, Form, FormGrid, Input, InsetGroup, InsetRow,
+  Button, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Field, FilterBar, Form, FormGrid, Input, InsetGroup, InsetRow,
   MultiGroupSelect, PasswordInput, RefreshButton, Resource, SaveBar, SearchInput, Select, Status, Switch,
   Segmented, WorkspaceContent, toast, type Column,
 } from "@/ui";
@@ -45,16 +45,25 @@ export function RiskControl() {
     {view === "prompt" ? <PromptAudit /> : <>
     <RiskStatusPanel />
     <Resource state={data}>{value => <RiskForm key={JSON.stringify(value)} value={value} onSaved={() => { revise(v => v + 1); toast("风控配置已保存"); }} />}</Resource>
-    <section className="swift-group" aria-label="风控记录">
-      <div className="swift-group-head">
-        <span className="swift-group-title">风控记录</span>
-        <div className="swift-group-actions">
+    <InsetGroup title="风控记录">
+      <FilterBar>
+        <div className="obs-filter-row">
           <SearchInput value={search} onChange={setSearch} placeholder="搜索用户、模型或分类" />
-          <RefreshButton size="xs" variant="ghost" onClick={() => revise(v => v + 1)} />
+          <div className="obs-filter-spacer">
+            <RefreshButton iconOnly size="default" variant="ghost" label="刷新风控记录" onClick={() => revise(v => v + 1)} />
+          </div>
         </div>
-      </div>
-      <RemoteTable path={base + "/logs?" + new URLSearchParams({search: keyword})} schema={log} columns={columns} rowID={row => row.id} label="风控记录" revision={revision} />
-    </section>
+      </FilterBar>
+      <RemoteTable
+        path={base + "/logs?" + new URLSearchParams({search: keyword})}
+        schema={log}
+        columns={columns}
+        rowID={row => row.id}
+        label="风控记录"
+        revision={revision}
+        empty={<EmptyState title="暂无风控记录" />}
+      />
+    </InsetGroup>
     {target && <ConfirmDialog open title="解除封禁" description={"恢复 " + target.label + " 的账号访问。"} confirm="解除封禁"
       busy={action.busy} error={action.error} onClose={() => setTarget(undefined)} onConfirm={() => void action.run(async () => {
         await api(base + "/users/" + target.id + "/unban", empty, "POST");

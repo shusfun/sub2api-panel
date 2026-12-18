@@ -2,6 +2,7 @@ import {useRef, useState} from "react";
 import {Pencil, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {enumLabel} from "@/lib/format";
 import {channelRowSchema, empty} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
@@ -24,6 +25,7 @@ import {
   Select,
   Stack,
   Switch,
+  platformLabel,
 } from "@/ui";
 import {type ChannelRow, type PricingRule} from "@/features/pool/shared";
 
@@ -250,9 +252,9 @@ function ChannelEditForm({
         <Field label="模板名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="计费模型名称基准">
           <Select value={billingSource} onChange={e => setBillingSource(e.target.value)}>
-            <option value="requested">请求模型名 (requested)</option>
-            <option value="upstream">上游模型名 (upstream)</option>
-            <option value="response_model">响应模型名 (response_model)</option>
+            <option value="requested">请求模型名</option>
+            <option value="upstream">上游模型名</option>
+            <option value="response_model">响应模型名</option>
           </Select>
         </Field>
         <InsetRow label="限制仅允许已定价模型"><Switch label="限制模型" checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
@@ -261,11 +263,11 @@ function ChannelEditForm({
         <Field label="说明"><Input value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </FormSection>
 
-      <FormSection title="模型价目规则 (USD / 1M Token)">
+      <FormSection title="模型价目规则 ($ / 1M Token)">
         {pricing.map((rule, idx) => (
           <InsetRow
             key={idx}
-            label={`${rule.platform}: ${rule.models.join(", ")}`}
+            label={`${enumLabel(rule.platform, platformLabel(rule.platform))}: ${rule.models.join(", ")}`}
             hint={`入 $${((rule.input_price ?? 0) * 1_000_000).toFixed(2)}/M · 出 $${((rule.output_price ?? 0) * 1_000_000).toFixed(2)}/M${rule.per_request_price ? ` · 按次 $${rule.per_request_price}` : ""}`}
           >
             <InlineStack density="compact">
@@ -312,7 +314,7 @@ function ChannelEditForm({
               <Field label="图像入 $/1M"><Input type="number" min="0" step="0.01" value={draftImgIn} onChange={e => setDraftImgIn(e.target.value)} /></Field>
               <Field label="图像出 $/1M"><Input type="number" min="0" step="0.01" value={draftImgOut} onChange={e => setDraftImgOut(e.target.value)} /></Field>
             </FormGrid>
-            <CollapsibleSection title="阶梯区间 (intervals) 与分时倍率 (time_pricing)" summary="可选高级定价">
+            <CollapsibleSection title="阶梯区间与分时倍率" summary="可选高级定价">
               <FormGrid cols={3}>
                 <Field label="阶梯起始 Tokens"><Input type="number" min="0" value={draftIntervalMin} onChange={e => setDraftIntervalMin(e.target.value)} placeholder="如 128000" /></Field>
                 <Field label="阶梯输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIntervalIn} onChange={e => setDraftIntervalIn(e.target.value)} /></Field>
@@ -334,7 +336,7 @@ function ChannelEditForm({
         </FormSection>
       </FormSection>
 
-      <CollapsibleSection title="渠道级模型映射 (model_mapping)" summary={`${mappingRows.length} 条`}>
+      <CollapsibleSection title="渠道级模型映射" summary={`${mappingRows.length} 条`}>
         <Stack>
           {mappingRows.map((row, idx) => (
             <FormGrid key={idx} cols={3}>

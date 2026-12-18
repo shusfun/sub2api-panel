@@ -60,14 +60,18 @@ function openKeys(): Promise<IDBDatabase> {
   });
 }
 
-async function storedKey(value?: CryptoKey) {
+async function storedKey(value?: CryptoKey | null) {
   const db = await openKeys();
   try {
     return await new Promise<CryptoKey | undefined>((resolve, reject) => {
-      const tx = db.transaction("keys", value ? "readwrite" : "readonly");
+      const tx = db.transaction("keys", value !== undefined ? "readwrite" : "readonly");
       const store = tx.objectStore("keys");
-      const request = value ? store.put(value, "session") : store.get("session");
+      const request = value === null ? store.delete("session") : value ? store.put(value, "session") : store.get("session");
       tx.oncomplete = () => {
+        if (value === null) {
+          resolve(undefined);
+          return;
+        }
         const result: unknown = request.result;
         resolve(result instanceof CryptoKey ? result : undefined);
       };
@@ -89,6 +93,12 @@ export async function newBrowserKey() {
 export async function saveBrowserKey(key: CryptoKey) {
   await storedKey(key);
   privateKey = key;
+}
+
+export async function clearBrowserKey() {
+  privateKey = undefined;
+  csrf = "";
+  await storedKey(null).catch(() => {});
 }
 
 async function sign(headers: Headers, key: CryptoKey, method: string, url: URL, body?: string | Blob) {

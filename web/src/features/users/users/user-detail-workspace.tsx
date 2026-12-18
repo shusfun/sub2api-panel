@@ -1,13 +1,14 @@
 import {useEffect, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {date, money} from "@/lib/format";
+import {date, enumLabel, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {balanceHistoryRow, empty, userRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, ConfirmDialog, DetailHeader, DetailSkeleton, EmptyState, ErrorLine, GroupDialog,
-  IdentityBadge, InlineStack, InsetGroup, InsetRow, RemoteTable, Resource, scrollElementIntoView, Status, toast, useGroups,
+  IdentityBadge, InlineStack, InsetGroup, InsetRow, MenuItem, MenuSeparator, MetricStrip, MoreActions,
+  RemoteTable, Resource, Stack, Status, Tabs, WorkspaceContent, toast, useGroups, type TabItem,
 } from "@/ui";
 import {AffiliateUserPane} from "../affiliates";
 import {AssignSubscriptionDialog} from "./user-dialogs";
@@ -15,22 +16,31 @@ import {UserAttributes} from "./user-attributes";
 import {UserQuotas} from "./user-quotas";
 import {GrantEditor, ReplaceUserGroup, UserChangeDialog, UserKeysPane, UserSubscriptionsPane} from "./user-panes";
 
-const USER_SECTIONS = [
-  {id: "sec-user-subs", key: "subs", label: "订阅与专属分组"},
-  {id: "sec-user-keys", key: "keys", label: "API Key 代管"},
-  {id: "sec-user-balance", key: "balance", label: "余额与流水"},
-  {id: "sec-user-extras", key: "extras", label: "属性与发码授权"},
-  {id: "sec-user-affiliate", key: "affiliate", label: "推广返利"},
-] as const;
+type UserTabID = "subs" | "keys" | "balance" | "extras" | "affiliate";
 
-type UserSectionID = (typeof USER_SECTIONS)[number]["id"];
+const USER_TABS: readonly TabItem<UserTabID>[] = [
+  {value: "subs", label: "订阅与专属分组"},
+  {value: "keys", label: "API Key 代管"},
+  {value: "balance", label: "余额与流水"},
+  {value: "extras", label: "属性与发码授权"},
+  {value: "affiliate", label: "推广返利"},
+];
 
-function initialUserSection(tab?: string): UserSectionID {
-  if (tab === "keys") return "sec-user-keys";
-  if (tab === "balance") return "sec-user-balance";
-  if (tab === "extras" || tab === "grant") return "sec-user-extras";
-  if (tab === "affiliate") return "sec-user-affiliate";
-  return "sec-user-subs";
+const balanceTypeLabels: Record<string, string> = {
+  admin_balance: "后台调账",
+  balance: "余额兑换",
+  redeem: "兑换码充值",
+  recharge: "在线充值",
+  subscription: "订阅开通",
+  refund: "退款",
+  affiliate: "推广返利",
+};
+
+function resolveUserTab(tab: string | undefined, affiliateEnabled: boolean): UserTabID {
+  if (tab === "keys" || tab === "balance" || tab === "extras") return tab;
+  if (tab === "grant") return "extras";
+  if (tab === "affiliate" && affiliateEnabled) return "affiliate";
+  return "subs";
 }
 
 export function UserDetailWorkspace({
@@ -44,11 +54,8 @@ export function UserDetailWorkspace({
   affiliateEnabled?: boolean;
   onBack: () => void;
 }) {
-  const sections = affiliateEnabled ? USER_SECTIONS : USER_SECTIONS.filter(sec => sec.id !== "sec-user-affiliate");
-  const [activeSec, setActiveSec] = useState<UserSectionID>(() => {
-    const target = initialUserSection(initialTab);
-    return !affiliateEnabled && target === "sec-user-affiliate" ? "sec-user-subs" : target;
-  });
+  const tabs = affiliateEnabled ? USER_TABS : USER_TABS.filter(tab => tab.value !== "affiliate");
+  const [activeTab, setActiveTab] = useState<UserTabID>(() => resolveUserTab(initialTab, affiliateEnabled));
   const [revision, revise] = useState(0);
   const [task, setTask] = useState<"balance" | "limits" | "quotas" | "groups" | "replace-group" | "assign" | "profile" | "delete">();
   const detail = useResource(() => api(`/admin/users/${userID}`, userRow), `usr-standalone-${userID}`, true, revision);
@@ -56,26 +63,13 @@ export function UserDetailWorkspace({
   const op = useAction();
 
   useEffect(() => {
-    if (!initialTab || !detail?.value) return;
-    const targetID = initialUserSection(initialTab);
-    if (targetID === "sec-user-subs") return;
-    setActiveSec(targetID);
-    let raf2 = 0;
-    const raf1 = requestAnimationFrame(() => {
-      raf2 = requestAnimationFrame(() => {
-        scrollElementIntoView(document.getElementById(targetID));
-      });
-    });
-    return () => {
-      cancelAnimationFrame(raf1);
-      cancelAnimationFrame(raf2);
-    };
-  }, [initialTab, detail?.value?.id]);
+    setActiveTab(resolveUserTab(initialTab, affiliateEnabled));
+  }, [initialTab, affiliateEnabled]);
 
-  function jumpToSection(secID: UserSectionID) {
-    setActiveSec(secID);
-    scrollElementIntoView(document.getElementById(secID));
-  }
+  const switchTab = (next: UserTabID) => {
+    setActiveTab(next);
+    navigateTo("users", {inspect: userID, tab: next}, true);
+  };
 
   const finish = (message: string) => {
     toast(message);
@@ -84,19 +78,28 @@ export function UserDetailWorkspace({
   };
 
   return (
-    <div className="workspace-section acct-detail-page">
-      <Resource state={detail} fallback={<DetailSkeleton />}>
+    <WorkspaceContent>
+      <Resource
+        state={detail}
+        fallback={<DetailSkeleton />}
+        notFound={
+          <EmptyState
+            title="未找到该用户"
+            action={<Button size="sm" variant="outline" onClick={onBack}>返回用户列表</Button>}
+          />
+        }
+      >
         {usr => {
           const privateGroups = (groups?.value ?? []).filter(g => g.is_exclusive && usr.allowed_groups.includes(g.id));
           return (
-            <>
+            <Stack>
               <DetailHeader
                 backLabel="返回用户列表"
                 onBack={onBack}
                 title={
                   <IdentityBadge
                     name={usr.email}
-                    meta={usr.username ? `${usr.username} · #${usr.id}` : `用户 #${usr.id}`}
+                    meta={[usr.username, `#${usr.id}`, usr.notes].filter(Boolean).join(" · ")}
                     tone={usr.role === "admin" ? "accent" : usr.status === "active" ? "ok" : "bad"}
                   />
                 }
@@ -104,6 +107,7 @@ export function UserDetailWorkspace({
                   <>
                     <Status value={usr.status} />
                     {usr.role === "admin" && <Badge variant="soft" tone="info">管理员</Badge>}
+                    {usr.restrict_public_groups && <Badge variant="tag">仅限专属分组</Badge>}
                   </>
                 }
                 actions={
@@ -111,124 +115,106 @@ export function UserDetailWorkspace({
                     <Button size="sm" variant="outline" onClick={() => setTask("balance")}>调整余额</Button>
                     <Button size="sm" variant="outline" onClick={() => setTask("profile")}>编辑账号</Button>
                     <Button size="sm" onClick={() => setTask("assign")}>分配订阅</Button>
+                    <MoreActions label="更多用户操作">
+                      <MenuItem onSelect={() => setTask("limits")}>修改限流</MenuItem>
+                      <MenuItem onSelect={() => setTask("quotas")}>平台配额</MenuItem>
+                      <MenuItem onSelect={() => navigateTo("usage", {user: usr.id})}>查看用量</MenuItem>
+                      <MenuItem onSelect={() => navigateTo("ops", {tab: "errors", user_id: usr.id})}>查看报错</MenuItem>
+                      {usr.role !== "admin" && (
+                        <>
+                          <MenuSeparator />
+                          <MenuItem tone="bad" onSelect={() => setTask("delete")}>删除用户</MenuItem>
+                        </>
+                      )}
+                    </MoreActions>
                   </InlineStack>
                 }
               />
 
-              <div className="acct-detail-shell">
-                <nav className="acct-detail-nav" aria-label="用户详情目录">
-                  {sections.map(sec => (
-                    <Button
-                      key={sec.id}
-                      size="sm"
-                      variant={activeSec === sec.id ? "secondary" : "ghost"}
-                      className="acct-detail-nav-item"
-                      onClick={() => jumpToSection(sec.id)}
-                    >
-                      {sec.label}
-                    </Button>
-                  ))}
-                </nav>
+              <MetricStrip
+                items={[
+                  {
+                    id: "balance",
+                    label: "可用余额",
+                    value: money(usr.balance),
+                    onClick: () => setTask("balance"),
+                  },
+                  {
+                    id: "concurrency",
+                    label: "并发占用",
+                    value: `${usr.current_concurrency} / ${usr.concurrency || "∞"}`,
+                    onClick: () => setTask("limits"),
+                  },
+                  {
+                    id: "rpm",
+                    label: "RPM 上限",
+                    value: usr.rpm_limit ? String(usr.rpm_limit) : "不限",
+                    onClick: () => setTask("limits"),
+                  },
+                  {
+                    id: "groups",
+                    label: "私有分组",
+                    value: privateGroups.length ? `${privateGroups.length} 个` : "未授权",
+                    onClick: () => setTask("groups"),
+                  },
+                ]}
+              />
 
-                <div className="acct-detail-main">
-                  <section id="sec-user-subs" className="acct-detail-section acct-detail-card">
-                    <h3 className="acct-detail-sec-title">订阅与专属分组</h3>
-                    <InsetGroup title="专属分组授权">
-                      <InsetRow label="已授权私有分组" onClick={() => setTask("groups")}>
-                        {privateGroups.length
-                          ? `${privateGroups.length} 个（${privateGroups.slice(0, 3).map(g => `${g.name} ×${g.rate_multiplier}`).join("、")}${privateGroups.length > 3 ? "…" : ""}）`
-                          : "未授权"}
-                      </InsetRow>
-                      <InsetRow label="替换专属分组" onClick={() => setTask("replace-group")} />
-                    </InsetGroup>
-                    <UserSubscriptionsPane userID={usr.id} revision={revision} onChanged={finish} />
-                  </section>
+              <ErrorLine value={op.error} />
 
-                  <section id="sec-user-keys" className="acct-detail-section acct-detail-card">
-                    <h3 className="acct-detail-sec-title">API Key 代管</h3>
-                    <UserKeysPane userID={usr.id} revision={revision} onChanged={finish} />
-                  </section>
+              <Tabs label="用户详情分页" value={activeTab} onChange={switchTab} items={tabs} />
 
-                  <section id="sec-user-balance" className="acct-detail-section acct-detail-card">
-                    <div className="form-section-head">
-                      <h3 className="acct-detail-sec-title">余额与流水</h3>
-                      <InlineStack>
-                        <strong className="weir-digits">当前余额：{money(usr.balance)}</strong>
-                        <Button size="xs" variant="outline" onClick={() => setTask("balance")}>调整余额</Button>
-                      </InlineStack>
-                    </div>
-                    <RemoteTable
-                      path={`/admin/users/${usr.id}/balance-history`}
-                      schema={balanceHistoryRow}
-                      revision={revision}
-                      label="余额流水"
-                      rowID={r => r.id}
-                      empty={<EmptyState title="暂无余额流水记录" />}
-                      columns={[
-                        {id: "type", title: "类型", render: r => <Badge variant="soft" tone="neutral">{r.type}</Badge>},
-                        {id: "value", title: "金额", align: "number", render: r => <strong className="weir-digits">{money(r.value)}</strong>},
-                        {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
-                        {id: "notes", title: "备注", render: r => r.notes || "—"},
-                        {id: "time", title: "时间", render: r => <span className="code-mono text-fine">{date(r.used_at || r.created_at)}</span>},
-                      ]}
-                    />
-                  </section>
-
-                  <section id="sec-user-extras" className="acct-detail-section acct-detail-card">
-                    <h3 className="acct-detail-sec-title">扩展属性与发码授权</h3>
-                    <UserAttributes userID={usr.id} inline />
-                    {usr.role !== "admin" && <GrantEditor user={usr.id} />}
-                  </section>
-
-                  {affiliateEnabled && (
-                    <section id="sec-user-affiliate" className="acct-detail-section acct-detail-card">
-                      <h3 className="acct-detail-sec-title">推广返利</h3>
-                      <AffiliateUserPane userId={usr.id} />
-                    </section>
-                  )}
-                </div>
-
-                <aside className="acct-detail-aside" aria-label="用户概览与快捷操作">
-                  <InsetGroup title="账号概览与限额">
-                    <InsetRow label="登录邮箱">{usr.email}</InsetRow>
-                    <InsetRow label="显示昵称">{usr.username || "—"}</InsetRow>
-                    <InsetRow label="角色">{usr.role === "admin" ? "管理员" : "普通用户"}</InsetRow>
-                    <InsetRow label="公开分组">{usr.restrict_public_groups ? "受限（仅专属）" : "允许访问"}</InsetRow>
-                    <InsetRow label="可用余额" onClick={() => setTask("balance")}>
-                      <strong className="weir-digits">{money(usr.balance)}</strong>
+              {activeTab === "subs" && (
+                <Stack>
+                  <InsetGroup title="专属分组授权">
+                    <InsetRow label="已授权私有分组" onClick={() => setTask("groups")}>
+                      {privateGroups.length
+                        ? `${privateGroups.length} 个（${privateGroups.slice(0, 3).map(g => `${g.name} ×${g.rate_multiplier}`).join("、")}${privateGroups.length > 3 ? "…" : ""}）`
+                        : "未授权"}
                     </InsetRow>
-                    <InsetRow label="并发 / RPM" onClick={() => setTask("limits")}>
-                      <span className="weir-digits">{usr.current_concurrency}/{usr.concurrency || "∞"} · {usr.rpm_limit || "不限"} RPM</span>
-                    </InsetRow>
-                    <InsetRow label="平台配额" onClick={() => setTask("quotas")} />
-                    {usr.notes && <InsetRow label="备注">{usr.notes}</InsetRow>}
+                    <InsetRow label="替换专属分组" onClick={() => setTask("replace-group")} />
                   </InsetGroup>
+                  <UserSubscriptionsPane userID={usr.id} revision={revision} onChanged={finish} />
+                </Stack>
+              )}
 
-                  <InsetGroup title="快捷维护">
-                    <InsetRow label="配置与限额" vertical>
-                      <InlineStack wrap>
-                        <Button size="xs" variant="outline" onClick={() => setTask("limits")}>修改限流</Button>
-                        <Button size="xs" variant="outline" onClick={() => setTask("quotas")}>平台配额</Button>
-                        <Button size="xs" variant="outline" onClick={() => setTask("groups")}>私有分组</Button>
-                      </InlineStack>
-                    </InsetRow>
-                    <InsetRow label="跨工作台">
-                      <InlineStack>
-                        <Button size="xs" variant="ghost" onClick={() => navigateTo("usage", {user: usr.id})}>查用量</Button>
-                        <Button size="xs" variant="ghost" onClick={() => navigateTo("ops", {tab: "errors", user_id: usr.id})}>查报错</Button>
-                      </InlineStack>
-                    </InsetRow>
-                  </InsetGroup>
+              {activeTab === "keys" && (
+                <UserKeysPane userID={usr.id} revision={revision} onChanged={finish} />
+              )}
 
-                  {usr.role !== "admin" && (
-                    <InsetGroup>
-                      <InsetRow label="删除用户" tone="bad" onClick={() => setTask("delete")} />
-                    </InsetGroup>
-                  )}
+              {activeTab === "balance" && (
+                <InsetGroup
+                  title="余额流水"
+                  actions={<Button size="xs" variant="outline" onClick={() => setTask("balance")}>调整余额</Button>}
+                >
+                  <RemoteTable
+                    path={`/admin/users/${usr.id}/balance-history`}
+                    schema={balanceHistoryRow}
+                    revision={revision}
+                    label="余额流水"
+                    rowID={r => r.id}
+                    empty={<EmptyState title="暂无余额流水记录" />}
+                    columns={[
+                      {id: "type", title: "类型", render: r => <Badge variant="soft" tone="neutral">{balanceTypeLabels[r.type] ?? enumLabel(r.type)}</Badge>},
+                      {id: "value", title: "金额", align: "number", render: r => <strong className="weir-digits">{money(r.value)}</strong>},
+                      {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
+                      {id: "notes", title: "备注", render: r => r.notes || "—"},
+                      {id: "time", title: "时间", render: r => <span className="code-mono text-fine">{date(r.used_at || r.created_at)}</span>},
+                    ]}
+                  />
+                </InsetGroup>
+              )}
 
-                  <ErrorLine value={op.error} />
-                </aside>
-              </div>
+              {activeTab === "extras" && (
+                <Stack>
+                  <UserAttributes userID={usr.id} inline />
+                  {usr.role !== "admin" && <GrantEditor user={usr.id} />}
+                </Stack>
+              )}
+
+              {activeTab === "affiliate" && affiliateEnabled && (
+                <AffiliateUserPane userId={usr.id} />
+              )}
 
               {task === "groups" && (
                 <GroupDialog
@@ -269,10 +255,10 @@ export function UserDetailWorkspace({
                   onBack();
                 })}
               />
-            </>
+            </Stack>
           );
         }}
       </Resource>
-    </div>
+    </WorkspaceContent>
   );
 }

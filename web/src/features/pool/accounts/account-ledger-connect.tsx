@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {enumLabel} from "@/lib/format";
 import {ledgerProbeResult, type LedgerAccountSeries, type LedgerProbeResult} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
 import {Button, ErrorLine, Field, Form, FormSection, Input, InsetRow, PasswordInput, Resource, Select, Switch, Toolbar, toast} from "@/ui";
@@ -114,7 +115,7 @@ function ConnectEditor({value, path, account: acc, connection, onChanged}: {valu
               </Select>
             </Field>
             {hosted && (
-              <Field label="上游 HTTPS 地址" hint={probed ? `探测结果：${probed.type}` : undefined}>
+              <Field label="上游 HTTPS 地址" hint={probed ? `探测结果：${enumLabel(probed.type)}` : undefined}>
                 <Input value={address} onChange={event => setAddress(event.target.value)} type="url" required />
               </Field>
             )}

@@ -4,10 +4,12 @@ import {count, date, durationText, smartMoney} from "@/lib/format";
 import {usageRecord, usageSummary} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
-  AccountSelect, Badge, DateRange, EntityLink, FilterBar, FilterChips, FilterSlot, GroupSelect,
+  AccountSelect, Badge, Checkbox, DateRange, EntityLink, FilterBar, FilterChips, FilterSlot, GroupSelect,
   InsetGroup, InsetRow, Inspector, KeySelect, QuickPills, Segmented, UserSelect, WorkspaceContent,
   WorkspaceStage, type FilterChip,
 } from "@/ui";
+import {UsageCleanupPanel} from "./usage-cleanup";
+import {UsageProfitView} from "./usage-profit";
 import {UsageResults} from "./usage-results";
 
 export type UsageData = z.infer<typeof usageSummary>;
@@ -33,11 +35,29 @@ function withinWeek(range: Range) {
   return (Date.parse(range.end) - Date.parse(range.start)) / 86400000 < 7;
 }
 
-import {UsageCleanupPanel} from "./usage-cleanup";
+function formatDay(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
+function resolveProfitRange(period: Period, custom?: Range): Range {
+  if (period === "custom" && custom?.start && custom?.end) return custom;
+  const endDate = new Date();
+  const spanDays = period === "today" ? 0 : period === "14d" ? 13 : period === "30d" ? 29 : period === "90d" ? 89 : 6;
+  const startDate = new Date(endDate);
+  startDate.setDate(endDate.getDate() - spanDays);
+  return {start: formatDay(startDate), end: formatDay(endDate)};
+}
 
 export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID: string; queryString?: string; admin?: boolean}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const initialUser = initial.get("user") ?? "";
+  const [viewMode, setViewMode] = useState<"usage" | "profit">(() => (
+    admin && (initial.get("tab") === "profit" || initial.get("view") === "profit") ? "profit" : "usage"
+  ));
+  const [excludeSelf, setExcludeSelf] = useState(true);
   const [user, setUser] = useState(() => {
     if (!admin) return "self";
     if (initialUser === "self" || /^[1-9]\d*$/.test(initialUser)) return initialUser;
@@ -73,6 +93,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
     }
     if (admin && params.has("group")) setGroupID(params.get("group") ?? "");
     if (admin && params.has("account")) setAccountID(params.get("account") ?? "");
+    if (admin) setViewMode(params.get("tab") === "profit" || params.get("view") === "profit" ? "profit" : "usage");
   }, [admin, queryString]);
 
   const root = admin ? "/admin/usage" : "/usage";
@@ -137,14 +158,16 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   };
 
   const idx = inspected ? pageRows.findIndex(r => r.id === inspected.id) : -1;
+  const isProfit = admin && viewMode === "profit";
+  const profitRange = useMemo(() => resolveProfitRange(period, range), [period, range]);
 
   return (
     <WorkspaceStage
       flush
-      inspectorOpen={!!inspected}
+      inspectorOpen={!isProfit && !!inspected}
       inspector={
         <Inspector
-          open={!!inspected}
+          open={!isProfit && !!inspected}
           title={inspected?.model ?? "调用详情"}
           subtitle={inspected ? date(inspected.created_at) : undefined}
           badge={inspected?.stream ? <Badge variant="soft" tone="info">流式</Badge> : undefined}
@@ -165,9 +188,9 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
                 <InsetGroup title="链路耗时与关联实体">
                   <InsetRow label="首字响应 (TTFT)"><span className="weir-digits">{durationText(inspected.first_token_ms)}</span></InsetRow>
                   <InsetRow label="总响应耗时"><span className="weir-digits">{durationText(inspected.duration_ms)}</span></InsetRow>
-                  {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || `用户 #${inspected.user_id}`} /></InsetRow>}
-                  {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || `分组 #${inspected.group_id}`} /></InsetRow>}
-                  {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || `账号 #${inspected.account_id}`} /></InsetRow>}
+                  {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || `用户 ${inspected.user_id}`} /></InsetRow>}
+                  {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || `渠道分组 ${inspected.group_id}`} /></InsetRow>}
+                  {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || `上游账号 ${inspected.account_id}`} /></InsetRow>}
                   <InsetRow label="API Key">
                     <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
                   </InsetRow>
@@ -181,7 +204,27 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
       <FilterBar sticky>
         <div className="obs-filter-row">
           {admin && (
-            <FilterSlot>
+            <Segmented
+              label="分析视图"
+              options={[["usage", "用量统计"], ["profit", "经营净毛利"]] as const}
+              value={viewMode}
+              onChange={next => {
+                setViewMode(next);
+                setInspected(undefined);
+                const nextParams = Object.fromEntries(new URLSearchParams(queryString));
+                if (next === "profit") {
+                  nextParams.tab = "profit";
+                  delete nextParams.view;
+                } else {
+                  delete nextParams.tab;
+                  delete nextParams.view;
+                }
+                navigateTo("usage", nextParams, true);
+              }}
+            />
+          )}
+          {!isProfit && admin && (
+            <div className="w-60 max-w-full min-w-0">
               <UserSelect
                 value={user}
                 clearable={false}
@@ -197,24 +240,30 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
                   clearDrill();
                 }}
               />
-            </FilterSlot>
+            </div>
           )}
-          {admin && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
-          {admin && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
-          {(!admin || user !== "all") && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
+          {!isProfit && admin && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
+          {!isProfit && admin && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
+          {!isProfit && (!admin || user !== "all") && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
           <QuickPills label="日期范围" options={periodOptions.map(([value, label]) => ({value, label}))} value={customOpen ? "custom" : period} onChange={selectPeriod} />
-          <Segmented
-            label="时间粒度"
-            options={grains}
-            value={granularity}
-            onChange={next => {
-              setGranularity(next);
-              if (next === "hour" && ((period !== "today" && period !== "7d" && period !== "custom") || (period === "custom" && range && !withinWeek(range)))) {
-                setPeriod("today");
-              }
-              clearDrill();
-            }}
-          />
+          {!isProfit ? (
+            <Segmented
+              label="时间粒度"
+              options={grains}
+              value={granularity}
+              onChange={next => {
+                setGranularity(next);
+                if (next === "hour" && ((period !== "today" && period !== "7d" && period !== "custom") || (period === "custom" && range && !withinWeek(range)))) {
+                  setPeriod("today");
+                }
+                clearDrill();
+              }}
+            />
+          ) : (
+            <Checkbox inline checked={excludeSelf} onChange={setExcludeSelf} label="排除站主自用">
+              排除站主自用
+            </Checkbox>
+          )}
         </div>
         {customOpen && (
           <DateRange
@@ -228,34 +277,40 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
             }}
           />
         )}
-        <FilterChips chips={chips} onReset={resetAll} />
+        {!isProfit && <FilterChips chips={chips} onReset={resetAll} />}
       </FilterBar>
 
       <WorkspaceContent>
-        <UsageResults
-          key={root + filter}
-          root={root}
-          filter={filter}
-          admin={admin}
-          allUsers={admin && user === "all"}
-          scoped={Boolean(groupID || accountID)}
-          time={time}
-          model={model}
-          stream={stream}
-          inspectedID={inspected?.id}
-          setTime={setTime}
-          setModel={setModel}
-          setStream={setStream}
-          onBucket={changeTime}
-          onModel={changeModel}
-          onPoint={changePoint}
-          onInspect={setInspected}
-          onRowsLoaded={setPageRows}
-          onFilterGroup={id => setGroupID(String(id))}
-          onFilterAccount={id => setAccountID(String(id))}
-          onFilterUser={id => { setUser(String(id)); setKey(""); }}
-        />
-        {admin && <UsageCleanupPanel />}
+        {isProfit ? (
+          <UsageProfitView start={profitRange.start} end={profitRange.end} excludeSelf={excludeSelf} />
+        ) : (
+          <>
+            <UsageResults
+              key={root + filter}
+              root={root}
+              filter={filter}
+              admin={admin}
+              allUsers={admin && user === "all"}
+              scoped={Boolean(groupID || accountID)}
+              time={time}
+              model={model}
+              stream={stream}
+              inspectedID={inspected?.id}
+              setTime={setTime}
+              setModel={setModel}
+              setStream={setStream}
+              onBucket={changeTime}
+              onModel={changeModel}
+              onPoint={changePoint}
+              onInspect={setInspected}
+              onRowsLoaded={setPageRows}
+              onFilterGroup={id => setGroupID(String(id))}
+              onFilterAccount={id => setAccountID(String(id))}
+              onFilterUser={id => { setUser(String(id)); setKey(""); }}
+            />
+            {admin && <UsageCleanupPanel />}
+          </>
+        )}
       </WorkspaceContent>
     </WorkspaceStage>
   );

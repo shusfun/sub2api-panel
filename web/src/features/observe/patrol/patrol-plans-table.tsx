@@ -10,7 +10,7 @@ import {
   Panel, PlatformBadge, RefreshButton, Resource, SearchInput, Segmented, Stack, Switch,
   type Column,
 } from "@/ui";
-import {engineLabel} from "./patrol-board";
+import {effortLabel, engineLabel} from "./patrol-board";
 import {PatrolRunDetailDialog} from "./patrol-details";
 
 type PatrolPolicy = z.infer<typeof patrolPolicySchema>;
@@ -94,7 +94,7 @@ export function PatrolPlansTable({
       title: "计划名称与目标",
       render: row => {
         const isAccount = row.target_type === "account";
-        const targetLabel = isAccount ? (row.account_name || `账号 #${row.account_id}`) : (row.group_name || `分组 #${row.group_id}`);
+        const targetLabel = isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`);
         return (
           <Stack>
             <InlineStack density="compact" wrap>
@@ -124,7 +124,7 @@ export function PatrolPlansTable({
           <span className="code-mono">{row.model || "默认模型"}</span>
           <span className="text-fine muted">
             {engineLabel(row.engine)}
-            {row.effort ? ` · ${row.effort}` : ""}
+            {row.effort ? ` · ${effortLabel(row.effort)}` : ""}
           </span>
         </Stack>
       ),
@@ -274,7 +274,7 @@ export function PatrolPlansTable({
       <ConfirmDialog
         open={!!deleting}
         title="删除巡检计划"
-        description={`确认删除计划「${deleting?.name || deleting?.group_name || deleting?.account_name || `#${deleting?.id ?? ""}`}」？删除后将停止调度，历史执行记录不受影响。`}
+        description={`确认删除计划「${deleting?.name || deleting?.group_name || deleting?.account_name || `计划 ${deleting?.id ?? ""}`}」？删除后将停止调度，历史执行记录不受影响。`}
         confirm="删除"
         busy={act.busy}
         error={act.error}

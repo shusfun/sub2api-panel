@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {date, money} from "@/lib/format";
+import {date, enumLabel, money} from "@/lib/format";
 import {navigateTo} from "@/app/route";
 import {Badge, EntityLink, type Column} from "@/ui";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
@@ -10,6 +10,13 @@ export type AffRebate = z.infer<typeof affiliateRebateRow>;
 export type AffTransfer = z.infer<typeof affiliateTransferRow>;
 
 const stamp = (value: string) => <span className="code-mono text-fine">{date(value)}</span>;
+
+const transferActionLabels: Record<string, string> = {
+  withdraw: "转出至余额",
+  transfer: "转出至余额",
+  rebate: "推广返利",
+  clear: "清除记录",
+};
 
 function person(id: number, email: string, username: string) {
   return <EntityLink kind="user" id={id} label={email || username || `用户 #${id}`} onClick={() => navigateTo("users", {inspect: id, tab: "affiliate"})} />;
@@ -37,14 +44,14 @@ export const rebateColumns: Column<AffRebate>[] = [
   {id: "invitee", title: "被邀请人", hideWhenNarrow: true, render: row => row.invitee_id != null ? person(row.invitee_id, row.invitee_email, row.invitee_username) : "—"},
   {id: "pay", title: "实付 / 订单额", align: "number", hideWhenNarrow: true, render: row => `${row.pay_amount != null ? money(row.pay_amount) : "—"} / ${row.order_amount != null ? money(row.order_amount) : "—"}`},
   {id: "rebate", title: "返利", align: "number", render: row => money(row.rebate_amount)},
-  {id: "status", title: "订单状态", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{row.order_status || "—"}</Badge>},
+  {id: "status", title: "订单状态", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{enumLabel(row.order_status)}</Badge>},
   {id: "at", title: "时间", hideWhenNarrow: true, render: row => stamp(row.created_at)},
 ];
 
 export const transferColumns: Column<AffTransfer>[] = [
   {id: "ledger", title: "流水", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.ledger_id}</span>},
   {id: "user", title: "用户", render: row => person(row.user_id, row.user_email, row.username)},
-  {id: "action", title: "动作", align: "center", render: row => <Badge variant="tag">{row.action}</Badge>},
+  {id: "action", title: "动作", align: "center", render: row => <Badge variant="tag">{transferActionLabels[row.action] ?? enumLabel(row.action)}</Badge>},
   {id: "amount", title: "金额", align: "number", render: row => money(row.amount)},
   {id: "after", title: "转出后可用", align: "number", hideWhenNarrow: true, render: row => row.snapshot_available && row.available_quota_after != null ? money(row.available_quota_after) : <span className="muted">无快照</span>},
   {id: "at", title: "时间", hideWhenNarrow: true, render: row => stamp(row.created_at)},

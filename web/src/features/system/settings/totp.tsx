@@ -19,7 +19,7 @@ export function TotpRow() {
     <>
       <Resource state={status}>
         {value => (
-          <InsetRow label="两步验证" hint={!value.feature_enabled ? "站点已关闭两步验证" : "登录、发码授权和敏感设置需要验证器的 6 位代码"}>
+          <InsetRow label="两步验证" hint={!value.feature_enabled ? "站点已关闭两步验证" : undefined}>
             <span role="status"><Badge variant="soft" tone={value.enabled ? "ok" : "neutral"}>{value.enabled ? "已绑定" : "未绑定"}</Badge></span>
             {(value.enabled || value.feature_enabled) && (
               <Button size="sm" variant={value.enabled ? "outline" : "default"} onClick={() => setMode(value.enabled ? "disable" : "enable")}>

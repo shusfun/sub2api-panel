@@ -255,7 +255,7 @@ export function AddAccountDialog({
             });
           }}
         >
-          <FormSection title="服务端闭环 OAuth 授权" description="授权码在面板 Go 服务端内部换取 Token 并直接写入上游，浏览器全程不接触上游令牌。">
+          <FormSection title="服务端闭环 OAuth 授权">
             {platform === "anthropic" && (
               <Field label="Claude 授权方式">
                 <Segmented
@@ -269,7 +269,7 @@ export function AddAccountDialog({
                 />
               </Field>
             )}
-            <CollapsibleSection title="高级 OAuth 参数（可选）" summary="project_id / oauth_type / tier_id / redirect_uri">
+            <CollapsibleSection title="高级 OAuth 参数">
               <FormGrid>
                 <Field label="Project ID"><Input value={oauthProjectID} onChange={e => setOauthProjectID(e.target.value)} placeholder="可选" /></Field>
                 <Field label="OAuth Type"><Input value={oauthType} onChange={e => setOauthType(e.target.value)} placeholder="可选" /></Field>
@@ -397,10 +397,10 @@ export function AddAccountDialog({
           <FormSection title="凭据类型与密钥录入">
             <Field label="账号类型">
               <Select value={accountType} onChange={e => setAccountType(e.target.value as "apikey" | "upstream" | "bedrock" | "service_account")}>
-                <option value="apikey">API Key (apikey)</option>
-                <option value="upstream">上游中转 (upstream)</option>
-                <option value="bedrock">AWS Bedrock (bedrock)</option>
-                <option value="service_account">GCP Service Account (service_account)</option>
+                <option value="apikey">API Key</option>
+                <option value="upstream">上游转发</option>
+                <option value="bedrock">Bedrock</option>
+                <option value="service_account">服务账号</option>
               </Select>
             </Field>
             {(accountType === "apikey" || accountType === "upstream") && <>

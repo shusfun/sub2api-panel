@@ -73,6 +73,22 @@ function SiteLogoInput({value, onChange}: {value: string; onChange: (value: stri
   );
 }
 
+function isSchedulerWeightField(field: SettingField): boolean {
+  return field.key.startsWith("openai_advanced_scheduler_") && (field.kind === "text" || field.kind === "string");
+}
+
+function isSameFieldValue(field: SettingField, nextVal: unknown): boolean {
+  if (field.kind === "secret") return nextVal === "";
+  if (field.kind === "bool") return Boolean(nextVal) === Boolean(field.value);
+  if (field.kind === "int" || field.kind === "float") {
+    return Number(nextVal ?? 0) === Number(field.value ?? 0);
+  }
+  if (field.kind === "text" || field.kind === "string" || field.kind === "long" || field.kind === "select") {
+    return String(nextVal ?? "") === String(field.value ?? "");
+  }
+  return JSON.stringify(nextVal ?? null) === JSON.stringify(field.value ?? null);
+}
+
 function FieldControl({field, value, onChange}: {field: SettingField; value: unknown; onChange: (value: unknown) => void}) {
   if (field.key === "site_logo") return <SiteLogoInput value={String(value ?? "")} onChange={onChange} />;
   switch (field.kind) {
@@ -103,7 +119,14 @@ function FieldControl({field, value, onChange}: {field: SettingField; value: unk
         ? <Badge variant="soft" tone={value ? "ok" : "neutral"}>{value ? "已配置" : "未配置"}</Badge>
         : <span className="code-mono">{String(value ?? "") || "—"}</span>;
     default:
-      return <Input aria-label={field.label} value={String(value ?? "")} onChange={event => onChange(event.target.value)} />;
+      return (
+        <Input
+          aria-label={field.label}
+          placeholder={isSchedulerWeightField(field) ? "留空用内置基线" : undefined}
+          value={String(value ?? "")}
+          onChange={event => onChange(event.target.value)}
+        />
+      );
   }
 }
 
@@ -124,8 +147,7 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
   const change = (field: SettingField, value: unknown) => {
     setDraft(previous => {
       const next = {...previous, [field.key]: value};
-      const same = field.kind === "secret" ? value === "" : JSON.stringify(value) === JSON.stringify(field.value);
-      if (same) delete next[field.key];
+      if (isSameFieldValue(field, value)) delete next[field.key];
       return next;
     });
   };
@@ -162,15 +184,18 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
             blocks.push({kind: "wide", item: field});
           }
         }
+        const groupDescription = group.title === "高级调度权重"
+          ? "留空使用上游内置基线值（正值加分，负载 / 排队 / 错误率 / 延迟 / 成本项越大扣分越多）"
+          : undefined;
         return (
           <div key={group.title ?? index} className="setting-card">
-            <FormSection title={group.title} description={group.hint}>
+            <FormSection title={group.title} description={groupDescription}>
               {blocks.map((block, blockIdx) => {
                 if (block.kind === "rows") {
                   return (
                     <InsetGroup key={blockIdx}>
                       {block.items.map(field => (
-                        <InsetRow key={field.key} label={field.label} hint={field.hint}>
+                        <InsetRow key={field.key} label={field.label}>
                           <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
                         </InsetRow>
                       ))}
@@ -181,7 +206,7 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
                   if (block.items.length === 1) {
                     const field = block.items[0];
                     return (
-                      <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>
+                      <Field key={field.key} label={field.label} name={field.key}>
                         <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
                       </Field>
                     );
@@ -189,7 +214,7 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
                   return (
                     <FormGrid key={blockIdx}>
                       {block.items.map(field => (
-                        <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>
+                        <Field key={field.key} label={field.label} name={field.key}>
                           <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />
                         </Field>
                       ))}
@@ -199,9 +224,9 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
                 const field = block.item;
                 const control = <FieldControl field={field} value={current(field.key)} onChange={next => change(field, next)} />;
                 if (["rows", "quotas", "numbers"].includes(field.kind)) {
-                  return <FormSection key={field.key} title={field.label} description={field.hint}>{control}</FormSection>;
+                  return <FormSection key={field.key} title={field.label}>{control}</FormSection>;
                 }
-                return <Field key={field.key} label={field.label} hint={field.hint} name={field.key}>{control}</Field>;
+                return <Field key={field.key} label={field.label} name={field.key}>{control}</Field>;
               })}
             </FormSection>
           </div>

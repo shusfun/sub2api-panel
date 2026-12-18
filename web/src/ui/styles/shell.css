@@ -4,7 +4,14 @@
  */
 @layer components {
   /* ---- 账户菜单 ---- */
-  .weir-account-trigger { padding: 0; }
+  .weir-account-trigger {
+    padding: 0;
+    border: 0;
+  }
+  .weir-account-trigger .weir-identity-plate {
+    width: var(--weir-button-height);
+    height: var(--weir-button-height);
+  }
   .weir-account-trigger .weir-identity-copy { display: none; }
   .weir-account-menu { display: grid; min-width: 211px; }
   .weir-account-head { padding: var(--weir-gap-7) var(--weir-gap-9); }

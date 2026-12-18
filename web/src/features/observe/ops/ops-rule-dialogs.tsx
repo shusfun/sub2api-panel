@@ -122,7 +122,7 @@ export function OpsCooldownRuleDialog({
         }}
       >
         <p className="muted text-fine">
-          目标账号：{errorRow.account_name || `账号 #${errorRow.account_id}`}（#{errorRow.account_id}）
+          目标账号：{errorRow.account_name || `上游账号 ${errorRow.account_id}`}
         </p>
 
         {summary && (
@@ -158,7 +158,7 @@ export function OpsCooldownRuleDialog({
               {suggestedKeywords.map(word => {
                 const active = currentKeywords.some(k => k.toLowerCase() === word.toLowerCase());
                 return (
-                  <Button key={word} type="button" size="xs" variant={active ? "default" : "outline"} onClick={() => toggleCandidate(word)}>
+                  <Button key={word} type="button" size="xs" variant={active ? "secondary" : "outline"} onClick={() => toggleCandidate(word)}>
                     {active ? `✓ ${word}` : `+ ${word}`}
                   </Button>
                 );
@@ -298,7 +298,7 @@ export function OpsPassthroughRuleDialog({
               {suggestedKeywords.map(word => {
                 const active = currentKeywords.some(k => k.toLowerCase() === word.toLowerCase());
                 return (
-                  <Button key={word} type="button" size="xs" variant={active ? "default" : "outline"} onClick={() => toggleCandidate(word)}>
+                  <Button key={word} type="button" size="xs" variant={active ? "secondary" : "outline"} onClick={() => toggleCandidate(word)}>
                     {active ? `✓ ${word}` : `+ ${word}`}
                   </Button>
                 );

@@ -1,10 +1,49 @@
-export const money = (value: number | null) => value === null ? "未知" : new Intl.NumberFormat("zh-CN", {style: "currency", currency: "USD"}).format(value);
-export const date = (value: string | number) => new Date(value).toLocaleString("zh-CN", {dateStyle: "short", timeStyle: "short"});
+const usdStandard = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2});
+const usdPrecise = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 6});
+const usdSubCent = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 6});
+const usdSubDollar = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 3, maximumFractionDigits: 4});
+
+export const money = (value: number | null | undefined): string =>
+  value == null || !Number.isFinite(value) ? "—" : usdStandard.format(value);
+
+export const date = (value: string | number | null | undefined): string => {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "string" && value.trim().startsWith("0001-01-01")) return "—";
+  const parsed = new Date(value);
+  const time = parsed.getTime();
+  if (!Number.isFinite(time) || parsed.getUTCFullYear() < 1970) return "—";
+  return parsed.toLocaleString("zh-CN", {dateStyle: "short", timeStyle: "short"});
+};
+
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes === 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"] as const;
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  if (unit === 0) return `${Math.round(value)} B`;
+  return `${value >= 100 ? value.toFixed(0) : value >= 10 ? value.toFixed(1) : value.toFixed(2)} ${units[unit]}`;
+}
+
+export function dateInputValue(value?: string | number | null): string {
+  if (value === null || value === undefined || value === "") return "";
+  if (typeof value === "string" && value.trim().startsWith("0001-01-01")) return "";
+  const parsed = new Date(value);
+  const time = parsed.getTime();
+  if (!Number.isFinite(time) || parsed.getUTCFullYear() < 1970) return "";
+  return parsed.toISOString().slice(0, 10);
+}
 
 export function dateTimeInputValue(value: string | null | undefined): string {
-  if (!value) return "";
+  if (!value || value.trim().startsWith("0001-01-01")) return "";
   const local = new Date(value);
-  return new Date(local.getTime() - local.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  const time = local.getTime();
+  if (!Number.isFinite(time) || local.getUTCFullYear() < 1970) return "";
+  return new Date(time - local.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
 }
 
 export function dateTimeInputSeconds(value: FormDataEntryValue | null): number | undefined {
@@ -77,9 +116,27 @@ const statusDictionary: Record<string, string> = {
   warning: "预警",
   critical: "严重",
   warn: "预警",
+  admin_balance: "后台调账",
+  pre_block: "前置拦截",
+  observe: "仅观测",
+  upstream: "上游直连",
+  chat_completions: "对话补全",
+  exact_number: "精确数值",
+  contains: "包含匹配",
+  regex: "正则匹配",
+  openai: "OpenAI",
+  anthropic: "Anthropic",
+  gemini: "Gemini",
+  antigravity: "Antigravity",
 };
 
 export const statusLabel = (value: string) => (Object.hasOwn(statusDictionary, value) ? statusDictionary[value] : "未知");
+
+export const enumLabel = (value: string | null | undefined, fallback?: string): string => {
+  if (!value) return fallback ?? "—";
+  if (Object.hasOwn(statusDictionary, value)) return statusDictionary[value];
+  return fallback ?? value;
+};
 
 export function cents(value: string): number {
   if (!/^(0|[1-9][0-9]{0,6})(\.[0-9]{1,2})?$/.test(value)) throw new Error("金额最多保留两位小数。");
@@ -89,28 +146,25 @@ export function cents(value: string): number {
 
 export const percent = (value: number | null) => value === null ? "未知" : value.toFixed(0) + "%";
 export const count = new Intl.NumberFormat("zh-CN");
-export const preciseMoney = new Intl.NumberFormat("zh-CN", {style: "currency", currency: "USD", maximumFractionDigits: 6});
+export const preciseMoney = {
+  format: (value: number | null | undefined): string =>
+    value == null || !Number.isFinite(value) ? "—" : usdPrecise.format(value),
+};
 export const rate = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 1});
 export const compact = new Intl.NumberFormat("zh-CN", {notation: "compact", maximumFractionDigits: 1});
 export const compactEn = new Intl.NumberFormat("en-US", {notation: "compact", maximumFractionDigits: 1});
 
-export function smartMoney(value: number): string {
-  if (!Number.isFinite(value)) return "—";
+export function smartMoney(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "—";
   if (value === 0) return "$0.00";
   const abs = Math.abs(value);
-  if (abs < 0.01) return new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 6}).format(value);
-  if (abs < 1) return new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 3, maximumFractionDigits: 4}).format(value);
-  return new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value);
+  if (abs < 0.01) return usdSubCent.format(value);
+  if (abs < 1) return usdSubDollar.format(value);
+  return usdStandard.format(value);
 }
 
-export function currencyMoney(value: number, currency = "USD"): string {
-  if (!Number.isFinite(value)) return "—";
-  const code = currency.toUpperCase();
-  if (code === "USD") return smartMoney(value);
-  if (code === "CNY" || code === "RMB") {
-    return new Intl.NumberFormat("zh-CN", {style: "currency", currency: "CNY", minimumFractionDigits: 2, maximumFractionDigits: 2}).format(value);
-  }
-  return `${value.toFixed(2)} ${code}`;
+export function currencyMoney(value: number | null | undefined, _currency = "USD"): string {
+  return smartMoney(value);
 }
 
 export function compactTokens(value: number | null | undefined): string {
@@ -124,9 +178,11 @@ export function shortDay(isoDate: string): string {
 }
 
 export function relativeUntil(iso: string | null): string {
-  if (!iso) return "";
-  const diff = new Date(iso).getTime() - Date.now();
-  if (!Number.isFinite(diff)) return "";
+  if (!iso || iso.trim().startsWith("0001-01-01")) return "";
+  const parsed = new Date(iso);
+  const time = parsed.getTime();
+  if (!Number.isFinite(time) || parsed.getUTCFullYear() < 1970) return "";
+  const diff = time - Date.now();
   if (diff <= 0) return "已到期";
   const minutes = Math.round(diff / 60000);
   if (minutes < 60) return `${minutes} 分钟后`;

@@ -106,6 +106,7 @@ export function OAuthCallbackView({
             {config.email_verify && oauthPending.require_email && (
               <Field label="邮箱验证码">
                 <OtpInput
+                  placeholder=""
                   value={verifyCode}
                   onChange={e => setVerifyCode(e.target.value)}
                   countdown={countdown}

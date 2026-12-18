@@ -180,7 +180,7 @@ function GroupCardGrid({
             >
               <span className="group-card-top">
                 <span className="group-card-name">{emptyLabel}</span>
-                <span className="group-card-check" aria-hidden>{selected.length === 0 && <Check />}</span>
+                {selected.length === 0 && <span className="group-card-check" aria-hidden><Check /></span>}
               </span>
               <span className="group-card-meta"><span>默认 / 清除绑定</span></span>
             </button>
@@ -222,7 +222,7 @@ function GroupCardGrid({
                 <span className="group-card-top">
                   {item.platform && <span className="group-card-logo" aria-hidden><PlatformMark platform={item.platform} /></span>}
                   <span className="group-card-name" title={item.name}>{item.name}</span>
-                  <span className="group-card-check" aria-hidden>{checked && <Check />}</span>
+                  {checked && <span className="group-card-check" aria-hidden><Check /></span>}
                 </span>
                 <span className="group-card-meta">
                   {item.platform && <span className="group-card-plat">{platformLabel(item.platform)}</span>}

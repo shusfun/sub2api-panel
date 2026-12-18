@@ -59,12 +59,12 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
           <InsetRow key={event.id} label={`${eventKindLabels[event.kind] ?? event.kind} · ${date(event.occurred_at)}`} hint={event.note || undefined}>
             {editing === event.id ? (
               <span className="inline-stack">
-                <Input type="number" step="0.01" aria-label="修正金额 (USD)" value={editAmount} onChange={e => setEditAmount(e.target.value)} />
+                <Input type="number" step="0.01" aria-label="修正金额 ($)" value={editAmount} onChange={e => setEditAmount(e.target.value)} />
                 <Input aria-label="修正备注（留空不修改）" placeholder="备注（留空不修改）" value={editNote} onChange={e => setEditNote(e.target.value)} />
                 <span className="muted text-fine">备注留空不修改</span>
                 <Button size="xs" busy={action.busy} onClick={() => void action.run(async () => {
                   const value = Number(editAmount);
-                  if (editAmount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额（USD）");
+                  if (editAmount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额 ($)");
                   // 只发与原值不同的字段；备注留空表示不修改（后端对空备注同样保持原值）。
                   const changes: {amount_usd?: number; note?: string} = {};
                   if (value !== event.amount_usd) changes.amount_usd = value;
@@ -103,7 +103,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
       <FormSection title="记一笔">
         <Form busy={action.busy} onSubmit={() => void action.run(async () => {
           const value = Number(amount);
-          if (amount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额（USD）");
+          if (amount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额 ($)");
           const at = new Date(when);
           if (Number.isNaN(at.getTime())) throw new Error("请填写有效的发生时间");
           await api(base, empty, "POST", {kind, amount_usd: value, occurred_at: at.toISOString(), status: "confirmed", note: note.trim()});
@@ -119,7 +119,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
                 {manualKinds.map(item => <option key={item} value={item}>{eventKindLabels[item]}</option>)}
               </Select>
             </Field>
-            <Field label="金额 (USD)"><Input type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></Field>
+            <Field label="金额 ($)"><Input type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></Field>
             <Field label="发生时间"><DatePicker mode="datetime" required value={when} presets={pastDateTimePresets} onChange={setWhen} /></Field>
             <Field label="备注"><Input value={note} onChange={event => setNote(event.target.value)} /></Field>
           </FormGrid>

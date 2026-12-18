@@ -126,11 +126,11 @@ export function AccountGuardForm({
     >
       <FormSection title="成本限额与会话控量">
         <FormGrid>
-          <Field label="窗口成本上限 (USD)" error={fieldErrors.windowCostLimit}><Input type="number" min="0" step="0.01" value={windowCostLimit} onChange={e => { setWindowCostLimit(e.target.value); clearFieldError("windowCostLimit"); }} placeholder="不限" /></Field>
-          <Field label="粘性会话预留 (USD)" error={fieldErrors.windowCostStickyReserve}><Input type="number" min="0" step="0.01" value={windowCostStickyReserve} onChange={e => { setWindowCostStickyReserve(e.target.value); clearFieldError("windowCostStickyReserve"); }} placeholder="0" /></Field>
-          <Field label="每日配额上限 (USD)" error={fieldErrors.dailyQuota}><Input type="number" min="0" step="0.01" value={dailyQuota} onChange={e => { setDailyQuota(e.target.value); clearFieldError("dailyQuota"); }} placeholder="不限" /></Field>
-          <Field label="累计配额上限 (USD)" error={fieldErrors.totalQuota}><Input type="number" min="0" step="0.01" value={totalQuota} onChange={e => { setTotalQuota(e.target.value); clearFieldError("totalQuota"); }} placeholder="不限" /></Field>
-          <Field label="最大并发会话数 (max_sessions)" error={fieldErrors.maxSessions}><Input type="number" min="0" value={maxSessions} onChange={e => { setMaxSessions(e.target.value); clearFieldError("maxSessions"); }} placeholder="不限" /></Field>
+          <Field label="窗口成本上限 ($)" error={fieldErrors.windowCostLimit}><Input type="number" min="0" step="0.01" value={windowCostLimit} onChange={e => { setWindowCostLimit(e.target.value); clearFieldError("windowCostLimit"); }} placeholder="不限" /></Field>
+          <Field label="粘性会话预留 ($)" error={fieldErrors.windowCostStickyReserve}><Input type="number" min="0" step="0.01" value={windowCostStickyReserve} onChange={e => { setWindowCostStickyReserve(e.target.value); clearFieldError("windowCostStickyReserve"); }} placeholder="0" /></Field>
+          <Field label="每日配额上限 ($)" error={fieldErrors.dailyQuota}><Input type="number" min="0" step="0.01" value={dailyQuota} onChange={e => { setDailyQuota(e.target.value); clearFieldError("dailyQuota"); }} placeholder="不限" /></Field>
+          <Field label="累计配额上限 ($)" error={fieldErrors.totalQuota}><Input type="number" min="0" step="0.01" value={totalQuota} onChange={e => { setTotalQuota(e.target.value); clearFieldError("totalQuota"); }} placeholder="不限" /></Field>
+          <Field label="最大并发会话数" error={fieldErrors.maxSessions}><Input type="number" min="0" value={maxSessions} onChange={e => { setMaxSessions(e.target.value); clearFieldError("maxSessions"); }} placeholder="不限" /></Field>
           <Field label="单号 RPM 限制" error={fieldErrors.rpmLimit}><Input type="number" min="0" value={rpmLimit} onChange={e => { setRpmLimit(e.target.value); clearFieldError("rpmLimit"); }} placeholder="不限" /></Field>
         </FormGrid>
       </FormSection>
@@ -139,7 +139,7 @@ export function AccountGuardForm({
         <InsetRow label="仅允许 Codex CLI 流量"><Switch label="仅 Codex CLI" checked={codexCLIOnly} onChange={setCodexCLIOnly} /></InsetRow>
         <InsetRow label="启用 TLS 指纹伪装"><Switch label="TLS 指纹伪装" checked={tlsFingerprint} onChange={setTlsFingerprint} /></InsetRow>
         {tlsFingerprint && (
-          <InsetRow label="TLS 指纹档案" hint="不选择时由上游使用默认档案；档案在「上游规则」页维护">
+          <InsetRow label="TLS 指纹档案">
             <Select value={tlsProfileID} aria-label="TLS 指纹档案" onChange={e => setTlsProfileID(e.target.value)}>
               <option value="">上游默认档案</option>
               {(profiles?.value?.items ?? []).map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
@@ -147,7 +147,7 @@ export function AccountGuardForm({
             </Select>
           </InsetRow>
         )}
-        <InsetRow label="拦截预热探测请求 (intercept_warmup)"><Switch label="拦截预热请求" checked={interceptWarmup} onChange={setInterceptWarmup} /></InsetRow>
+        <InsetRow label="拦截预热探测请求"><Switch label="拦截预热请求" checked={interceptWarmup} onChange={setInterceptWarmup} /></InsetRow>
         <Field label="单号模型白名单（每行一个，留空不限）">
           <Textarea rows={3} value={allowlistText} onChange={e => setAllowlistText(e.target.value)} placeholder="claude-sonnet-4-5" />
         </Field>

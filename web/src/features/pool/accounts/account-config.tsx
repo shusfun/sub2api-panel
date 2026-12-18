@@ -2,7 +2,7 @@ import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {account} from "@/schemas";
-import {useAction, useResource} from "@/lib/requests";
+import {useAction} from "@/lib/requests";
 import {
   Button,
   CollapsibleSection,
@@ -18,15 +18,12 @@ import {
   MultiGroupSelect,
   PasswordInput,
   ProxySelect,
-  Resource,
-  Select,
   Switch,
   Textarea,
-  Toolbar,
-  toast,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {resolveAccountJumpURL} from "./account-helpers";
+import {AccountModelDriftBar} from "./account-model-drift";
 
 type ConfigFieldErrors = Partial<Record<
   "name" | "consoleURL" | "concurrency" | "priority" | "multiplier" | "baseURL" | "mapping" | "customHeaders",
@@ -45,11 +42,11 @@ function validateConsoleURL(raw: string): string | undefined {
   try {
     const parsed = new URL(value);
     if ((parsed.protocol !== "http:" && parsed.protocol !== "https:") || !parsed.host) {
-      return "请填写以 / 开头的相对路径（如 /console），或完整的 http(s):// 网址";
+      return "请填写以 / 开头的相对路径或完整 http(s) 网址";
     }
     return undefined;
   } catch {
-    return "请填写以 / 开头的相对路径（如 /console），或完整的 http(s):// 网址";
+    return "请填写以 / 开头的相对路径或完整 http(s) 网址";
   }
 }
 
@@ -225,153 +222,151 @@ export function AccountConfigForm({
 
   return (
     <>
-      <Form
-        busy={save.busy}
-        onSubmit={() => void save.run(() => submitAccount(false))}
-      >
-      <FormSection title="基本参数与归属">
-        <InsetRow label="账号启用状态">
-          <Switch label="账号启用" checked={enabled} onChange={setEnabled} />
-        </InsetRow>
-        <FormGrid>
-          <Field label="账号名称" error={fieldErrors.name}>
-            <Input
-              required
-              value={name}
-              onChange={e => { setName(e.target.value); clearFieldError("name"); }}
-            />
-          </Field>
-          <Field
-            label="控制台跳转路径"
-            hint={!fieldErrors.consoleURL ? (previewJump ? `点击标题将打开：${previewJump}` : "可填完整 URL 或相对路径（如 /console），留空自动识别") : undefined}
-            error={fieldErrors.consoleURL}
-          >
-            <Input
-              value={consoleURL}
-              onChange={e => { setConsoleURL(e.target.value); clearFieldError("consoleURL"); }}
-              onBlur={() => {
-                const err = validateConsoleURL(consoleURL);
-                setFieldErrors(prev => ({...prev, consoleURL: err}));
-              }}
-              placeholder="https://... 或 /console"
-            />
-          </Field>
-        </FormGrid>
-        <FormGrid>
-          <Field label="挂载代理出口">
-            <ProxySelect value={proxyID} revision={revision} onChange={setProxyID} />
-          </Field>
-          <Field label="运维备注">
-            <Input value={notes} onChange={e => setNotes(e.target.value)} placeholder="选填备注" />
-          </Field>
-        </FormGrid>
-        <Field label="所属调度分组">
-          <MultiGroupSelect value={groupIDs} platform={acc.platform} revision={revision} onChange={setGroupIDs} />
-        </Field>
-      </FormSection>
-
-      <FormSection title="调度权重与上游凭据">
-        <FormGrid cols={3}>
-          <Field label="最大并发连接" error={fieldErrors.concurrency}>
-            <Input
-              type="number"
-              min="0"
-              max="10000"
-              value={concurrency}
-              onChange={e => { setConcurrency(e.target.value); clearFieldError("concurrency"); }}
-            />
-          </Field>
-          <Field label="调度优先级" error={fieldErrors.priority}>
-            <Input
-              type="number"
-              min="-1000"
-              max="10000"
-              value={priority}
-              onChange={e => { setPriority(e.target.value); clearFieldError("priority"); }}
-            />
-          </Field>
-          <Field label="账号成本倍率" error={fieldErrors.multiplier}>
-            <Input
-              type="number"
-              min="0"
-              step="0.01"
-              value={multiplier}
-              onChange={e => { setMultiplier(e.target.value); clearFieldError("multiplier"); }}
-            />
-          </Field>
-        </FormGrid>
-        {(acc.type === "apikey" || acc.type === "upstream") && (
+      <AccountModelDriftBar acc={acc} revision={revision} onSynced={onSaved} />
+      <Form busy={save.busy} onSubmit={() => void save.run(() => submitAccount(false))}>
+        <FormSection title="基本参数与归属">
+          <InsetRow label="账号启用状态">
+            <Switch label="账号启用" checked={enabled} onChange={setEnabled} />
+          </InsetRow>
           <FormGrid>
-            <Field label="上游地址 (Base URL)" error={fieldErrors.baseURL}>
+            <Field label="账号名称" error={fieldErrors.name}>
               <Input
-                type="url"
-                value={baseURL}
-                onChange={event => { setBaseURL(event.target.value); clearFieldError("baseURL"); }}
-                onBlur={() => {
-                  const err = validateHttpURL(baseURL);
-                  setFieldErrors(prev => ({...prev, baseURL: err}));
-                }}
-                placeholder="https://api.example.com"
+                required
+                value={name}
+                onChange={e => { setName(e.target.value); clearFieldError("name"); }}
               />
             </Field>
-            <Field label="更新上游 API Key（留空不改）">
-              <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="已加密保存，仅在需要轮换时输入" />
+            <Field
+              label="控制台跳转路径"
+              hint={!fieldErrors.consoleURL && previewJump ? `点击标题打开：${previewJump}` : undefined}
+              error={fieldErrors.consoleURL}
+            >
+              <Input
+                value={consoleURL}
+                onChange={e => { setConsoleURL(e.target.value); clearFieldError("consoleURL"); }}
+                onBlur={() => {
+                  const err = validateConsoleURL(consoleURL);
+                  setFieldErrors(prev => ({...prev, consoleURL: err}));
+                }}
+                placeholder="https://... 或 /console"
+              />
             </Field>
           </FormGrid>
-        )}
-        {acc.platform === "openai" && (
           <FormGrid>
-            <Field label="OpenAI Organization"><Input value={org} onChange={e => setOrg(e.target.value)} placeholder="org-..." /></Field>
-            <Field label="OpenAI Project"><Input value={project} onChange={e => setProject(e.target.value)} placeholder="proj_..." /></Field>
-          </FormGrid>
-        )}
-        {acc.type === "bedrock" && (
-          <FormGrid>
-            <Field label="AWS Region"><Input value={region} onChange={e => setRegion(e.target.value)} placeholder="us-east-1" /></Field>
-            <Field label="Access Key ID"><Input value={accessKeyID} onChange={e => setAccessKeyID(e.target.value)} placeholder="AKIA..." /></Field>
-            <Field label="Secret Access Key（留空不改）"><PasswordInput toggleLabel="Secret Access Key" autoComplete="new-password" value={secretAccessKey} onChange={e => setSecretAccessKey(e.target.value)} placeholder="已加密保存" /></Field>
-            <Field label="Session Token（可选，留空不改）"><PasswordInput toggleLabel="Session Token" autoComplete="new-password" value={sessionToken} onChange={e => setSessionToken(e.target.value)} placeholder="可选临时令牌" /></Field>
-          </FormGrid>
-        )}
-        {acc.type === "service_account" && (
-          <FormGrid>
-            <Field label="GCP Project ID"><Input value={gcpProjectID} onChange={e => setGcpProjectID(e.target.value)} placeholder="my-gcp-project" /></Field>
-            <Field label="GCP Location"><Input value={gcpLocation} onChange={e => setGcpLocation(e.target.value)} placeholder="us-central1" /></Field>
-            <Field label="Service Account JSON（留空不改）"><Textarea rows={3} value={saJSON} onChange={e => setSaJSON(e.target.value)} placeholder="仅在需要更新密钥时粘贴 JSON" /></Field>
-          </FormGrid>
-        )}
-        <CollapsibleSection
-          title="模型映射与自定义请求头"
-          summary={fieldErrors.mapping || fieldErrors.customHeaders ? "有格式错误" : hasAdvancedRouting ? "已配置" : "选填"}
-          defaultOpen={hasAdvancedRouting}
-        >
-          <div className="acct-detail-fold-body">
-            <Field label="模型映射" hint="每行一个，请求模型 = 上游模型" error={fieldErrors.mapping}>
-              <Textarea rows={4} value={mapping} onChange={event => { setMapping(event.target.value); clearFieldError("mapping"); }} />
+            <Field label="挂载代理出口">
+              <ProxySelect value={proxyID} revision={revision} onChange={setProxyID} />
             </Field>
-            <Field label="自定义请求头 (custom_headers)" hint="每行一个 HeaderName = Value，值留空保留原密文" error={fieldErrors.customHeaders}>
-              <Textarea rows={3} value={customHeadersText} onChange={event => { setCustomHeadersText(event.target.value); clearFieldError("customHeaders"); }} placeholder="X-Custom-Auth = " />
+            <Field label="运维备注">
+              <Input value={notes} onChange={e => setNotes(e.target.value)} />
             </Field>
-          </div>
-        </CollapsibleSection>
-      </FormSection>
+          </FormGrid>
+          <Field label="所属调度分组">
+            <MultiGroupSelect value={groupIDs} platform={acc.platform} revision={revision} onChange={setGroupIDs} />
+          </Field>
+        </FormSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除账号</Button>
-        <Button type="submit" size="sm" busy={save.busy}>保存账号配置</Button>
-      </FormActions>
-    </Form>
-    <ConfirmDialog
-      open={!!mixedRiskMsg}
-      title="混渠道绑定风险确认"
-      description={mixedRiskMsg ?? ""}
-      confirm="确认继续绑定"
-      busy={save.busy}
-      error={save.error}
-      onClose={() => setMixedRiskMsg(undefined)}
-      onConfirm={() => void save.run(() => submitAccount(true))}
-    />
+        <FormSection title="调度权重与上游凭据">
+          <FormGrid cols={3}>
+            <Field label="最大并发连接" error={fieldErrors.concurrency}>
+              <Input
+                type="number"
+                min="0"
+                max="10000"
+                value={concurrency}
+                onChange={e => { setConcurrency(e.target.value); clearFieldError("concurrency"); }}
+              />
+            </Field>
+            <Field label="调度优先级" error={fieldErrors.priority}>
+              <Input
+                type="number"
+                min="-1000"
+                max="10000"
+                value={priority}
+                onChange={e => { setPriority(e.target.value); clearFieldError("priority"); }}
+              />
+            </Field>
+            <Field label="账号成本倍率" error={fieldErrors.multiplier}>
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={multiplier}
+                onChange={e => { setMultiplier(e.target.value); clearFieldError("multiplier"); }}
+              />
+            </Field>
+          </FormGrid>
+          {(acc.type === "apikey" || acc.type === "upstream") && (
+            <FormGrid>
+              <Field label="上游地址" error={fieldErrors.baseURL}>
+                <Input
+                  type="url"
+                  value={baseURL}
+                  onChange={event => { setBaseURL(event.target.value); clearFieldError("baseURL"); }}
+                  onBlur={() => {
+                    const err = validateHttpURL(baseURL);
+                    setFieldErrors(prev => ({...prev, baseURL: err}));
+                  }}
+                  placeholder="https://api.example.com"
+                />
+              </Field>
+              <Field label="更新上游 API Key（留空不改）">
+                <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="留空保留当前密钥" />
+              </Field>
+            </FormGrid>
+          )}
+          {acc.platform === "openai" && (
+            <FormGrid>
+              <Field label="OpenAI 组织"><Input value={org} onChange={e => setOrg(e.target.value)} placeholder="org-..." /></Field>
+              <Field label="OpenAI 项目"><Input value={project} onChange={e => setProject(e.target.value)} placeholder="proj_..." /></Field>
+            </FormGrid>
+          )}
+          {acc.type === "bedrock" && (
+            <FormGrid>
+              <Field label="AWS 区域"><Input value={region} onChange={e => setRegion(e.target.value)} placeholder="us-east-1" /></Field>
+              <Field label="Access Key ID"><Input value={accessKeyID} onChange={e => setAccessKeyID(e.target.value)} placeholder="AKIA..." /></Field>
+              <Field label="Secret Access Key（留空不改）"><PasswordInput toggleLabel="Secret Access Key" autoComplete="new-password" value={secretAccessKey} onChange={e => setSecretAccessKey(e.target.value)} placeholder="留空保留当前密钥" /></Field>
+              <Field label="临时会话令牌（可选）"><PasswordInput toggleLabel="Session Token" autoComplete="new-password" value={sessionToken} onChange={e => setSessionToken(e.target.value)} /></Field>
+            </FormGrid>
+          )}
+          {acc.type === "service_account" && (
+            <FormGrid>
+              <Field label="GCP 项目 ID"><Input value={gcpProjectID} onChange={e => setGcpProjectID(e.target.value)} /></Field>
+              <Field label="GCP 区域"><Input value={gcpLocation} onChange={e => setGcpLocation(e.target.value)} placeholder="us-central1" /></Field>
+              <Field label="服务账号 JSON（留空不改）"><Textarea rows={3} value={saJSON} onChange={e => setSaJSON(e.target.value)} /></Field>
+            </FormGrid>
+          )}
+          <CollapsibleSection
+            title="模型映射与自定义请求头"
+            summary={fieldErrors.mapping || fieldErrors.customHeaders ? "有格式错误" : hasAdvancedRouting ? "已配置" : "选填"}
+            defaultOpen={hasAdvancedRouting}
+          >
+            <div className="acct-detail-fold-body">
+              <Field label="模型映射" hint="每行一条：请求模型 = 上游模型" error={fieldErrors.mapping}>
+                <Textarea rows={4} value={mapping} onChange={event => { setMapping(event.target.value); clearFieldError("mapping"); }} />
+              </Field>
+              <Field label="自定义请求头" hint="每行一条：HeaderName = Value（留空保留原密文）" error={fieldErrors.customHeaders}>
+                <Textarea rows={3} value={customHeadersText} onChange={event => { setCustomHeadersText(event.target.value); clearFieldError("customHeaders"); }} />
+              </Field>
+            </div>
+          </CollapsibleSection>
+        </FormSection>
+
+        <ErrorLine value={save.error} />
+        <FormActions>
+          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除账号</Button>
+          <Button type="submit" size="sm" busy={save.busy}>保存账号配置</Button>
+        </FormActions>
+      </Form>
+      <ConfirmDialog
+        open={!!mixedRiskMsg}
+        title="混渠道绑定风险确认"
+        description={mixedRiskMsg ?? ""}
+        confirm="确认继续绑定"
+        busy={save.busy}
+        error={save.error}
+        onClose={() => setMixedRiskMsg(undefined)}
+        onConfirm={() => void save.run(() => submitAccount(true))}
+      />
     </>
   );
 }

@@ -1,11 +1,11 @@
 import {useMemo, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {date} from "@/lib/format";
+import {date, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EntityLink, FilterSlot, RefreshButton, RemoteTable, SearchInput, Select, toast,
-  type Column,
+  BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EmptyState, EntityLink, FilterBar, FilterSlot, InsetGroup,
+  RefreshButton, RemoteTable, SearchInput, Select, toast, type Column,
 } from "@/ui";
 import {PromptAuditConfig} from "./prompt-audit-config";
 
@@ -27,6 +27,8 @@ const preview = z.object({
 type Event = z.infer<typeof eventRow>;
 
 const riskTone = (level: string) => level === "high" || level === "critical" ? "bad" : level === "medium" ? "warn" : "neutral";
+const riskLabels: Record<string, string> = {low: "低", medium: "中", high: "高", critical: "严重"};
+const decisionLabels: Record<string, string> = {pass: "放行", flagged: "命中", blocked: "拦截"};
 
 export function PromptAudit() {
   const [revision, revise] = useState(0);
@@ -50,8 +52,8 @@ export function PromptAudit() {
     {id: "model", title: "分组 / 模型", hideWhenCompact: true, render: row => <EllipsisText text={[row.snapshot.group_name, row.snapshot.model].filter(Boolean).join(" / ") || "—"} />},
     {id: "hash", title: "提示词哈希 / 长度", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.snapshot.prompt_hash.slice(0, 12) || "—"} · {row.snapshot.prompt_length} 字符 · {row.snapshot.message_count} 条</span>},
     {id: "cats", title: "命中分类", hideWhenCompact: true, render: row => row.categories.length ? <EllipsisText text={row.categories.join("、")} /> : "—"},
-    {id: "risk", title: "风险", align: "center", render: row => <Badge variant="soft" tone={riskTone(row.risk_level)}>{row.risk_level || "—"}</Badge>},
-    {id: "decision", title: "判定 / 动作", align: "center", render: row => `${row.decision || "—"} / ${row.action || "—"}`},
+    {id: "risk", title: "风险", align: "center", render: row => <Badge variant="soft" tone={riskTone(row.risk_level)}>{riskLabels[row.risk_level] ?? enumLabel(row.risk_level)}</Badge>},
+    {id: "decision", title: "判定 / 动作", align: "center", render: row => `${decisionLabels[row.decision] ?? enumLabel(row.decision)} / ${enumLabel(row.action)}`},
     {id: "time", title: "时间", hideWhenNarrow: true, render: row => date(row.created_at)},
   ];
 
@@ -64,10 +66,9 @@ export function PromptAudit() {
   return (
     <>
       <PromptAuditConfig revision={revision} onSaved={refresh} />
-      <section className="swift-group" aria-label="审计事件">
-        <div className="swift-group-head">
-          <span className="swift-group-title">审计事件</span>
-          <div className="swift-group-actions">
+      <InsetGroup title="审计事件">
+        <FilterBar>
+          <div className="obs-filter-row">
             <SearchInput value={search} onChange={setSearch} placeholder="搜索请求号、哈希或关键词" />
             <FilterSlot>
               <Select value={decision} aria-label="按判定筛选" onChange={e => setDecision(e.target.value)}>
@@ -79,15 +80,27 @@ export function PromptAudit() {
                 <option value="">全部风险</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option>
               </Select>
             </FilterSlot>
-            <Button size="xs" variant="outline" busy={action.busy} onClick={startFilterDelete}>按当前筛选清理</Button>
-            <RefreshButton size="xs" variant="ghost" onClick={refresh} />
+            <div className="obs-filter-spacer">
+              <Button size="sm" variant="outline" busy={action.busy} onClick={startFilterDelete}>按筛选清理</Button>
+              <RefreshButton iconOnly size="default" variant="ghost" label="刷新审计事件" onClick={refresh} />
+            </div>
           </div>
-        </div>
+        </FilterBar>
         <BatchBar count={selected.length} onClear={() => setSelected([])}>
           <Button size="xs" variant="destructive" onClick={() => setConfirm("batch")}>删除所选事件</Button>
         </BatchBar>
-        <RemoteTable key={path} path={path} schema={eventRow} columns={columns} rowID={row => row.id} label="提示词审计事件" revision={revision} selection={{selected, onChange: setSelected}} />
-      </section>
+        <RemoteTable
+          key={path}
+          path={path}
+          schema={eventRow}
+          columns={columns}
+          rowID={row => row.id}
+          label="提示词审计事件"
+          revision={revision}
+          selection={{selected, onChange: setSelected}}
+          empty={<EmptyState title="暂无提示词审计事件" />}
+        />
+      </InsetGroup>
 
       <ConfirmDialog
         open={confirm === "batch"}

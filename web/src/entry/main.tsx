@@ -1,12 +1,12 @@
 import {lazy, startTransition, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
-import {ApiError, api, setSession} from "@/lib/http";
+import {ApiError, api, clearBrowserKey, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
 import {useResource} from "@/lib/requests";
 import {configSchema, empty, sessionSchema, setupCandidatesSchema, setupSchema, type SessionInfo} from "@/schemas";
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
-import {Button, ErrorLine, Feedback, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary} from "@/ui";
+import {Button, EmptyState, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
 import {PublicHome} from "@/features/public/home";
 import {Login} from "@/features/public/login";
 import {PublicKeyUsage} from "@/features/public/public-key-usage";
@@ -108,7 +108,10 @@ function App() {
   }, []);
   const setup = useResource(() => api("/setup", setupSchema, "GET", undefined, false), "setup");
   const current = useResource(() => api("/session", sessionSchema).catch(error => {
-    if (error instanceof ApiError && error.status === 401) return null;
+    if (error instanceof ApiError && error.status === 401) {
+      void clearBrowserKey();
+      return null;
+    }
     throw error;
   }), "session");
   const [changed, setChanged] = useState<SessionInfo | null>();
@@ -120,7 +123,10 @@ function App() {
   }, [active]);
 
   useEffect(() => {
-    const end = () => setChanged(null);
+    const end = () => {
+      void clearBrowserKey();
+      setChanged(null);
+    };
     window.addEventListener("panel-session-ended", end);
     return () => window.removeEventListener("panel-session-ended", end);
   }, []);
@@ -140,7 +146,7 @@ function App() {
                   <UIGallery siteName={value.site_name} siteLogo={value.site_logo} />
                 </Suspense>
               ) : (
-                <Feedback>页面不存在</Feedback>
+                <NotFoundState />
               );
             }
             if (setup?.value?.required) return <SetupWizard />;
@@ -161,7 +167,7 @@ function App() {
               );
             }
             if (active === undefined) return <PageSkeleton />;
-            if (pub.page === "missing") return <Feedback>页面不存在</Feedback>;
+            if (pub.page === "missing") return <NotFoundState />;
             if (pub.page === "mcp-consent" && active) {
               return <Suspense fallback={<PageSkeleton />}><MCPConsent config={value} admin={active.admin} query={pub.params.toString()} /></Suspense>;
             }
@@ -213,6 +219,19 @@ function App() {
         </Resource>
       </WorkspaceErrorBoundary>
     </TooltipProvider>
+  );
+}
+
+function NotFoundState() {
+  return (
+    <WorkspaceStage>
+      <div className="flex flex-1 items-center justify-center">
+        <EmptyState
+          title="页面不存在"
+          action={<Button variant="outline" onClick={() => navigatePath("/")}>返回首页</Button>}
+        />
+      </div>
+    </WorkspaceStage>
   );
 }
 

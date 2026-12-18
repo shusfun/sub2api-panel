@@ -2,11 +2,11 @@ import {useId, useRef, useState} from "react";
 import {Ticket} from "lucide-react";
 import {z} from "zod";
 import {ApiError, api} from "@/lib/http";
-import {cents, date, money} from "@/lib/format";
+import {cents, date, enumLabel, money} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {empty, issue as issueSchema, type Config} from "@/schemas";
 import {
-  Badge, Button, ConfirmDialog, CopyButton, CopyValue, EntityLink, ErrorLine, Field, Form,
+  Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, EntityLink, ErrorLine, Field, Form,
   Input, Overlay, Panel, RemoteTable, Select, Status, Toolbar, type Column,
 } from "@/ui";
 
@@ -40,7 +40,7 @@ export function IssuerAuditSection({
       title: "签发人",
       render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`#${r.actor_id}`} /> : "—",
     },
-    {id: "kind", title: "类型", render: r => <Badge variant="tag">{r.kind === "balance" ? "余额码" : "邀请码"}</Badge>},
+    {id: "kind", title: "类型", render: r => <Badge variant="tag">{({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}</Badge>},
     {id: "amt", title: "面额", align: "number", render: r => r.amount_cents ? money(r.amount_cents / 100) : "—"},
     {id: "state", title: "状态", align: "center", render: r => <Status value={r.state} />},
     {id: "cid", title: "官方码 ID", align: "number", render: r => r.code_id ?? "—"},
@@ -102,7 +102,7 @@ export function IssuerAuditSection({
       </Panel>
 
       <Panel title="发码记录" padded={false}>
-        <RemoteTable path="/issues" schema={issueSchema} columns={cols} rowID={r => r.operation_id} label="发码记录" revision={revision} />
+        <RemoteTable path="/issues" schema={issueSchema} columns={cols} rowID={r => r.operation_id} label="发码记录" revision={revision} empty={<EmptyState title="暂无发码记录" />} />
       </Panel>
 
       <Overlay

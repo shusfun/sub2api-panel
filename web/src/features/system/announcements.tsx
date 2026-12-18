@@ -1,4 +1,4 @@
-import {useId, useState} from "react";
+import {useCallback, useId, useState} from "react";
 import {CheckCheck, Eye, Pencil, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
@@ -7,7 +7,7 @@ import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/forma
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   AudienceRuleBuilder, Badge, Button, ConfirmDialog, DatePicker, EllipsisText, EmptyState, EntityLink, ErrorLine, Field, FilterBar, Form, FormGrid,
-  InlineStack, Input, KpiStrip, Overlay, RefreshButton, Resource, SearchInput, Segmented, Select, Stack, Status,
+  InlineStack, Input, InsetGroup, InsetRow, Inspector, KpiStrip, Overlay, RefreshButton, Resource, RowActions, SearchInput, Segmented, Select, Stack, StatsSkeleton, Status,
   Textarea, WorkspaceContent, WorkspaceStage, expiryDateTimePresets, toast, type AudienceCondition, type Column,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
@@ -86,13 +86,17 @@ export function Announcements() {
       </FilterBar>
 
       <WorkspaceContent>
-        <KpiStrip
-          items={[
-            {id: "a-total", label: "可见公告", value: count.format(items.length)},
-            {id: "a-unread", label: "未读公告", value: count.format(unreadCount), tone: unreadCount > 0 ? "warn" : "ok"},
-            {id: "a-latest", label: "最新发布", value: items[0] ? date(items[0].created_at) : "—", tone: "cyan"},
-          ]}
-        />
+        {rows?.value === undefined ? (
+          <StatsSkeleton count={3} />
+        ) : (
+          <KpiStrip
+            items={[
+              {id: "a-total", label: "可见公告", value: count.format(items.length)},
+              {id: "a-unread", label: "未读公告", value: count.format(unreadCount), tone: unreadCount > 0 ? "warn" : "ok"},
+              {id: "a-latest", label: "最新发布", value: items[0] ? date(items[0].created_at) : "—", tone: "cyan"},
+            ]}
+          />
+        )}
         <ErrorLine value={readAll.error || readOne.error} />
 
         <Resource state={rows}>
@@ -109,6 +113,7 @@ export function Announcements() {
                       key={row.id}
                       role="button"
                       tabIndex={0}
+                      aria-current={isActive ? "true" : undefined}
                       className={`notice-item${isActive ? " is-active" : ""}${isUnread ? " is-unread" : ""}`}
                       onClick={() => setActiveID(row.id)}
                       onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveID(row.id); } }}
@@ -187,10 +192,11 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [editing, edit] = useState<number | null>(null);
+  const [previewing, setPreviewing] = useState<Announcement>();
   const [reading, read] = useState<Announcement>();
   const [removing, remove] = useState<Announcement>();
   const [announcementTotal, setAnnouncementTotal] = useState<number>();
-  const [pageItems, setPageItems] = useState<Announcement[]>([]);
+  const [pageItems, setPageItems] = useState<Announcement[]>();
   const removal = useAction();
   const debounced = useDebouncedValue(search.trim());
   const base = "/admin/announcements";
@@ -201,10 +207,11 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     toast(message);
     onChanged();
   };
+  const closePreview = useCallback(() => setPreviewing(undefined), []);
   const nowMs = Date.now();
-  const activeCount = pageItems.filter(r => r.status === "active").length;
-  const draftCount = pageItems.filter(r => r.status === "draft").length;
-  const popupCount = pageItems.filter(r => r.notify_mode === "popup").length;
+  const activeCount = (pageItems ?? []).filter(r => r.status === "active").length;
+  const draftCount = (pageItems ?? []).filter(r => r.status === "draft").length;
+  const popupCount = (pageItems ?? []).filter(r => r.notify_mode === "popup").length;
 
   const effectiveBadge = (row: Announcement) => {
     if (row.status !== "active") return null;
@@ -237,16 +244,37 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
         </InlineStack>
       ),
     },
-    {id: "actions", title: "操作", align: "end", render: row => <div className="row-actions">
-      <Button size="icon-xs" variant="ghost" title="阅读情况" aria-label={`查看 ${row.title} 阅读情况`} onClick={() => read(row)}><Eye /></Button>
-      <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label={`编辑 ${row.title}`} onClick={() => edit(row.id)}><Pencil /></Button>
-      <Button size="icon-xs" variant="ghost" title="删除公告" aria-label={`删除 ${row.title}`} onClick={() => { removal.clearError(); remove(row); }}><Trash2 /></Button>
-    </div>},
+    {
+      id: "actions",
+      title: "操作",
+      align: "end",
+      render: row => (
+        <RowActions>
+          <Button size="icon-xs" variant="ghost" title="阅读情况" aria-label={`查看 ${row.title} 阅读情况`} onClick={() => read(row)}><Eye /></Button>
+          <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label={`编辑 ${row.title}`} onClick={() => edit(row.id)}><Pencil /></Button>
+          <Button size="icon-xs" variant="ghost" title="删除公告" aria-label={`删除 ${row.title}`} onClick={() => { removal.clearError(); remove(row); }}><Trash2 /></Button>
+        </RowActions>
+      ),
+    },
   ];
 
   const filtered = Boolean(debounced || status);
+  const inspectorOpen = mode === "manage" && Boolean(previewing);
 
-  return <WorkspaceStage flush>
+  return <WorkspaceStage
+    flush
+    inspectorOpen={inspectorOpen}
+    inspector={previewing && mode === "manage" ? (
+      <AnnouncementInspector
+        item={previewing}
+        revision={revision}
+        onClose={closePreview}
+        onRead={() => read(previewing)}
+        onEdit={() => edit(previewing.id)}
+        onDelete={() => { removal.clearError(); remove(previewing); }}
+      />
+    ) : undefined}
+  >
     <FilterBar sticky>
       <div className="obs-filter-row">
         <Segmented
@@ -282,14 +310,18 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     ) : (
       <>
         <WorkspaceContent>
-          <KpiStrip
-            items={[
-              {id: "m-total", label: filtered ? "筛选结果" : "全部公告", value: announcementTotal === undefined ? "—" : `${count.format(announcementTotal)} 条`},
-              {id: "m-active", label: "已发布", value: count.format(activeCount), tone: "ok"},
-              {id: "m-draft", label: "草稿", value: count.format(draftCount), tone: draftCount > 0 ? "warn" : "neutral"},
-              {id: "m-popup", label: "弹窗提醒", value: count.format(popupCount), tone: "violet"},
-            ]}
-          />
+          {pageItems === undefined ? (
+            <StatsSkeleton count={4} />
+          ) : (
+            <KpiStrip
+              items={[
+                {id: "m-total", label: filtered ? "筛选结果" : "全部公告", value: `${count.format(announcementTotal ?? pageItems.length)} 条`},
+                {id: "m-active", label: "当前页已发布", value: count.format(activeCount), tone: "ok"},
+                {id: "m-draft", label: "当前页草稿", value: count.format(draftCount), tone: draftCount > 0 ? "warn" : "neutral"},
+                {id: "m-popup", label: "当前页弹窗提醒", value: count.format(popupCount), tone: "violet"},
+              ]}
+            />
+          )}
         </WorkspaceContent>
         <div className="swift-pane-table">
           <RemoteTable
@@ -297,52 +329,14 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
             schema={announcement}
             columns={columns}
             rowID={row => row.id}
+            activeRowID={previewing?.id}
+            onRowClick={row => setPreviewing(row)}
             onTotalLoaded={setAnnouncementTotal}
             onItemsLoaded={setPageItems}
             pinActions
             label="公告管理"
             revision={revision}
-            renderItems={rows => (
-              <WorkspaceContent>
-                <div className="admin-notice-grid">
-                  {rows.map(row => (
-                    <div key={row.id} className="admin-notice-card">
-                      <div className="admin-notice-head">
-                        <Stack>
-                          <strong>{row.title}</strong>
-                          <InlineStack density="compact" wrap>
-                            <Status value={row.status} label={statuses[row.status]} />
-                            {effectiveBadge(row)}
-                            <Badge variant="soft" tone={row.notify_mode === "popup" ? "warn" : "neutral"}>
-                              {row.notify_mode === "popup" ? "登录后弹窗" : "站内通知"}
-                            </Badge>
-                          </InlineStack>
-                        </Stack>
-                      </div>
-                      <div className="admin-notice-meta">
-                        <span className="muted text-fine">生效周期</span>
-                        <span className="code-mono text-fine">
-                          {row.starts_at ? date(row.starts_at) : "立即生效"} → {row.ends_at ? date(row.ends_at) : "长期有效"}
-                        </span>
-                      </div>
-                      <div className="admin-notice-foot">
-                        <Button size="xs" variant="outline" onClick={() => read(row)}>
-                          <Eye aria-hidden />阅读情况
-                        </Button>
-                        <InlineStack density="compact">
-                          <Button size="xs" variant="ghost" onClick={() => edit(row.id)}>
-                            <Pencil aria-hidden />编辑
-                          </Button>
-                          <Button size="xs" variant="destructive" onClick={() => { removal.clearError(); remove(row); }}>
-                            <Trash2 aria-hidden />删除
-                          </Button>
-                        </InlineStack>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </WorkspaceContent>
-            )}
+            empty={<EmptyState title="暂无公告" action={<Button size="sm" variant="outline" onClick={() => edit(0)}>新建公告</Button>} />}
           />
         </div>
       </>
@@ -354,10 +348,71 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     {removing && <ConfirmDialog open title="删除公告" description={"删除「" + removing.title + "」后，用户将无法继续查阅。"} confirm="删除公告"
       busy={removal.busy} error={removal.error} onClose={() => remove(undefined)} onConfirm={() => void removal.run(async () => {
         await api(base + "/" + removing.id, empty, "DELETE");
+        if (previewing?.id === removing.id) setPreviewing(undefined);
         remove(undefined);
         saved("公告已删除");
       })} />}
   </WorkspaceStage>;
+}
+
+function AnnouncementInspector({
+  item,
+  revision,
+  onClose,
+  onRead,
+  onEdit,
+  onDelete,
+}: {
+  item: Announcement;
+  revision: number;
+  onClose: () => void;
+  onRead: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  const detail = useResource(
+    () => api(`/admin/announcements/${item.id}`, announcementDetail),
+    `announcement-detail-${item.id}`,
+    true,
+    revision,
+  );
+  return (
+    <Inspector
+      open
+      title={item.title}
+      badge={<Status value={item.status} label={statuses[item.status]} />}
+      onClose={onClose}
+      actions={
+        <InlineStack density="compact">
+          <Button size="icon-xs" variant="ghost" title="阅读情况" aria-label="阅读情况" onClick={onRead}><Eye /></Button>
+          <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label="编辑公告" onClick={onEdit}><Pencil /></Button>
+          <Button size="icon-xs" variant="ghost" title="删除公告" aria-label="删除公告" onClick={onDelete}><Trash2 /></Button>
+        </InlineStack>
+      }
+    >
+      <InsetGroup title="投放概况">
+        <InsetRow label="提醒方式">{item.notify_mode === "popup" ? "登录后弹窗" : "站内查看"}</InsetRow>
+        <InsetRow label="开始时间">{item.starts_at ? date(item.starts_at) : "立即生效"}</InsetRow>
+        <InsetRow label="结束时间">{item.ends_at ? date(item.ends_at) : "长期有效"}</InsetRow>
+      </InsetGroup>
+      <Resource state={detail}>
+        {full => (
+          <>
+            <InsetGroup title="受众范围">
+              <InsetRow label="定向条件">
+                {full.targeting.any_of?.length ? `${full.targeting.any_of.length} 组条件` : "全部登录用户"}
+              </InsetRow>
+            </InsetGroup>
+            <InsetGroup title="正文内容">
+              <InsetRow label="公告正文" vertical>
+                <div className="notice-reader-body">{full.content}</div>
+              </InsetRow>
+            </InsetGroup>
+          </>
+        )}
+      </Resource>
+    </Inspector>
+  );
 }
 
 function AnnouncementEditor({id, onClose, onSaved}: {id: number; onClose: () => void; onSaved: () => void}) {

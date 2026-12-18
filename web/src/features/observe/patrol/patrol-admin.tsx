@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {KeyRound, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, probeTemplateSchema} from "@/schemas";
 import {
@@ -30,6 +31,27 @@ const intervalPresets = [
 const defaultModelCatalog = modelOptions([
   "claude-opus-4-6", "claude-sonnet-4-6", "gpt-5.4", "gpt-5.2", "gemini-2.5-pro", "deepseek-r1", "grok-4",
 ]);
+
+const protocolLabels: Record<string, string> = {
+  chat_completions: "对话补全",
+  responses: "响应接口",
+  messages: "消息接口",
+};
+
+const matchKindLabels: Record<string, string> = {
+  exact_number: "精确数值",
+  contains: "包含匹配",
+  regex: "正则匹配",
+  status_ok: "流式可用",
+};
+
+function protocolLabel(value: string) {
+  return protocolLabels[value] ?? enumLabel(value, value);
+}
+
+function matchKindLabel(value: string) {
+  return matchKindLabels[value] ?? enumLabel(value, value);
+}
 
 export function PatrolPolicyDialog({
   target,
@@ -166,9 +188,9 @@ export function PatrolPolicyDialog({
               name: planName.trim(),
               target_type: targetType,
               group_id: gid,
-              group_name: targetType === "group" ? (selectedGroup?.name ?? existing?.group_name ?? `分组 #${gid}`) : "",
+              group_name: targetType === "group" ? (selectedGroup?.name ?? existing?.group_name ?? `渠道分组 ${gid}`) : "",
               account_id: aid,
-              account_name: targetType === "account" ? (existing?.account_name || `账号 #${aid}`) : "",
+              account_name: targetType === "account" ? (existing?.account_name || `上游账号 ${aid}`) : "",
               platform: selectedGroup?.platform ?? existing?.platform ?? "openai",
               rate_multiplier: selectedGroup?.rate_multiplier ?? existing?.rate_multiplier ?? 1,
               enabled,
@@ -258,9 +280,9 @@ export function PatrolPolicyDialog({
               </Field>
               <Field label="网关协议">
                 <Select value={protocol} onChange={e => setProtocol(e.target.value)}>
-                  <option value="responses">OpenAI Responses</option>
-                  <option value="chat_completions">Chat Completions</option>
-                  <option value="messages">Anthropic Messages</option>
+                  <option value="responses">OpenAI 响应接口</option>
+                  <option value="chat_completions">对话补全</option>
+                  <option value="messages">Anthropic 消息接口</option>
                 </Select>
               </Field>
             </FormGrid>
@@ -268,9 +290,9 @@ export function PatrolPolicyDialog({
               <Field label="推理强度">
                 <Select value={effort} onChange={e => setEffort(e.target.value)}>
                   <option value="">默认</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
+                  <option value="low">低</option>
+                  <option value="medium">中</option>
+                  <option value="high">高</option>
                 </Select>
               </Field>
               {engine === "gpt-relay-inspector" && (
@@ -330,7 +352,7 @@ export function PatrolPolicyDialog({
             )}
             <FormGrid>
               <Field label="异常快速复核间隔（分钟）"><Input type="number" min={1} max={240} value={recheckMin} onChange={e => setRecheckMin(e.target.value)} /></Field>
-              <Field label="单日最高预算熔断（USD）"><Input type="number" min={0} step="0.1" value={dailyUSD} onChange={e => setDailyUSD(e.target.value)} /></Field>
+              <Field label="单日最高预算熔断"><Input prefix="$" type="number" min={0} step="0.1" value={dailyUSD} onChange={e => setDailyUSD(e.target.value)} /></Field>
             </FormGrid>
             <Field label="单日最高 Token 熔断"><Input type="number" min={0} value={dailyTokens} onChange={e => setDailyTokens(e.target.value)} /></Field>
           </FormSection>
@@ -386,7 +408,18 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
   const act = useAction();
 
   return (
-    <Overlay open={open} onClose={onClose} title="自定义探针模板管理" footer={<Button variant="outline" onClick={onClose}>关闭</Button>}>
+    <Overlay
+      open={open}
+      onClose={onClose}
+      title="自定义探针模板管理"
+      busy={act.busy}
+      footer={
+        <>
+          <Button variant="outline" onClick={onClose}>关闭</Button>
+          <Button type="submit" form="new-probe-tpl" busy={act.busy}>添加模板</Button>
+        </>
+      }
+    >
       <Stack>
         <Resource state={list}>
           {items =>
@@ -395,7 +428,7 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
             ) : (
               <InsetGroup title="已有模板">
                 {items.map(item => (
-                  <InsetRow key={item.id} label={item.name} hint={`${item.protocol} · ${item.match_kind}${item.expected ? `: ${item.expected}` : ""}`}>
+                  <InsetRow key={item.id} label={item.name} hint={`${protocolLabel(item.protocol)} · ${matchKindLabel(item.match_kind)}${item.expected ? `：${item.expected}` : ""}`}>
                     <Button
                       size="xs"
                       variant="destructive"
@@ -446,18 +479,18 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
               <Field label="模板名称"><Input value={name} onChange={e => setName(e.target.value)} placeholder="如：多步逻辑推理题 v2" required /></Field>
               <Field label="协议">
                 <Select value={protocol} onChange={e => setProtocol(e.target.value)}>
-                  <option value="chat_completions">Chat Completions</option>
-                  <option value="responses">Responses</option>
-                  <option value="messages">Messages</option>
+                  <option value="chat_completions">对话补全</option>
+                  <option value="responses">响应接口</option>
+                  <option value="messages">消息接口</option>
                 </Select>
               </Field>
             </FormGrid>
-            <Field label="System 提示词（可选）"><Input value={sysPrompt} onChange={e => setSysPrompt(e.target.value)} placeholder="仅输出最终结果数字，不要解释" /></Field>
-            <Field label="测试题目 / User Prompt"><Textarea value={userPrompt} onChange={e => setUserPrompt(e.target.value)} required /></Field>
+            <Field label="系统提示词（可选）"><Input value={sysPrompt} onChange={e => setSysPrompt(e.target.value)} placeholder="仅输出最终结果数字，不要解释" /></Field>
+            <Field label="测试题目 / 用户提示词"><Textarea value={userPrompt} onChange={e => setUserPrompt(e.target.value)} required /></Field>
             <FormGrid>
               <Field label="判定方式">
                 <Select value={matchKind} onChange={e => setMatchKind(e.target.value)}>
-                  <option value="exact_number">匹配独立数字</option>
+                  <option value="exact_number">精确数值匹配</option>
                   <option value="contains">包含指定文本</option>
                   <option value="regex">正则表达式匹配</option>
                   <option value="status_ok">仅校验流式正常返回</option>
@@ -468,13 +501,12 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
             <Field label="默认推理强度">
               <Select value={effort} onChange={e => setEffort(e.target.value)}>
                 <option value="">不指定</option>
-                <option value="low">Low</option>
-                <option value="medium">Medium</option>
-                <option value="high">High</option>
+                <option value="low">低</option>
+                <option value="medium">中</option>
+                <option value="high">高</option>
               </Select>
             </Field>
             <ErrorLine value={act.error} />
-            <Button type="submit" busy={act.busy}>添加模板</Button>
           </FormSection>
         </Form>
       </Stack>

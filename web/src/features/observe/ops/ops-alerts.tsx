@@ -7,8 +7,8 @@ import {useAction, useResource} from "@/lib/requests";
 import {empty, opsAlertEventSchema, opsAlertRuleSchema, opsSettingsBundleSchema} from "@/schemas";
 import {
   Badge, Button, CollapsibleSection, ConfirmDialog, DataTable, EmptyState, ErrorLine, Feedback,
-  Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow,
-  Overlay, Panel, PlatformSelect, QuickPills, Resource, Select, Status, Switch,
+  Field, FilterSlot, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow,
+  Overlay, Panel, PlatformSelect, QuickPills, Resource, Select, Stack, Status, Switch,
 } from "@/ui";
 
 type AlertRule = z.infer<typeof opsAlertRuleSchema>;
@@ -89,134 +89,151 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
   const removal = useAction();
 
   return (
-    <>
-      <div className="split-grid-2">
-        <Panel title="近期告警事件" padded={false}>
-          <Resource state={events}>
-            {rows => (
-              <DataTable
-                label="告警事件"
-                rows={rows}
-                rowID={row => row.id}
-                empty={<EmptyState title="近期没有告警触发" description="所有监控指标均处于阈值安全范围内。" />}
-                columns={[
-                  {id: "time", title: "时间", render: row => <span className="code-mono">{date(row.fired_at)}</span>},
-                  {
-                    id: "title",
-                    title: "事件",
-                    render: row => (
-                      <div>
-                        <strong>{row.title || `规则 #${row.rule_id}`}</strong>
-                        {row.description && <div className="muted text-fine">{row.description}</div>}
-                      </div>
-                    ),
-                  },
-                  {id: "state", title: "状态", align: "center", render: row => <Status value={row.status} />},
-                  {
-                    id: "act",
-                    title: "",
-                    align: "end",
-                    render: row =>
-                      row.status === "firing" ? (
-                        <div className="row-actions">
-                          <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
-                            await api(`/admin/ops/alert-events/${row.id}/status`, empty, "PUT", {status: "manual_resolved"});
-                            onChanged();
-                          })}>标记恢复</Button>
-                          <Button size="xs" variant="ghost" busy={action.busy} onClick={() => {
-                            action.clearError();
-                            setSilenceMinutes("60");
-                            setSilencePlatform("");
-                            setSilenceReason("控制台临时静默");
-                            setSilenceEvent(row);
-                          }}>静默</Button>
-                        </div>
-                      ) : null,
-                  },
-                ]}
-              />
-            )}
-          </Resource>
-        </Panel>
-
-        <Panel
-          title="告警规则"
-          padded={false}
-          actions={<InlineStack density="compact">
-            <Select value="" aria-label="从模板创建规则" onChange={e => {
-              const tpl = ruleTemplates.find(t => t.key === e.target.value);
-              if (tpl) void action.run(async () => { await api("/admin/ops/alert-rules", opsAlertRuleSchema, "POST", {...tpl.rule, enabled: false}); onChanged(); });
-            }}>
-              <option value="">从模板创建（默认停用）</option>
-              {ruleTemplates.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
-            </Select>
-            <Button size="xs" onClick={() => { action.clearError(); setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />新建规则</Button>
-          </InlineStack>}
-        >
-          <Resource state={rules}>
-            {rows => (
-              <DataTable
-                label="告警规则"
-                rows={rows}
-                rowID={row => row.id ?? row.name}
-                empty={<EmptyState title="尚未配置告警规则" action={<Button size="sm" onClick={() => { setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />创建第一条规则</Button>} />}
-                columns={[
-                  {
-                    id: "name",
-                    title: "规则",
-                    render: row => (
-                      <div>
-                        <strong>{row.name}</strong>
-                        <div className="muted text-fine">{formatRuleCondition(row)}</div>
-                      </div>
-                    ),
-                  },
-                  {id: "sev", title: "级别", render: row => <Badge variant="soft" tone={row.severity === "critical" ? "bad" : row.severity === "warning" ? "warn" : "info"}>{severityLabelMap[row.severity] ?? row.severity}</Badge>},
-                  {
-                    id: "on",
-                    title: "启用",
-                    render: row => (
-                      <Switch
-                        label={`启用规则 ${row.name}`}
-                        checked={row.enabled}
-                        onChange={checked => {
-                          if (!row.id) return;
-                          void action.run(async () => {
-                            await api(`/admin/ops/alert-rules/${row.id}`, opsAlertRuleSchema, "PUT", {...row, enabled: checked});
-                            onChanged();
-                          });
-                        }}
-                      />
-                    ),
-                  },
-                  {
-                    id: "ops",
-                    title: "",
-                    align: "end",
-                    render: row => (
+    <Stack>
+      <Panel title="近期告警事件" padded={false}>
+        <Resource state={events}>
+          {rows => (
+            <DataTable
+              label="告警事件"
+              rows={rows}
+              rowID={row => row.id}
+              empty={<EmptyState title="近期没有告警触发" description="所有监控指标均处于阈值安全范围内。" />}
+              columns={[
+                {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.fired_at)}</span>},
+                {
+                  id: "title",
+                  title: "事件",
+                  grow: true,
+                  render: row => (
+                    <div>
+                      <strong>{row.title || `规则 ${row.rule_id}`}</strong>
+                      {row.description && <div className="muted text-fine preserve-lines">{row.description}</div>}
+                    </div>
+                  ),
+                },
+                {id: "state", title: "状态", align: "center", render: row => <Status value={row.status} />},
+                {
+                  id: "act",
+                  title: "",
+                  align: "end",
+                  render: row =>
+                    row.status === "firing" ? (
                       <div className="row-actions">
-                        <Button size="xs" variant="ghost" onClick={() => { setNotifyEmail(row.notify_email); setRuleModal({mode: "edit", rule: row}); }}>编辑</Button>
-                        <Button size="xs" variant="ghost" busy={action.busy} onClick={() => void action.run(async () => {
-                          await api("/admin/ops/alert-rules", opsAlertRuleSchema, "POST", {
-                            name: `${row.name}（副本）`.slice(0, 100), description: row.description ?? "", enabled: false, metric_type: row.metric_type, operator: row.operator,
-                            threshold: row.threshold, window_minutes: row.window_minutes, sustained_minutes: row.sustained_minutes, severity: row.severity,
-                            cooldown_minutes: row.cooldown_minutes, notify_email: row.notify_email,
-                          });
+                        <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
+                          await api(`/admin/ops/alert-events/${row.id}/status`, empty, "PUT", {status: "manual_resolved"});
                           onChanged();
-                        })}>复制</Button>
-                        <Button size="icon-xs" variant="ghost" title="删除规则" aria-label={`删除 ${row.name}`} onClick={() => setDeletingRule(row)}><Trash2 /></Button>
+                        })}>标记恢复</Button>
+                        <Button size="xs" variant="ghost" busy={action.busy} onClick={() => {
+                          action.clearError();
+                          setSilenceMinutes("60");
+                          setSilencePlatform("");
+                          setSilenceReason("控制台临时静默");
+                          setSilenceEvent(row);
+                        }}>静默</Button>
                       </div>
-                    ),
-                  },
-                ]}
-              />
-            )}
-          </Resource>
-        </Panel>
-      </div>
+                    ) : null,
+                },
+              ]}
+            />
+          )}
+        </Resource>
+      </Panel>
+
+      <Panel
+        title="告警规则"
+        padded={false}
+        actions={
+          <InlineStack density="compact" wrap>
+            <FilterSlot>
+              <Select value="" aria-label="从模板创建规则" onChange={e => {
+                const tpl = ruleTemplates.find(t => t.key === e.target.value);
+                if (tpl) void action.run(async () => { await api("/admin/ops/alert-rules", opsAlertRuleSchema, "POST", {...tpl.rule, enabled: false}); onChanged(); });
+              }}>
+                <option value="">从模板创建（默认停用）</option>
+                {ruleTemplates.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
+              </Select>
+            </FilterSlot>
+            <Button size="xs" onClick={() => { action.clearError(); setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />新建规则</Button>
+          </InlineStack>
+        }
+      >
+        <Resource state={rules}>
+          {rows => (
+            <DataTable
+              label="告警规则"
+              rows={rows}
+              rowID={row => row.id ?? row.name}
+              empty={<EmptyState title="尚未配置告警规则" action={<Button size="sm" onClick={() => { setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />创建第一条规则</Button>} />}
+              columns={[
+                {
+                  id: "name",
+                  title: "规则名称",
+                  render: row => <strong>{row.name}</strong>,
+                },
+                {
+                  id: "condition",
+                  title: "触发条件与描述",
+                  grow: true,
+                  render: row => (
+                    <div>
+                      <div className="text-fine">{formatRuleCondition(row)}</div>
+                      {row.description && <div className="muted text-fine preserve-lines">{row.description}</div>}
+                    </div>
+                  ),
+                },
+                {id: "sev", title: "级别", align: "center", render: row => <Badge variant="soft" tone={row.severity === "critical" ? "bad" : row.severity === "warning" ? "warn" : "info"}>{severityLabelMap[row.severity] ?? row.severity}</Badge>},
+                {
+                  id: "on",
+                  title: "启用",
+                  align: "center",
+                  render: row => (
+                    <Switch
+                      label={`启用规则 ${row.name}`}
+                      checked={row.enabled}
+                      onChange={checked => {
+                        if (!row.id) return;
+                        void action.run(async () => {
+                          await api(`/admin/ops/alert-rules/${row.id}`, opsAlertRuleSchema, "PUT", {...row, enabled: checked});
+                          onChanged();
+                        });
+                      }}
+                    />
+                  ),
+                },
+                {
+                  id: "ops",
+                  title: "操作",
+                  align: "end",
+                  render: row => (
+                    <div className="row-actions">
+                      <Button size="xs" variant="ghost" onClick={() => { setNotifyEmail(row.notify_email); setRuleModal({mode: "edit", rule: row}); }}>编辑</Button>
+                      <Button size="xs" variant="ghost" busy={action.busy} onClick={() => void action.run(async () => {
+                        await api("/admin/ops/alert-rules", opsAlertRuleSchema, "POST", {
+                          name: `${row.name}（副本）`.slice(0, 100), description: row.description ?? "", enabled: false, metric_type: row.metric_type, operator: row.operator,
+                          threshold: row.threshold, window_minutes: row.window_minutes, sustained_minutes: row.sustained_minutes, severity: row.severity,
+                          cooldown_minutes: row.cooldown_minutes, notify_email: row.notify_email,
+                        });
+                        onChanged();
+                      })}>复制</Button>
+                      <Button size="icon-xs" variant="ghost" title="删除规则" aria-label={`删除 ${row.name}`} onClick={() => setDeletingRule(row)}><Trash2 /></Button>
+                    </div>
+                  ),
+                },
+              ]}
+            />
+          )}
+        </Resource>
+      </Panel>
 
       <Resource state={settings}>
-        {bundle => <OpsSettingsForm key={revision} bundle={bundle} savedNotice={savedNotice} onSaved={() => { setSavedNotice("运行策略与通知设置已保存"); onChanged(); }} />}
+        {bundle => (
+          <CollapsibleSection
+            title="运行策略、阈值与通知设置"
+            summary={`SLA 红线 ${bundle.thresholds.sla_percent_min ?? 99}% · 邮件告警${bundle.email.alert.enabled ? "已开启" : "已关闭"}`}
+          >
+            <OpsSettingsForm key={revision} bundle={bundle} savedNotice={savedNotice} onSaved={() => { setSavedNotice("运行策略与通知设置已保存"); onChanged(); }} />
+          </CollapsibleSection>
+        )}
       </Resource>
 
       <Overlay
@@ -256,7 +273,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
             <Field label="规则名称"><Input name="name" required maxLength={100} defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.name : ""} /></Field>
             <FormGrid>
               <Field label="监控指标"><Select name="metric_type" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.metric_type : "error_rate"}>{metricTypeOptions.map(([val, text]) => <option key={val} value={val}>{text}</option>)}</Select></Field>
-              <Field label="严重级别"><Select name="severity" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.severity : "warning"}><option value="critical">严重 (critical)</option><option value="warning">预警 (warning)</option><option value="info">提示 (info)</option></Select></Field>
+              <Field label="严重级别"><Select name="severity" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.severity : "warning"}><option value="critical">严重</option><option value="warning">预警</option><option value="info">提示</option></Select></Field>
               <Field label="比较符"><Select name="operator" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.operator : ">"}><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option></Select></Field>
               <Field label="触发阈值"><Input name="threshold" type="number" step="0.1" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.threshold : 5} /></Field>
               <Field label="统计窗口（分钟）"><Input name="window_minutes" type="number" min="1" max="1440" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.window_minutes : 5} /></Field>
@@ -296,7 +313,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
             }}
           >
             <InsetGroup>
-              <InsetRow label="目标规则" hint={silenceEvent.title || `规则 #${silenceEvent.rule_id}`} />
+              <InsetRow label="目标规则" hint={silenceEvent.title || `规则 ${silenceEvent.rule_id}`} />
             </InsetGroup>
             <Field label="快捷时长">
               <QuickPills
@@ -339,7 +356,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
           });
         }}
       />
-    </>
+    </Stack>
   );
 }
 
@@ -405,10 +422,10 @@ function OpsSettingsForm({bundle, savedNotice, onSaved}: {bundle: z.infer<typeof
             <InlineStack density="compact">
               <div className="row-field">
                 <Select value={logLevel} onChange={e => setLogLevel(e.target.value)}>
-                  <option value="debug">debug</option>
-                  <option value="info">info</option>
-                  <option value="warn">warn</option>
-                  <option value="error">error</option>
+                  <option value="debug">调试</option>
+                  <option value="info">信息</option>
+                  <option value="warn">警告</option>
+                  <option value="error">错误</option>
                 </Select>
               </div>
               <Button
@@ -426,18 +443,19 @@ function OpsSettingsForm({bundle, savedNotice, onSaved}: {bundle: z.infer<typeof
             </InlineStack>
           </Field>
           <InsetGroup>
-            <InsetRow label="忽略客户端主动断开 (Context Canceled)" hint="不计入 SLA 故障统计"><Switch label="忽略客户端取消" checked={ignoreCanceled} onChange={setIgnoreCanceled} /></InsetRow>
+            <InsetRow label="忽略客户端主动断开" hint="客户端取消请求不计入 SLA 故障统计"><Switch label="忽略客户端取消" checked={ignoreCanceled} onChange={setIgnoreCanceled} /></InsetRow>
             <InsetRow label="忽略无效 API Key 请求" hint="401 鉴权拒绝不计入网关故障"><Switch label="忽略无效 Key" checked={ignoreInvalidKey} onChange={setIgnoreInvalidKey} /></InsetRow>
             <InsetRow label="忽略用户余额不足拦截" hint="402/403 余额耗尽不触发渠道告警"><Switch label="忽略余额不足" checked={ignoreNoBalance} onChange={setIgnoreNoBalance} /></InsetRow>
           </InsetGroup>
         </FormSection>
       </div>
 
-      <CollapsibleSection title="数据保留策略摘要" summary={`错误日志保留 ${bundle.advanced.data_retention.error_log_retention_days} 天`}>
-        <div className="muted text-meta">
-          分钟级指标保留 {bundle.advanced.data_retention.minute_metrics_retention_days} 天 · 小时级指标保留 {bundle.advanced.data_retention.hourly_metrics_retention_days} 天
-        </div>
-      </CollapsibleSection>
+      <InsetGroup title="数据保留策略摘要">
+        <InsetRow
+          label="指标与错误日志保留期"
+          hint={`错误日志保留 ${bundle.advanced.data_retention.error_log_retention_days} 天 · 分钟级指标保留 ${bundle.advanced.data_retention.minute_metrics_retention_days} 天 · 小时级指标保留 ${bundle.advanced.data_retention.hourly_metrics_retention_days} 天`}
+        />
+      </InsetGroup>
 
       <ErrorLine value={save.error} />
       {savedNotice && <Feedback tone="success">{savedNotice}</Feedback>}

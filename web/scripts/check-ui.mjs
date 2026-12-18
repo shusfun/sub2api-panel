@@ -58,8 +58,10 @@ for (const {file, text} of sources) {
     }
   }
 
-  if (!file.endsWith(".tsx") || file.startsWith("src/ui/")) continue;
-  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  if (!/\.(tsx?)$/.test(file) || file.startsWith("src/ui/")) continue;
+  const isTsx = file.endsWith(".tsx");
+  const isLoginFile = file.startsWith("src/features/public/login/");
+  const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, isTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const fail = (node, message) => report(file, ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1, message);
 
   function checkClasses(node) {
@@ -83,16 +85,57 @@ for (const {file, text} of sources) {
   }
 
   function visit(node) {
-    if (ts.isImportSpecifier(node) && node.name.text === "EyeOff") {
-      fail(node, "禁止导入 EyeOff 双图标硬切，请使用 PasswordInput 或 EyeMorphIcon");
+    if (ts.isIdentifier(node)) {
+      if (node.text === "AuthParallaxShell") {
+        fail(node, "禁止引入 AuthParallaxShell（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）");
+      } else if (isLoginFile && /auth[-_]?parallax/i.test(node.text)) {
+        fail(node, `认证页禁止引用 ${node.text}（禁止回退 auth-parallax 动画壳）`);
+      }
     }
-    if (ts.isJsxAttribute(node)) {
+    if (isLoginFile && ts.isCallExpression(node)) {
+      const expr = node.expression;
+      const isGetContext =
+        (ts.isPropertyAccessExpression(expr) && expr.name.text === "getContext") ||
+        (ts.isElementAccessExpression(expr) &&
+          ts.isStringLiteralLike(expr.argumentExpression) &&
+          expr.argumentExpression.text === "getContext");
+      if (isGetContext && node.arguments.length > 0) {
+        const firstArg = node.arguments[0];
+        if (ts.isStringLiteralLike(firstArg) && /^(?:experimental-)?webgl2?$/i.test(firstArg.text)) {
+          fail(node, `认证页禁止调用 getContext("${firstArg.text}")（禁止保留 WebGL 动画）`);
+        }
+      }
+    }
+    if (ts.isImportSpecifier(node)) {
+      if (node.name.text === "EyeOff") {
+        fail(node, "禁止导入 EyeOff 双图标硬切，请使用 PasswordInput 或 EyeMorphIcon");
+      }
+      if (node.name.text === "PanelLeftClose" || node.name.text === "PanelLeftOpen") {
+        fail(node, `禁止导入 ${node.name.text} 双图标硬切，请使用 SidebarToggleMorphIcon`);
+      }
+    }
+    if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node) || ts.isJsxText(node)) {
+      if (node.text.includes("US$")) {
+        fail(node, "禁止使用 US$ 字面量，请统一使用单一美元格式 $");
+      }
+      const forbiddenAuthRef = node.text.match(/AuthParallaxShell|auth-cloud-gl|auth-sword-canvas/);
+      if (forbiddenAuthRef) {
+        fail(node, `禁止引用 ${forbiddenAuthRef[0]}（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）`);
+      }
+      if (isLoginFile && /auth-parallax/i.test(node.text)) {
+        fail(node, "认证页禁止引用 auth-parallax（禁止回退视差动画）");
+      }
+    }
+    if (isTsx && ts.isJsxAttribute(node)) {
       if (node.name.getText(ast) === "style") fail(node, "页面内联样式应由公共组件解释");
       if (node.name.getText(ast) === "className" && node.initializer) checkClasses(node.initializer);
     }
-    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+    if (isTsx && (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))) {
       const tag = node.tagName.getText(ast);
       if (tag === "style") fail(node, "页面不能注入样式表");
+      if (isLoginFile && tag === "canvas") {
+        fail(node, "认证页禁止使用 <canvas>（禁止保留持续重绘 Canvas/WebGL 动画）");
+      }
       if (rawHtmlControls.has(tag)) {
         fail(node, `页面禁止直接使用原生 <${tag}>，请使用 src/ui/ 公共组件`);
       }
@@ -131,6 +174,10 @@ for (const {file, ast} of css) {
   ast.walkRules(rule => {
     if (protectedSelectors.some(pattern => pattern.test(rule.selector))) {
       report(file, rule.source.start.line, "应用样式覆盖公共控件 " + rule.selector);
+    }
+    const forbiddenAuthSelector = rule.selector.match(/auth-cloud-gl|auth-sword-canvas/);
+    if (forbiddenAuthSelector) {
+      report(file, rule.source.start.line, `禁止引用 ${forbiddenAuthSelector[0]}（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）`);
     }
   });
 }

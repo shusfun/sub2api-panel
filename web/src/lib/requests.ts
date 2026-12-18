@@ -4,19 +4,29 @@ import {ApiError, describeError, operationTrace, withActionTrace} from "./http";
 export type ResourceState<T> = {
   value?: T;
   error?: string;
+  status?: number;
   loading: boolean;
   stale: boolean;
 };
 
 export function useResource<T>(load: () => Promise<T>, key: string | number, enabled = true, revision = 0): ResourceState<T> | undefined {
   const token = `${key}::${revision}`;
-  const [result, setResult] = useState<{token: string; value?: T; error?: string}>();
+  const [result, setResult] = useState<{token: string; value?: T; error?: string; status?: number}>();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
     load().then(
       value => { if (active) setResult({token, value}); },
-      error => { if (active) setResult(previous => ({token, value: previous?.value, error: describeError(error)})); },
+      error => {
+        if (active) {
+          setResult(previous => ({
+            token,
+            value: previous?.value,
+            error: describeError(error),
+            status: error instanceof ApiError ? error.status : undefined,
+          }));
+        }
+      },
     );
     return () => { active = false; };
   }, [token, enabled]);
@@ -25,6 +35,7 @@ export function useResource<T>(load: () => Promise<T>, key: string | number, ena
   return {
     value: result?.value,
     error: current ? result?.error : undefined,
+    status: current ? result?.status : undefined,
     loading: !current,
     stale: !current && result?.value !== undefined,
   };

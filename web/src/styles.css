@@ -262,47 +262,6 @@ strong { font-weight: var(--weir-weight-medium); }
   min-width: 0;
   flex-wrap: wrap;
 }
-.key-card-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(325px, 100%), 1fr));
-  gap: var(--weir-space-3);
-}
-.key-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--weir-space-3);
-  padding: var(--weir-space-4);
-  border-radius: var(--weir-radius-card);
-  corner-shape: squircle;
-  background: var(--weir-panel);
-  border: 1px solid var(--weir-line-soft);
-  box-shadow: inset 0 1px 0 var(--weir-highlight-top);
-  min-width: 0;
-  transition: border-color var(--weir-fast) var(--weir-ease);
-}
-.key-card:hover { border-color: var(--weir-line); }
-.key-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--weir-space-2); min-width: 0; }
-.key-card-title { min-width: 0; display: grid; gap: var(--weir-gap-3); }
-.key-card-well {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--weir-space-2);
-  padding: var(--weir-space-3);
-  border-radius: var(--weir-radius);
-  background: var(--weir-well);
-}
-.key-card-metric { display: grid; gap: var(--weir-gap-1); min-width: 0; }
-.key-card-metric > span { font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
-.key-card-metric > strong { font-size: var(--weir-text-subheadline); font-variant-numeric: tabular-nums; color: var(--weir-ink); }
-.key-card-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--weir-space-2);
-  padding-top: var(--weir-space-2);
-  border-top: 1px solid var(--weir-line-soft);
-  margin-top: auto;
-}
 
 /* ---- 站点公告：左侧列表 + 右侧正文阅读器 ---- */
 .notice-split {
@@ -364,64 +323,12 @@ strong { font-weight: var(--weir-weight-medium); }
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.admin-notice-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(425px, 100%), 1fr));
-  gap: var(--weir-space-3);
-}
-.admin-notice-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--weir-space-3);
-  padding: var(--weir-space-4);
-  border-radius: var(--weir-radius-card);
-  corner-shape: squircle;
-  background: var(--weir-panel);
-  border: 1px solid var(--weir-line-soft);
-  box-shadow: inset 0 1px 0 var(--weir-highlight-top);
-  transition: border-color var(--weir-fast) var(--weir-ease);
-}
-.admin-notice-card:hover { border-color: var(--weir-line); }
-.admin-notice-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--weir-space-3);
-}
-.admin-notice-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--weir-gap-5);
-  padding: var(--weir-space-2) var(--weir-space-3);
-  border-radius: var(--weir-radius);
-  background: var(--weir-well);
-}
-.admin-notice-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--weir-space-2);
-  padding-top: var(--weir-space-2);
-  border-top: 1px solid var(--weir-line-soft);
-  margin-top: auto;
-}
 @media (max-width: 960px) {
   .notice-split { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- 认证表单辅助 ---- */
 .login-form { display: grid; gap: var(--weir-space-3); }
-/* 开发预览的测试账号填充：与正式凭据分区隔离并弱化 */
-.login-dev {
-  display: grid;
-  gap: var(--weir-gap-5);
-  padding: var(--weir-gap-7) var(--weir-space-2) var(--weir-space-2);
-  border-radius: var(--weir-radius);
-  corner-shape: squircle;
-  background: var(--weir-fill-4);
-}
-.login-dev-label { font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
 .login-links { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: var(--weir-space-4); font-size: var(--weir-text-fine); }
 .login-links a { display: inline-flex; align-items: center; gap: var(--weir-gap-3); color: var(--weir-ink-3); }
 .login-links a:hover { color: var(--weir-accent-text); text-decoration: none; }
@@ -845,62 +752,6 @@ strong { font-weight: var(--weir-weight-medium); }
   min-width: 0;
 }
 
-/* ---- 插件市场等高卡片栅格 ---- */
-.plugin-market-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(321px, 100%), 1fr));
-  align-items: stretch;
-  gap: var(--weir-space-4);
-  min-width: 0;
-}
-.plugin-card {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  gap: var(--weir-space-3);
-  padding: var(--weir-space-4);
-  border-radius: var(--weir-radius-card);
-  corner-shape: squircle;
-  background: var(--weir-panel);
-  box-shadow: var(--weir-shadow-card);
-  min-width: 0;
-}
-.plugin-card-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--weir-space-3);
-  min-width: 0;
-}
-.plugin-card-title-wrap { display: grid; gap: var(--weir-gap-3); min-width: 0; flex: 1 1 auto; }
-.plugin-card-title-wrap strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.plugin-card-summary {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  min-block-size: calc(2 * var(--weir-leading-body));
-  overflow: hidden;
-  color: var(--weir-ink-2);
-  overflow-wrap: anywhere;
-}
-.plugin-card > .auth-inline-row:last-child {
-  margin-top: auto;
-  padding-top: var(--weir-space-2);
-  border-top: 1px solid var(--weir-line-soft);
-  flex-wrap: wrap;
-  gap: var(--weir-space-2);
-}
-.plugin-card-status {
-  min-width: 0;
-  max-width: 100%;
-  flex: 0 1 auto;
-}
-.plugin-card-status > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @media (max-width: 1100.98px) {
   .public-hero { grid-template-columns: minmax(0, 1fr); }
   .public-terminal { justify-self: start; }
@@ -918,191 +769,35 @@ strong { font-weight: var(--weir-weight-medium); }
 .custom-workspace > a { justify-self: end; }
 .custom-workspace iframe { grid-row: 2; inline-size: 100%; block-size: 100%; border: 0; }
 
-/* ---- 登录页：全幅山岚云海 · 左下常驻英雄 · 纵深开屏转场 ---- */
-.auth-parallax-shell {
-  --auth-accent-line: var(--weir-accent);
-  --auth-ridge-fore: #dedad0;
-  position: relative;
-  min-height: 100dvh;
-  background: var(--weir-base-deep);
-  overflow: clip;
-}
-.dark .auth-parallax-shell {
-  --auth-ridge-fore: #0f1115;
-}
-.auth-parallax-shell[data-tone="bad"] { --auth-accent-line: var(--weir-bad); }
-.auth-parallax-shell[data-tone="ok"] { --auth-accent-line: var(--weir-ok); }
-
-.auth-layer {
-  position: fixed;
-  inset: -45px;
-  pointer-events: none;
-  will-change: transform;
-}
-.auth-layer-bg { z-index: 1; }
-.auth-sword-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
-  pointer-events: none;
-}
-.auth-cloud-canvas {
-  position: fixed;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 3;
-  pointer-events: none;
-}
-
-/* 左下角常驻国风英雄：4 姿态平滑交叉淡入，无跳帧硬切 */
-.auth-hero-stage {
-  position: fixed;
-  inset: 0;
-  z-index: 4;
-  pointer-events: none;
-  overflow: clip;
-}
-.auth-hero-rig {
-  position: absolute;
-  left: 7%;
-  bottom: 9%;
-  width: min(335px, 27vw);
-  height: min(365px, 43vh);
-  will-change: transform, opacity;
-  transform-origin: 50% 65%;
-  filter: drop-shadow(0 15px 29px color-mix(in srgb, var(--weir-base-deep) 55%, transparent));
-}
-.auth-hero-sprite {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-  object-position: center bottom;
-  opacity: 0;
-  transition: opacity 320ms var(--weir-ease);
-  user-select: none;
-}
-.auth-hero-sprite[data-active="true"] { opacity: 1; }
-
-/* 密码聚焦时在英雄身前缓缓聚拢的半透明雾障 */
-.auth-hero-veil {
-  position: absolute;
-  left: 1%;
-  bottom: 3%;
-  width: min(465px, 41vw);
-  height: min(445px, 55vh);
-  opacity: 0;
-  pointer-events: none;
-  background: radial-gradient(ellipse at 47% 55%, color-mix(in srgb, var(--weir-raised) 76%, transparent) 0%, color-mix(in srgb, var(--weir-base) 42%, transparent) 49%, transparent 77%);
-  will-change: transform, opacity;
-}
-
-.auth-layer-fore { z-index: 5; }
-.auth-fore-svg { width: 100%; height: 100%; display: block; }
-.auth-fore-stage { position: absolute; inset: 45px 45% 45px 45px; }
-
-.auth-bg-img { width: 100%; height: 100%; object-fit: cover; user-select: none; }
-.auth-bg-img-dark { display: none; }
-.dark .auth-bg-img-dark { display: block; }
-.dark .auth-bg-img-light { display: none; }
-
-.auth-float-card {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: var(--weir-space-2);
-  max-width: 245px;
-  padding: var(--weir-gap-7) var(--weir-space-3);
-  border-radius: var(--weir-radius-card);
-  corner-shape: squircle;
-  background: color-mix(in srgb, var(--weir-raised) 82%, transparent);
-  border: 1px solid color-mix(in srgb, var(--weir-line) 75%, transparent);
-  box-shadow: var(--weir-shadow-float), inset 0 1px 0 color-mix(in srgb, var(--weir-ink) 9%, transparent);
-  transition: border-color var(--weir-mid) var(--weir-ease), transform var(--weir-mid) var(--weir-ease), opacity 360ms var(--weir-ease);
-}
-.auth-float-auth { top: 15%; left: 7%; }
-.auth-float-auth[data-active="true"] {
-  border-color: color-mix(in srgb, var(--auth-accent-line) 62%, transparent);
-  transform: translateY(-3px);
-}
-.auth-parallax-shell[data-state="success"] .auth-float-auth { opacity: 0; }
-
-.auth-float-icon {
-  display: grid;
-  place-items: center;
-  width: 29px;
-  height: 29px;
-  border-radius: var(--weir-radius);
-  corner-shape: squircle;
-  background: var(--weir-well);
-  color: var(--weir-ink-2);
-  flex-shrink: 0;
-}
-.auth-float-icon svg { width: var(--weir-icon-sm); height: var(--weir-icon-sm); }
-.auth-parallax-shell[data-tone="accent"] .auth-float-auth .auth-float-icon { color: var(--weir-accent-text); }
-.auth-parallax-shell[data-tone="bad"] .auth-float-auth .auth-float-icon { color: var(--weir-bad-ink); }
-.auth-parallax-shell[data-tone="ok"] .auth-float-auth .auth-float-icon { color: var(--weir-ok-ink); }
-.auth-float-copy { display: grid; gap: var(--weir-gap-1); min-width: 0; }
-.auth-float-title { font-size: var(--weir-text-meta); font-weight: var(--weir-weight-semibold); color: var(--weir-ink); white-space: nowrap; }
-.auth-float-sub { font-size: var(--weir-text-fine); color: var(--weir-ink-3); line-height: var(--weir-leading-fine); }
-
-.auth-ui-shell {
-  position: relative;
-  z-index: 6;
+/* ---- 登录页：轻量静态居中认证舞台 ---- */
+.auth-shell {
   min-height: 100dvh;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
+  background: var(--weir-base);
 }
-.auth-stage-topbar {
+.auth-topbar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: var(--weir-space-3);
   padding: var(--weir-space-3) var(--weir-space-5);
-  transition: opacity 360ms var(--weir-ease);
 }
-.auth-parallax-shell[data-state="success"] .auth-stage-topbar,
-.auth-parallax-shell[data-state="success"] .auth-scene-caption { opacity: 0; }
-.auth-stage-top-left { display: inline-flex; align-items: center; gap: var(--weir-gap-5); }
-.auth-stage-grid {
+.auth-stage {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) min(100%, 409px);
-  align-items: center;
-  gap: var(--weir-space-5);
-  padding: var(--weir-space-4) 7% var(--weir-space-6) var(--weir-space-5);
+  place-items: center;
+  padding: var(--weir-space-4) var(--weir-space-4) var(--weir-space-6);
 }
-.auth-scene-caption {
-  align-self: end;
-  display: flex;
-  align-items: center;
-  gap: var(--weir-space-2);
-  font-size: var(--weir-text-fine);
-  color: var(--weir-ink-2);
-  transition: opacity 360ms var(--weir-ease);
-}
-.auth-visual-brand { color: var(--weir-ink); font-weight: var(--weir-weight-semibold); }
-.auth-visual-sep { width: 1px; height: 11px; background: var(--weir-line); }
-
-.auth-floating-card {
-  width: 100%;
+.auth-card {
+  width: min(100%, var(--panel-login));
   display: grid;
   gap: var(--weir-space-4);
   padding: var(--weir-space-6) var(--weir-space-5) var(--weir-space-5);
   border-radius: var(--weir-radius-dialog);
   corner-shape: squircle;
-  background: color-mix(in srgb, var(--weir-raised) 89%, transparent);
-  border: 1px solid color-mix(in srgb, var(--weir-line) 75%, transparent);
-  box-shadow: var(--weir-shadow-stage), inset 0 1px 0 color-mix(in srgb, var(--weir-ink) 9%, transparent);
+  background: var(--weir-raised);
+  box-shadow: var(--weir-shadow-float);
   min-width: 0;
-  transition: opacity 360ms var(--weir-ease), transform 360ms var(--weir-ease);
-}
-.auth-parallax-shell[data-state="success"] .auth-floating-card {
-  opacity: 0;
-  transform: translate3d(25px, 0, 0) scale(0.97);
-  pointer-events: none;
 }
 .auth-form-head { display: grid; gap: var(--weir-space-3); justify-items: start; }
 .auth-form-head .brand { padding-inline: 0; }
@@ -1116,27 +811,7 @@ strong { font-weight: var(--weir-weight-medium); }
 .auth-form-titles p { color: var(--weir-ink-3); font-size: var(--weir-text-body); }
 .auth-form-body { display: grid; gap: var(--weir-space-3); min-width: 0; }
 
-.auth-transition-curtain {
-  position: fixed;
-  inset: 0;
-  z-index: 9;
-  pointer-events: none;
-  opacity: 0;
-  background: var(--weir-base);
-}
-
-@media (max-width: 959.98px) {
-  .auth-fore-stage, .auth-scene-caption, .auth-hero-stage, .auth-sword-canvas { display: none; }
-  .auth-stage-grid {
-    grid-template-columns: minmax(0, 1fr);
-    justify-items: center;
-    padding: var(--weir-space-4) var(--weir-space-3) var(--weir-space-6);
-  }
-  .auth-floating-card { max-width: 409px; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .auth-layer, .auth-hero-rig, .auth-hero-sprite, .auth-float-card, .auth-floating-card {
-    transition: none !important;
-    animation: none !important;
-  }
+@media (max-width: 767.98px) {
+  .auth-topbar { padding: var(--weir-space-3); }
+  .auth-stage { padding: var(--weir-space-3) var(--weir-space-3) var(--weir-space-5); }
 }

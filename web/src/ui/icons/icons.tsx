@@ -49,13 +49,36 @@ export function PlayPauseIcon({active}: {active: boolean}) {
   );
 }
 
-// 启用/暂停单路径连续形变：同一两条折线在「双竖暂停柱」与「三角启动箭头」间插值，语义清晰不硬切。
+const enableStemPaths = {
+  enabled: "M 12 3 L 12 11.5",
+  disabled: "M 8.5 12 L 15.5 12",
+};
+
+// 启用/停用单 SVG 连续形变：电源环与竖线语义（开启态为电源缺口环 + 竖线，停用态顶弧闭合且竖线旋落为水平断开线），与播放/暂停清晰区分。
 export function EnableMorphIcon({enabled}: {enabled: boolean}) {
-  const [first, second] = enabled ? playPausePaths.active : playPausePaths.paused;
+  const stem = enabled ? enableStemPaths.enabled : enableStemPaths.disabled;
   return (
     <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden data-enabled={enabled || undefined} className="weir-morph-icon weir-enable-icon">
-      <path d={first} style={{d: `path('${first}')`} as CSSProperties} />
-      <path d={second} style={{d: `path('${second}')`} as CSSProperties} />
+      <path d="M 17.66 6.34 A 8 8 0 1 1 6.34 6.34" />
+      <path d="M 6.34 6.34 A 8 8 0 0 1 17.66 6.34" pathLength={1} className="weir-enable-cap" />
+      <path d={stem} style={{d: `path('${stem}')`} as CSSProperties} className="weir-enable-stem" />
+    </svg>
+  );
+}
+
+const sidebarChevronPaths = {
+  expanded: "M 16 9 L 13 12 L 16 15",
+  collapsed: "M 14 9 L 17 12 L 14 15",
+};
+
+// 侧栏折叠单 SVG 连续形变：固定外框与侧栏分隔线，右侧指示箭头在「向左收起」与「向右展开」间平滑插值。
+export function SidebarToggleMorphIcon({collapsed}: {collapsed: boolean}) {
+  const arrow = collapsed ? sidebarChevronPaths.collapsed : sidebarChevronPaths.expanded;
+  return (
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden data-collapsed={collapsed || undefined} className="weir-morph-icon weir-sidebar-toggle-icon">
+      <rect x="3" y="3" width="18" height="18" rx="2.5" />
+      <path d="M 9 3 L 9 21" className="weir-sidebar-divider" />
+      <path d={arrow} style={{d: `path('${arrow}')`} as CSSProperties} />
     </svg>
   );
 }

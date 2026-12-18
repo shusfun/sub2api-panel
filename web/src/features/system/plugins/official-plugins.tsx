@@ -6,7 +6,7 @@ import {empty, named} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Button, Checkbox, DataTable, EllipsisText, EmptyState, ErrorLine, Field, FilePicker, Form, InlineStack, Input, InsetGroup, InsetRow,
-  Resource, SecretInput, Stack, Status, StepUpDialog, Switch, Textarea, toast, type Column,
+  Resource, RowActions, SecretInput, Stack, Status, StepUpDialog, Switch, Textarea, toast, type Column,
 } from "@/ui";
 
 const base = "/admin/plugins/upstream";
@@ -52,14 +52,14 @@ export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolea
     {id: "version", title: "版本", hideWhenNarrow: true, render: row => <span className="code-mono whitespace-nowrap weir-digits">{row.version}</span>},
     {id: "compat", title: "兼容性", align: "center", hideWhenCompact: true, render: row => <Status value={row.compatibility.status} />},
     {id: "state", title: "运行状态", align: "center", render: row => <Status value={row.state} />},
-    {id: "actions", title: "操作", align: "end", render: row => <InlineStack>
+    {id: "actions", title: "操作", align: "end", render: row => <RowActions>
       {row.state === "enabled" ? <>
-        <Button size="sm" variant="ghost" onClick={() => pick(row, "test")}>测试</Button>
-        <Button size="sm" variant="ghost" onClick={() => pick(row, "disable")}>停用</Button>
-      </> : <Button size="sm" variant="ghost" disabled={row.compatibility.status === "incompatible"} onClick={() => pick(row, "enable")}>启用</Button>}
-      <Button size="sm" variant="ghost" onClick={() => pick(row, "config")}>配置</Button>
-      <Button size="sm" variant="destructive" onClick={() => pick(row, "remove")}>卸载</Button>
-    </InlineStack>},
+        <Button size="xs" variant="outline" onClick={() => pick(row, "test")}>测试</Button>
+        <Button size="xs" variant="ghost" onClick={() => pick(row, "disable")}>停用</Button>
+      </> : <Button size="xs" variant="outline" disabled={row.compatibility.status === "incompatible"} onClick={() => pick(row, "enable")}>启用</Button>}
+      <Button size="xs" variant="ghost" onClick={() => pick(row, "config")}>配置</Button>
+      <Button size="xs" variant="destructive" onClick={() => pick(row, "remove")}>卸载</Button>
+    </RowActions>},
   ];
 
   return (

@@ -230,11 +230,13 @@ export function EmptyState({
   );
 }
 
-export function Resource<T>({state, fallback, children}: {
-  state?: {value?: T; error?: string; loading?: boolean; stale?: boolean};
+export function Resource<T>({state, fallback, notFound, children}: {
+  state?: {value?: T; error?: string; status?: number; loading?: boolean; stale?: boolean};
   fallback?: ReactNode;
+  notFound?: ReactNode;
   children: (value: T, meta: {stale: boolean; loading: boolean}) => ReactNode;
 }) {
+  if (state?.status === 404 && state?.value === undefined) return notFound ?? <EmptyState title={state.error || "找不到该记录"} />;
   if (state?.error && state?.value === undefined) return <ErrorLine value={state.error} />;
   if (state?.value === undefined) return fallback ?? <TableSkeleton rows={3} />;
   return <>

@@ -24,6 +24,7 @@ export const ledgerCardSummary = z.object({
   runway_hours: z.number().nullable(),
   multiplier: z.number().nullable(),
   local_multiplier: z.number().nullable(),
+  multiplier_mismatch: z.boolean().optional(),
   previous_multiplier: z.number().nullable(),
   actual_today_usd: z.number().nullable(),
   expected_today_usd: z.number(),
@@ -89,7 +90,7 @@ export const ledgerAccountSeries = z.object({
 export const ledgerAlert = z.object({
   id: z.number(),
   account_id: z.number().nullable(),
-  account_name: z.string(),
+  account_name: z.string().optional(),
   kind: ledgerAlertKind,
   severity: ledgerSeverity,
   status: z.enum(["open", "resolved"]),
@@ -111,6 +112,7 @@ export const ledgerSettings = z.object({
   failure_threshold: z.number(),
   hour_retention_days: z.number(),
   sample_retention_days: z.number(),
+  excluded_self_user_ids: z.array(z.number()).nullable().optional(),
 });
 
 export const ledgerProbeResult = z.object({
@@ -121,6 +123,51 @@ export const ledgerProbeResult = z.object({
   scopes: z.array(z.string()),
 });
 
+export const ledgerProfitAccountRowSchema = z.object({
+  account_id: z.number(),
+  account_name: z.string(),
+  platform: z.string(),
+  effective_multiplier: z.number().nullable(),
+  requests: z.number(),
+  std_cost_usd: z.number(),
+  external_revenue_usd: z.number(),
+  upstream_cost_usd: z.number(),
+  net_profit_usd: z.number(),
+  balance_usd: z.number().nullable(),
+  runway_hours: z.number().nullable(),
+});
+
+export const ledgerProfitUserRowSchema = z.object({
+  user_id: z.number(),
+  user_email: z.string(),
+  is_self: z.boolean(),
+  requests: z.number(),
+  revenue_usd: z.number(),
+  std_cost_usd: z.number(),
+  upstream_cost_usd: z.number(),
+  net_profit_usd: z.number(),
+});
+
+export const ledgerProfitSummarySchema = z.object({
+  degraded: z.boolean(),
+  degraded_reason: z.string(),
+  start: z.string(),
+  end: z.string(),
+  exclude_self: z.boolean(),
+  excluded_user_ids: z.array(z.number()),
+  external_revenue_usd: z.number(),
+  external_std_cost_usd: z.number(),
+  upstream_cost_usd: z.number(),
+  upstream_cost_source: z.string(),
+  net_profit_usd: z.number(),
+  profit_margin_pct: z.number().nullable(),
+  self_revenue_usd: z.number(),
+  self_upstream_cost_usd: z.number(),
+  redeem_topup_usd: z.number(),
+  by_account: z.array(ledgerProfitAccountRowSchema),
+  by_user: z.array(ledgerProfitUserRowSchema),
+});
+
 export type LedgerCardSummary = z.infer<typeof ledgerCardSummary>;
 export type LedgerSummary = z.infer<typeof ledgerSummary>;
 export type LedgerEvent = z.infer<typeof ledgerEvent>;
@@ -129,3 +176,6 @@ export type LedgerAccountSeries = z.infer<typeof ledgerAccountSeries>;
 export type LedgerAlert = z.infer<typeof ledgerAlert>;
 export type LedgerSettings = z.infer<typeof ledgerSettings>;
 export type LedgerProbeResult = z.infer<typeof ledgerProbeResult>;
+export type LedgerProfitAccountRow = z.infer<typeof ledgerProfitAccountRowSchema>;
+export type LedgerProfitUserRow = z.infer<typeof ledgerProfitUserRowSchema>;
+export type LedgerProfitSummary = z.infer<typeof ledgerProfitSummarySchema>;

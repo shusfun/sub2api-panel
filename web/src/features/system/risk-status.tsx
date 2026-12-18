@@ -1,10 +1,10 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, date} from "@/lib/format";
+import {count, date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Badge, Button, Field, Input, InsetGroup, InsetRow, RefreshButton, Resource, StepUpDialog, Toolbar, toast, useTotpStatus,
+  Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast, useTotpStatus,
 } from "@/ui";
 
 const base = "/admin/risk-control";
@@ -32,6 +32,17 @@ const hashResult = z.object({deleted: z.union([z.boolean(), z.number()])});
 type KeyStatus = z.infer<typeof keyStatus>;
 type Test = z.infer<typeof testSchema>;
 
+const engineLabels: Record<string, string> = {
+  openai: "OpenAI Moderation",
+  typesafe: "TypeSafe",
+};
+
+const modeLabels: Record<string, string> = {
+  observe: "仅观测",
+  pre_block: "前置拦截",
+  off: "已暂停",
+};
+
 export function RiskStatusPanel() {
   const [revision, revise] = useState(0);
   const [tested, setTested] = useState<Test>();
@@ -54,14 +65,26 @@ export function RiskStatusPanel() {
     <Resource state={status}>
       {view => (
         <>
-          <InsetGroup title="运行状态">
-            <InsetRow label="引擎 / 模式">{view.engine || "—"} · {view.mode || "—"}</InsetRow>
+          <InsetGroup
+            title="运行状态"
+            actions={
+              <InlineStack density="compact" wrap>
+                <Button size="xs" variant="outline" busy={test.busy} onClick={runTest}>测试密钥</Button>
+                <Button size="xs" variant="outline" onClick={() => setHashDialog("one")}>删除哈希</Button>
+                <Button size="xs" variant="destructive" onClick={() => setHashDialog("all")}>清空哈希</Button>
+                <RefreshButton iconOnly size="xs" variant="ghost" label="刷新风控状态" onClick={() => revise(v => v + 1)} />
+              </InlineStack>
+            }
+          >
+            <InsetRow label="引擎 / 模式">
+              {engineLabels[view.engine] ?? enumLabel(view.engine)} · {modeLabels[view.mode] ?? enumLabel(view.mode)}
+            </InsetRow>
             <InsetRow label="审核线程">{view.active_workers} / {view.worker_count} 活跃</InsetRow>
             <InsetRow label="队列">{view.queue_length} / {view.queue_size}（{view.queue_usage_percent.toFixed(0)}%）</InsetRow>
             <InsetRow label="已处理 / 出错 / 丢弃">{count.format(view.processed)} / {count.format(view.errors)} / {count.format(view.dropped)}</InsetRow>
             <InsetRow label="请求前拦截">检查 {count.format(view.pre_block_checked)} · 拦截 {count.format(view.pre_block_blocked)} · 出错 {count.format(view.pre_block_errors)} · 平均 {view.pre_block_avg_latency_ms} ms</InsetRow>
             <InsetRow label="已标记哈希">{count.format(view.flagged_hash_count)}</InsetRow>
-            <InsetRow label="上次清理">{view.last_cleanup_at ? date(view.last_cleanup_at) : "—"}</InsetRow>
+            <InsetRow label="上次清理">{date(view.last_cleanup_at)}</InsetRow>
           </InsetGroup>
 
           <InsetGroup title="审核密钥">
@@ -80,13 +103,7 @@ export function RiskStatusPanel() {
             </InsetGroup>
           )}
 
-          <Toolbar>
-            <Button variant="outline" busy={test.busy} onClick={runTest}>测试已配置密钥</Button>
-            <Button variant="outline" onClick={() => setHashDialog("one")}>删除单个哈希</Button>
-            <Button variant="destructive" onClick={() => setHashDialog("all")}>清空全部哈希</Button>
-            <RefreshButton iconOnly size="default" variant="ghost" label="刷新风控状态" onClick={() => revise(v => v + 1)} />
-          </Toolbar>
-          {test.error && <p className="muted">{test.error}</p>}
+          <ErrorLine value={test.error} />
 
           {hashDialog && (
             <StepUpDialog
@@ -109,7 +126,7 @@ export function RiskStatusPanel() {
               })}
             >
               {hashDialog === "one" && (
-                <Field label="input_hash"><Input value={hash} maxLength={128} required onChange={e => setHash(e.target.value)} /></Field>
+                <Field label="内容哈希"><Input value={hash} maxLength={128} required onChange={e => setHash(e.target.value)} /></Field>
               )}
             </StepUpDialog>
           )}
@@ -120,11 +137,14 @@ export function RiskStatusPanel() {
 }
 
 function KeyRow({item}: {item: KeyStatus}) {
-  const ok = item.status === "healthy" || item.status === "ok" || item.status === "active";
+  const frozenText = date(item.frozen_until);
   return (
     <InsetRow label={item.masked || `密钥 #${item.index}`}>
-      <Badge variant="soft" tone={ok ? "ok" : "warn"}>{item.status || "未知"}</Badge>{" "}
-      <span className="code-mono text-fine">成功 {item.success_count} · 失败 {item.failure_count} · {item.last_latency_ms} ms · HTTP {item.last_http_status || "—"}{item.frozen_until ? ` · 冻结至 ${date(item.frozen_until)}` : ""}</span>
+      <Status value={item.status || "unknown"} />
+      <span className="code-mono text-fine">
+        成功 {item.success_count} · 失败 {item.failure_count} · {item.last_latency_ms} ms · HTTP {item.last_http_status || "—"}
+        {frozenText !== "—" ? ` · 冻结至 ${frozenText}` : ""}
+      </span>
     </InsetRow>
   );
 }

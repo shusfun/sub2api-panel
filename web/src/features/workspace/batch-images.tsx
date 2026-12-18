@@ -4,6 +4,7 @@ import {api} from "@/lib/http";
 import {named} from "@/schemas";
 import {date, money} from "@/lib/format";
 import {useAction} from "@/lib/requests";
+import {navigateTo} from "@/app/route";
 import {
   Button, DataTable, DetailHeader, EllipsisText, EmptyState, ErrorLine, Field, FilePicker, Form, FormGrid, InlineStack, Input,
   InsetGroup, InsetRow, MaskedSecret, Overlay, Pagination, RefreshButton, Select, Status, Textarea,
@@ -59,18 +60,30 @@ function pagedPath(path: string, page: number) {
 
 export function BatchImages({gateway}: {gateway: string}) {
   const [selected, select] = useState<{id: number; name: string; masked: string}>();
+  const emptyGuide = (
+    <EmptyState
+      title="暂无可用于批量生图的 Gemini 密钥"
+      description="请前往「我的密钥」创建 Gemini 密钥，或在已有启用状态密钥的编辑设置中开启批量生图权限。"
+      action={<Button variant="outline" onClick={() => navigateTo("keys")}>前往我的密钥</Button>}
+    />
+  );
   return <WorkspaceContent>
     {selected ? <BatchJobWorkspace key={selected.id} gateway={gateway} selected={selected} onBack={() => select(undefined)} /> :
       <RemoteTable path="/keys" schema={keyRow} rowID={row => row.id} columns={[]} label="批量生图密钥"
-        renderItems={rows => <InsetGroup title="选择已开启批量生图的 Gemini 密钥">
-          {rows.filter(row => row.batch_image && row.status === "active").map(row => (
-            <InsetRow key={row.id} label={row.name} onClick={() => select(row)}>
-              <MaskedSecret masked={row.masked} />
-            </InsetRow>
-          ))}
-          {!rows.some(row => row.batch_image && row.status === "active") && <EmptyState title="当前页没有可用于批量生图的密钥"
-            action={<Button variant="outline" render={<a href="/keys" />}>打开我的密钥</Button>} />}
-        </InsetGroup>} />}
+        empty={emptyGuide}
+        renderItems={rows => {
+          const usable = rows.filter(row => row.batch_image && row.status === "active");
+          if (!usable.length) return emptyGuide;
+          return (
+            <InsetGroup title="选择已开启批量生图的 Gemini 密钥">
+              {usable.map(row => (
+                <InsetRow key={row.id} label={row.name} onClick={() => select(row)}>
+                  <MaskedSecret masked={row.masked} />
+                </InsetRow>
+              ))}
+            </InsetGroup>
+          );
+        }} />}
   </WorkspaceContent>;
 }
 

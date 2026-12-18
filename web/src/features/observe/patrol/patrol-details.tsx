@@ -62,7 +62,7 @@ export function PatrolRunDetailDialog({
                   <div className="patrol-metric-cell"><span>输出 / 推理 Token</span><strong>{count.format(run.output_tokens)} / {count.format(run.reasoning_tokens)}</strong></div>
                   <div className="patrol-metric-cell"><span>缓存输入 Token</span><strong>{count.format(run.cached_tokens)}</strong></div>
                   <div className="patrol-metric-cell"><span>平均 TPS</span><strong>{tps}</strong></div>
-                  <div className="patrol-metric-cell"><span>预估费用 · USD</span><strong>${usd}</strong></div>
+                  <div className="patrol-metric-cell"><span>预估费用</span><strong>${usd}</strong></div>
                   <div className="patrol-metric-cell"><span>窗口活跃用户</span><strong>{count.format(run.active_users)} 人（{count.format(run.window_requests)} 次请求）</strong></div>
                 </div>
 
@@ -131,17 +131,17 @@ export function GuestSelfCheckSection({defaultModel}: {defaultModel: string}) {
               <FormGrid>
                 <Field label="协议">
                   <Select value={protocol} onChange={e => setProtocol(e.target.value)}>
-                    <option value="chat_completions">Chat Completions</option>
-                    <option value="responses">Responses</option>
-                    <option value="messages">Anthropic Messages</option>
+                    <option value="chat_completions">对话补全</option>
+                    <option value="responses">响应接口</option>
+                    <option value="messages">Anthropic 消息接口</option>
                   </Select>
                 </Field>
                 <Field label="推理强度">
                   <Select value={effort} onChange={e => setEffort(e.target.value)}>
                     <option value="">默认</option>
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
+                    <option value="low">低</option>
+                    <option value="medium">中</option>
+                    <option value="high">高</option>
                   </Select>
                 </Field>
               </FormGrid>

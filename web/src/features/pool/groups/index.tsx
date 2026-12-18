@@ -3,7 +3,7 @@ import {ArrowDown, ArrowUp, Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
-import {count, smartMoney} from "@/lib/format";
+import {count, smartMoney, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
@@ -13,7 +13,6 @@ import {
   FilterBar,
   FilterSlot,
   InlineStack,
-  MeterBar,
   PlatformBadge,
   PlatformSelect,
   RefreshButton,
@@ -30,6 +29,17 @@ import {
 import {groupBriefSchema, type GroupRow} from "@/features/pool/shared";
 import {CreateGroupDialog} from "./group-dialogs";
 import {GroupDetailWorkspace} from "./group-detail";
+
+function healthBadge(row: GroupRow) {
+  const tone = row.health === "healthy" ? "ok" : row.health === "critical" ? "bad" : row.health === "warning" ? "warn" : "neutral";
+  if (row.health_score !== null) {
+    return <Badge variant="soft" tone={tone}>{Math.round(row.health_score)} 分</Badge>;
+  }
+  if (row.health && row.health !== "unknown" && row.health !== "unavailable") {
+    return <Badge variant="soft" tone={tone}>{statusLabel(row.health)}</Badge>;
+  }
+  return <span className="muted">无样本</span>;
+}
 
 export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
   const [platform, setPlatform] = useState("");
@@ -79,6 +89,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       <GroupDetailWorkspace
         key={`grp-page-${inspectGroupFromURL}`}
         id={inspectGroupFromURL}
+        queryString={queryString}
         revision={revision}
         onBack={() => navigateTo("groups")}
         onChanged={refresh}
@@ -92,21 +103,18 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       id: "group",
       title: "调度分组",
       render: row => (
-        <div>
-          <InlineStack density="compact">
-            <strong className="compact-text" title={row.name}>{row.name}</strong>
-            {row.is_exclusive && <Badge variant="tag">私有</Badge>}
-            {row.subscription_type === "subscription" && <Badge variant="soft" tone="info">订阅组</Badge>}
-          </InlineStack>
-          {row.description && <div className="muted text-fine">{row.description}</div>}
-        </div>
+        <InlineStack density="compact">
+          <strong className="compact-text" title={row.description ? `${row.name} · ${row.description}` : row.name}>{row.name}</strong>
+          {row.is_exclusive && <Badge variant="tag">私有</Badge>}
+          {row.subscription_type === "subscription" && <Badge variant="soft" tone="info">订阅</Badge>}
+        </InlineStack>
       ),
     },
     {id: "platform", title: "平台", hideWhenCompact: true, render: row => <PlatformBadge platform={row.platform} />},
-    {id: "rate", title: "倍率", align: "number", render: row => `${row.rate_multiplier}×`},
+    {id: "rate", title: "倍率", align: "number", render: row => <span className="weir-digits">{row.rate_multiplier}×</span>},
     {
       id: "capacity",
-      title: "账号（可用 / 限流 / 异常）",
+      title: "账号",
       hideWhenNarrow: true,
       render: row => (
         <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); navigateTo("accounts", {group: row.id}); }}>
@@ -118,7 +126,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
               {label: "异常", value: row.error_account_count, tone: "bad"},
             ]}
           />
-          {count.format(row.account_count)} 个
+          <span className="weir-digits">{count.format(row.account_count)}</span>
         </Button>
       ),
     },
@@ -126,13 +134,12 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       id: "health",
       title: "24h 健康",
       hideWhenNarrow: true,
-      render: row => row.health_score !== null
-        ? <Badge variant="soft" tone={row.health === "healthy" ? "ok" : row.health === "critical" ? "bad" : row.health === "warning" ? "warn" : "neutral"}>{Math.round(row.health_score)} 分</Badge>
-        : <span className="muted">无样本</span>,
+      align: "center",
+      render: healthBadge,
     },
     {
       id: "route",
-      title: "调度兜底链",
+      title: "兜底链",
       hideWhenNarrow: true,
       render: row => {
         const nodes: string[] = [row.name];
@@ -145,14 +152,25 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       id: "load",
       title: "并发 / RPM",
       hideWhenCompact: true,
+      align: "number",
       render: row => (
-        <div className="meter-col">
-          <MeterBar label={`并发 ${row.concurrency_used}/${row.concurrency_max}`} value={row.concurrency_max > 0 ? Math.min(100, Math.round((row.concurrency_used / row.concurrency_max) * 100)) : 0} />
-          {row.rpm_max > 0 && <MeterBar label={`RPM ${row.rpm_used}/${row.rpm_max}`} value={Math.min(100, Math.round((row.rpm_used / row.rpm_max) * 100))} />}
-        </div>
+        <span className="weir-digits">
+          {row.concurrency_used}/{row.concurrency_max || "∞"}
+          {row.rpm_max > 0 ? ` · ${row.rpm_used}/${row.rpm_max}` : ""}
+        </span>
       ),
     },
-    {id: "cost", title: "今日 / 累计", align: "number", hideWhenCompact: true, render: row => `${smartMoney(row.today_cost)} / ${smartMoney(row.total_cost)}`},
+    {
+      id: "cost",
+      title: "今日 / 累计",
+      align: "number",
+      hideWhenCompact: true,
+      render: row => (
+        <span className="weir-digits">
+          {smartMoney(row.today_cost)} / {smartMoney(row.total_cost)}
+        </span>
+      ),
+    },
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
     {
       id: "sort",
@@ -192,7 +210,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
             revision={revision}
             onRowClick={row => navigateTo("groups", {inspect: row.id})}
             onItemsLoaded={setGroupRows}
-            empty={<EmptyState title="还没有调度分组" action={<Button size="sm" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>} />}
+            empty={<EmptyState title="还没有调度分组" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>} />}
           />
         </div>
       </WorkspaceStage>

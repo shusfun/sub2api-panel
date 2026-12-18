@@ -1,11 +1,11 @@
 import {useState} from "react";
 import {api} from "@/lib/http";
-import {date, smartMoney} from "@/lib/format";
+import {date, dateInputValue, smartMoney} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {empty} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
-  Button, CollapsibleSection, DatePicker, ErrorLine, Field, Form, FormActions, FormSection,
+  Button, CollapsibleSection, DatePicker, ErrorLine, Field, Form, FormActions, FormGrid, FormSection,
   GroupSelect, Input, InsetGroup, InsetRow, Switch, Textarea, expiryDatePresets,
 } from "@/ui";
 import type {KeyItem} from "./index";
@@ -22,7 +22,7 @@ export function KeyInspectorForm({row, admin, onSaved}: {row: KeyItem; admin: bo
   const [limit5h, setLimit5h] = useState(String(row.rate_limit_5h));
   const [limit1d, setLimit1d] = useState(String(row.rate_limit_1d));
   const [limit7d, setLimit7d] = useState(String(row.rate_limit_7d));
-  const [expiresAt, setExpiresAt] = useState(row.expires_at ? row.expires_at.slice(0, 10) : "");
+  const [expiresAt, setExpiresAt] = useState(dateInputValue(row.expires_at));
   const [resetQuota, setResetQuota] = useState(false);
   const [resetWindows, setResetWindows] = useState(false);
   const [whitelist, setWhitelist] = useState(row.ip_whitelist.join("\n"));
@@ -77,18 +77,20 @@ export function KeyInspectorForm({row, admin, onSaved}: {row: KeyItem; admin: bo
       </FormSection>
 
       <FormSection title="额度与窗口限流（0 表示不限）">
-        <Field label="总额度 (USD)" hint={`已用 ${smartMoney(row.quota_used)}`}>
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={quota} onChange={e => setQuota(e.target.value)} /></div>
-        </Field>
-        <Field label="5 小时限额 (USD)" hint={`当前 ${smartMoney(row.usage_5h)}`}>
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={limit5h} onChange={e => setLimit5h(e.target.value)} /></div>
-        </Field>
-        <Field label="24 小时限额 (USD)" hint={`当前 ${smartMoney(row.usage_1d)}`}>
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={limit1d} onChange={e => setLimit1d(e.target.value)} /></div>
-        </Field>
-        <Field label="7 天限额 (USD)" hint={`当前 ${smartMoney(row.usage_7d)}`}>
-          <div className="row-field"><Input type="number" min="0" step="0.01" value={limit7d} onChange={e => setLimit7d(e.target.value)} /></div>
-        </Field>
+        <FormGrid>
+          <Field label="总额度" hint={`已用 ${smartMoney(row.quota_used)}`}>
+            <Input type="number" prefix="$" min="0" step="0.01" value={quota} onChange={e => setQuota(e.target.value)} />
+          </Field>
+          <Field label="5 小时限额" hint={`当前 ${smartMoney(row.usage_5h)}`}>
+            <Input type="number" prefix="$" min="0" step="0.01" value={limit5h} onChange={e => setLimit5h(e.target.value)} />
+          </Field>
+          <Field label="24 小时限额" hint={`当前 ${smartMoney(row.usage_1d)}`}>
+            <Input type="number" prefix="$" min="0" step="0.01" value={limit1d} onChange={e => setLimit1d(e.target.value)} />
+          </Field>
+          <Field label="7 天限额" hint={`当前 ${smartMoney(row.usage_7d)}`}>
+            <Input type="number" prefix="$" min="0" step="0.01" value={limit7d} onChange={e => setLimit7d(e.target.value)} />
+          </Field>
+        </FormGrid>
         <Field label="到期日期（留空永不过期）">
           <div className="row-field"><DatePicker value={expiresAt} placeholder="永不过期" presets={expiryDatePresets} onChange={setExpiresAt} /></div>
         </Field>

@@ -108,7 +108,7 @@ function RuleForm({value, action, formID, onSaved}: {value?: Rule; action: Retur
       {quota && <Field label="关联账号"><AccountSelect value={account} onChange={setAccount} placeholder="选择上游账号" /></Field>}
       {probe && <>
         {provider === "openai" && <Field label="接口协议"><Select name="api_mode" defaultValue={value?.api_mode || "chat_completions"}>
-          <option value="chat_completions">Chat Completions</option><option value="responses">Responses</option>
+          <option value="chat_completions">对话补全</option><option value="responses">响应接口</option>
         </Select></Field>}
         <Field label="探测端点"><Input name="endpoint" type="url" maxLength={500} defaultValue={value?.endpoint} required /></Field>
         <Field label="探测密钥" hint={value?.api_key_masked ? "留空保持现有密钥不变" : undefined}>

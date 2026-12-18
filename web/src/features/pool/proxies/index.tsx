@@ -3,7 +3,7 @@ import {Activity, Download, FileUp, Gauge, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {proxyQuality, proxyRow, proxyTest} from "@/schemas";
-import {count} from "@/lib/format";
+import {count, enumLabel, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
@@ -126,7 +126,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
       title: "质量",
       hideWhenNarrow: true,
       render: row => row.quality_status
-        ? <Badge variant="soft" tone={row.quality_status === "healthy" ? "ok" : row.quality_status === "failed" ? "bad" : "warn"}>{row.quality_grade || row.quality_status}</Badge>
+        ? <Badge variant="soft" tone={row.quality_status === "healthy" ? "ok" : row.quality_status === "failed" ? "bad" : "warn"}>{row.quality_grade || enumLabel(row.quality_status, statusLabel(row.quality_status))}</Badge>
         : <span className="muted">未检查</span>,
     },
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
@@ -257,7 +257,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
             onRowClick={row => setInspect(row.id)}
             selection={{selected, onChange: setSelected}}
             onItemsLoaded={setRows}
-            empty={<EmptyState title="还没有代理" action={<Button size="sm" onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>} />}
+            empty={<EmptyState title="还没有代理" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>} />}
           />
         </div>
       </WorkspaceStage>

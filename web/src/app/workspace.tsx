@@ -2,17 +2,17 @@ import {z} from "zod";
 import {lazy, Suspense, useCallback, useEffect, useState} from "react";
 import {
   Activity, Bell, Boxes, ClipboardList, Compass, CreditCard, DatabaseBackup, Gauge, Gift, Images,
-  KeyRound, Layers3, Megaphone, Network, PanelLeftClose, PanelLeftOpen, Plug, Puzzle, Search, Server, Settings,
+  KeyRound, Layers3, Megaphone, Network, Plug, Puzzle, Search, Server, Settings,
   ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, Wallet,
 } from "lucide-react";
-import {api} from "@/lib/http";
+import {api, clearBrowserKey} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
 import {adminOverview, customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
 import {buildHref, customPageSlug, navigatePath, useRoute, type WorkspaceID} from "./route";
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, CommandPalette, DashboardSkeleton, DetailSkeleton, EmptyState, ErrorLine, Feedback, Field, Form,
-  InsetGroup, InsetRow, Input, MenuToggle, PageSkeleton, SettingsSkeleton, StageHeader, ThemeControl,
-  WorkspaceContent, WorkspaceErrorBoundary,
+  InsetGroup, InsetRow, Input, MenuToggle, PageSkeleton, SettingsSkeleton, SidebarToggleMorphIcon, StageHeader, ThemeControl,
+  WorkspaceContent, WorkspaceErrorBoundary, WorkspaceStage,
   type AccountMenuLink,
 } from "@/ui";
 
@@ -190,14 +190,15 @@ export function Workspace({
       ];
   const accountLinks: readonly AccountMenuLink[] = accountItems.map(item => ({id: item.id, label: item.label, href: buildHref(item.id), icon: item.icon}));
   const accountName = session.email || session.username || (session.admin ? "管理员" : "普通用户");
-  const accountBadge = (session.username || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "").slice(0, 2).toUpperCase() || (session.admin ? "AD" : "US");
+  const badgeRaw = (session.username || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
+  const accountBadge = (/^[\u4e00-\u9fa5]/.test(badgeRaw) ? badgeRaw.slice(0, 1) : badgeRaw.slice(0, 2).toUpperCase()) || (session.admin ? "AD" : "US");
 
   const allNav = [...ordered, ...accountItems, announcementsUserNav, affiliateNav, plazaNav, mcpNav, purchaseNav, orderNav, keysNav, batchImageNav, settingsNav];
   const active = allNav.find(item => item.id === route.page) ?? ordered[0];
   const accountDetail = route.page === "accounts" ? route.params.get("detail") : null;
   const groups = [...new Set(ordered.map(item => item.group))];
   const siteName = config.site_name || "Sub2API";
-  const stageTitle = custom?.label ?? (slug ? "自定义页面" : active.label);
+  const stageTitle = route.forbidden ? "无权访问" : (custom?.label ?? (slug ? "自定义页面" : active.label));
 
   useEffect(() => {
     document.title = stageTitle + " · " + siteName;
@@ -223,7 +224,19 @@ export function Workspace({
   }, [toggleRail]);
 
   if (route.forbidden) {
-    return <main className="main-content" role="status">无权访问该页面 <a href={buildHref("keys")}>返回我的密钥</a></main>;
+    return (
+      <WorkspaceStage>
+        <EmptyState
+          title="无权访问该页面"
+          description="当前账号没有访问此工作区的权限。"
+          action={
+            <Button size="sm" variant="outline" onClick={() => navigatePath(buildHref("keys"))}>
+              返回我的密钥
+            </Button>
+          }
+        />
+      </WorkspaceStage>
+    );
   }
 
   const disabledModule = (title: string, section?: string) => (
@@ -313,7 +326,7 @@ export function Workspace({
                   aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
                   onClick={toggleRail}
                 >
-                  {collapsed ? <PanelLeftOpen aria-hidden /> : <PanelLeftClose aria-hidden />}
+                  <SidebarToggleMorphIcon collapsed={collapsed} />
                 </Button>
                 <Button
                   className="mobile-toggle"
@@ -354,6 +367,7 @@ export function Workspace({
                   logoutBusy={action.busy}
                   onLogout={() => void action.run(async () => {
                     await api("/session/logout", empty, "POST");
+                    await clearBrowserKey();
                     navigatePath("/", true);
                     logout();
                   })}
@@ -389,7 +403,7 @@ export function Workspace({
                 <Suspense fallback={
                   active.id === "ops" || active.id === "usage" ? <DashboardSkeleton /> :
                   (active.id === "accounts" && accountDetail) || (active.id === "users" && route.params.get("inspect")) ? <DetailSkeleton /> :
-                  active.id === "accounts" || active.id === "patrol" || active.id === "plugins" || active.id === "model-plaza" ? <CardsPageSkeleton /> :
+                  active.id === "patrol" || active.id === "plugins" || active.id === "model-plaza" ? <CardsPageSkeleton /> :
                   active.id === "settings" ? <SettingsSkeleton /> :
                   <PageSkeleton />
                 }>
@@ -422,7 +436,7 @@ export function Workspace({
                   )}
                   {active.id === "audit-logs" && session.admin && <AuditLogs />}
                   {active.id === "mcp" && (config.mcp_enabled ? <MCPGrants /> : disabledModule("站点尚未开放 MCP 授权"))}
-                  {active.id === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} />}
+                  {active.id === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
                   {active.id === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : disabledModule("站点暂未开启支付"))}
                   {active.id === "purchase" && <Purchase enabled={config.purchase_enabled} />}
                   {active.id === "batch-image" && <BatchImages gateway={config.official} />}

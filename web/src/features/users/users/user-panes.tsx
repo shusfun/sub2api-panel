@@ -145,7 +145,7 @@ export function UserChangeDialog({task, usr, onClose, onSaved}: {task: "balance"
       {pendingRoleBody && (
         <StepUpDialog
           title="验证管理员角色变更"
-          labels={[usr.email, `角色变更：${usr.role} → ${role}`]}
+          labels={[usr.email, `角色变更：${usr.role === "admin" ? "管理员" : "普通用户"} → ${role === "admin" ? "管理员" : "普通用户"}`]}
           confirmLabel="验证并保存"
           busy={op.busy}
           error={op.error}
@@ -176,7 +176,7 @@ export function UserSubscriptionsPane({userID, revision, onChanged}: {userID: nu
             rowID={r => r.id}
             empty={<EmptyState title="该用户暂无订阅套餐" />}
             columns={[
-              {id: "group", title: "订阅组 / 到期", render: r => <PlanIdentity item={{id: r.group_id, name: r.group, platform: r.platform, expires_at: r.expires_at}} />},
+              {id: "group", title: "订阅组 / 到期", render: r => <PlanIdentity item={{id: r.group_id, name: r.group || `分组 #${r.group_id}`, platform: r.platform, expires_at: r.expires_at}} />},
               {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
               {
                 id: "act",
@@ -184,10 +184,12 @@ export function UserSubscriptionsPane({userID, revision, onChanged}: {userID: nu
                 align: "end",
                 render: r => (
                   <div className="row-actions">
-                    <Button size="xs" variant="outline" onClick={() => setRenew(r)}>续期</Button>
-                    <Button size="xs" variant="ghost" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/subscriptions/${r.id}/reset-quota`, empty, "POST", {}); onChanged("已重置订阅周期用量"); })}>清零配额</Button>
                     {r.status === "active" ? (
-                      <Button size="xs" variant="destructive" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/subscriptions/${r.id}/revoke`, empty, "POST", {}); onChanged("已撤销该订阅"); })}>撤销</Button>
+                      <>
+                        <Button size="xs" variant="outline" onClick={() => setRenew(r)}>续期</Button>
+                        <Button size="xs" variant="ghost" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/subscriptions/${r.id}/reset-quota`, empty, "POST", {}); onChanged("已重置订阅周期用量"); })}>清零配额</Button>
+                        <Button size="xs" variant="destructive" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/subscriptions/${r.id}/revoke`, empty, "POST", {}); onChanged("已撤销该订阅"); })}>撤销</Button>
+                      </>
                     ) : (
                       <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/subscriptions/${r.id}/restore`, empty, "POST", {}); onChanged("已恢复该订阅"); })}>恢复</Button>
                     )}
@@ -303,7 +305,7 @@ export function GrantEditor({user}: {user: number}) {
           const tags = amountTags ?? record.amounts_cents.map(a => String(a / 100));
           return (
             <Form
-              key={revision}
+              key={`${revision}:${record.invites}:${record.budget_cents}:${record.amounts_cents.join(",")}`}
               busy={save.busy}
               onSubmit={event => {
                 const fields = new FormData(event.currentTarget);
@@ -347,6 +349,7 @@ export function GrantEditor({user}: {user: number}) {
       {pending && (
         <StepUpDialog
           title="验证发码授权"
+          requireTotp
           labels={[`邀请码 ${pending.invites} 张`, `余额码预算 ${money(pending.budget_cents / 100)}`]}
           confirmLabel="验证并保存"
           busy={save.busy}

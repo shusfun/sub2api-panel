@@ -24,6 +24,7 @@ export function SaveBar({
   extra?: ReactNode;
   onReset?: () => void;
 }) {
+  if (!dirty && !busy && !error) return null;
   return (
     <div className="weir-savebar">
       <span className="weir-savebar-mask" aria-hidden />

@@ -8,7 +8,6 @@ export {PasswordInput} from "./primitives/password-input";
 export {OtpInput} from "./primitives/otp-input";
 export {MeterBar} from "./primitives/progress";
 export {InlineStack, RowActions, SecondaryTableAction, Section, Stack, Toolbar, WorkspaceContent} from "./primitives/layout";
-export {scrollElementIntoView} from "./primitives/scroll-area";
 export {Segmented} from "./primitives/segmented";
 export {Select} from "./primitives/select";
 export {Switch} from "./primitives/switch";
@@ -25,6 +24,7 @@ export {
   PlusCloseMorphIcon,
   RefreshMorphIcon,
   SelectChevronIcon,
+  SidebarToggleMorphIcon,
   SortDirectionIcon,
 } from "./icons/icons";
 export {CopyIcon} from "./icons/copy-icon";
@@ -52,7 +52,7 @@ export {DateRange} from "./patterns/date-range";
 export {CardGridSkeleton, CardsPageSkeleton, ChartSkeleton, DashboardSkeleton, DetailSkeleton, EmptyState, ErrorLine, Feedback, FormSkeleton, GroupCardsSkeleton, PageSkeleton, Resource, SettingsSkeleton, Skeleton, StatsSkeleton, TableSkeleton, WorkspaceErrorBoundary} from "./patterns/feedback";
 export {Field} from "./patterns/field";
 export {FilePicker} from "./patterns/file-picker";
-export {FilterBar, FilterChips, FilterSlot, QuickPills, SearchInput, ViewToggle, type FilterChip, type ViewMode} from "./patterns/filter-bar";
+export {FilterBar, FilterChips, FilterSlot, QuickPills, SearchInput, type FilterChip} from "./patterns/filter-bar";
 export {Form, FormActions, FormGrid, FormSection, type FormErrors} from "./patterns/form";
 export {CollapsibleSection, InsetGroup, InsetRow} from "./patterns/inset-group";
 export {Inspector} from "./patterns/inspector";
@@ -87,7 +87,7 @@ export {Pagination} from "./data/pagination";
 export {RemoteTable} from "./data/remote-table";
 
 export {EntityLink, PlatformBadge, PlatformDot, PlatformMark, PlatformMonogram, platformLabel, TraceId} from "./domain/entity";
-export {EntityCard, EntityGrid, EntityMeters, EntityMetrics, EntityResult, MiniPills, type EntityCardResult} from "./domain/entity-card";
+export {EntityResult, MiniPills, type EntityCardResult} from "./domain/entity-card";
 export {
   AccountSelect,
   KeySelect,

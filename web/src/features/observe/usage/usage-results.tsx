@@ -140,34 +140,35 @@ export function UsageResults({
 
   const columns = useMemo<Column<UsageRow>[]>(() => {
     const cols: Column<UsageRow>[] = [
-      {id: "time", title: "时间", render: row => <span className="code-mono">{date(row.created_at)}</span>},
       {
         id: "model",
         title: "模型",
         render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
       },
+      {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
     ];
     if (admin) {
       cols.push({
         id: "entities",
         title: "用户 / 分组 / 账号",
+        grow: true,
         render: row => (
           <InlineStack density="compact" wrap>
             {row.user_id && (
-              <EntityLink kind="user" id={row.user_id} label={row.user_email || `#${row.user_id}`} onClick={() => onFilterUser(row.user_id!)} />
+              <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} onClick={() => onFilterUser(row.user_id!)} />
             )}
             {row.group_id && (
-              <EntityLink kind="group" id={row.group_id} label={row.group_name || `分组 #${row.group_id}`} onClick={() => onFilterGroup(row.group_id!)} />
+              <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} onClick={() => onFilterGroup(row.group_id!)} />
             )}
             {row.account_id && (
-              <EntityLink kind="account" id={row.account_id} label={row.account_name || `账号 #${row.account_id}`} onClick={() => onFilterAccount(row.account_id!)} />
+              <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} onClick={() => onFilterAccount(row.account_id!)} />
             )}
           </InlineStack>
         ),
       });
     }
     cols.push(
-      {id: "key", title: "API Key", render: row => <span>{row.key_name}</span>},
+      {id: "key", title: "API Key", grow: !admin, render: row => <span>{row.key_name}</span>},
       {id: "input", title: "输入", align: "number", render: row => count.format(row.input_tokens)},
       {id: "output", title: "输出", align: "number", render: row => count.format(row.output_tokens)},
       {

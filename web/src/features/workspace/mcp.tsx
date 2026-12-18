@@ -7,7 +7,7 @@ import {date} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Button, ConfirmDialog, CopyValue, DataTable, EllipsisText, EmptyState, ErrorLine, Field, Form, InlineStack, InsetGroup, InsetRow,
-  OtpInput, RefreshButton, Resource, Select, StageCard, Status, WorkspaceContent, toast, type Column,
+  OtpInput, Panel, RefreshButton, Resource, RowActions, Select, StageCard, Status, WorkspaceContent, toast, type Column,
 } from "@/ui";
 
 const grant = z.object({
@@ -27,7 +27,7 @@ export function MCPGrants() {
   const grants = useResource(() => api(base + "/grants", z.array(grant)), "mcp-grants", true, revision);
   const columns: Column<Grant>[] = [
     {id: "client", title: "客户端", render: row => <EllipsisText text={row.client_name} />},
-    {id: "scope", title: "权限范围", hideWhenCompact: true, render: row => scopeLabel(row.scope) + (row.read_only ? " · 只读" : " · 可写")},
+    {id: "scope", title: "权限范围", grow: true, render: row => scopeLabel(row.scope) + (row.read_only ? " · 只读" : " · 可写")},
     {id: "expiry", title: "到期时间", hideWhenNarrow: true, render: row => date(row.expires_at)},
     {id: "last", title: "最近使用", hideWhenNarrow: true, render: row => row.last_used_at ? date(row.last_used_at) : "尚未使用"},
     {
@@ -39,15 +39,18 @@ export function MCPGrants() {
         return <Status value={key} />;
       },
     },
-    {id: "action", title: "操作", align: "end", render: row => !row.revoked_at &&
-      <Button variant="destructive" size="sm" onClick={() => { action.clearError(); select(row); }}>撤销</Button>},
+    {id: "action", title: "操作", align: "end", render: row => !row.revoked_at && (
+      <RowActions>
+        <Button variant="destructive" size="sm" onClick={() => { action.clearError(); select(row); }}>撤销</Button>
+      </RowActions>
+    )},
   ];
   return <WorkspaceContent>
-    <Resource state={server}>{row => <InsetGroup title="MCP 连接地址"><InsetRow label="服务器资源端点" vertical><CopyValue value={row.resource} label="连接地址" /></InsetRow></InsetGroup>}</Resource>
-    <InsetGroup title="已授权客户端" actions={<RefreshButton size="xs" variant="ghost" busy={grants?.loading} onClick={() => revise(v => v + 1)} />}>
-      <Resource state={grants}>{rows => rows.length ?
-        <DataTable rows={rows} rowID={row => row.id} columns={columns} label="已授权客户端" /> : <EmptyState title="暂无已授权的客户端" />}</Resource>
-    </InsetGroup>
+    <Resource state={server}>{row => <CopyValue value={row.resource} label="MCP 服务器资源端点" />}</Resource>
+    <Panel title="已授权客户端" padded={false} actions={<RefreshButton size="sm" variant="ghost" busy={grants?.loading} onClick={() => revise(v => v + 1)} />}>
+      <Resource state={grants}>{rows =>
+        <DataTable rows={rows} rowID={row => row.id} columns={columns} pinActions label="已授权客户端" empty={<EmptyState title="暂无已授权的客户端" />} />}</Resource>
+    </Panel>
     {selected && <ConfirmDialog open title="撤销 MCP 授权" description={selected.client_name + " 将无法继续通过此令牌访问工作区。"} confirm="撤销授权"
       busy={action.busy} error={action.error} onClose={() => select(undefined)} onConfirm={() => void action.run(async () => {
         await api(base + "/grants/" + encodeURIComponent(selected.id), empty, "DELETE");
@@ -95,7 +98,7 @@ export function MCPConsent({config, admin, query}: {config: Config; admin: boole
           <Field label="读写权限"><Select value={readOnly ? "read" : "write"} onChange={event => chooseReadOnly(event.target.value === "read")}>
             <option value="read">只读访问</option><option value="write">允许修改</option>
           </Select></Field>
-          {scope === "admin" && <Field label="验证器 6 位验证码" name="totp"><OtpInput name="totp" required /></Field>}
+          {scope === "admin" && <Field label="验证器 6 位验证码" name="totp"><OtpInput name="totp" placeholder="" required /></Field>}
           <ErrorLine value={action.error} />
           <InlineStack>
             <Button variant="outline" onClick={() => decide(false)}>拒绝</Button>

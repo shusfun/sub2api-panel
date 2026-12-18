@@ -35,9 +35,9 @@ export function CreateChannelDialog({open, revision, onClose, onCreated}: {open:
         <Field label="模板名称"><Input name="name" required maxLength={100} placeholder="企业专属阶梯价目" /></Field>
         <Field label="计费模型名称基准">
           <Select name="billing_model_source" defaultValue="requested">
-            <option value="requested">按客户端请求模型名 (requested)</option>
-            <option value="upstream">按实际发往上游模型名 (upstream)</option>
-            <option value="response_model">按上游响应返回模型名 (response_model)</option>
+            <option value="requested">按客户端请求模型名</option>
+            <option value="upstream">按实际发往上游模型名</option>
+            <option value="response_model">按上游响应返回模型名</option>
           </Select>
         </Field>
         <Field label="绑定调度分组"><MultiGroupSelect value={groupIDs} revision={revision} onChange={setGroupIDs} /></Field>

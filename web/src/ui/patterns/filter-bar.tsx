@@ -1,7 +1,6 @@
 import {Children, isValidElement, type ReactNode} from "react";
-import {LayoutGrid, List, RotateCcw, Search, X} from "lucide-react";
+import {RotateCcw, Search, X} from "lucide-react";
 import {cn} from "cn";
-import {Tooltip} from "../primitives/tooltip";
 
 export function FilterBar({
   sticky = false,
@@ -25,24 +24,6 @@ export function FilterBar({
 // 筛选栏里的选择器槽位：统一宽度，页面不写尺寸。
 export function FilterSlot({children}: {children: ReactNode}) {
   return <div className="obs-filter-slot">{children}</div>;
-}
-
-export type ViewMode = "card" | "list";
-
-// 卡片 / 列表切换：两个图标共用一个分段，当前项 aria-pressed。
-export function ViewToggle({value, onChange}: {value: ViewMode; onChange: (next: ViewMode) => void}) {
-  return (
-    <div className="obs-quick-pills" role="group" aria-label="视图">
-      {([["card", "宫格卡片视图", LayoutGrid], ["list", "紧凑列表视图", List]] as const).map(([mode, label, Icon]) => (
-        <Tooltip key={mode} content={label} side="bottom">
-          <button type="button" className={cn("obs-pill-btn", value === mode && "is-selected")}
-            aria-pressed={value === mode} aria-label={label} onClick={() => onChange(mode)}>
-            <Icon aria-hidden />
-          </button>
-        </Tooltip>
-      ))}
-    </div>
-  );
 }
 
 export function SearchInput({

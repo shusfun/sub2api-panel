@@ -19,23 +19,44 @@
     inset-inline-start: 0;
     z-index: 1;
   }
+  [data-slot="table-header"] :is(.swift-select-col, [data-pinned="identity"], [data-pinned="actions"]) {
+    z-index: 2;
+  }
+  /* 默认主标识列弹性占满剩余宽度；若表内显式指定了 data-grow 列，则主标识列保持基准宽，由 data-grow 列弹性占满。 */
   [data-slot="table"] [data-pinned="identity"] {
-    inline-size: var(--weir-table-identity);
     min-inline-size: var(--weir-table-identity);
-    max-inline-size: var(--weir-table-identity);
     overflow: hidden;
     text-overflow: ellipsis;
     box-shadow: inset -1px 0 0 var(--weir-line-soft);
   }
+  [data-slot="table"]:not(:has([data-grow])) [data-pinned="identity"] {
+    inline-size: 99%;
+  }
+  [data-slot="table"]:has([data-grow]) [data-pinned="identity"] {
+    inline-size: var(--weir-table-identity);
+    max-inline-size: var(--weir-table-identity);
+  }
+  [data-slot="table"] [data-grow] {
+    inline-size: 99%;
+  }
   .table-identity-content {
     inline-size: calc(var(--weir-table-identity) - 2 * var(--weir-table-cell-padding));
+    min-inline-size: 100%;
+    max-inline-size: 100%;
     overflow: hidden;
   }
   .table-identity-content > *, .table-identity-content :where(.compact-text, .muted, .swift-entity) {
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  .table-identity-content .muted, .table-identity-content > :is(a, span, strong) {
+  .table-identity-content > div {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+    overflow: hidden;
+  }
+  .table-identity-content .muted,
+  .table-identity-content > :is(a, span, strong),
+  .table-identity-content > div > :is(a:not(.acct-table-link), span, strong) {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -52,23 +73,25 @@
   @container weir-table (min-width: 72rem) {
     [data-slot="table"][data-compact] {
       --weir-table-identity: var(--weir-table-identity-wide);
+      --weir-table-cell-padding: var(--weir-space-4);
     }
   }
-  @container weir-table (48rem < width < 72rem) {
-    [data-slot="table"]:not([data-compact]) { --weir-table-identity: var(--weir-table-identity-medium); }
+  @container weir-table (max-width: 72rem) {
+    [data-slot="table"] {
+      --weir-table-identity: var(--weir-table-identity-medium);
+      --weir-table-cell-padding: var(--weir-space-2);
+    }
   }
-  [data-slot="table"][data-compact] :is([data-slot="table-head"], [data-slot="table-cell"]):not([data-pinned="identity"]):not(.swift-select-col):not([data-grow]):not(:last-child) {
-    inline-size: 1%;
-    padding-inline: var(--weir-space-4);
-  }
-  /* 指定了 grow 列时，剩余宽度只给 grow 列；末尾操作列收到内容宽度，不再和 grow 列分空白。 */
-  [data-slot="table"][data-compact]:has([data-grow]) :is([data-slot="table-head"], [data-slot="table-cell"]):last-child:not([data-grow]) {
+  /* 除主标识列与显式 data-grow 列外，所有数据列及操作列均收紧到内容宽，消除宽屏前挤后孤的大块空白。 */
+  [data-slot="table"] :is([data-slot="table-head"], [data-slot="table-cell"]):not([data-pinned="identity"]):not(.swift-select-col):not([data-grow]) {
     inline-size: 1%;
   }
   [data-slot="table"] [data-pinned="actions"] {
     position: sticky;
     inset-inline-end: 0;
     z-index: 1;
+    inline-size: 1%;
+    white-space: nowrap;
     box-shadow: inset 1px 0 0 var(--weir-line-soft);
   }
   @container weir-table (max-width: 54rem) {
@@ -81,9 +104,6 @@
       --weir-table-cell-padding: var(--weir-gap-5);
     }
     [data-slot="table"] [data-hide-compact] { display: none; }
-    [data-slot="table"][data-compact] :is([data-slot="table-head"], [data-slot="table-cell"]):not([data-pinned="identity"]):not(.swift-select-col):not([data-grow]):not(:last-child) {
-      padding-inline: var(--weir-table-cell-padding);
-    }
     .table-secondary-action { display: none; }
   }
 

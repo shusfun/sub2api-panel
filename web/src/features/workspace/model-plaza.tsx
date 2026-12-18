@@ -1,4 +1,5 @@
 import {useEffect, useState} from "react";
+import {ArrowLeft} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, preciseMoney} from "@/lib/format";
@@ -7,7 +8,7 @@ import {named, type Config} from "@/schemas";
 import {navigatePublic} from "@/app/route";
 import {
   Badge, Button, DataTable, EllipsisText, EmptyState, FilterBar, InlineStack, InsetGroup, InsetRow,
-  PlatformBadge, PublicLayout, Resource, SearchInput, Segmented, WorkspaceContent,
+  PlatformBadge, PublicLayout, Resource, RowActions, SearchInput, Segmented, WorkspaceContent,
 } from "@/ui";
 
 const amount = z.number().nullish();
@@ -92,7 +93,9 @@ export function PublicModelPlaza({config}: {config: Config}) {
       docUrl={config.doc_url}
       actions={
         <>
-          <Button size="sm" variant="ghost" onClick={() => navigatePublic("home")}>返回首页</Button>
+          <Button size="sm" variant="ghost" onClick={() => navigatePublic("home")}>
+            <ArrowLeft aria-hidden />返回首页
+          </Button>
           <Button size="sm" onClick={() => navigatePublic("login")}>登录</Button>
         </>
       }
@@ -172,9 +175,10 @@ export function ModelPlaza({
                         rows={row.models}
                         rowID={item => item.name}
                         label={row.name + "模型价格"}
+                        pinActions
                         columns={[
                           {id: "name", title: "模型", render: item => <EllipsisText text={item.name} mono />},
-                          {id: "input", title: "输入 / 百万 Token", align: "number", render: item => usd(item.pricing?.input_price, scale(row, item) * 1e6)},
+                          {id: "input", title: "输入 / 百万 Token", align: "number", grow: true, render: item => usd(item.pricing?.input_price, scale(row, item) * 1e6)},
                           {id: "output", title: "输出 / 百万 Token", align: "number", hideWhenCompact: true, render: item => usd(item.pricing?.output_price, scale(row, item) * 1e6)},
                           {id: "request", title: "每次请求", align: "number", hideWhenNarrow: true, render: item => usd(item.pricing?.per_request_price, scale(row, item))},
                           {
@@ -182,14 +186,16 @@ export function ModelPlaza({
                             title: "价格详情",
                             align: "end",
                             render: item => (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                aria-expanded={open?.group === row.id && open.name === item.name}
-                                onClick={() => setOpen(open?.group === row.id && open.name === item.name ? undefined : {group: row.id, name: item.name})}
-                              >
-                                明细
-                              </Button>
+                              <RowActions>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  aria-expanded={open?.group === row.id && open.name === item.name}
+                                  onClick={() => setOpen(open?.group === row.id && open.name === item.name ? undefined : {group: row.id, name: item.name})}
+                                >
+                                  明细
+                                </Button>
+                              </RowActions>
                             ),
                           },
                         ]}
@@ -238,7 +244,7 @@ export function ModelPlaza({
                         rowID={row => row.name}
                         columns={[
                           {id: "model", title: "模型", render: row => <EllipsisText text={row.name} mono />},
-                          {id: "in", title: "输入 / 百万 Token", align: "number", render: row => usd(row.pricing?.input_price, 1e6)},
+                          {id: "in", title: "输入 / 百万 Token", align: "number", grow: true, render: row => usd(row.pricing?.input_price, 1e6)},
                           {id: "out", title: "输出 / 百万 Token", align: "number", render: row => usd(row.pricing?.output_price, 1e6)},
                           {id: "request", title: "每次请求", align: "number", render: row => usd(row.pricing?.per_request_price)},
                         ]}

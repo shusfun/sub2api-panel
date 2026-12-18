@@ -123,7 +123,7 @@ export function GroupCoreForm({
           <Field label="无效请求兜底分组">
             <GroupSelect value={invalidFallbackID} placeholder="不配置无效兜底" onChange={setInvalidFallbackID} />
           </Field>
-          <Field label="默认映射模型"><Input value={defaultMappedModel} onChange={e => setDefaultMappedModel(e.target.value)} placeholder="留空不映射" /></Field>
+          <Field label="默认映射模型"><Input value={defaultMappedModel} onChange={e => setDefaultMappedModel(e.target.value)} /></Field>
           <Field label="最大推理强度"><Input value={maxReasoningEffort} onChange={e => setMaxReasoningEffort(e.target.value)} placeholder="low / medium / high" /></Field>
         </FormGrid>
         <InsetGroup>
@@ -155,9 +155,9 @@ export function GroupCoreForm({
         <FormGrid>
           <Field label="组级 RPM 限制"><Input type="number" min="0" value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
           {subType === "subscription" && <>
-            <Field label="日限额 USD"><Input type="number" min="0" step="0.01" value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="周限额 USD"><Input type="number" min="0" step="0.01" value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="月限额 USD"><Input type="number" min="0" step="0.01" value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="日限额 ($)"><Input type="number" min="0" step="0.01" value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="周限额 ($)"><Input type="number" min="0" step="0.01" value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="月限额 ($)"><Input type="number" min="0" step="0.01" value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
           </>}
         </FormGrid>
         <InlineStack justify="between" wrap>

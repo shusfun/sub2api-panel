@@ -2,6 +2,7 @@ import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
+import {enumLabel} from "@/lib/format";
 import {Button, Checkbox, DataTable, ErrorLine, Feedback, Field, Form, InlineStack, Input, InsetGroup, InsetRow, Overlay, PasswordInput, PlatformBadge, Status, toast} from "@/ui";
 
 const candidate = z.object({crs_account_id: z.string(), name: z.string(), platform: z.string(), type: z.string()});
@@ -34,10 +35,10 @@ export function AccountCRS({onClose, onChanged}: {onClose: () => void; onChanged
       onChanged();
     })}>
       {preview.existing_accounts.length > 0 && <InsetGroup title="将更新现有账号">
-        {preview.existing_accounts.map(item => <InsetRow label={item.name} hint={item.type} key={item.crs_account_id}><PlatformBadge platform={item.platform} /></InsetRow>)}
+        {preview.existing_accounts.map(item => <InsetRow label={item.name} hint={enumLabel(item.type)} key={item.crs_account_id}><PlatformBadge platform={item.platform} /></InsetRow>)}
       </InsetGroup>}
       {preview.new_accounts.length > 0 && <InsetGroup title="待导入的新账号">
-        {preview.new_accounts.map(item => <InsetRow label={item.name} hint={item.type} key={item.crs_account_id}>
+        {preview.new_accounts.map(item => <InsetRow label={item.name} hint={enumLabel(item.type)} key={item.crs_account_id}>
           <PlatformBadge platform={item.platform} />
           <Checkbox label={"导入 " + item.name} checked={selected.includes(item.crs_account_id)}
             onChange={checked => select(current => checked ? [...current, item.crs_account_id] : current.filter(id => id !== item.crs_account_id))} />

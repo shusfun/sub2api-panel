@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {SlidersHorizontal, UserPlus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, date, money} from "@/lib/format";
+import {count, date, money, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {adminSubscriptionRow, userRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -115,8 +115,8 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
 
   const chips: FilterChip[] = [];
   if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => setSearch("")});
-  if (status) chips.push({id: "status", label: "状态", value: status, onRemove: () => setStatus("")});
-  if (role) chips.push({id: "role", label: "角色", value: role, onRemove: () => setRole("")});
+  if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => setStatus("")});
+  if (role) chips.push({id: "role", label: "角色", value: role === "admin" ? "管理员" : "普通用户", onRemove: () => setRole("")});
   if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => setGroupID("")});
 
   const filtered = Boolean(debouncedSearch || status || role || groupID);

@@ -3,6 +3,7 @@ import {Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {compositeRouteSchema, empty} from "@/schemas";
+import {enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {
@@ -25,8 +26,16 @@ import {
   Stack,
   Switch,
   UserSelect,
+  platformLabel,
+  toast,
 } from "@/ui";
 import {type CompositeRoute} from "@/features/pool/shared";
+
+function matchTypeLabel(value: string) {
+  if (value === "prefix") return "前缀";
+  if (value === "exact") return "精确";
+  return enumLabel(value);
+}
 
 export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: number; revision: number; onChanged: () => void}) {
   const candidates = useModelCatalog(`/admin/groups/${groupID}/model-candidates`, revision);
@@ -44,7 +53,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
   return (
     <>
       <FormSection title="路由规则在线命中预览">
-        <Field label="输入模型名称实时测试路由决策">
+        <Field label="测试模型">
           <div className="field-action-row">
             <ModelSelect label="路由预览模型" value={previewModel} onChange={setPreviewModel} placeholder="选择或输入模型" catalog={candidates} allowCustom />
             <Button
@@ -59,9 +68,10 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                   "POST",
                   {model: previewModel.trim(), endpoint: "any"},
                 );
+                const targetPlatformName = enumLabel(res.target_platform, platformLabel(res.target_platform));
                 setPreviewResult(
                   res.matched
-                    ? `命中 ${res.target_platform} → ${res.upstream_model || previewModel.trim()}（来源：${res.source}）`
+                    ? `命中 ${targetPlatformName} → ${res.upstream_model || previewModel.trim()}（${enumLabel(res.source)}）`
                     : `未命中路由${res.reason ? `：${res.reason}` : ""}`,
                 );
               })}
@@ -74,62 +84,60 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
       </FormSection>
 
       <FormSection title="新增模型转发规则">
-        <FormSection title="规则参数">
-          <Form
-            busy={op.busy}
-            onSubmit={e => {
-              const fd = new FormData(e.currentTarget);
-              const formEl = e.currentTarget;
-              void op.run(async () => {
-                await api(`/admin/groups/${groupID}/composite-routes`, compositeRouteSchema, "POST", {
-                  public_model: String(fd.get("public_model") ?? "").trim(),
-                  match_type: String(fd.get("match_type") ?? "prefix"),
-                  target_platform: String(fd.get("target_platform") ?? "anthropic"),
-                  upstream_model: String(fd.get("upstream_model") ?? "").trim(),
-                  endpoint: String(fd.get("endpoint") ?? "any"),
-                  priority: Number(fd.get("priority") || 10),
-                  enabled: true,
-                });
-                formEl.reset();
-                setLocalRev(v => v + 1);
-                onChanged();
+        <Form
+          busy={op.busy}
+          onSubmit={e => {
+            const fd = new FormData(e.currentTarget);
+            const formEl = e.currentTarget;
+            void op.run(async () => {
+              await api(`/admin/groups/${groupID}/composite-routes`, compositeRouteSchema, "POST", {
+                public_model: String(fd.get("public_model") ?? "").trim(),
+                match_type: String(fd.get("match_type") ?? "prefix"),
+                target_platform: String(fd.get("target_platform") ?? "anthropic"),
+                upstream_model: String(fd.get("upstream_model") ?? "").trim(),
+                endpoint: String(fd.get("endpoint") ?? "any"),
+                priority: Number(fd.get("priority") || 10),
+                enabled: true,
               });
-            }}
-          >
-            <FormGrid>
-              <Field label="匹配模型 / 前缀"><Input name="public_model" required placeholder="claude-" /></Field>
-              <Field label="匹配方式">
-                <Select name="match_type" defaultValue="prefix">
-                  <option value="prefix">前缀匹配 (prefix)</option>
-                  <option value="exact">精确匹配 (exact)</option>
-                </Select>
-              </Field>
-              <Field label="目标上游平台">
-                <Select name="target_platform" defaultValue="anthropic">
-                  <option value="anthropic">Anthropic</option>
-                  <option value="openai">OpenAI</option>
-                  <option value="gemini">Gemini</option>
-                  <option value="antigravity">Antigravity</option>
-                  <option value="grok">Grok</option>
-                  <option value="deepseek">DeepSeek</option>
-                </Select>
-              </Field>
-              <Field label="改写上游模型（可选）"><Input name="upstream_model" placeholder="留空透传原名" /></Field>
-              <Field label="适用端点">
-                <Select name="endpoint" defaultValue="any">
-                  <option value="any">全部端点 (any)</option>
-                  <option value="messages">messages</option>
-                  <option value="responses">responses</option>
-                  <option value="chat_completions">chat_completions</option>
-                </Select>
-              </Field>
-              <Field label="优先级"><Input name="priority" type="number" defaultValue="10" /></Field>
-            </FormGrid>
-            <FormActions>
-              <Button type="submit" size="xs" busy={op.busy}><Plus aria-hidden />添加路由规则</Button>
-            </FormActions>
-          </Form>
-        </FormSection>
+              formEl.reset();
+              setLocalRev(v => v + 1);
+              onChanged();
+            });
+          }}
+        >
+          <FormGrid>
+            <Field label="匹配模型 / 前缀"><Input name="public_model" required placeholder="claude-" /></Field>
+            <Field label="匹配方式">
+              <Select name="match_type" defaultValue="prefix">
+                <option value="prefix">前缀匹配</option>
+                <option value="exact">精确匹配</option>
+              </Select>
+            </Field>
+            <Field label="目标上游平台">
+              <Select name="target_platform" defaultValue="anthropic">
+                <option value="anthropic">Anthropic</option>
+                <option value="openai">OpenAI</option>
+                <option value="gemini">Gemini</option>
+                <option value="antigravity">Antigravity</option>
+                <option value="grok">Grok</option>
+                <option value="deepseek">DeepSeek</option>
+              </Select>
+            </Field>
+            <Field label="改写上游模型（可选）"><Input name="upstream_model" /></Field>
+            <Field label="适用端点">
+              <Select name="endpoint" defaultValue="any">
+                <option value="any">全部端点</option>
+                <option value="messages">Anthropic Messages</option>
+                <option value="responses">OpenAI Responses</option>
+                <option value="chat_completions">对话补全</option>
+              </Select>
+            </Field>
+            <Field label="优先级"><Input name="priority" type="number" defaultValue="10" /></Field>
+          </FormGrid>
+          <FormActions>
+            <Button type="submit" size="xs" busy={op.busy}><Plus aria-hidden />添加路由规则</Button>
+          </FormActions>
+        </Form>
       </FormSection>
 
       <Resource state={routes}>
@@ -145,7 +153,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                 title: "匹配规则 → 目标平台",
                 render: (r: CompositeRoute) => (
                   <div className="code-mono text-fine">
-                    <strong>{r.public_model}</strong> ({r.match_type}) → {r.target_platform}
+                    <strong>{r.public_model}</strong>（{matchTypeLabel(r.match_type)}）→ {enumLabel(r.target_platform, platformLabel(r.target_platform))}
                     {r.upstream_model ? ` / ${r.upstream_model}` : ""}
                   </div>
                 ),
@@ -211,6 +219,16 @@ const groupRateRowSchema = z.object({
   rpm_override: z.number().nullable().optional(),
 });
 
+type GroupRateRow = z.infer<typeof groupRateRowSchema>;
+
+function toRateEntry(row: GroupRateRow) {
+  return {
+    user_id: row.user_id,
+    rate_multiplier: row.rate_multiplier ?? 1,
+    ...(row.rpm_override != null ? {rpm_override: row.rpm_override} : {}),
+  };
+}
+
 export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: number; revision: number; onChanged: () => void}) {
   const [localRev, setLocalRev] = useState(0);
   const [targetUser, setTargetUser] = useState("");
@@ -219,50 +237,66 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
   const rows = useResource(() => api(`/admin/groups/${groupID}/rate-multipliers`, z.array(groupRateRowSchema)), `grp-rates-${groupID}`, true, revision + localRev);
   const op = useAction();
 
+  async function removeUserRate(items: readonly GroupRateRow[], userID: number) {
+    const remaining = items.filter(item => item.user_id !== userID);
+    await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
+    if (remaining.length > 0) {
+      await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
+        entries: remaining.map(toRateEntry),
+      });
+    }
+    toast("已移除该用户的专属倍率");
+    setLocalRev(v => v + 1);
+    onChanged();
+  }
+
   return (
     <>
       <FormSection title="设置单用户专属分组倍率与限流">
-        <FormSection title="选择用户与覆写参数">
-          <Stack>
-            <Field label="搜索并选择用户…"><UserSelect value={targetUser} placeholder="搜索并选择用户…" onChange={v => setTargetUser(v)} /></Field>
-            <InlineStack wrap>
-              <Field label="专属倍率"><Input type="number" min="0" step="0.01" value={rateVal} onChange={e => setRateVal(e.target.value)} aria-label="专属倍率" /></Field>
-              <Field label="RPM 覆写（可选）"><Input type="number" min="0" value={rpmVal} onChange={e => setRpmVal(e.target.value)} placeholder="留空沿用组配置" aria-label="RPM 覆写" /></Field>
-              <Button
-                size="sm"
-                disabled={!targetUser}
-                busy={op.busy}
-                onClick={() => void op.run(async () => {
-                  await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
-                    entries: [{
-                      user_id: Number(targetUser),
+        <Stack>
+          <Field label="目标用户"><UserSelect value={targetUser} placeholder="选择用户" onChange={v => setTargetUser(v)} /></Field>
+          <InlineStack wrap>
+            <Field label="专属倍率"><Input type="number" min="0" step="0.01" value={rateVal} onChange={e => setRateVal(e.target.value)} aria-label="专属倍率" /></Field>
+            <Field label="RPM 覆写（可选）"><Input type="number" min="0" value={rpmVal} onChange={e => setRpmVal(e.target.value)} aria-label="RPM 覆写" /></Field>
+            <Button
+              size="sm"
+              disabled={!targetUser}
+              busy={op.busy}
+              onClick={() => void op.run(async () => {
+                const uid = Number(targetUser);
+                const existing = (rows?.value ?? []).filter(item => item.user_id !== uid).map(toRateEntry);
+                await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
+                  entries: [
+                    ...existing,
+                    {
+                      user_id: uid,
                       rate_multiplier: Number(rateVal || 1),
                       ...(rpmVal.trim() !== "" ? {rpm_override: Number(rpmVal)} : {}),
-                    }],
-                  });
-                  setTargetUser("");
-                  setRpmVal("");
-                  setLocalRev(v => v + 1);
-                  onChanged();
-                })}
-              >
-                应用倍率
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                busy={op.busy}
-                onClick={() => void op.run(async () => {
-                  await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
-                  setLocalRev(v => v + 1);
-                  onChanged();
-                })}
-              >
-                清空全部覆写
-              </Button>
-            </InlineStack>
-          </Stack>
-        </FormSection>
+                    },
+                  ],
+                });
+                setTargetUser("");
+                setRpmVal("");
+                setLocalRev(v => v + 1);
+                onChanged();
+              })}
+            >
+              应用倍率
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              busy={op.busy}
+              onClick={() => void op.run(async () => {
+                await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
+                setLocalRev(v => v + 1);
+                onChanged();
+              })}
+            >
+              清空全部覆写
+            </Button>
+          </InlineStack>
+        </Stack>
       </FormSection>
 
       <Resource state={rows}>
@@ -276,6 +310,23 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
               {id: "user", title: "用户", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
               {id: "rate", title: "专属倍率", align: "number", render: r => r.rate_multiplier !== null ? `${r.rate_multiplier}×` : "默认"},
               {id: "rpm", title: "RPM 覆写", align: "number", render: r => r.rpm_override != null ? `${r.rpm_override}` : "默认"},
+              {
+                id: "del",
+                title: "",
+                align: "end",
+                render: r => (
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    title="移除专属倍率"
+                    aria-label={`移除 ${r.user_email || `#${r.user_id}`} 专属倍率`}
+                    disabled={op.busy}
+                    onClick={() => void op.run(() => removeUserRate(items, r.user_id))}
+                  >
+                    <Trash2 />
+                  </Button>
+                ),
+              },
             ]}
           />
         )}

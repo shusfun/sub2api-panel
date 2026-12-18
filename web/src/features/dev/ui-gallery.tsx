@@ -13,6 +13,7 @@ import {
   DetailHeader,
   EmptyState,
   EnableMorphIcon,
+  EntityResult,
   EyeMorphIcon,
   Field,
   FilePicker,
@@ -27,6 +28,7 @@ import {
   InsetGroup,
   InsetRow,
   MaskedSecret,
+  MiniPills,
   OtpInput,
   PasswordInput,
   PermissionPicker,
@@ -81,6 +83,7 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
   const [perms, setPerms] = useState<string[]>(["accounts.read"]);
   const [dirty, setDirty] = useState(true);
   const [confirmMode, setConfirmMode] = useState<"normal" | "critical">();
+  const [miniView, setMiniView] = useState<"quota" | "usage">("quota");
   const [revealOpen, setRevealOpen] = useState(false);
   const [qrExpired, setQrExpired] = useState(false);
 
@@ -142,6 +145,17 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
               <InlineStack wrap>
                 <IdentityBadge name="admin@example.test" meta="主管理员" tone="accent" />
                 <IdentityBadge name="tokyo-relay-01" meta="正常运行" tone="ok" />
+              </InlineStack>
+            </InsetRow>
+            <InsetRow label="微胶囊切换与行内反馈（MiniPills / EntityResult）">
+              <InlineStack wrap>
+                <MiniPills
+                  label="视角切换"
+                  value={miniView}
+                  options={[["quota", "配额水位"], ["usage", "今日用量"]] as const}
+                  onChange={setMiniView}
+                />
+                <EntityResult result={{tone: "ok", text: miniView === "quota" ? "配额探测正常 · 142 ms" : "今日调用 1,284 次"}} />
               </InlineStack>
             </InsetRow>
           </InsetGroup>
@@ -284,6 +298,9 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
             </InsetRow>
             <InsetRow label="分类权限选择器（PermissionPicker）" vertical>
               <PermissionPicker permissions={galleryPermissions} value={perms} onChange={next => { setPerms(next); setDirty(true); }} />
+            </InsetRow>
+            <InsetRow label="粘性保存栏显隐演示（SaveBar）">
+              <Switch label="模拟未保存改动" checked={dirty} onChange={setDirty} />
             </InsetRow>
           </InsetGroup>
 

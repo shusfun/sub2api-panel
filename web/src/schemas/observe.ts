@@ -92,6 +92,7 @@ const opsPercentilesSchema = z.object({
   avg_ms: z.number().nullable(),
   max_ms: z.number().nullable(),
 });
+const opsLatencyBucketSchema = z.object({range: z.string(), count: z.number()});
 
 export const opsOverviewSchema = z.object({
   generated_at: z.string(),
@@ -147,7 +148,10 @@ export const opsOverviewSchema = z.object({
     upstream_429_count: z.number(),
     upstream_529_count: z.number(),
   })),
-  latency_buckets: z.array(z.object({range: z.string(), count: z.number()})),
+  latency_buckets: z.array(opsLatencyBucketSchema),
+  llm_latency_buckets: z.array(opsLatencyBucketSchema).optional(),
+  ttft: opsPercentilesSchema.optional(),
+  ttft_buckets: z.array(opsLatencyBucketSchema).optional(),
   error_distribution: z.array(z.object({status_code: z.number(), total: z.number(), sla: z.number(), business_limited: z.number()})),
 });
 
@@ -194,8 +198,12 @@ export const opsConcurrencySchema = z.object({
     is_available: z.boolean(),
     is_rate_limited: z.boolean(),
     rate_limit_reset_at: z.string().optional(),
+    rate_limit_remaining_sec: z.number().optional(),
     is_overloaded: z.boolean(),
     overload_until: z.string().optional(),
+    overload_remaining_sec: z.number().optional(),
+    temp_unschedulable_until: z.string().optional(),
+    traffic_share_pct: z.number().nullable().optional(),
     has_error: z.boolean(),
   })),
   users: z.array(z.object({
@@ -411,6 +419,18 @@ export const patrolBarSchema = z.object({
   summary: z.string().optional(),
   reply_excerpt: z.string().optional(),
   confidence: z.number().nullable().optional(),
+  routed_account_id: z.number().nullable().optional(),
+  routed_account_name: z.string().optional(),
+});
+
+export const patrolAccountBreakdownSchema = z.object({
+  account_id: z.number(),
+  account_name: z.string(),
+  total_runs: z.number(),
+  ok_runs: z.number(),
+  degraded_runs: z.number(),
+  failed_runs: z.number(),
+  healthy_rate: z.number().nullable(),
 });
 
 export const patrolGroupBoardSchema = z.object({
@@ -433,6 +453,7 @@ export const patrolGroupBoardSchema = z.object({
   healthy_rate: z.number().nullable(),
   valid_count: z.number(),
   healthy_count: z.number(),
+  failed_count: z.number().optional(),
   latest_duration_ms: z.number().nullable(),
   latest_tokens: z.number().nullable(),
   latest_at: z.string().optional(),
@@ -442,6 +463,7 @@ export const patrolGroupBoardSchema = z.object({
   window_minutes: z.number(),
   interval_minutes: z.number(),
   bars: z.array(patrolBarSchema),
+  account_breakdown: z.array(patrolAccountBreakdownSchema).optional(),
 });
 
 export const patrolBoardSchema = z.object({
@@ -453,6 +475,7 @@ export const patrolBoardSchema = z.object({
   group_count: z.number(),
   healthy_groups: z.number(),
   degraded_groups: z.number(),
+  failed_groups: z.number().optional(),
   idle_groups: z.number(),
   overall_healthy_rate: z.number().nullable(),
   total_valid_runs: z.number(),
@@ -487,6 +510,8 @@ export const patrolRunDetailSchema = z.object({
   summary: z.string(),
   reply_excerpt: z.string().optional(),
   created_at: z.string(),
+  routed_account_id: z.number().nullable().optional(),
+  routed_account_name: z.string().optional(),
 });
 
 export const patrolPolicySchema = z.object({

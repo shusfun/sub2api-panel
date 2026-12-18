@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, date, relativeUntil, smartMoney} from "@/lib/format";
+import {count, date, relativeUntil, smartMoney, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {adminSubscriptionRow, empty} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -69,14 +69,21 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
         />
       ),
     },
-    {id: "group", title: "订阅分组", render: row => <PlanIdentity item={{id: row.group_id, name: row.group, platform: row.platform}} />},
+    {id: "group", title: "订阅分组", render: row => <PlanIdentity item={{id: row.group_id, name: row.group || `分组 #${row.group_id}`, platform: row.platform}} />},
     {
       id: "usage",
       title: "日 / 周 / 月消耗",
       align: "number",
       render: row => `${smartMoney(row.daily_usage_usd)} / ${smartMoney(row.weekly_usage_usd)} / ${smartMoney(row.monthly_usage_usd)}`,
     },
-    {id: "exp", title: "到期时间", render: row => <span className="code-mono text-fine">{date(row.expires_at)} · {relativeUntil(row.expires_at)}</span>},
+    {
+      id: "exp",
+      title: "到期时间",
+      render: row => {
+        const rel = relativeUntil(row.expires_at);
+        return <span className="code-mono text-fine">{date(row.expires_at)}{rel ? ` · ${rel}` : ""}</span>;
+      },
+    },
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
     {
       id: "actions",
@@ -84,10 +91,12 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       align: "end",
       render: row => (
         <div className="row-actions">
-          <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
-          <Button size="xs" variant="ghost" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零</Button>
           {row.status === "active" ? (
-            <Button size="xs" variant="destructive" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销</Button>
+            <>
+              <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
+              <Button size="xs" variant="ghost" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零</Button>
+              <Button size="xs" variant="destructive" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销</Button>
+            </>
           ) : (
             <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
           )}
@@ -98,7 +107,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
 
   const chips: FilterChip[] = [];
   if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => setSearch("")});
-  if (status) chips.push({id: "status", label: "状态", value: status, onRemove: () => setStatus("")});
+  if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => setStatus("")});
   if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => setGroupID("")});
 
   const filtered = Boolean(debouncedSearch || status || groupID);

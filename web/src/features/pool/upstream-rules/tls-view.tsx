@@ -69,7 +69,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
             label="TLS 指纹档案"
             revision={revision}
             onRowClick={row => setEditing(row)}
-            empty={<EmptyState title="没有 TLS 指纹档案" description="账号的防封控设置里可以选择这里创建的档案。" action={<Button size="sm" onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button>} />}
+            empty={<EmptyState title="没有 TLS 指纹档案" description="账号的防封控设置里可以选择这里创建的档案。" action={<Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button>} />}
           />
         </div>
       </WorkspaceStage>
@@ -104,14 +104,14 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
 }
 
 const numberFields = [
-  ["cipher_suites", "加密套件 (cipher_suites)"],
-  ["curves", "曲线 (curves)"],
-  ["point_formats", "点格式 (point_formats)"],
-  ["signature_algorithms", "签名算法 (signature_algorithms)"],
-  ["supported_versions", "支持版本 (supported_versions)"],
-  ["key_share_groups", "密钥共享组 (key_share_groups)"],
-  ["psk_modes", "PSK 模式 (psk_modes)"],
-  ["extensions", "扩展 (extensions)"],
+  ["cipher_suites", "加密套件"],
+  ["curves", "曲线"],
+  ["point_formats", "点格式"],
+  ["signature_algorithms", "签名算法"],
+  ["supported_versions", "支持版本"],
+  ["key_share_groups", "密钥共享组"],
+  ["psk_modes", "PSK 模式"],
+  ["extensions", "扩展"],
 ] as const;
 
 type NumberKey = (typeof numberFields)[number][0];

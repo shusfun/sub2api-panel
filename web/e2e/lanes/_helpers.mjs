@@ -1,5 +1,5 @@
 import {humanClick, humanFill} from "../core/human.mjs";
-import {assertPageInvariants} from "../core/invariants.mjs";
+import {assertControlsContained, assertPageInvariants, assertPopoverOnTop} from "../core/invariants.mjs";
 
 const DEFAULT_TIMEOUT = 15_000;
 
@@ -229,11 +229,34 @@ export async function humanSelect(triggerLocator, optionMatcher, options = {}) {
   const timeout = options.timeout ?? DEFAULT_TIMEOUT;
   const page = triggerLocator.page();
   await humanClick(triggerLocator, {timeout});
-  const listbox = page.locator('.obs-select-popup [role="listbox"]').last();
+  const popup = page.locator(".obs-select-popup").last();
+  await popup.waitFor({state: "visible", timeout});
+  await assertPopoverOnTop(page, popup, {timeout});
+  const listbox = popup.locator('[role="listbox"]').first();
   await listbox.waitFor({state: "visible", timeout});
   const option = listbox.locator('[role="option"]').filter({hasText: optionMatcher}).first();
   await humanClick(option, {timeout});
-  await listbox.waitFor({state: "hidden", timeout});
+  await popup.waitFor({state: "hidden", timeout});
+}
+
+/**
+ * Scroll a dialog's .overlay-body (when vertically scrollable) and assert trigger controls remain contained.
+ * @param {import("playwright-core").Page} page
+ * @param {import("playwright-core").Locator} dialogLocator
+ * @param {{ scrollTop?: number, tolerancePx?: number }} [options]
+ */
+export async function scrollDialogAndAssert(page, dialogLocator, options = {}) {
+  const scrollTop = options.scrollTop ?? 200;
+  await dialogLocator.evaluate(async (dialogEl, targetScrollTop) => {
+    const body = dialogEl.querySelector(".overlay-body");
+    if (!body || body.scrollHeight <= body.clientHeight) {
+      return;
+    }
+    const maxScroll = body.scrollHeight - body.clientHeight;
+    body.scrollTop = Math.min(targetScrollTop, maxScroll);
+    await new Promise(resolve => requestAnimationFrame(() => resolve()));
+  }, scrollTop);
+  await assertControlsContained(page, {tolerancePx: options.tolerancePx});
 }
 
 /**

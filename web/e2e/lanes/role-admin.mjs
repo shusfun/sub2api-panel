@@ -1,9 +1,29 @@
 import {DEFAULT_BASE_URL, VIEWPORTS} from "../core/browser-pool.mjs";
 import {runChaosSequence} from "../core/chaos-runner.mjs";
-import {humanClick, verifyTabReloadPersistence} from "../core/human.mjs";
-import {assertPageInvariants, checkCleanSaveBar, checkHorizontalOverflow} from "../core/invariants.mjs";
+import {
+  assertBackNavigationNoReload,
+  humanClick,
+  humanFill,
+  humanModelSelect,
+  verifyTabReloadPersistence,
+} from "../core/human.mjs";
+import {
+  assertPageInvariants,
+  assertPopoverOnTop,
+  checkCleanSaveBar,
+  checkHorizontalOverflow,
+} from "../core/invariants.mjs";
 import {computeExpectedCostUSD, computeNetProfitSummary, computeRunwayHours} from "../core/shadow-ledger.mjs";
-import {assert, captureApiResponse, checkNoTextOverlap, gotoRoute, visitAndAssert, waitForPageReady} from "./_helpers.mjs";
+import {
+  assert,
+  captureApiResponse,
+  checkNoTextOverlap,
+  gotoRoute,
+  humanSelect,
+  scrollDialogAndAssert,
+  visitAndAssert,
+  waitForPageReady,
+} from "./_helpers.mjs";
 
 function verifyProfitAccounting(summary) {
   assert(summary && typeof summary === "object", "Expected profit summary object");
@@ -116,6 +136,16 @@ export async function runAdminLane(pool, options = {}) {
       assert(patrolAdminCapture.status === 200, `Expected /api/patrol 200, got ${patrolAdminCapture.status}`);
       await page.getByRole("button", {name: /新增巡检计划/}).waitFor({state: "visible", timeout: 10_000});
 
+      await humanClick(page.getByRole("button", {name: /新增巡检计划/}));
+      const patrolDialog = page.locator('.overlay[role="dialog"]').filter({hasText: "新增智能巡检计划"}).first();
+      await patrolDialog.waitFor({state: "visible", timeout: 10_000});
+      await assertPageInvariants(page, state, {pathname: "/channels/status"});
+      await scrollDialogAndAssert(page, patrolDialog, {scrollTop: 200});
+      await humanModelSelect(patrolDialog.locator(".weir-model-trigger").first(), "gemini-2.5-pro", {vendorTab: /Gemini/});
+      await humanSelect(patrolDialog.locator(".field", {hasText: "推理强度"}).locator('[data-slot="select"]').first(), "中");
+      await humanClick(patrolDialog.getByRole("button", {name: "取消"}));
+      await patrolDialog.waitFor({state: "hidden", timeout: 10_000});
+
       const historyExpandBtn = page.getByRole("button", {name: /历史回答/}).first();
       await historyExpandBtn.waitFor({state: "visible", timeout: 10_000});
       await humanClick(historyExpandBtn);
@@ -208,7 +238,14 @@ export async function runAdminLane(pool, options = {}) {
       await page.keyboard.press("Escape");
       await bellPopup.waitFor({state: "hidden", timeout: 10_000});
 
-      await gotoRoute(page, baseUrl, "/admin/accounts/5", {waitForSelector: '[role="tablist"][aria-label="账号详情分页"]'});
+      const accountSearchInput = page.locator('input[aria-label="搜索上游账号"]');
+      await humanFill(accountSearchInput, "Demo");
+      await page.waitForURL(/[?&]search=Demo/, {timeout: 10_000});
+      const demoAccountRow = accountsTable.locator("tbody tr", {hasText: "Demo upstream"}).first();
+      await demoAccountRow.waitFor({state: "visible", timeout: 10_000});
+      await humanClick(demoAccountRow.locator("td:not(.swift-select-col)").first());
+      await page.waitForURL(/\/admin\/accounts\/5/, {timeout: 10_000});
+      await page.locator('[role="tablist"][aria-label="账号详情分页"]').waitFor({state: "visible", timeout: 10_000});
       await page.locator(".weir-detail-header", {hasText: "Demo upstream"}).waitFor({state: "visible", timeout: 10_000});
       await page.getByText("模型漂移对比").waitFor({state: "visible", timeout: 10_000});
       await page.getByText("上游与本地对照").waitFor({state: "visible", timeout: 10_000});
@@ -244,6 +281,27 @@ export async function runAdminLane(pool, options = {}) {
           `Expected .workspace-content-grid scrollTop > 0 when scrollHeight (${contentGridScroll.scrollHeight}) > clientHeight (${contentGridScroll.clientHeight})`,
         );
       }
+      await assertPageInvariants(page, state, {pathname: "/admin/accounts/5"});
+
+      // Verify SPA back navigation hits in-memory SWR cache with zero skeleton flash before hard-reload tab checks
+      await assertBackNavigationNoReload(page, {
+        backTrigger: page.getByRole("button", {name: "返回上游账号"}),
+        listApiPattern: "**/api/admin/accounts*",
+        readySelector: 'table[aria-label="上游账号"] tbody tr',
+        expectedQuerySubstr: "search=Demo",
+        slowMs: 700,
+      });
+      await accountSearchInput.waitFor({state: "visible", timeout: 10_000});
+      const restoredAccountSearch = await accountSearchInput.inputValue();
+      assert(
+        restoredAccountSearch === "Demo",
+        `Expected account search input to retain "Demo" after back navigation, got "${restoredAccountSearch}"`,
+      );
+      await accountsTable.locator("tbody tr", {hasText: "Demo upstream"}).first().waitFor({state: "visible", timeout: 10_000});
+
+      // Re-enter detail via row click and verify hard-reload tab URL persistence
+      await humanClick(accountsTable.locator("tbody tr", {hasText: "Demo upstream"}).first().locator("td:not(.swift-select-col)").first());
+      await page.waitForURL(/\/admin\/accounts\/5/, {timeout: 10_000});
       await verifyTabReloadPersistence(page, "并发与防封", {expectedUrlPattern: /[?&]tab=guard/});
       await verifyTabReloadPersistence(page, "基础与接入", {expectedUrlPattern: /[?&]tab=config/});
       await assertPageInvariants(page, state, {pathname: "/admin/accounts/5"});
@@ -263,8 +321,35 @@ export async function runAdminLane(pool, options = {}) {
       await assertPageInvariants(page, state, {pathname: "/admin/groups"});
       await page.setViewportSize(VIEWPORTS.desktop);
 
-      await gotoRoute(page, baseUrl, "/admin/groups/8", {waitForSelector: '[role="tablist"][aria-label="分组详情分页"]'});
+      const groupsTable = page.locator('table[aria-label="调度分组"]');
+      await humanFill(page.locator('input[aria-label="搜索分组"]'), "Example");
+      await page.waitForURL(/[?&]search=Example/, {timeout: 10_000});
+      const exampleGroupRow = groupsTable.locator("tbody tr", {hasText: "Example"}).first();
+      await exampleGroupRow.waitFor({state: "visible", timeout: 10_000});
+      await humanClick(exampleGroupRow.locator("td").first());
+      await page.waitForURL(/\/admin\/groups\/8/, {timeout: 10_000});
+      await page.locator('[role="tablist"][aria-label="分组详情分页"]').waitFor({state: "visible", timeout: 10_000});
       await page.locator(".weir-detail-header h2", {hasText: "Example"}).waitFor({state: "visible", timeout: 10_000});
+      await humanClick(page.getByRole("tab", {name: "白名单与模型定价"}));
+      await page.waitForURL(/[?&]tab=models/, {timeout: 10_000});
+      const groupModelTrigger = page.locator(".weir-model-trigger:visible").first();
+      await groupModelTrigger.waitFor({state: "visible", timeout: 10_000});
+      await humanClick(groupModelTrigger);
+      const groupModelPopover = page.locator(".weir-model-popover").last();
+      await groupModelPopover.waitFor({state: "visible", timeout: 10_000});
+      await assertPopoverOnTop(page, groupModelPopover);
+      await page.keyboard.press("Escape");
+      await groupModelPopover.waitFor({state: "hidden", timeout: 10_000});
+      await assertPageInvariants(page, state, {pathname: "/admin/groups/8"});
+      await assertBackNavigationNoReload(page, {
+        backTrigger: page.getByRole("button", {name: "返回分组列表"}),
+        listApiPattern: "**/api/admin/groups*",
+        readySelector: 'table[aria-label="调度分组"] tbody tr',
+        expectedQuerySubstr: "search=Example",
+        slowMs: 700,
+      });
+      await humanClick(groupsTable.locator("tbody tr", {hasText: "Example"}).first().locator("td").first());
+      await page.waitForURL(/\/admin\/groups\/8/, {timeout: 10_000});
       await verifyTabReloadPersistence(page, "白名单与模型定价", {expectedUrlPattern: /[?&]tab=models/});
       await assertPageInvariants(page, state, {pathname: "/admin/groups/8"});
 
@@ -277,10 +362,37 @@ export async function runAdminLane(pool, options = {}) {
       assert(/\d+/.test(usersMetricText), `Expected numeric user total on /admin/users, got: ${usersMetricText}`);
       await assertPageInvariants(page, state, {pathname: "/admin/users"});
 
-      await gotoRoute(page, baseUrl, "/admin/users/2", {waitForSelector: '[role="tablist"][aria-label="用户详情分页"]'});
+      const usersTable = page.locator('table[aria-label="用户列表"]');
+      const demoUserRow = usersTable.locator("tbody tr", {hasText: "user@example.test"}).first();
+      await demoUserRow.waitFor({state: "visible", timeout: 10_000});
+      await humanClick(demoUserRow.locator("td:not(.swift-select-col)").first());
+      await page.waitForURL(/\/admin\/users\/2/, {timeout: 10_000});
+      await page.locator('[role="tablist"][aria-label="用户详情分页"]').waitFor({state: "visible", timeout: 10_000});
       await page.locator(".weir-detail-header", {hasText: "user@example.test"}).waitFor({state: "visible", timeout: 10_000});
-      await verifyTabReloadPersistence(page, "属性与发码授权", {expectedUrlPattern: /[?&]tab=extras/});
       assert((await page.locator(".weir-savebar").count()) <= 1, "Expected at most one .weir-savebar on /admin/users/2");
+      await assertPageInvariants(page, state, {pathname: "/admin/users/2", expectCleanForm: true});
+      await assertBackNavigationNoReload(page, {
+        backTrigger: page.getByRole("button", {name: "返回用户列表"}),
+        listApiPattern: "**/api/admin/users*",
+        readySelector: 'table[aria-label="用户列表"] tbody tr',
+        slowMs: 700,
+      });
+
+      const demoUserRowAgain = usersTable.locator("tbody tr", {hasText: "user@example.test"}).first();
+      await demoUserRowAgain.waitFor({state: "visible", timeout: 10_000});
+      await humanClick(demoUserRowAgain.locator("td:not(.swift-select-col)").first());
+      await page.waitForURL(/\/admin\/users\/2/, {timeout: 10_000});
+      await page.locator(".weir-detail-header", {hasText: "user@example.test"}).waitFor({state: "visible", timeout: 10_000});
+      await assertBackNavigationNoReload(page, {
+        useBrowserBack: true,
+        listApiPattern: "**/api/admin/users*",
+        readySelector: 'table[aria-label="用户列表"] tbody tr',
+        slowMs: 700,
+      });
+
+      await humanClick(usersTable.locator("tbody tr", {hasText: "user@example.test"}).first().locator("td:not(.swift-select-col)").first());
+      await page.waitForURL(/\/admin\/users\/2/, {timeout: 10_000});
+      await verifyTabReloadPersistence(page, "属性与发码授权", {expectedUrlPattern: /[?&]tab=extras/});
       await assertPageInvariants(page, state, {pathname: "/admin/users/2", expectCleanForm: true});
 
       // 7. /admin/subscriptions (real group names)
@@ -395,6 +507,12 @@ export async function runAdminLane(pool, options = {}) {
         "/admin/settings",
       ];
 
+      const safeDialogTriggers = new Map([
+        ["/channels/status", /新增巡检计划/],
+        ["/admin/groups", /新建分组/],
+        ["/admin/users", /创建用户/],
+      ]);
+
       await runChaosSequence({
         name: "admin-console-chaos",
         seed,
@@ -410,6 +528,20 @@ export async function runAdminLane(pool, options = {}) {
           if (rng.bool(0.5) && (await refreshBtn.isVisible().catch(() => false)) && (await refreshBtn.isEnabled().catch(() => false))) {
             await humanClick(refreshBtn);
             await waitForPageReady(page);
+          }
+
+          const dialogBtnPattern = safeDialogTriggers.get(route);
+          if (dialogBtnPattern && rng.bool(0.6)) {
+            const openDialogBtn = page.getByRole("button", {name: dialogBtnPattern}).first();
+            if ((await openDialogBtn.isVisible().catch(() => false)) && (await openDialogBtn.isEnabled().catch(() => false))) {
+              await humanClick(openDialogBtn);
+              const dialog = page.locator('.overlay[role="dialog"]').last();
+              await dialog.waitFor({state: "visible", timeout: 10_000});
+              await scrollDialogAndAssert(page, dialog);
+              await assertPageInvariants(page, state, {pathname: route});
+              await page.keyboard.press("Escape");
+              await dialog.waitFor({state: "hidden", timeout: 10_000});
+            }
           }
 
           await assertPageInvariants(page, state, {

@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {account, accountBalance, accountQuota, accountStatsSummary, empty} from "@/schemas";
 import {compactTokens, count, currencyMoney, percent, relativeUntil, smartMoney} from "@/lib/format";
 import {useModelCatalog} from "@/lib/model-catalog";
-import {useAction, useResource} from "@/lib/requests";
+import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Button,
@@ -71,8 +71,19 @@ export function AccountDetailWorkspace({id, queryString}: {id: number; queryStri
       activeTab={activeTab}
       onSelectTab={selectTab}
       onBack={back}
-      onChanged={() => revise(n => n + 1)}
-      onDeleted={back}
+      onChanged={() => {
+        invalidateResourceCache("/admin/accounts");
+        invalidateResourceCache("admin-overview");
+        revise(n => n + 1);
+      }}
+      onDeleted={() => {
+        invalidateResourceCache("/admin/accounts");
+        invalidateResourceCache(`acc-detail-${id}`);
+        invalidateResourceCache(`acc-quota-${id}-`);
+        invalidateResourceCache(`acc-stats-${id}-`);
+        invalidateResourceCache("admin-overview");
+        back();
+      }}
     />
   );
 }

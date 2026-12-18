@@ -1,3 +1,5 @@
+import {assertPopoverOnTop} from "./invariants.mjs";
+
 const DEFAULT_TIMEOUT_MS = 10_000;
 
 /**
@@ -242,6 +244,155 @@ export async function pressEscapeAndCheckFocus(page, restoreLocator = null, opti
     if (!isFocused) {
       throw new Error("pressEscapeAndCheckFocus: focus was not restored to the expected element after Escape");
     }
+  }
+}
+
+/**
+ * Open a ModelSelect popover, assert it renders on top and hit-testable, optionally filter by vendor/search, and select option(s).
+ * @param {import("playwright-core").Locator} triggerLocator
+ * @param {string | RegExp} optionMatcher
+ * @param {{ search?: string, vendorTab?: string | RegExp, multi?: boolean, closeAfter?: boolean, timeout?: number }} [options]
+ */
+export async function humanModelSelect(triggerLocator, optionMatcher, options = {}) {
+  const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
+  const page = triggerLocator.page();
+  await humanClick(triggerLocator, {timeout});
+  const popover = page.locator(".weir-model-popover").last();
+  await popover.waitFor({state: "visible", timeout});
+  await assertPopoverOnTop(page, popover, {timeout});
+
+  if (options.vendorTab) {
+    const tab = popover.locator('.weir-model-vendors [role="tab"]').filter({hasText: options.vendorTab}).first();
+    await humanClick(tab, {timeout});
+  }
+  if (options.search) {
+    await humanFill(popover.locator(".weir-model-search-input"), options.search, {blur: false, timeout});
+  }
+
+  const opt = popover.locator('[role="option"]').filter({hasText: optionMatcher}).first();
+  await opt.scrollIntoViewIfNeeded({timeout});
+  await humanClick(opt, {timeout});
+
+  if (options.multi) {
+    if (options.closeAfter !== false) {
+      await humanClick(popover.getByRole("button", {name: "完成"}), {timeout});
+      await popover.waitFor({state: "hidden", timeout});
+    }
+  } else {
+    await popover.waitFor({state: "hidden", timeout});
+    if (typeof optionMatcher === "string") {
+      const triggerText = await triggerLocator.innerText({timeout});
+      if (!triggerText.includes(optionMatcher)) {
+        throw new Error(`humanModelSelect: expected trigger text to include ${JSON.stringify(optionMatcher)}, got ${JSON.stringify(triggerText)}`);
+      }
+    }
+  }
+}
+
+/**
+ * Navigate back from a detail page under a delayed list API and assert instant render without skeleton reload or lost query params.
+ * @param {import("playwright-core").Page} page
+ * @param {{
+ *   backTrigger?: import("playwright-core").Locator,
+ *   useBrowserBack?: boolean,
+ *   listApiPattern: string | RegExp | ((url: URL) => boolean),
+ *   readySelector: string,
+ *   expectedQuerySubstr?: string | RegExp,
+ *   slowMs?: number,
+ *   timeout?: number,
+ * }} options
+ */
+export async function assertBackNavigationNoReload(page, options) {
+  const slowMs = options?.slowMs ?? 700;
+  const timeout = options?.timeout ?? 15_000;
+  if (!options?.listApiPattern) {
+    throw new Error("assertBackNavigationNoReload: options.listApiPattern is required");
+  }
+  if (!options?.readySelector) {
+    throw new Error("assertBackNavigationNoReload: options.readySelector is required");
+  }
+  if (!options.useBrowserBack && !options.backTrigger) {
+    throw new Error("assertBackNavigationNoReload: provide either backTrigger or useBrowserBack: true");
+  }
+
+  await page.evaluate(() => {
+    const skeletonSelector = ".obs-table-skeleton, .obs-page-skeleton, .obs-cards-skeleton";
+    window.__e2eBackSkeletonHits = [];
+    if (window.__e2eBackSkeletonObserver) {
+      window.__e2eBackSkeletonObserver.disconnect();
+    }
+
+    const recordIfVisibleSkeleton = el => {
+      if (!(el instanceof Element)) return;
+      const candidates = el.matches(skeletonSelector) ? [el] : [...el.querySelectorAll(skeletonSelector)];
+      for (const node of candidates) {
+        const style = window.getComputedStyle(node);
+        const rect = node.getBoundingClientRect();
+        const visible = style.display !== "none" && style.visibility !== "hidden" && rect.width > 0 && rect.height > 0;
+        if (!visible) continue;
+        const rawCls = typeof node.className === "string" ? node.className : (node.getAttribute("class") || "");
+        window.__e2eBackSkeletonHits.push({
+          cls: rawCls.trim().split(/\s+/).slice(0, 3).join("."),
+          text: (node.textContent || "").trim().slice(0, 60),
+          at: Math.round(performance.now()),
+        });
+      }
+    };
+
+    const observer = new MutationObserver(mutations => {
+      for (const mutation of mutations) {
+        if (mutation.type === "childList") {
+          for (const added of mutation.addedNodes) {
+            recordIfVisibleSkeleton(added);
+          }
+        } else if (mutation.type === "attributes" && mutation.target) {
+          recordIfVisibleSkeleton(mutation.target);
+        }
+      }
+    });
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["class", "style", "hidden"],
+    });
+    window.__e2eBackSkeletonObserver = observer;
+  });
+
+  try {
+    await withSlowNetwork(page, options.listApiPattern, slowMs, async () => {
+      if (options.useBrowserBack) {
+        await page.goBack({waitUntil: "domcontentloaded", timeout});
+      } else {
+        await humanClick(options.backTrigger, {timeout});
+      }
+
+      const fastTimeout = Math.max(200, Math.min(450, slowMs - 150));
+      await page.locator(options.readySelector).first().waitFor({state: "visible", timeout: fastTimeout});
+
+      const skeletonHits = await page.evaluate(() => Array.isArray(window.__e2eBackSkeletonHits) ? window.__e2eBackSkeletonHits : []);
+      if (skeletonHits.length > 0) {
+        throw new Error(`assertBackNavigationNoReload: skeleton flashed during back navigation: ${JSON.stringify(skeletonHits)}`);
+      }
+
+      if (options.expectedQuerySubstr !== undefined) {
+        const currentUrl = page.url();
+        const expected = options.expectedQuerySubstr;
+        const matched = expected instanceof RegExp ? expected.test(currentUrl) : currentUrl.includes(String(expected));
+        if (!matched) {
+          throw new Error(`assertBackNavigationNoReload: URL ${JSON.stringify(currentUrl)} did not match expected ${String(expected)}`);
+        }
+      }
+    });
+  } finally {
+    await page.evaluate(() => {
+      if (window.__e2eBackSkeletonObserver) {
+        window.__e2eBackSkeletonObserver.disconnect();
+        delete window.__e2eBackSkeletonObserver;
+      }
+      delete window.__e2eBackSkeletonHits;
+    }).catch(() => {});
+    await page.waitForLoadState("networkidle", {timeout: 5_000}).catch(() => {});
   }
 }
 

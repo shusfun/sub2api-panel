@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {SlidersHorizontal, UserPlus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
@@ -23,11 +23,11 @@ export type SubRow = z.infer<typeof adminSubscriptionRow>;
 
 export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {queryString?: string; affiliateEnabled?: boolean}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
-  const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("");
-  const [role, setRole] = useState("");
-  const [groupID, setGroupID] = useState("");
-  const [sort, setSort] = useState("");
+  const [search, setSearch] = useState(() => initial.get("search") ?? "");
+  const [status, setStatus] = useState(() => initial.get("status") ?? "");
+  const [role, setRole] = useState(() => initial.get("role") ?? "");
+  const [groupID, setGroupID] = useState(() => initial.get("group") ?? "");
+  const [sort, setSort] = useState(() => initial.get("sort") ?? "");
   const [revision, revise] = useState(0);
 
   const groupCatalog = useGroups({}, true);
@@ -43,6 +43,41 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
   const batchAction = useAction();
+
+  useEffect(() => {
+    if (standaloneID > 0) return;
+    const params = new URLSearchParams(queryString);
+    setSearch(params.get("search") ?? "");
+    setStatus(params.get("status") ?? "");
+    setRole(params.get("role") ?? "");
+    setGroupID(params.get("group") ?? "");
+    setSort(params.get("sort") ?? "");
+  }, [queryString, standaloneID]);
+
+  function updateUserQuery(update: Record<string, string>) {
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    delete params.inspect;
+    delete params.tab;
+    const next = {...params, ...update};
+    if (!("search" in update)) next.search = search.trim();
+    navigateTo("users", next, true);
+  }
+
+  useEffect(() => {
+    if (standaloneID > 0) return;
+    if (search.trim() !== debouncedSearch) return;
+    const urlSearch = new URLSearchParams(location.search).get("search") ?? "";
+    if (urlSearch !== debouncedSearch) {
+      updateUserQuery({search: debouncedSearch});
+    }
+  }, [debouncedSearch, search, standaloneID]);
+
+  const backToList = () => {
+    const p = Object.fromEntries(new URLSearchParams(location.search));
+    delete p.inspect;
+    delete p.tab;
+    navigateTo("users", p);
+  };
 
   const userListPath = useMemo(() => {
     const p = new URLSearchParams();
@@ -65,7 +100,7 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
         userID={standaloneID}
         initialTab={initial.get("tab") ?? undefined}
         affiliateEnabled={affiliateEnabled}
-        onBack={() => navigateTo("users")}
+        onBack={backToList}
       />
     );
   }
@@ -114,10 +149,10 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
   ];
 
   const chips: FilterChip[] = [];
-  if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => setSearch("")});
-  if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => setStatus("")});
-  if (role) chips.push({id: "role", label: "角色", value: role === "admin" ? "管理员" : "普通用户", onRemove: () => setRole("")});
-  if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => setGroupID("")});
+  if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => { setSearch(""); updateUserQuery({search: ""}); }});
+  if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => updateUserQuery({status: ""})});
+  if (role) chips.push({id: "role", label: "角色", value: role === "admin" ? "管理员" : "普通用户", onRemove: () => updateUserQuery({role: ""})});
+  if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => updateUserQuery({group: ""})});
 
   const filtered = Boolean(debouncedSearch || status || role || groupID);
 
@@ -141,17 +176,17 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
                 {value: "active", label: "正常", tone: "ok"},
                 {value: "disabled", label: "已停用", tone: "bad"},
               ]}
-              onChange={setStatus}
+              onChange={next => updateUserQuery({status: next})}
             />
             <FilterSlot>
-              <Select value={role} aria-label="按角色筛选" onChange={e => setRole(e.target.value)}>
+              <Select value={role} aria-label="按角色筛选" onChange={e => updateUserQuery({role: e.target.value})}>
                 <option value="">全部角色</option>
                 <option value="user">普通用户</option>
                 <option value="admin">管理员</option>
               </Select>
             </FilterSlot>
             <FilterSlot>
-              <Select value={sort} aria-label="排序方式" onChange={e => setSort(e.target.value)}>
+              <Select value={sort} aria-label="排序方式" onChange={e => updateUserQuery({sort: e.target.value})}>
                 <option value="">默认排序</option>
                 <option value="balance:desc">余额降序</option>
                 <option value="balance:asc">余额升序</option>
@@ -159,14 +194,14 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
                 <option value="created_at:desc">最新注册</option>
               </Select>
             </FilterSlot>
-            <FilterSlot><GroupSelect value={groupID} placeholder="按 Key 绑定分组" onChange={setGroupID} /></FilterSlot>
+            <FilterSlot><GroupSelect value={groupID} placeholder="按 Key 绑定分组" onChange={next => updateUserQuery({group: next})} /></FilterSlot>
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新用户" onClick={refresh} />
               <Button variant="outline" onClick={() => setAttrSchemaOpen(true)}><SlidersHorizontal aria-hidden />属性字段</Button>
               <Button onClick={() => setCreateUserOpen(true)}><UserPlus aria-hidden />创建用户</Button>
             </div>
           </div>
-          <FilterChips chips={chips} onReset={() => { setSearch(""); setStatus(""); setRole(""); setGroupID(""); setSort(""); }} />
+          <FilterChips chips={chips} onReset={() => { setSearch(""); updateUserQuery({search: "", status: "", role: "", group: "", sort: ""}); }} />
           <ErrorLine value={batchAction.error} />
         </FilterBar>
 
@@ -211,7 +246,11 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
             label="用户列表"
             revision={revision}
             onTotalLoaded={setUserTotal}
-            onRowClick={row => navigateTo("users", {inspect: row.id})}
+            onRowClick={row => {
+              const p = Object.fromEntries(new URLSearchParams(location.search));
+              delete p.tab;
+              navigateTo("users", {...p, inspect: row.id});
+            }}
             selection={{selected: selectedUsers, onChange: setSelectedUsers}}
             empty={
               <EmptyState
@@ -227,7 +266,13 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
         open={createUserOpen}
         revision={revision}
         onClose={() => setCreateUserOpen(false)}
-        onCreated={u => { setCreateUserOpen(false); refresh(); navigateTo("users", {inspect: u.id}); }}
+        onCreated={u => {
+          setCreateUserOpen(false);
+          refresh();
+          const p = Object.fromEntries(new URLSearchParams(location.search));
+          delete p.tab;
+          navigateTo("users", {...p, inspect: u.id});
+        }}
       />
       <BatchUserLimitsDialog
         open={batchLimitOpen}

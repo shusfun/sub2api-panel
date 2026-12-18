@@ -18,6 +18,37 @@ const css = sources.filter(source => source.file.endsWith(".css"))
 const tokens = new Set();
 for (const source of css) source.ast.walkDecls(/^--(?:weir|panel)-/, declaration => tokens.add(declaration.prop));
 
+// 预扫描 src/ui/styles/*.css 中所有 .xxx-positioner 类名的数值 z-index（取最大声明值）
+const MIN_POSITIONER_Z_INDEX = 51;
+const POSITIONER_CLASS_RE = /^[a-zA-Z0-9_-]+-positioner$/;
+const SUBJECT_POSITIONER_RE = /\.([a-zA-Z0-9_-]+-positioner)(?![\w-])/g;
+const positionerZIndex = new Map();
+for (const source of css) {
+  if (!source.file.startsWith("src/ui/styles/")) continue;
+  source.ast.walkRules(rule => {
+    const matchedClasses = new Set();
+    for (const selector of rule.selectors) {
+      const subject = selector.trim().split(/[\s>+~]+/).pop() ?? "";
+      for (const match of subject.matchAll(SUBJECT_POSITIONER_RE)) {
+        matchedClasses.add(match[1]);
+      }
+    }
+    if (matchedClasses.size === 0) return;
+    rule.walkDecls("z-index", decl => {
+      if (decl.parent !== rule) return;
+      const value = decl.value.trim();
+      if (!/^-?\d+(?:\.\d+)?$/.test(value)) return;
+      const numeric = Number(value);
+      for (const cls of matchedClasses) {
+        const prev = positionerZIndex.get(cls);
+        if (prev === undefined || numeric > prev) {
+          positionerZIndex.set(cls, numeric);
+        }
+      }
+    });
+  });
+}
+
 const findings = [];
 function report(file, line, message) {
   findings.push(file + ":" + line + " " + message);
@@ -34,10 +65,19 @@ for (const {file, text} of sources) {
     report(file, 1, "禁止使用原生 <select>，请统一使用基于 Base UI 的自定义 Select 组件");
   }
 
-  // 检查 src/ui/ 严禁反向导入 features/ 或 app/
+  // 检查 src/ui/ 严禁反向导入 features/ 或 app/，并校验 *.Positioner 的 *-positioner 类名与 z-index
   if (file.startsWith("src/ui/") && /\.(tsx?)$/.test(file)) {
-    const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
-    const checkUiImport = node => {
+    const isUiTsx = file.endsWith(".tsx");
+    const ast = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, isUiTsx ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+    const collectClassTokens = (node, out) => {
+      if (ts.isStringLiteralLike(node) || ts.isTemplateLiteralToken(node)) {
+        for (const token of node.text.split(/\s+/)) {
+          if (token) out.push(token);
+        }
+      }
+      ts.forEachChild(node, child => collectClassTokens(child, out));
+    };
+    const checkUiNode = node => {
       if ((ts.isImportDeclaration(node) || ts.isExportDeclaration(node)) && node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)) {
         const spec = node.moduleSpecifier.text;
         if (/^@\/(?:features|app)(?:\/|$)/.test(spec) || /(?:^|\/)(?:features|app)(?:\/|$)/.test(spec)) {
@@ -45,9 +85,35 @@ for (const {file, text} of sources) {
           report(file, line, `src/ui/ 禁止反向导入 ${spec}`);
         }
       }
-      ts.forEachChild(node, checkUiImport);
+      if (isUiTsx && (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))) {
+        const tag = node.tagName.getText(ast);
+        if (tag.endsWith(".Positioner")) {
+          const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+          const classAttr = node.attributes.properties.find(
+            prop => ts.isJsxAttribute(prop) && prop.name.getText(ast) === "className",
+          );
+          const classTokens = [];
+          if (classAttr?.initializer) {
+            collectClassTokens(classAttr.initializer, classTokens);
+          }
+          const positionerClasses = [...new Set(classTokens.filter(cls => POSITIONER_CLASS_RE.test(cls)))];
+          if (positionerClasses.length === 0) {
+            report(file, line, `<${tag}> 的 className 必须包含至少一个已在 src/ui/styles/*.css 定义且 z-index > ${MIN_POSITIONER_Z_INDEX} 的 *-positioner 类名`);
+          } else {
+            for (const cls of positionerClasses) {
+              const zIndex = positionerZIndex.get(cls);
+              if (zIndex === undefined) {
+                report(file, line, `<${tag}> 使用的 .${cls} 未在 src/ui/styles/*.css 中定义或未显式声明数值 z-index`);
+              } else if (zIndex <= MIN_POSITIONER_Z_INDEX) {
+                report(file, line, `<${tag}> 使用的 .${cls} 的 z-index=${zIndex} 必须严格大于 ${MIN_POSITIONER_Z_INDEX}（高于 .overlay）`);
+              }
+            }
+          }
+        }
+      }
+      ts.forEachChild(node, checkUiNode);
     };
-    checkUiImport(ast);
+    checkUiNode(ast);
   }
 
   // 检查 src/features/ 下单个 .tsx 文件行数 <= 600

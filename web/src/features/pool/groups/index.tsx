@@ -1,10 +1,10 @@
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {ArrowDown, ArrowUp, Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
 import {count, smartMoney, statusLabel} from "@/lib/format";
-import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {invalidateResourceCache, useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Badge,
@@ -42,8 +42,9 @@ function healthBadge(row: GroupRow) {
 }
 
 export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
-  const [platform, setPlatform] = useState("");
-  const [search, setSearch] = useState("");
+  const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
+  const [platform, setPlatform] = useState(() => initial.get("platform") ?? "");
+  const [search, setSearch] = useState(() => initial.get("search") ?? "");
   const [revision, revise] = useState(0);
   const [groupRows, setGroupRows] = useState<GroupRow[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
@@ -53,9 +54,41 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
   const reorderOp = useAction();
 
   const inspectGroupFromURL = useMemo(() => {
-    const id = Number(new URLSearchParams(queryString).get("inspect") ?? 0);
+    const id = Number(initial.get("inspect") ?? 0);
     return id > 0 ? id : 0;
-  }, [queryString]);
+  }, [initial]);
+
+  useEffect(() => {
+    if (inspectGroupFromURL > 0) return;
+    const params = new URLSearchParams(queryString);
+    setPlatform(params.get("platform") ?? "");
+    setSearch(params.get("search") ?? "");
+  }, [queryString, inspectGroupFromURL]);
+
+  function updateGroupQuery(update: Record<string, string>) {
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    delete params.inspect;
+    delete params.tab;
+    const next = {...params, ...update};
+    if (!("search" in update)) next.search = search.trim();
+    navigateTo("groups", next, true);
+  }
+
+  useEffect(() => {
+    if (inspectGroupFromURL > 0) return;
+    if (search.trim() !== debouncedSearch) return;
+    const urlSearch = new URLSearchParams(location.search).get("search") ?? "";
+    if (urlSearch !== debouncedSearch) {
+      updateGroupQuery({search: debouncedSearch});
+    }
+  }, [debouncedSearch, search, inspectGroupFromURL]);
+
+  const backToList = () => {
+    const p = Object.fromEntries(new URLSearchParams(location.search));
+    delete p.inspect;
+    delete p.tab;
+    navigateTo("groups", p);
+  };
 
   const allGroups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "group-names", true, revision);
   const groupNameByID = useMemo(() => new Map((allGroups?.value ?? []).map(g => [g.id, g.name])), [allGroups?.value]);
@@ -72,6 +105,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         updates: next.map((g, i) => ({id: g.id, sort_order: i + 1})),
       });
       toast("分组排序已更新");
+      invalidateResourceCache("/admin/groups");
       refresh();
     });
   }
@@ -91,9 +125,16 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         id={inspectGroupFromURL}
         queryString={queryString}
         revision={revision}
-        onBack={() => navigateTo("groups")}
-        onChanged={refresh}
-        onDeleted={() => { navigateTo("groups"); refresh(); }}
+        onBack={backToList}
+        onChanged={() => {
+          invalidateResourceCache("/admin/groups");
+          refresh();
+        }}
+        onDeleted={() => {
+          invalidateResourceCache("/admin/groups");
+          backToList();
+          refresh();
+        }}
       />
     );
   }
@@ -191,7 +232,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         <FilterBar sticky>
           <div className="obs-filter-row">
             <SearchInput value={search} onChange={setSearch} placeholder="搜索名称" ariaLabel="搜索分组" />
-            <FilterSlot><PlatformSelect value={platform} includeComposite onChange={setPlatform} /></FilterSlot>
+            <FilterSlot><PlatformSelect value={platform} includeComposite onChange={next => updateGroupQuery({platform: next})} /></FilterSlot>
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新" onClick={refresh} />
               <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>
@@ -208,7 +249,11 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
             rowID={row => row.id}
             label="调度分组"
             revision={revision}
-            onRowClick={row => navigateTo("groups", {inspect: row.id})}
+            onRowClick={row => {
+              const p = Object.fromEntries(new URLSearchParams(location.search));
+              delete p.tab;
+              navigateTo("groups", {...p, inspect: row.id});
+            }}
             onItemsLoaded={setGroupRows}
             empty={<EmptyState title="还没有调度分组" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>} />}
           />
@@ -219,7 +264,14 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         open={createOpen}
         revision={revision}
         onClose={() => setCreateOpen(false)}
-        onCreated={grp => { setCreateOpen(false); refresh(); navigateTo("groups", {inspect: grp.id}); }}
+        onCreated={grp => {
+          setCreateOpen(false);
+          invalidateResourceCache("/admin/groups");
+          refresh();
+          const p = Object.fromEntries(new URLSearchParams(location.search));
+          delete p.tab;
+          navigateTo("groups", {...p, inspect: grp.id});
+        }}
       />
     </>
   );

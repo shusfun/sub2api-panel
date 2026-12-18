@@ -6,7 +6,7 @@ import {
   ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, Wallet,
 } from "lucide-react";
 import {api, clearBrowserKey} from "@/lib/http";
-import {useAction, useResource} from "@/lib/requests";
+import {clearResourceCache, useAction, useResource} from "@/lib/requests";
 import {adminOverview, customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
 import {buildHref, customPageSlug, navigatePath, useRoute, type WorkspaceID} from "./route";
 import {
@@ -368,6 +368,7 @@ export function Workspace({
                   onLogout={() => void action.run(async () => {
                     await api("/session/logout", empty, "POST");
                     await clearBrowserKey();
+                    clearResourceCache();
                     navigatePath("/", true);
                     logout();
                   })}

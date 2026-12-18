@@ -8,6 +8,14 @@ const E2E_DIR = path.join(WEB_ROOT, "e2e");
 
 const EVALUATE_METHODS = new Set(["evaluate", "evaluateAll", "evaluateHandle", "$eval", "$$eval"]);
 const ALLOW_WAIT_COMMENT_RE = /\/\/\s*e2e-allow-wait:\s*\S+/;
+const REQUIRED_LANE_CALLS = [
+  "humanModelSelect",
+  "humanSelect",
+  "scrollDialogAndAssert",
+  "assertBackNavigationNoReload",
+];
+const laneCalls = new Set();
+let withSlowNetworkCallCount = 0;
 
 const findings = [];
 
@@ -62,6 +70,7 @@ function inspectFile(absPath, relFile) {
   const text = readFileSync(absPath, "utf8");
   const ast = ts.createSourceFile(relFile, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS);
   const allowedWaitLines = collectAllowedWaitLines(text, ast);
+  const isLaneFile = /^e2e\/lanes\/[^/]+\.mjs$/.test(relFile) && relFile !== "e2e/lanes/_helpers.mjs";
 
   function scanEvaluateBody(node) {
     if (ts.isCallExpression(node)) {
@@ -98,6 +107,12 @@ function inspectFile(absPath, relFile) {
 
     if (ts.isCallExpression(node)) {
       const calleeName = getPropertyName(node.expression);
+      if (isLaneFile && calleeName && REQUIRED_LANE_CALLS.includes(calleeName)) {
+        laneCalls.add(calleeName);
+      }
+      if (calleeName === "withSlowNetwork") {
+        withSlowNetworkCallCount += 1;
+      }
       if (calleeName === "dispatchEvent") {
         report(relFile, getLine(ast, node.getStart(ast)), "禁止调用 dispatchEvent( 伪造交互");
       }
@@ -132,6 +147,15 @@ const files = readdirSync(E2E_DIR, {recursive: true})
 
 for (const rel of files) {
   inspectFile(path.join(E2E_DIR, rel), `e2e/${rel}`);
+}
+
+for (const helperName of REQUIRED_LANE_CALLS) {
+  if (!laneCalls.has(helperName)) {
+    report("e2e/lanes", 1, `泳道文件集合缺少核心能力实际调用: ${helperName}()`);
+  }
+}
+if (withSlowNetworkCallCount < 1) {
+  report("e2e/lanes", 1, "e2e/core/human.mjs 中的 withSlowNetwork 在 e2e/ 内至少需要被实际调用 1 次（非仅定义）");
 }
 
 if (findings.length > 0) {

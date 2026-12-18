@@ -9,35 +9,122 @@ export type ResourceState<T> = {
   stale: boolean;
 };
 
+const MAX_CACHE_ENTRIES = 120;
+const CACHE_TTL_MS = 5 * 60_000;
+type CacheEntry = {value: unknown; updatedAt: number};
+const resourceCache = new Map<string, CacheEntry>();
+const clearListeners = new Set<() => void>();
+let cacheEpoch = 0;
+
+function readCache<T>(cacheKey: string): {hit: true; value: T} | {hit: false} {
+  const entry = resourceCache.get(cacheKey);
+  if (!entry) return {hit: false};
+  if (Date.now() - entry.updatedAt > CACHE_TTL_MS) {
+    resourceCache.delete(cacheKey);
+    return {hit: false};
+  }
+  return {hit: true, value: entry.value as T};
+}
+
+function writeCache<T>(cacheKey: string, value: T) {
+  resourceCache.delete(cacheKey);
+  resourceCache.set(cacheKey, {value, updatedAt: Date.now()});
+  while (resourceCache.size > MAX_CACHE_ENTRIES) {
+    const oldest = resourceCache.keys().next().value;
+    if (oldest === undefined) break;
+    resourceCache.delete(oldest);
+  }
+}
+
+export function onResourceCacheClear(listener: () => void): () => void {
+  clearListeners.add(listener);
+  return () => {
+    clearListeners.delete(listener);
+  };
+}
+
+export function clearResourceCache() {
+  cacheEpoch += 1;
+  resourceCache.clear();
+  clearListeners.forEach(listener => listener());
+}
+
+export function invalidateResourceCache(prefix?: string) {
+  if (!prefix) {
+    resourceCache.clear();
+    return;
+  }
+  for (const key of resourceCache.keys()) {
+    if (key === prefix || key.startsWith(prefix)) {
+      resourceCache.delete(key);
+    }
+  }
+}
+
 export function useResource<T>(load: () => Promise<T>, key: string | number, enabled = true, revision = 0): ResourceState<T> | undefined {
-  const token = `${key}::${revision}`;
-  const [result, setResult] = useState<{token: string; value?: T; error?: string; status?: number}>();
+  const cacheKey = String(key);
+  const token = `${cacheKey}::${revision}`;
+  const [result, setResult] = useState<{token: string; cacheKey: string; value?: T; error?: string; status?: number}>();
   useEffect(() => {
     if (!enabled) return;
     let active = true;
+    const epoch = cacheEpoch;
     load().then(
-      value => { if (active) setResult({token, value}); },
+      value => {
+        if (!active || epoch !== cacheEpoch) return;
+        writeCache(cacheKey, value);
+        setResult({token, cacheKey, value});
+      },
       error => {
-        if (active) {
-          setResult(previous => ({
+        if (!active || epoch !== cacheEpoch) return;
+        setResult(previous => {
+          const prevSameKey = previous?.cacheKey === cacheKey ? previous.value : undefined;
+          const cached = readCache<T>(cacheKey);
+          const fallbackValue = prevSameKey !== undefined ? prevSameKey : cached.hit ? cached.value : undefined;
+          if (fallbackValue === undefined) {
+            resourceCache.delete(cacheKey);
+          }
+          return {
             token,
-            value: previous?.value,
+            cacheKey,
+            value: fallbackValue,
             error: describeError(error),
             status: error instanceof ApiError ? error.status : undefined,
-          }));
-        }
+          };
+        });
       },
     );
     return () => { active = false; };
-  }, [token, enabled]);
+  }, [token, cacheKey, enabled]);
   if (!enabled) return undefined;
-  const current = result?.token === token;
+  if (result?.token === token) {
+    return {
+      value: result.value,
+      error: result.error,
+      status: result.status,
+      loading: false,
+      stale: false,
+    };
+  }
+  const cached = readCache<T>(cacheKey);
+  if (cached.hit) {
+    return {
+      value: cached.value,
+      loading: true,
+      stale: true,
+    };
+  }
+  if (result?.cacheKey === cacheKey && result.value !== undefined) {
+    return {
+      value: result.value,
+      loading: true,
+      stale: true,
+    };
+  }
   return {
-    value: result?.value,
-    error: current ? result?.error : undefined,
-    status: current ? result?.status : undefined,
-    loading: !current,
-    stale: !current && result?.value !== undefined,
+    value: undefined,
+    loading: true,
+    stale: false,
   };
 }
 

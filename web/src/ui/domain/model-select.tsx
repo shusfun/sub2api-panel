@@ -4,7 +4,7 @@ import {Check, ChevronsUpDown, Cpu, Plus, Search, X} from "lucide-react";
 import {cn} from "cn";
 import {Button} from "../primitives/button";
 import {useFieldControl} from "../patterns/field";
-import {selectTriggerClass, type SelectOption} from "../patterns/combobox";
+import {type SelectOption} from "../patterns/combobox";
 import {PlatformMark, platformLabel} from "./entity";
 
 const MODEL_POPOVER_OFFSET = 5;
@@ -199,7 +199,7 @@ function GroupedModelPopover({
       <Popover.Trigger
         type="button"
         {...attributes}
-        className={cn(selectTriggerClass, "weir-model-trigger", open && "is-open")}
+        className={cn("weir-input weir-field-control weir-model-trigger", open && "is-open")}
       >
         <span className="weir-model-trigger-main">
           {mode === "single" ? (
@@ -223,7 +223,7 @@ function GroupedModelPopover({
               role="button"
               tabIndex={-1}
               aria-label={`清空${label}`}
-              className="obs-combobox-clear"
+              className="weir-model-clear"
               onClick={e => {
                 e.stopPropagation();
                 clearError?.();
@@ -233,12 +233,12 @@ function GroupedModelPopover({
               <X aria-hidden />
             </span>
           )}
-          <ChevronsUpDown className="obs-combobox-chevron" aria-hidden />
+          <ChevronsUpDown className="weir-model-chevron" aria-hidden />
         </span>
       </Popover.Trigger>
 
       <Popover.Portal>
-        <Popover.Positioner sideOffset={MODEL_POPOVER_OFFSET} align="start" collisionPadding={12} className="weir-popover-positioner">
+        <Popover.Positioner sideOffset={MODEL_POPOVER_OFFSET} align="start" collisionPadding={12} className="obs-popover-positioner">
           <Popover.Popup className="obs-popover weir-model-popover" aria-label={label}>
             <div className="weir-model-search">
               <Search className="weir-model-search-icon" aria-hidden />

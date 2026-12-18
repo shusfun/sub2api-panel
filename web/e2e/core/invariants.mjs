@@ -229,6 +229,256 @@ export async function checkZeroDateFree(page) {
 }
 
 /**
+ * Assert all visible descendants of composite trigger controls stay within their trigger bounding box.
+ * @param {import("playwright-core").Page} page
+ * @param {{ scopeSelector?: string, tolerancePx?: number }} [opts]
+ */
+export async function assertControlsContained(page, opts = {}) {
+  const scopeSelector = opts.scopeSelector ?? null;
+  const tolerancePx = opts.tolerancePx ?? 2;
+
+  const violations = await page.evaluate(({scopeSel, tol}) => {
+    const root = scopeSel ? document.querySelector(scopeSel) : document;
+    if (!root) return [];
+
+    const triggerSelector = ".weir-model-trigger, .obs-combobox-trigger, .obs-select-trigger, .weir-date-trigger, .weir-input-shell";
+
+    function getClassListText(el) {
+      const raw = typeof el.className === "string" ? el.className : (el.getAttribute("class") || "");
+      return raw.trim().split(/\s+/).filter(Boolean).slice(0, 3).join(".");
+    }
+
+    function describeEl(el) {
+      const tag = el.tagName.toLowerCase();
+      const id = el.id ? `#${el.id}` : "";
+      const cls = getClassListText(el);
+      return `${tag}${id}${cls ? "." + cls : ""}`;
+    }
+
+    function describeTrigger(el) {
+      const base = describeEl(el);
+      const ariaLabel = el.getAttribute("aria-label");
+      const text = (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40);
+      const hint = ariaLabel ? `aria-label="${ariaLabel}"` : (text ? `text="${text}"` : "");
+      return hint ? `${base}[${hint}]` : base;
+    }
+
+    function roundRect(r) {
+      return {
+        left: Number(r.left.toFixed(1)),
+        top: Number(r.top.toFixed(1)),
+        right: Number(r.right.toFixed(1)),
+        bottom: Number(r.bottom.toFixed(1)),
+        width: Number(r.width.toFixed(1)),
+        height: Number(r.height.toFixed(1)),
+      };
+    }
+
+    function isClippedOutByScrollAncestor(el, elRect) {
+      let cur = el.parentElement;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        const style = window.getComputedStyle(cur);
+        const scrollableY = /(auto|scroll|overlay)/.test(style.overflowY) && cur.scrollHeight > cur.clientHeight;
+        const scrollableX = /(auto|scroll|overlay)/.test(style.overflowX) && cur.scrollWidth > cur.clientWidth;
+        if (scrollableY || scrollableX) {
+          const pRect = cur.getBoundingClientRect();
+          const outY = scrollableY && (elRect.bottom <= pRect.top || elRect.top >= pRect.bottom);
+          const outX = scrollableX && (elRect.right <= pRect.left || elRect.left >= pRect.right);
+          if (outY || outX) return true;
+        }
+        cur = cur.parentElement;
+      }
+      return false;
+    }
+
+    const hits = [];
+    for (const trigger of root.querySelectorAll(triggerSelector)) {
+      const tStyle = window.getComputedStyle(trigger);
+      const tRect = trigger.getBoundingClientRect();
+      if (tStyle.display === "none" || tStyle.visibility === "hidden" || tRect.width <= 0 || tRect.height <= 0) {
+        continue;
+      }
+      if (isClippedOutByScrollAncestor(trigger, tRect)) {
+        continue;
+      }
+      for (const child of trigger.querySelectorAll("*")) {
+        if (child.classList.contains("sr-only") || child.closest(".sr-only")) {
+          continue;
+        }
+        const cStyle = window.getComputedStyle(child);
+        const cRect = child.getBoundingClientRect();
+        if (cStyle.display === "none" || cStyle.visibility === "hidden" || cRect.width <= 0 || cRect.height <= 0) {
+          continue;
+        }
+        const overflowLeft = tRect.left - cRect.left;
+        const overflowTop = tRect.top - cRect.top;
+        const overflowRight = cRect.right - tRect.right;
+        const overflowBottom = cRect.bottom - tRect.bottom;
+        if (overflowLeft > tol || overflowTop > tol || overflowRight > tol || overflowBottom > tol) {
+          hits.push({
+            trigger: describeTrigger(trigger),
+            child: describeEl(child),
+            triggerRect: roundRect(tRect),
+            childRect: roundRect(cRect),
+            overflow: {
+              left: Number(overflowLeft.toFixed(1)),
+              top: Number(overflowTop.toFixed(1)),
+              right: Number(overflowRight.toFixed(1)),
+              bottom: Number(overflowBottom.toFixed(1)),
+            },
+          });
+          if (hits.length >= 10) return hits;
+        }
+      }
+    }
+    return hits;
+  }, {scopeSel: scopeSelector, tol: tolerancePx});
+
+  if (violations.length > 0) {
+    const summary = violations
+      .map(v => `${v.trigger} -> ${v.child} trigger=${JSON.stringify(v.triggerRect)} child=${JSON.stringify(v.childRect)} overflow=${JSON.stringify(v.overflow)}`)
+      .join("\n  - ");
+    throw new Error(`Trigger control descendants overflow detected (tolerance=${tolerancePx}px):\n  - ${summary}`);
+  }
+}
+
+/**
+ * Assert a popover/popup is inside the viewport, stacked above any visible dialog/overlay/sheet,
+ * and genuinely hit-testable at >= 3 points via document.elementsFromPoint.
+ * @param {import("playwright-core").Page} page
+ * @param {import("playwright-core").Locator} popupLocator
+ * @param {{ timeout?: number }} [opts]
+ */
+export async function assertPopoverOnTop(page, popupLocator, opts = {}) {
+  const timeout = opts.timeout ?? 10_000;
+  await popupLocator.waitFor({state: "visible", timeout});
+  const box = await popupLocator.boundingBox({timeout});
+  if (!box || box.width <= 0 || box.height <= 0) {
+    throw new Error("assertPopoverOnTop: popup boundingBox is null or empty");
+  }
+
+  const result = await popupLocator.evaluate(popupEl => {
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const rect = popupEl.getBoundingClientRect();
+
+    function describeEl(el) {
+      if (!el) return "null";
+      const tag = el.tagName.toLowerCase();
+      const id = el.id ? `#${el.id}` : "";
+      const rawCls = typeof el.className === "string" ? el.className : (el.getAttribute("class") || "");
+      const cls = rawCls.trim().split(/\s+/).filter(Boolean).slice(0, 3).join(".");
+      const z = window.getComputedStyle(el).zIndex;
+      return `${tag}${id}${cls ? "." + cls : ""}(z-index=${z})`;
+    }
+
+    function roundRect(r) {
+      return {
+        left: Number(r.left.toFixed(1)),
+        top: Number(r.top.toFixed(1)),
+        right: Number(r.right.toFixed(1)),
+        bottom: Number(r.bottom.toFixed(1)),
+        width: Number(r.width.toFixed(1)),
+        height: Number(r.height.toFixed(1)),
+      };
+    }
+
+    const tol = 4;
+    if (rect.left < -tol || rect.top < -tol || rect.right > vw + tol || rect.bottom > vh + tol) {
+      return {
+        ok: false,
+        reason: `popup is clipped outside viewport (${vw}x${vh}): rect=${JSON.stringify(roundRect(rect))}`,
+      };
+    }
+
+    const positioner =
+      popupEl.parentElement?.closest(".obs-popover-positioner, .weir-popover-positioner, .weir-bell-positioner, .menu-positioner, [data-side]") ||
+      popupEl.parentElement;
+    const posZRaw = positioner ? window.getComputedStyle(positioner).zIndex : "auto";
+    const posZ = posZRaw !== "auto" ? Number(posZRaw) : NaN;
+
+    const overlays = [...document.querySelectorAll('.overlay[role="dialog"], .overlay[role="alertdialog"], aside.swift-inspector, [role="dialog"].swift-sheet')]
+      .filter(el => {
+        const s = window.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
+      });
+
+    if (overlays.length > 0) {
+      let maxOverlayZ = -Infinity;
+      let maxOverlayDesc = "";
+      for (const ov of overlays) {
+        const ovZRaw = window.getComputedStyle(ov).zIndex;
+        const ovZ = ovZRaw !== "auto" && Number.isFinite(Number(ovZRaw)) ? Number(ovZRaw) : 0;
+        if (ovZ > maxOverlayZ) {
+          maxOverlayZ = ovZ;
+          maxOverlayDesc = describeEl(ov);
+        }
+      }
+      if (!Number.isFinite(posZ) || posZ <= maxOverlayZ) {
+        return {
+          ok: false,
+          reason: `popover positioner ${describeEl(positioner)} z-index (${posZRaw}) is not strictly greater than visible overlay ${maxOverlayDesc} (z-index=${maxOverlayZ})`,
+        };
+      }
+    }
+
+    const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+    const points = [
+      {
+        label: "top-center+18px",
+        x: clamp(rect.left + rect.width / 2, 1, vw - 1),
+        y: clamp(Math.min(rect.bottom - 2, rect.top + 18), 1, vh - 1),
+      },
+      {
+        label: "center",
+        x: clamp(rect.left + rect.width / 2, 1, vw - 1),
+        y: clamp(rect.top + rect.height / 2, 1, vh - 1),
+      },
+    ];
+
+    const firstInteractive = [...popupEl.querySelectorAll('[role="option"], input, button')]
+      .find(el => {
+        const s = window.getComputedStyle(el);
+        const r = el.getBoundingClientRect();
+        return s.display !== "none" && s.visibility !== "hidden" && r.width > 0 && r.height > 0;
+      });
+
+    if (firstInteractive) {
+      const ir = firstInteractive.getBoundingClientRect();
+      points.push({
+        label: `interactive:${describeEl(firstInteractive)}`,
+        x: clamp(ir.left + ir.width / 2, 1, vw - 1),
+        y: clamp(ir.top + ir.height / 2, 1, vh - 1),
+      });
+    } else {
+      points.push({
+        label: "bottom-center-18px",
+        x: clamp(rect.left + rect.width / 2, 1, vw - 1),
+        y: clamp(Math.max(rect.top + 2, rect.bottom - 18), 1, vh - 1),
+      });
+    }
+
+    for (const pt of points) {
+      const hits = document.elementsFromPoint(pt.x, pt.y);
+      const topEl = hits[0];
+      if (!topEl || !(topEl === popupEl || popupEl.contains(topEl))) {
+        return {
+          ok: false,
+          reason: `hit-test failed at ${pt.label} (${Math.round(pt.x)}, ${Math.round(pt.y)}): expected ${describeEl(popupEl)}, intercepted by ${describeEl(topEl)}`,
+        };
+      }
+    }
+
+    return {ok: true};
+  });
+
+  if (!result.ok) {
+    throw new Error(`assertPopoverOnTop: ${result.reason}`);
+  }
+}
+
+/**
  * Run all page-level invariants after a navigation or interaction.
  * @param {import("playwright-core").Page} page
  * @param {ReturnType<import("./browser-pool.mjs").createContextState>} contextState
@@ -242,6 +492,7 @@ export async function checkZeroDateFree(page) {
  *   skipHorizontalOverflow?: boolean,
  *   skipCurrencyCheck?: boolean,
  *   skipZeroDateCheck?: boolean,
+ *   skipControlsContained?: boolean,
  * }} [opts]
  */
 export async function assertPageInvariants(page, contextState, opts = {}) {
@@ -249,6 +500,9 @@ export async function assertPageInvariants(page, contextState, opts = {}) {
 
   if (!opts.skipHorizontalOverflow) {
     await checkHorizontalOverflow(page);
+  }
+  if (!opts.skipControlsContained) {
+    await assertControlsContained(page);
   }
   const shouldCheckCleanSaveBar = opts.expectCleanSaveBar === true || (opts.expectCleanForm === true && opts.expectCleanSaveBar !== false);
   if (shouldCheckCleanSaveBar) {

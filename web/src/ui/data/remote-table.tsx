@@ -1,9 +1,14 @@
 import {useEffect, useState, type ReactNode} from "react";
 import type {z} from "zod";
 import {api, streamSnapshot, type UsageStreamStatus} from "@/lib/http";
-import {useResource} from "@/lib/requests";
+import {onResourceCacheClear, useResource} from "@/lib/requests";
 import {page} from "@/schemas";
 import {PagedTable, type Column, type TableSelection, type TableSort} from "./data-table";
+
+const pageMemory = new Map<string, number>();
+onResourceCacheClear(() => {
+  pageMemory.clear();
+});
 
 export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | number = string | number>({
   path,
@@ -49,8 +54,8 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   onLiveStatus?: (status: UsageStreamStatus) => void;
   renderItems?: (rows: z.output<Schema>[], stale: boolean) => ReactNode;
 }) {
-  const [current, setPage] = useState({path, number: 1});
-  const number = current.path === path ? current.number : 1;
+  const [current, setPage] = useState(() => ({path, number: pageMemory.get(path) ?? 1}));
+  const number = current.path === path ? current.number : (pageMemory.get(path) ?? 1);
   const url = path + (path.includes("?") ? "&" : "?") + "page=" + number;
   const data = useResource(() => api(url, page(schema)), url, true, revision);
 
@@ -87,7 +92,10 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
       rowID={rowID}
       label={label}
       number={number}
-      onChange={next => setPage({path, number: next})}
+      onChange={next => {
+        pageMemory.set(path, next);
+        setPage({path, number: next});
+      }}
       onRowClick={onRowClick}
       activeRowID={activeRowID}
       selection={selection}

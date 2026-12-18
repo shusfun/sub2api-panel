@@ -153,10 +153,55 @@
 .model-chip-label { min-inline-size: 0; overflow-wrap: anywhere; font-size: var(--weir-text-fine); }
 
 /* ---- 分层模型选择器（ModelSelect / MultiModelSelect） ---- */
-.weir-model-trigger { justify-content: space-between; gap: var(--weir-gap-7); text-align: left; }
+.weir-model-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--weir-gap-7);
+  width: 100%;
+  min-width: 0;
+  padding-inline: var(--weir-space-2);
+  text-align: left;
+  color: var(--weir-ink);
+  cursor: pointer;
+}
+.weir-model-trigger:disabled {
+  background: var(--weir-fill-4);
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.weir-model-trigger.is-open {
+  border-color: var(--weir-focus);
+}
 .weir-model-trigger-main { display: inline-flex; align-items: center; gap: var(--weir-gap-7); min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .weir-model-trigger-value { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .weir-model-trigger-end { display: inline-flex; align-items: center; gap: var(--weir-gap-5); flex: none; }
+.weir-model-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 21px;
+  height: 21px;
+  flex: none;
+  border-radius: var(--weir-radius-full);
+  color: var(--weir-ink-3);
+  cursor: pointer;
+}
+.weir-model-clear:hover {
+  background: var(--weir-fill-2);
+  color: var(--weir-ink);
+}
+.weir-model-clear svg {
+  width: var(--weir-icon-sm);
+  height: var(--weir-icon-sm);
+}
+.weir-model-chevron {
+  width: var(--weir-icon-sm);
+  height: var(--weir-icon-sm);
+  flex: none;
+  color: var(--weir-ink-3);
+  pointer-events: none;
+}
 .weir-model-mark,
 .weir-model-fallback-icon { width: var(--weir-icon); height: var(--weir-icon); flex: none; }
 .weir-model-fallback-icon { color: var(--weir-ink-2); }

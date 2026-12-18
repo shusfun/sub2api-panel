@@ -3,6 +3,8 @@ package panelupdate
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -104,17 +106,39 @@ type release struct {
 }
 
 type asset struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	Digest string `json:"digest"`
+}
+
+func parseSHA256Digest(digest string) (string, bool) {
+	raw, ok := strings.CutPrefix(strings.TrimSpace(digest), "sha256:")
+	if !ok || len(raw) != sha256.Size*2 {
+		return "", false
+	}
+	if _, err := hex.DecodeString(raw); err != nil {
+		return "", false
+	}
+	return strings.ToLower(raw), true
+}
+
+func (r release) findAsset(name string, maxSize int64) (asset, string, bool) {
+	for _, a := range r.Assets {
+		if a.Name != name || a.Size <= 0 || a.Size > maxSize {
+			continue
+		}
+		sum, ok := parseSHA256Digest(a.Digest)
+		if !ok {
+			return asset{}, "", false
+		}
+		return a, sum, true
+	}
+	return asset{}, "", false
 }
 
 func (r release) carries(name string, maxSize int64) bool {
-	for _, a := range r.Assets {
-		if a.Name == name && a.Size > 0 && a.Size <= maxSize {
-			return true
-		}
-	}
-	return false
+	_, _, ok := r.findAsset(name, maxSize)
+	return ok
 }
 
 type candidate struct {
@@ -125,7 +149,6 @@ type candidate struct {
 
 type releaseSource struct {
 	request func(context.Context, string) (*http.Response, error)
-	verify  func(context.Context, string, string) error
 }
 
 func (s releaseSource) releases(ctx context.Context) ([]release, error) {
@@ -209,7 +232,7 @@ func (s releaseSource) inspect(ctx context.Context, dir, current string, result 
 		return err
 	}
 	defer os.RemoveAll(work)
-	manifestPath, err := s.verifiedAsset(ctx, result.release.Tag, manifestName, work, maxManifest)
+	manifestPath, err := s.verifiedAsset(ctx, result.release, manifestName, work, maxManifest)
 	if err != nil {
 		return err
 	}
@@ -242,11 +265,15 @@ func archiveName(product string) string {
 	return fmt.Sprintf("sub2api-panel_%s_linux_%s.tar.gz", product, runtime.GOARCH)
 }
 
-func (s releaseSource) verifiedAsset(ctx context.Context, tag, name, dir string, limit int64) (string, error) {
-	ctx, finish := platform.StartFlow(ctx, "校验面板发布产物", "tag", tag, "asset", name)
+func (s releaseSource) verifiedAsset(ctx context.Context, rel release, name, dir string, limit int64) (string, error) {
+	ctx, finish := platform.StartFlow(ctx, "校验面板发布产物", "tag", rel.Tag, "asset", name)
 	defer finish()
+	meta, expectedSHA256, ok := rel.findAsset(name, limit)
+	if !ok {
+		return "", fmt.Errorf("release asset %s missing valid metadata or sha256 digest", name)
+	}
 	result := filepath.Join(dir, name)
-	response, err := s.request(ctx, "https://github.com/"+Repository+"/releases/download/"+tag+"/"+name)
+	response, err := s.request(ctx, "https://github.com/"+Repository+"/releases/download/"+rel.Tag+"/"+name)
 	if err != nil {
 		return "", err
 	}
@@ -258,15 +285,20 @@ func (s releaseSource) verifiedAsset(ctx context.Context, tag, name, dir string,
 	if err != nil {
 		return "", err
 	}
-	size, copyErr := io.Copy(out, io.LimitReader(response.Body, limit+1))
+	hasher := sha256.New()
+	size, copyErr := io.Copy(io.MultiWriter(out, hasher), io.LimitReader(response.Body, limit+1))
 	if err := errors.Join(copyErr, out.Close()); err != nil {
+		_ = os.Remove(result)
 		return "", err
 	}
-	if size == 0 || size > limit {
+	if size == 0 || size > limit || size != meta.Size {
+		_ = os.Remove(result)
 		return "", errors.New("invalid GitHub asset size")
 	}
-	if err := s.verify(ctx, tag, result); err != nil {
-		return "", err
+	actualSHA256 := hex.EncodeToString(hasher.Sum(nil))
+	if actualSHA256 != expectedSHA256 {
+		_ = os.Remove(result)
+		return "", fmt.Errorf("GitHub asset %s sha256 mismatch", name)
 	}
 	return result, nil
 }
@@ -291,6 +323,7 @@ func githubSource() releaseSource {
 		req.Header.Set("User-Agent", "Sub2API-Panel-Updater")
 		if req.URL.Host == "api.github.com" {
 			req.Header.Set("Accept", "application/vnd.github+json")
+			req.Header.Set("X-GitHub-Api-Version", "2022-11-28")
 		}
 		res, err := client.Do(req)
 		if err == nil {
@@ -298,12 +331,7 @@ func githubSource() releaseSource {
 		}
 		return res, err
 	}
-	return releaseSource{
-		request: request,
-		verify: func(ctx context.Context, tag, path string) error {
-			return verifyGitHubReleaseAsset(ctx, request, tag, path)
-		},
-	}
+	return releaseSource{request: request}
 }
 
 func ValidateRelease(ctx context.Context, tag, manifestPath, approvedTarget string) error {

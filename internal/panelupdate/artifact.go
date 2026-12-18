@@ -20,11 +20,11 @@ const binaryName = "sub2api-panel"
 const grantsName = "postgres-grants.sql"
 
 func (s releaseSource) prepare(ctx context.Context, dir string, c *candidate) error {
-	sumfile, err := s.verifiedAsset(ctx, c.release.Tag, checksumsName, dir, maxManifest)
+	sumfile, err := s.verifiedAsset(ctx, c.release, checksumsName, dir, maxManifest)
 	if err != nil {
 		return err
 	}
-	archive, err := s.verifiedAsset(ctx, c.release.Tag, archiveName(c.info.Version), dir, maxArchive)
+	archive, err := s.verifiedAsset(ctx, c.release, archiveName(c.info.Version), dir, maxArchive)
 	if err != nil {
 		return err
 	}

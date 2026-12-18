@@ -119,7 +119,12 @@ func fakeSource(t *testing.T, manifests []Manifest, badChecksum bool) releaseSou
 		}
 		published := release{Tag: manifest.Tag, Notes: "演练发布说明", Immutable: true, Prerelease: rcPattern.MatchString(manifest.Tag)}
 		for key, value := range items {
-			published.Assets = append(published.Assets, asset{Name: key, Size: int64(len(value))})
+			digest := sha256.Sum256(value)
+			published.Assets = append(published.Assets, asset{
+				Name:   key,
+				Size:   int64(len(value)),
+				Digest: fmt.Sprintf("sha256:%x", digest),
+			})
 			files[manifest.Tag+"/"+key] = value
 		}
 		list = append(list, published)
@@ -140,7 +145,6 @@ func fakeSource(t *testing.T, manifests []Manifest, badChecksum bool) releaseSou
 			}
 			return &http.Response{StatusCode: 200, Body: io.NopCloser(bytes.NewReader(data))}, nil
 		},
-		verify: func(context.Context, string, string) error { return nil },
 	}
 }
 

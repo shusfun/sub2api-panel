@@ -263,7 +263,7 @@
   gap: var(--weir-gap-5);
   height: var(--weir-nav-row);
   padding: 0 var(--weir-gap-9);
-  border-radius: 999px;
+  border-radius: var(--weir-radius-full);
   border: 1px solid var(--weir-line);
   background: var(--weir-well);
   color: var(--weir-ink-2);

@@ -119,7 +119,6 @@ export function UserDetailWorkspace({
                       <MenuItem onSelect={() => setTask("limits")}>修改限流</MenuItem>
                       <MenuItem onSelect={() => setTask("quotas")}>平台配额</MenuItem>
                       <MenuItem onSelect={() => navigateTo("usage", {user: usr.id})}>查看用量</MenuItem>
-                      <MenuItem onSelect={() => navigateTo("ops", {tab: "errors", user_id: usr.id})}>查看报错</MenuItem>
                       {usr.role !== "admin" && (
                         <>
                           <MenuSeparator />

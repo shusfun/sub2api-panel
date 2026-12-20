@@ -243,7 +243,6 @@ function AccountDetailPage({
                       <Button size="xs" variant="outline" onClick={() => setReauthOpen(true)}>重授权</Button>
                     )}
                     <Button size="xs" variant="ghost" onClick={() => navigateTo("usage", {account: acc.id})}>查账单</Button>
-                    <Button size="xs" variant="ghost" onClick={() => navigateTo("ops", {tab: "errors", account_id: acc.id})}>查报错</Button>
                   </InlineStack>
                 </InsetRow>
               </InsetGroup>

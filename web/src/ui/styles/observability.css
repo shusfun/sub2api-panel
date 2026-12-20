@@ -729,14 +729,6 @@
   flex: 0 1 var(--weir-filter-slot-width);
 }
 
-.key-usage-summary {
-  display: grid;
-  gap: var(--weir-gap-1);
-  color: var(--weir-ink-3);
-  font-size: var(--weir-text-fine);
-  white-space: normal;
-}
-.key-usage-summary strong { color: var(--weir-ink); font-size: var(--weir-text-body); }
 .weir-checkbox-wrap { display: inline-grid; place-items: center; min-width: var(--weir-gap-25); min-height: var(--weir-gap-25); cursor: pointer; }
 .weir-checkbox-wrap[data-inline] { display: inline-flex; align-items: center; gap: var(--weir-space-2); }
 .weir-checkbox { width: var(--weir-icon); height: var(--weir-icon); margin: 0; accent-color: var(--weir-accent); cursor: pointer; }

@@ -20,6 +20,54 @@ func (f AuditEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AuditEventMutation", m)
 }
 
+// The BatchJobFunc type is an adapter to allow the use of ordinary
+// function as BatchJob mutator.
+type BatchJobFunc func(context.Context, *ent.BatchJobMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f BatchJobFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.BatchJobMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.BatchJobMutation", m)
+}
+
+// The BatchJobItemFunc type is an adapter to allow the use of ordinary
+// function as BatchJobItem mutator.
+type BatchJobItemFunc func(context.Context, *ent.BatchJobItemMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f BatchJobItemFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.BatchJobItemMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.BatchJobItemMutation", m)
+}
+
+// The ConfigTemplateFunc type is an adapter to allow the use of ordinary
+// function as ConfigTemplate mutator.
+type ConfigTemplateFunc func(context.Context, *ent.ConfigTemplateMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f ConfigTemplateFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.ConfigTemplateMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.ConfigTemplateMutation", m)
+}
+
+// The DriftReportFunc type is an adapter to allow the use of ordinary
+// function as DriftReport mutator.
+type DriftReportFunc func(context.Context, *ent.DriftReportMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f DriftReportFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.DriftReportMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.DriftReportMutation", m)
+}
+
 // The GateCommandFunc type is an adapter to allow the use of ordinary
 // function as GateCommand mutator.
 type GateCommandFunc func(context.Context, *ent.GateCommandMutation) (ent.Value, error)
@@ -332,6 +380,18 @@ func (f SiteGroupFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, e
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteGroupMutation", m)
 }
 
+// The SiteTemplateBindingFunc type is an adapter to allow the use of ordinary
+// function as SiteTemplateBinding mutator.
+type SiteTemplateBindingFunc func(context.Context, *ent.SiteTemplateBindingMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteTemplateBindingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteTemplateBindingMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteTemplateBindingMutation", m)
+}
+
 // The SiteUserFunc type is an adapter to allow the use of ordinary
 // function as SiteUser mutator.
 type SiteUserFunc func(context.Context, *ent.SiteUserMutation) (ent.Value, error)
@@ -354,6 +414,30 @@ func (f SupplierFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, er
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SupplierMutation", m)
+}
+
+// The UpgradePlanFunc type is an adapter to allow the use of ordinary
+// function as UpgradePlan mutator.
+type UpgradePlanFunc func(context.Context, *ent.UpgradePlanMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UpgradePlanFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UpgradePlanMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UpgradePlanMutation", m)
+}
+
+// The UpgradeWaveFunc type is an adapter to allow the use of ordinary
+// function as UpgradeWave mutator.
+type UpgradeWaveFunc func(context.Context, *ent.UpgradeWaveMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UpgradeWaveFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UpgradeWaveMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UpgradeWaveMutation", m)
 }
 
 // The UsageCursorFunc type is an adapter to allow the use of ordinary

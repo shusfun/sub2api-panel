@@ -14,6 +14,14 @@ type Tx struct {
 	config
 	// AuditEvent is the client for interacting with the AuditEvent builders.
 	AuditEvent *AuditEventClient
+	// BatchJob is the client for interacting with the BatchJob builders.
+	BatchJob *BatchJobClient
+	// BatchJobItem is the client for interacting with the BatchJobItem builders.
+	BatchJobItem *BatchJobItemClient
+	// ConfigTemplate is the client for interacting with the ConfigTemplate builders.
+	ConfigTemplate *ConfigTemplateClient
+	// DriftReport is the client for interacting with the DriftReport builders.
+	DriftReport *DriftReportClient
 	// GateCommand is the client for interacting with the GateCommand builders.
 	GateCommand *GateCommandClient
 	// GateDevice is the client for interacting with the GateDevice builders.
@@ -66,10 +74,16 @@ type Tx struct {
 	SiteAccountGroup *SiteAccountGroupClient
 	// SiteGroup is the client for interacting with the SiteGroup builders.
 	SiteGroup *SiteGroupClient
+	// SiteTemplateBinding is the client for interacting with the SiteTemplateBinding builders.
+	SiteTemplateBinding *SiteTemplateBindingClient
 	// SiteUser is the client for interacting with the SiteUser builders.
 	SiteUser *SiteUserClient
 	// Supplier is the client for interacting with the Supplier builders.
 	Supplier *SupplierClient
+	// UpgradePlan is the client for interacting with the UpgradePlan builders.
+	UpgradePlan *UpgradePlanClient
+	// UpgradeWave is the client for interacting with the UpgradeWave builders.
+	UpgradeWave *UpgradeWaveClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
 	// UsageDay is the client for interacting with the UsageDay builders.
@@ -216,6 +230,10 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.AuditEvent = NewAuditEventClient(tx.config)
+	tx.BatchJob = NewBatchJobClient(tx.config)
+	tx.BatchJobItem = NewBatchJobItemClient(tx.config)
+	tx.ConfigTemplate = NewConfigTemplateClient(tx.config)
+	tx.DriftReport = NewDriftReportClient(tx.config)
 	tx.GateCommand = NewGateCommandClient(tx.config)
 	tx.GateDevice = NewGateDeviceClient(tx.config)
 	tx.Grant = NewGrantClient(tx.config)
@@ -242,8 +260,11 @@ func (tx *Tx) init() {
 	tx.SiteAccount = NewSiteAccountClient(tx.config)
 	tx.SiteAccountGroup = NewSiteAccountGroupClient(tx.config)
 	tx.SiteGroup = NewSiteGroupClient(tx.config)
+	tx.SiteTemplateBinding = NewSiteTemplateBindingClient(tx.config)
 	tx.SiteUser = NewSiteUserClient(tx.config)
 	tx.Supplier = NewSupplierClient(tx.config)
+	tx.UpgradePlan = NewUpgradePlanClient(tx.config)
+	tx.UpgradeWave = NewUpgradeWaveClient(tx.config)
 	tx.UsageCursor = NewUsageCursorClient(tx.config)
 	tx.UsageDay = NewUsageDayClient(tx.config)
 	tx.UsageHour = NewUsageHourClient(tx.config)

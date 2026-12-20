@@ -9,6 +9,18 @@ import (
 // AuditEvent is the predicate function for auditevent builders.
 type AuditEvent func(*sql.Selector)
 
+// BatchJob is the predicate function for batchjob builders.
+type BatchJob func(*sql.Selector)
+
+// BatchJobItem is the predicate function for batchjobitem builders.
+type BatchJobItem func(*sql.Selector)
+
+// ConfigTemplate is the predicate function for configtemplate builders.
+type ConfigTemplate func(*sql.Selector)
+
+// DriftReport is the predicate function for driftreport builders.
+type DriftReport func(*sql.Selector)
+
 // GateCommand is the predicate function for gatecommand builders.
 type GateCommand func(*sql.Selector)
 
@@ -87,11 +99,20 @@ type SiteAccountGroup func(*sql.Selector)
 // SiteGroup is the predicate function for sitegroup builders.
 type SiteGroup func(*sql.Selector)
 
+// SiteTemplateBinding is the predicate function for sitetemplatebinding builders.
+type SiteTemplateBinding func(*sql.Selector)
+
 // SiteUser is the predicate function for siteuser builders.
 type SiteUser func(*sql.Selector)
 
 // Supplier is the predicate function for supplier builders.
 type Supplier func(*sql.Selector)
+
+// UpgradePlan is the predicate function for upgradeplan builders.
+type UpgradePlan func(*sql.Selector)
+
+// UpgradeWave is the predicate function for upgradewave builders.
+type UpgradeWave func(*sql.Selector)
 
 // UsageCursor is the predicate function for usagecursor builders.
 type UsageCursor func(*sql.Selector)

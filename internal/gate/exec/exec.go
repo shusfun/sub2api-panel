@@ -52,7 +52,6 @@ func Register(reg *gate.ExecutorRegistry, deps Deps) {
 	reg.Register(fleetproto.CommandRedeemIssue, rt.wrap(rt.handleRedeemIssue))
 	reg.Register(fleetproto.CommandSiteHealthCheck, rt.wrap(rt.handleSiteHealthCheck))
 	reg.Register(fleetproto.CommandExitProbe, rt.wrap(rt.handleExitProbe))
-	registerSiteExecutors(reg, deps)
 }
 
 func newRuntime(deps Deps) *runtime {

@@ -121,6 +121,98 @@ export const auditEventSchema = z.object({
 
 export const auditPageSchema = page(auditEventSchema);
 
+export const standaloneChallenge2FASchema = z.object({
+  requires_2fa: z.literal(true),
+  challenge_id: z.string().min(1),
+  user_email_masked: z.string(),
+}).strict();
+
+export const standaloneChallengeEmailSchema = z.object({
+  requires_email: z.literal(true),
+  challenge_id: z.string().min(1),
+}).strict();
+
+export const standaloneLoginResponseSchema = z.union([
+  standaloneSessionSchema,
+  standaloneChallenge2FASchema,
+]);
+
+export const standaloneLogin2FAResponseSchema = standaloneSessionSchema;
+
+export const standaloneOAuthCompleteResponseSchema = z.union([
+  standaloneSessionSchema,
+  standaloneChallenge2FASchema,
+  standaloneChallengeEmailSchema,
+]);
+
+export const standaloneRegisterPendingSchema = z.object({
+  ok: z.literal(true),
+  requires_login: z.literal(true),
+}).strict();
+
+export const standaloneRegisterResponseSchema = z.union([
+  standaloneSessionSchema,
+  standaloneRegisterPendingSchema,
+]);
+
+export const standaloneSendCodeResponseSchema = z.object({
+  ok: z.literal(true),
+  cooldown_seconds: z.number().int().nonnegative(),
+}).strict();
+
+export const standaloneOKResponseSchema = z.object({
+  ok: z.literal(true),
+}).strict();
+
+export const standalonePasskeyBeginResponseSchema = z.object({
+  challenge_id: z.string().min(1),
+  options: z.record(z.string(), z.unknown()),
+}).strict();
+
+export const standaloneAuthErrorCodeSchema = z.enum([
+  "invalid_credentials",
+  "captcha_required",
+  "captcha_invalid",
+  "totp_invalid",
+  "challenge_expired",
+  "account_disabled",
+  "email_not_verified",
+  "registration_disabled",
+  "email_taken",
+  "verify_code_invalid",
+  "invitation_code_invalid",
+  "promo_code_invalid",
+  "password_reset_disabled",
+  "reset_token_invalid",
+  "passkey_disabled",
+  "passkey_failed",
+  "oauth_disabled",
+  "oauth_failed",
+  "rate_limited",
+  "official_unavailable",
+  "sign_in_required",
+  "csrf_invalid",
+  "not_found",
+  "invalid_request",
+]);
+
+export const standaloneAuthErrorSchema = z.object({
+  code: standaloneAuthErrorCodeSchema,
+  hint: z.string(),
+  request_id: z.string(),
+  fields: z.record(z.string(), z.string()).optional(),
+}).strict();
+
+export type StandaloneChallenge2FA = z.infer<typeof standaloneChallenge2FASchema>;
+export type StandaloneChallengeEmail = z.infer<typeof standaloneChallengeEmailSchema>;
+export type StandaloneLoginResponse = z.infer<typeof standaloneLoginResponseSchema>;
+export type StandaloneOAuthCompleteResponse = z.infer<typeof standaloneOAuthCompleteResponseSchema>;
+export type StandaloneRegisterResponse = z.infer<typeof standaloneRegisterResponseSchema>;
+export type StandaloneSendCodeResponse = z.infer<typeof standaloneSendCodeResponseSchema>;
+export type StandalonePasskeyBeginResponse = z.infer<typeof standalonePasskeyBeginResponseSchema>;
+export type StandaloneAuthErrorCode = z.infer<typeof standaloneAuthErrorCodeSchema>;
+export type StandaloneAuthError = z.infer<typeof standaloneAuthErrorSchema>;
+
 export type DeployMode = z.infer<typeof deployModeSchema>;
 export type OperatorRole = z.infer<typeof operatorRoleSchema>;
 export type OfficialRole = z.infer<typeof officialRoleSchema>;

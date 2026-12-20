@@ -40,9 +40,11 @@ type Options struct {
 	DataDir       string
 	Version       string
 	LocalPairFile string
-	PublicOrigin  func() string
-	PollWait      time.Duration
-	NowFn         func() time.Time
+	PublicOrigin     func() string
+	PollWait         time.Duration
+	CallPollInterval time.Duration
+	ResultNotifier   ResultNotifier
+	NowFn            func() time.Time
 }
 
 // Hub coordinates Gate pairing, authentication, heartbeats, and command dispatch.
@@ -57,10 +59,13 @@ type Hub struct {
 	version       string
 	localPairFile string
 	publicOrigin  func() string
-	pollWait      time.Duration
-	nowFn         func() time.Time
+	pollWait         time.Duration
+	callPollInterval time.Duration
+	resultNotifier   ResultNotifier
+	nowFn            func() time.Time
 
-	waiters *waitSet
+	waiters       *waitSet
+	resultWaiters *resultWaitSet
 }
 
 // NewHub initializes a Hub. If KV is nil, a bounded in-memory TTL store is used
@@ -122,9 +127,12 @@ func NewHub(opts Options) (*Hub, error) {
 		version:       version,
 		localPairFile: opts.LocalPairFile,
 		publicOrigin:  originFn,
-		pollWait:      pollWait,
-		nowFn:         nowFn,
-		waiters:       newWaitSet(),
+		pollWait:         pollWait,
+		callPollInterval: opts.CallPollInterval,
+		resultNotifier:   opts.ResultNotifier,
+		nowFn:            nowFn,
+		waiters:          newWaitSet(),
+		resultWaiters:    newResultWaitSet(maxResultWaiters),
 	}, nil
 }
 

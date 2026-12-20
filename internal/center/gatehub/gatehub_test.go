@@ -22,7 +22,9 @@ import (
 
 type memStore struct {
 	mu            sync.Mutex
+	nextSiteID    int64
 	sites         map[string]SiteRecord
+	siteByID      map[int64]string
 	devices       map[string]DeviceRecord
 	pubKeys       map[string]string
 	commands      map[string]CommandRecord
@@ -35,6 +37,7 @@ type memStore struct {
 func newMemStore() *memStore {
 	return &memStore{
 		sites:    map[string]SiteRecord{},
+		siteByID: map[int64]string{},
 		devices:  map[string]DeviceRecord{},
 		pubKeys:  map[string]string{},
 		commands: map[string]CommandRecord{},
@@ -54,7 +57,12 @@ func (m *memStore) CreateSiteAndDevice(_ context.Context, s SiteRecord, d Device
 	if _, ok := m.pubKeys[d.PublicKey]; ok {
 		return ErrConflict
 	}
+	if s.ID <= 0 {
+		m.nextSiteID++
+		s.ID = m.nextSiteID
+	}
 	m.sites[s.SiteKey] = s
+	m.siteByID[s.ID] = s.SiteKey
 	m.devices[d.DeviceID] = d
 	m.pubKeys[d.PublicKey] = d.DeviceID
 	return nil
@@ -68,6 +76,39 @@ func (m *memStore) GetSite(_ context.Context, siteKey string) (*SiteRecord, erro
 		return nil, ErrNotFound
 	}
 	return &s, nil
+}
+
+func (m *memStore) GetSiteByID(_ context.Context, siteID int64) (*SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.siteByID[siteID]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	s, ok := m.sites[key]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &s, nil
+}
+
+func (m *memStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *DeviceRecord
+	for _, d := range m.devices {
+		if d.SiteKey != siteKey || d.Status != "active" {
+			continue
+		}
+		if best == nil || d.LastSeenAt > best.LastSeenAt {
+			cp := d
+			best = &cp
+		}
+	}
+	if best == nil {
+		return nil, ErrNotFound
+	}
+	return best, nil
 }
 
 func (m *memStore) UpdateSiteSnapshot(_ context.Context, s SiteRecord) error {

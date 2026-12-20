@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"time"
 
 	"sub2api-panel/ent"
@@ -13,12 +14,13 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/runtimesetting"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	"sub2api-panel/official/usagelog"
 )
 
-// 小时汇总、日汇总与过期清理。规则见 docs/decisions/0010-上游账本倍率折算、经营净毛利口径与高密度终态.md。
+// 小时汇总、日汇总与过期清理。金额聚合统一在 int64 微单位（1e-6）内计算。
 
 const (
 	LedgerSettingsKey       = "ledger_settings"
@@ -73,11 +75,11 @@ func StartLedgerRollup(ctx context.Context, s *core.Server) {
 	}()
 }
 
-type ledgerHourAgg struct {
+type ledgerHourAggMicros struct {
 	requests int64
-	revenue  float64
-	expBal   float64
-	expSub   float64
+	revenue  int64
+	expBal   int64
+	expSub   int64
 }
 
 func ledgerEffectiveMultiplier(samples []*ent.LedgerSample, bucketEnd int64) *float64 {
@@ -104,10 +106,10 @@ func ledgerDayStart(t time.Time, loc *time.Location) time.Time {
 	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc)
 }
 
-// RollupLedger 重算最近 3 小时的小时汇总与实际花费，并刷新今天和昨天的日汇总。
-// 未接官方只读库时本站侧无从聚合，直接跳过。
+// RollupLedger recomputes recent hourly ledger rows from center DB UsageHour
+// snapshots and refreshes today/yesterday daily rollups.
 func RollupLedger(ctx context.Context, s *core.Server, now time.Time) error {
-	if s == nil || s.Database == nil || s.OfficialDB == nil {
+	if s == nil || s.Database == nil {
 		return nil
 	}
 	loc := s.UsageZone()
@@ -126,23 +128,27 @@ func RollupLedger(ctx context.Context, s *core.Server, now time.Time) error {
 	return nil
 }
 
-// rollupLedgerUsage 把官方 usage_logs 按账号与小时桶聚合，覆盖写入本站侧字段。
-func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, loc *time.Location) error {
-	var rows []struct {
-		AccountID             int64     `json:"account_id"`
-		BillingType           int8      `json:"billing_type"`
-		ActualCost            float64   `json:"actual_cost"`
-		TotalCost             float64   `json:"total_cost"`
-		AccountStatsCost      *float64  `json:"account_stats_cost"`
-		AccountRateMultiplier *float64  `json:"account_rate_multiplier"`
-		CreatedAt             time.Time `json:"created_at"`
+func applyMultiplierMicros(costMicros int64, multiplierMicros int64) int64 {
+	if costMicros == 0 || multiplierMicros == microScaleInt {
+		return costMicros
 	}
-	if err := s.OfficialDB.UsageLog.Query().Where(usagelog.CreatedAtGTE(window)).
-		Select(usagelog.FieldAccountID, usagelog.FieldBillingType, usagelog.FieldActualCost, usagelog.FieldTotalCost,
-			usagelog.FieldAccountStatsCost, usagelog.FieldAccountRateMultiplier, usagelog.FieldCreatedAt).
-		Scan(ctx, &rows); err != nil {
+	return int64(math.Round(float64(costMicros) * float64(multiplierMicros) / microScaleF64))
+}
+
+// rollupLedgerUsage aggregates center DB UsageHour rows in exact int64 micro-units
+// and writes LedgerHour only when values change (idle zero-write).
+func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, loc *time.Location) error {
+	windowUnix := window.Unix()
+	rows, err := s.Database.UsageHour.Query().
+		Where(usagehour.HourGTE(windowUnix), usagehour.AccountIDGT(0)).
+		All(ctx)
+	if err != nil {
 		return err
 	}
+	if len(rows) == 0 {
+		return nil
+	}
+
 	accountIDs := make([]int64, 0)
 	seenAccounts := map[int64]bool{}
 	for _, row := range rows {
@@ -151,8 +157,11 @@ func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, lo
 			accountIDs = append(accountIDs, row.AccountID)
 		}
 	}
-	sampleRows, err := s.Database.LedgerSample.Query().Where(ledgersample.AccountIDIn(accountIDs...)).
-		Order(ent.Asc(ledgersample.FieldLastSeen), ent.Asc(ledgersample.FieldID)).All(ctx)
+
+	sampleRows, err := s.Database.LedgerSample.Query().
+		Where(ledgersample.AccountIDIn(accountIDs...)).
+		Order(ent.Asc(ledgersample.FieldLastSeen), ent.Asc(ledgersample.FieldID)).
+		All(ctx)
 	if err != nil {
 		return err
 	}
@@ -162,55 +171,98 @@ func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, lo
 			samplesByAccount[sample.AccountID] = append(samplesByAccount[sample.AccountID], sample)
 		}
 	}
-	agg := map[int64]map[int64]*ledgerHourAgg{}
-	for _, r := range rows {
-		buckets := agg[r.AccountID]
-		if buckets == nil {
-			buckets = map[int64]*ledgerHourAgg{}
-			agg[r.AccountID] = buckets
-		}
-		b := ledgerHourStart(r.CreatedAt, loc)
-		cell := buckets[b]
-		if cell == nil {
-			cell = &ledgerHourAgg{}
-			buckets[b] = cell
-		}
-		cell.requests++
-		cost := r.TotalCost
-		if r.AccountStatsCost != nil {
-			cost = *r.AccountStatsCost
-		}
-		effectiveCost := ledgerExpectedCost(cost, samplesByAccount[r.AccountID], b+ledgerHourSeconds-1, r.AccountRateMultiplier)
-		if r.BillingType == 0 {
-			cell.revenue += r.ActualCost
-			cell.expBal += effectiveCost
-		} else {
-			cell.expSub += effectiveCost
+
+	// Load local multiplier overrides from SiteAccount as fallback when upstream sample multiplier is absent.
+	localRateByAccount := make(map[int64]int64, len(accountIDs))
+	if acctRows, err := s.Database.SiteAccount.Query().
+		Where(siteaccount.AccountIDIn(accountIDs...)).
+		Order(ent.Desc(siteaccount.FieldUpdatedAt), ent.Desc(siteaccount.FieldID)).
+		All(ctx); err == nil {
+		for _, a := range acctRows {
+			if _, ok := localRateByAccount[a.AccountID]; !ok {
+				localRateByAccount[a.AccountID] = a.RateMicros
+			}
 		}
 	}
-	now := time.Now().Unix()
-	for accountID, buckets := range agg {
-		if accountID <= 0 {
+
+	agg := map[int64]map[int64]*ledgerHourAggMicros{}
+	for _, r := range rows {
+		if r.AccountID <= 0 {
 			continue
 		}
+		buckets := agg[r.AccountID]
+		if buckets == nil {
+			buckets = map[int64]*ledgerHourAggMicros{}
+			agg[r.AccountID] = buckets
+		}
+		b := ledgerHourStart(time.Unix(r.Hour, 0), loc)
+		cell := buckets[b]
+		if cell == nil {
+			cell = &ledgerHourAggMicros{}
+			buckets[b] = cell
+		}
+		cell.requests += r.Requests
+		cell.revenue += r.ActualMicros
+
+		costMicros := r.AccountCostMicros
+		if costMicros == 0 && r.StdMicros > 0 {
+			costMicros = r.StdMicros
+			if localRate, ok := localRateByAccount[r.AccountID]; ok && localRate > 0 {
+				costMicros = applyMultiplierMicros(costMicros, localRate)
+			}
+		}
+		if mult := ledgerEffectiveMultiplier(samplesByAccount[r.AccountID], b+ledgerHourSeconds-1); mult != nil && r.AccountCostMicros == 0 {
+			costMicros = usdToMicros(microsToUSD(r.StdMicros) * *mult)
+		}
+		cell.expBal += costMicros
+	}
+
+	now := time.Now().Unix()
+	for accountID, buckets := range agg {
 		for bucket, cell := range buckets {
-			row, err := s.Database.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketEQ(bucket)).Only(ctx)
+			revUSD := microsToUSD(cell.revenue)
+			expBalUSD := microsToUSD(cell.expBal)
+			expSubUSD := microsToUSD(cell.expSub)
+
+			row, err := s.Database.LedgerHour.Query().
+				Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketEQ(bucket)).
+				Only(ctx)
 			if ent.IsNotFound(err) {
-				err = s.Database.LedgerHour.Create().SetAccountID(accountID).SetBucket(bucket).SetRequests(cell.requests).
-					SetRevenueUsd(cell.revenue).SetExpectedBalanceCostUsd(cell.expBal).SetExpectedSubscriptionCostUsd(cell.expSub).
-					SetUpdated(now).Exec(ctx)
+				err = s.Database.LedgerHour.Create().
+					SetAccountID(accountID).
+					SetBucket(bucket).
+					SetRequests(cell.requests).
+					SetRevenueUsd(revUSD).
+					SetExpectedBalanceCostUsd(expBalUSD).
+					SetExpectedSubscriptionCostUsd(expSubUSD).
+					SetUpdated(now).
+					Exec(ctx)
 				if ent.IsConstraintError(err) {
 					continue
 				}
+				if err != nil {
+					return err
+				}
+				continue
 			}
 			if err != nil {
 				return err
 			}
-			if row != nil {
-				if err := row.Update().SetRequests(cell.requests).SetRevenueUsd(cell.revenue).SetExpectedBalanceCostUsd(cell.expBal).
-					SetExpectedSubscriptionCostUsd(cell.expSub).SetUpdated(now).Exec(ctx); err != nil {
-					return err
-				}
+			// Idle zero-write: skip DB update when values have not changed.
+			if row.Requests == cell.requests &&
+				math.Abs(row.RevenueUsd-revUSD) < 1e-9 &&
+				math.Abs(row.ExpectedBalanceCostUsd-expBalUSD) < 1e-9 &&
+				math.Abs(row.ExpectedSubscriptionCostUsd-expSubUSD) < 1e-9 {
+				continue
+			}
+			if err := row.Update().
+				SetRequests(cell.requests).
+				SetRevenueUsd(revUSD).
+				SetExpectedBalanceCostUsd(expBalUSD).
+				SetExpectedSubscriptionCostUsd(expSubUSD).
+				SetUpdated(now).
+				Exec(ctx); err != nil {
+				return err
 			}
 		}
 	}
@@ -237,7 +289,6 @@ func ledgerSpendOf(prev, cur *ent.LedgerSample, walletUsable bool, recharged flo
 }
 
 // rollupLedgerActual 把相邻采样间的实际花费按预计花费比例摊到小时桶。
-// 只写入窗口内的小时；窗口前的一条采样作锚点，保证每个被写的小时拿到全部重叠区间。
 func rollupLedgerActual(ctx context.Context, s *core.Server, windowUnix int64, loc *time.Location) error {
 	db := s.Database
 	accounts, err := db.LedgerAccount.Query().Where(ledgeraccount.DeletedAtIsNil()).All(ctx)
@@ -290,7 +341,6 @@ func rollupLedgerActual(ctx context.Context, s *core.Server, windowUnix int64, l
 					sources[bucket] = source
 				}
 			}
-			// 窗口内没有任何花费的小时也要落一个 0，才能和“没采样”区分。
 			for _, w := range weights {
 				if _, seen := actuals[w.Bucket]; !seen && w.Bucket >= windowUnix && w.Bucket+ledgerHourSeconds <= cur.FirstSeen {
 					actuals[w.Bucket], sources[w.Bucket] = 0, source
@@ -314,14 +364,13 @@ func ledgerRechargedBetween(ctx context.Context, db *ent.Client, walletID, from,
 	if err != nil {
 		return 0
 	}
-	var sum float64
+	var sumMicros int64
 	for _, r := range rows {
-		sum += r.AmountUsd
+		sumMicros += usdToMicros(r.AmountUsd)
 	}
-	return sum
+	return microsToUSD(sumMicros)
 }
 
-// ledgerHourWeights 取区间覆盖的各小时桶的预计花费（余额 + 订阅），缺行按 0。
 func ledgerHourWeights(ctx context.Context, db *ent.Client, accountID, from, to int64, loc *time.Location) ([]ledgerHourWeight, error) {
 	first := ledgerHourStart(time.Unix(from, 0), loc)
 	rows, err := db.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketGTE(first), ledgerhour.BucketLT(to)).All(ctx)
@@ -352,10 +401,13 @@ func saveLedgerActual(ctx context.Context, db *ent.Client, accountID, bucket int
 	if err != nil {
 		return err
 	}
+	if row.ActualCostUsd != nil && math.Abs(*row.ActualCostUsd-value) < 1e-9 && row.ActualSource == source {
+		return nil
+	}
 	return row.Update().SetActualCostUsd(value).SetActualSource(source).SetUpdated(now).Exec(ctx)
 }
 
-// rollupLedgerDay 把一天内的小时行按账号汇总写入日表；某账号全天没有任何实际花费读数时，日表实际花费留空。
+// rollupLedgerDay aggregates LedgerHour rows into LedgerDay using exact int64 micro-units.
 func rollupLedgerDay(ctx context.Context, db *ent.Client, day time.Time, loc *time.Location) error {
 	start := day.Unix()
 	end := ledgerDayStart(day.AddDate(0, 0, 1), loc).Unix()
@@ -364,8 +416,8 @@ func rollupLedgerDay(ctx context.Context, db *ent.Client, day time.Time, loc *ti
 		return err
 	}
 	type dayAgg struct {
-		ledgerHourAgg
-		actual    float64
+		ledgerHourAggMicros
+		actual    int64
 		hasActual bool
 		source    string
 	}
@@ -377,11 +429,11 @@ func rollupLedgerDay(ctx context.Context, db *ent.Client, day time.Time, loc *ti
 			byAccount[r.AccountID] = cell
 		}
 		cell.requests += r.Requests
-		cell.revenue += r.RevenueUsd
-		cell.expBal += r.ExpectedBalanceCostUsd
-		cell.expSub += r.ExpectedSubscriptionCostUsd
+		cell.revenue += usdToMicros(r.RevenueUsd)
+		cell.expBal += usdToMicros(r.ExpectedBalanceCostUsd)
+		cell.expSub += usdToMicros(r.ExpectedSubscriptionCostUsd)
 		if r.ActualCostUsd != nil {
-			cell.actual += *r.ActualCostUsd
+			cell.actual += usdToMicros(*r.ActualCostUsd)
 			cell.hasActual = true
 			if cell.source == "" {
 				cell.source = r.ActualSource
@@ -390,12 +442,17 @@ func rollupLedgerDay(ctx context.Context, db *ent.Client, day time.Time, loc *ti
 	}
 	now := time.Now().Unix()
 	for accountID, cell := range byAccount {
+		revUSD := microsToUSD(cell.revenue)
+		expBalUSD := microsToUSD(cell.expBal)
+		expSubUSD := microsToUSD(cell.expSub)
+		actualUSD := microsToUSD(cell.actual)
+
 		row, err := db.LedgerDay.Query().Where(ledgerday.AccountIDEQ(accountID), ledgerday.BucketEQ(start)).Only(ctx)
 		if ent.IsNotFound(err) {
-			create := db.LedgerDay.Create().SetAccountID(accountID).SetBucket(start).SetRequests(cell.requests).SetRevenueUsd(cell.revenue).
-				SetExpectedBalanceCostUsd(cell.expBal).SetExpectedSubscriptionCostUsd(cell.expSub).SetActualSource(cell.source).SetUpdated(now)
+			create := db.LedgerDay.Create().SetAccountID(accountID).SetBucket(start).SetRequests(cell.requests).SetRevenueUsd(revUSD).
+				SetExpectedBalanceCostUsd(expBalUSD).SetExpectedSubscriptionCostUsd(expSubUSD).SetActualSource(cell.source).SetUpdated(now)
 			if cell.hasActual {
-				create.SetActualCostUsd(cell.actual)
+				create.SetActualCostUsd(actualUSD)
 			}
 			if err := create.Exec(ctx); err != nil && !ent.IsConstraintError(err) {
 				return err
@@ -405,10 +462,20 @@ func rollupLedgerDay(ctx context.Context, db *ent.Client, day time.Time, loc *ti
 		if err != nil {
 			return err
 		}
-		update := row.Update().SetRequests(cell.requests).SetRevenueUsd(cell.revenue).SetExpectedBalanceCostUsd(cell.expBal).
-			SetExpectedSubscriptionCostUsd(cell.expSub).SetActualSource(cell.source).SetUpdated(now)
+		sameActual := (!cell.hasActual && row.ActualCostUsd == nil) ||
+			(cell.hasActual && row.ActualCostUsd != nil && math.Abs(*row.ActualCostUsd-actualUSD) < 1e-9)
+		if row.Requests == cell.requests &&
+			math.Abs(row.RevenueUsd-revUSD) < 1e-9 &&
+			math.Abs(row.ExpectedBalanceCostUsd-expBalUSD) < 1e-9 &&
+			math.Abs(row.ExpectedSubscriptionCostUsd-expSubUSD) < 1e-9 &&
+			sameActual &&
+			row.ActualSource == cell.source {
+			continue
+		}
+		update := row.Update().SetRequests(cell.requests).SetRevenueUsd(revUSD).SetExpectedBalanceCostUsd(expBalUSD).
+			SetExpectedSubscriptionCostUsd(expSubUSD).SetActualSource(cell.source).SetUpdated(now)
 		if cell.hasActual {
-			update.SetActualCostUsd(cell.actual)
+			update.SetActualCostUsd(actualUSD)
 		} else {
 			update.ClearActualCostUsd()
 		}

@@ -63,6 +63,9 @@ func validLedgerAmount(v *float64) bool {
 }
 
 func (h *handler) ledgerEventCreate(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -128,6 +131,9 @@ func (h *handler) ledgerEventOf(r *http.Request, db *ent.Client) (*ent.LedgerAcc
 }
 
 func (h *handler) ledgerEventUpdate(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -175,6 +181,9 @@ func (h *handler) ledgerEventUpdate(w http.ResponseWriter, r *http.Request, a co
 
 // ledgerEventVoid 作废事件：财务事件不物理删除，只把状态改成 void。
 func (h *handler) ledgerEventVoid(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -191,6 +200,9 @@ func (h *handler) ledgerEventVoid(w http.ResponseWriter, r *http.Request, a core
 }
 
 func (h *handler) ledgerAlertList(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -265,6 +277,9 @@ func ledgerUnread(ctx context.Context, db *ent.Client) (int, error) {
 }
 
 func (h *handler) ledgerAlertUnread(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -277,6 +292,9 @@ func (h *handler) ledgerAlertUnread(w http.ResponseWriter, r *http.Request, a co
 }
 
 func (h *handler) ledgerAlertReadAll(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -300,6 +318,9 @@ func (h *handler) ledgerAlertByPath(r *http.Request, db *ent.Client) (*ent.Ledge
 }
 
 func (h *handler) ledgerAlertRead(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -322,6 +343,9 @@ func (h *handler) ledgerAlertRead(w http.ResponseWriter, r *http.Request, a core
 
 // ledgerAlertDismiss 忽略告警：状态改为 dismissed 并写 resolved_at，之后按 90 天保留期清理。
 func (h *handler) ledgerAlertDismiss(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err

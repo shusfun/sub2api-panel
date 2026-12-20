@@ -2,23 +2,25 @@ package billing
 
 import (
 	"context"
-	"sync"
 	"time"
 
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/ledgeralert"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/siteaccount"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/usagelog"
 )
 
-const ledgerLocalMultiplierConcurrency = 8
-
-// LedgerCardsFor 给账号列表取一批账号的账本摘要，由 WireLedger 注入 core.Server.LedgerCards。
-// account、wallet、开启中的告警各用一次批量查询取齐；没有账本记录的账号不出现在结果里。
+// LedgerCardsFor returns ledger card summaries for a batch of accounts, injected
+// into core.Server.LedgerCards by WireLedger.
 func LedgerCardsFor(ctx context.Context, s *core.Server, ids []int64) (map[int64]core.LedgerCardSummary, error) {
+	return LedgerCardsForSite(ctx, s, 0, ids)
+}
+
+// LedgerCardsForSite returns ledger card summaries scoped to siteID (0 means all sites).
+// Accounts, wallets, alerts, and local multipliers from SiteAccount are each fetched in a single batch query.
+func LedgerCardsForSite(ctx context.Context, s *core.Server, siteID int64, ids []int64) (map[int64]core.LedgerCardSummary, error) {
 	out := map[int64]core.LedgerCardSummary{}
 	if s == nil || s.Database == nil || len(ids) == 0 {
 		return out, nil
@@ -52,8 +54,15 @@ func LedgerCardsFor(ctx context.Context, s *core.Server, ids []int64) (map[int64
 	for _, al := range alertRows {
 		open[al.AccountID] = append(open[al.AccountID], al)
 	}
-	lc := ledgerCtx{db: db, loc: s.UsageZone(), now: time.Now(), settings: LoadLedgerSettings(ctx, db), official: s.OfficialDB != nil, officialDB: s.OfficialDB}
-	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, s.OfficialDB, accounts)
+	lc := ledgerCtx{
+		db:          db,
+		loc:         s.UsageZone(),
+		now:         time.Now(),
+		settings:    LoadLedgerSettings(ctx, db),
+		centerUsage: true,
+		siteID:      siteID,
+	}
+	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, db, siteID, accounts)
 	if err != nil {
 		return nil, err
 	}
@@ -67,15 +76,17 @@ func LedgerCardsFor(ctx context.Context, s *core.Server, ids []int64) (map[int64
 	return out, nil
 }
 
-func ledgerLocalMultipliers(ctx context.Context, officialDB *officialent.Client, accounts []*ent.LedgerAccount) (map[int64]*float64, error) {
-	result := make(map[int64]*float64)
-	if officialDB == nil || len(accounts) == 0 {
+// ledgerLocalMultipliers reads local account rate multipliers (stored in int64 micros)
+// from center DB SiteAccount snapshots instead of querying an official database directly.
+func ledgerLocalMultipliers(ctx context.Context, db *ent.Client, siteID int64, accounts []*ent.LedgerAccount) (map[int64]*int64, error) {
+	result := make(map[int64]*int64)
+	if db == nil || len(accounts) == 0 {
 		return result, nil
 	}
 	seen := make(map[int64]bool, len(accounts))
 	uniqueIDs := make([]int64, 0, len(accounts))
 	for _, account := range accounts {
-		if account == nil || seen[account.AccountID] {
+		if account == nil || account.AccountID <= 0 || seen[account.AccountID] {
 			continue
 		}
 		seen[account.AccountID] = true
@@ -84,60 +95,20 @@ func ledgerLocalMultipliers(ctx context.Context, officialDB *officialent.Client,
 	if len(uniqueIDs) == 0 {
 		return result, nil
 	}
-	values := make([]*float64, len(uniqueIDs))
-	workerCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-
-	var (
-		firstErr error
-		errOnce  sync.Once
-		wg       sync.WaitGroup
-	)
-	recordErr := func(err error) {
-		errOnce.Do(func() {
-			firstErr = err
-			cancel()
-		})
+	q := db.SiteAccount.Query().Where(siteaccount.AccountIDIn(uniqueIDs...))
+	if siteID > 0 {
+		q = q.Where(siteaccount.SiteIDEQ(siteID))
 	}
-	jobs := make(chan int, len(uniqueIDs))
-	for i := range uniqueIDs {
-		jobs <- i
+	rows, err := q.Order(ent.Desc(siteaccount.FieldUpdatedAt), ent.Desc(siteaccount.FieldID)).All(ctx)
+	if err != nil {
+		return nil, err
 	}
-	close(jobs)
-	workers := min(ledgerLocalMultiplierConcurrency, len(uniqueIDs))
-	for range workers {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for idx := range jobs {
-				if workerCtx.Err() != nil {
-					return
-				}
-				var rows []struct {
-					AccountRateMultiplier float64 `json:"account_rate_multiplier"`
-				}
-				err := officialDB.UsageLog.Query().Where(usagelog.AccountIDEQ(uniqueIDs[idx]), usagelog.AccountRateMultiplierNotNil()).
-					Order(ent.Desc(usagelog.FieldCreatedAt), ent.Desc(usagelog.FieldID)).
-					Limit(1).Select(usagelog.FieldAccountRateMultiplier).Scan(workerCtx, &rows)
-				if err != nil {
-					recordErr(err)
-					return
-				}
-				if len(rows) > 0 {
-					multiplier := rows[0].AccountRateMultiplier
-					values[idx] = &multiplier
-				}
-			}
-		}()
-	}
-	wg.Wait()
-	if firstErr != nil {
-		return nil, firstErr
-	}
-	for i, id := range uniqueIDs {
-		if values[i] != nil {
-			result[id] = values[i]
+	for _, row := range rows {
+		if _, exists := result[row.AccountID]; exists {
+			continue
 		}
+		m := row.RateMicros
+		result[row.AccountID] = &m
 	}
 	return result, nil
 }

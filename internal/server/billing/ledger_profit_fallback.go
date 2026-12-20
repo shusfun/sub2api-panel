@@ -22,86 +22,100 @@ func (h *handler) ledgerProfitFallback(ctx context.Context, db *ent.Client, star
 	if err != nil {
 		return err
 	}
+	type acctMicros struct {
+		accountID int64
+		name      string
+		platform  string
+		requests  int64
+		revenue   int64
+		stdCost   int64
+		upstream  int64
+	}
+	accountRows := make(map[int64]*acctMicros)
+	actualUsed, estimatedUsed := false, false
 	if len(hours) == 0 {
 		days, err := db.LedgerDay.Query().Where(ledgerday.BucketGTE(ledgerDayStart(start, loc).Unix()), ledgerday.BucketLT(endUnix)).All(ctx)
 		if err != nil {
 			return err
 		}
-		accountRows := make(map[int64]*LedgerProfitAccountRow)
-		actualUsed, estimatedUsed := false, false
 		for _, day := range days {
 			row := accountRows[day.AccountID]
 			if row == nil {
-				row = &LedgerProfitAccountRow{AccountID: day.AccountID}
+				row = &acctMicros{accountID: day.AccountID}
 				accountRows[day.AccountID] = row
 			}
-			stdCost := day.ExpectedBalanceCostUsd + day.ExpectedSubscriptionCostUsd
-			row.Requests += day.Requests
-			row.ExternalRevenueUSD += day.RevenueUsd
-			row.StdCostUSD += stdCost
-			cost := stdCost
+			stdMicros := usdToMicros(day.ExpectedBalanceCostUsd) + usdToMicros(day.ExpectedSubscriptionCostUsd)
+			row.requests += day.Requests
+			row.revenue += usdToMicros(day.RevenueUsd)
+			row.stdCost += stdMicros
+			costMicros := stdMicros
 			if day.ActualCostUsd != nil {
-				cost = *day.ActualCostUsd
+				costMicros = usdToMicros(*day.ActualCostUsd)
 				actualUsed = true
 			} else {
 				estimatedUsed = true
 			}
-			row.UpstreamCostUSD += cost
+			row.upstream += costMicros
 		}
-		for _, row := range accountRows {
-			row.NetProfitUSD = row.ExternalRevenueUSD - row.UpstreamCostUSD
-			view.ByAccount = append(view.ByAccount, *row)
-			view.ExternalRevenueUSD += row.ExternalRevenueUSD
-			view.ExternalStdCostUSD += row.StdCostUSD
-			view.UpstreamCostUSD += row.UpstreamCostUSD
-		}
-		view.UpstreamCostSource = ledgerProfitSource(actualUsed, estimatedUsed)
-		if err := h.ledgerProfitAccountDetails(ctx, db, loc, view); err != nil {
+	} else {
+		accounts, err := db.LedgerAccount.Query().All(ctx)
+		if err != nil {
 			return err
 		}
-		return h.ledgerProfitTopups(ctx, db, startUnix, endUnix, view)
-	}
-	accounts, err := db.LedgerAccount.Query().All(ctx)
-	if err != nil {
-		return err
-	}
-	accountByID := make(map[int64]*ent.LedgerAccount, len(accounts))
-	accountRows := make(map[int64]*LedgerProfitAccountRow)
-	for _, account := range accounts {
-		accountByID[account.AccountID] = account
-	}
-	actualUsed, estimatedUsed := false, false
-	for _, hour := range hours {
-		row := accountRows[hour.AccountID]
-		if row == nil {
-			row = &LedgerProfitAccountRow{AccountID: hour.AccountID, AccountName: "上游账号 " + strconv.FormatInt(hour.AccountID, 10)}
-			if account := accountByID[hour.AccountID]; account != nil {
-				if account.Name != "" {
-					row.AccountName = account.Name
+		accountByID := make(map[int64]*ent.LedgerAccount, len(accounts))
+		for _, account := range accounts {
+			accountByID[account.AccountID] = account
+		}
+		for _, hour := range hours {
+			row := accountRows[hour.AccountID]
+			if row == nil {
+				row = &acctMicros{
+					accountID: hour.AccountID,
+					name:      "上游账号 " + strconv.FormatInt(hour.AccountID, 10),
 				}
-				row.Platform = account.Platform
+				if account := accountByID[hour.AccountID]; account != nil {
+					if account.Name != "" {
+						row.name = account.Name
+					}
+					row.platform = account.Platform
+				}
+				accountRows[hour.AccountID] = row
 			}
-			accountRows[hour.AccountID] = row
+			stdMicros := usdToMicros(hour.ExpectedBalanceCostUsd) + usdToMicros(hour.ExpectedSubscriptionCostUsd)
+			row.requests += hour.Requests
+			row.revenue += usdToMicros(hour.RevenueUsd)
+			row.stdCost += stdMicros
+			costMicros := stdMicros
+			if hour.ActualCostUsd != nil {
+				costMicros = usdToMicros(*hour.ActualCostUsd)
+				actualUsed = true
+			} else {
+				estimatedUsed = true
+			}
+			row.upstream += costMicros
 		}
-		row.Requests += hour.Requests
-		row.ExternalRevenueUSD += hour.RevenueUsd
-		row.StdCostUSD += hour.ExpectedBalanceCostUsd + hour.ExpectedSubscriptionCostUsd
-		cost := hour.ExpectedBalanceCostUsd + hour.ExpectedSubscriptionCostUsd
-		if hour.ActualCostUsd != nil {
-			cost = *hour.ActualCostUsd
-			actualUsed = true
-		} else {
-			estimatedUsed = true
-		}
-		row.UpstreamCostUSD += cost
 	}
+	var totalRevMicros, totalStdMicros, totalUpMicros int64
 	for _, row := range accountRows {
-		row.NetProfitUSD = row.ExternalRevenueUSD - row.UpstreamCostUSD
-		view.ByAccount = append(view.ByAccount, *row)
-		view.ExternalRevenueUSD += row.ExternalRevenueUSD
-		view.ExternalStdCostUSD += row.StdCostUSD
-		view.UpstreamCostUSD += row.UpstreamCostUSD
+		netMicros := row.revenue - row.upstream
+		view.ByAccount = append(view.ByAccount, LedgerProfitAccountRow{
+			AccountID:          row.accountID,
+			AccountName:        row.name,
+			Platform:           row.platform,
+			Requests:           row.requests,
+			StdCostUSD:         microsToUSD(row.stdCost),
+			ExternalRevenueUSD: microsToUSD(row.revenue),
+			UpstreamCostUSD:    microsToUSD(row.upstream),
+			NetProfitUSD:       microsToUSD(netMicros),
+		})
+		totalRevMicros += row.revenue
+		totalStdMicros += row.stdCost
+		totalUpMicros += row.upstream
 	}
+	view.ExternalRevenueUSD = microsToUSD(totalRevMicros)
+	view.ExternalStdCostUSD = microsToUSD(totalStdMicros)
+	view.UpstreamCostUSD = microsToUSD(totalUpMicros)
+	view.NetProfitUSD = microsToUSD(totalRevMicros - totalUpMicros)
 	view.UpstreamCostSource = ledgerProfitSource(actualUsed, estimatedUsed)
 	if err := h.ledgerProfitAccountDetails(ctx, db, loc, view); err != nil {
 		return err
@@ -181,8 +195,10 @@ func (h *handler) ledgerProfitTopups(ctx context.Context, db *ent.Client, start,
 	if err != nil {
 		return err
 	}
+	var sumMicros int64
 	for _, row := range rows {
-		view.RedeemTopupUSD += row.AmountUsd
+		sumMicros += usdToMicros(row.AmountUsd)
 	}
+	view.RedeemTopupUSD = microsToUSD(sumMicros)
 	return nil
 }

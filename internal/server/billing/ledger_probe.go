@@ -11,6 +11,9 @@ import (
 // 令牌页路径：New API 为 /keys（由其前端路由目录推断），One API 为 /token（读到路由声明），
 // Sub2API 为 /keys（前端路由 frontend/src/router/index.ts:207 已核实）；识别不出时返回站点首页。
 func (h *handler) ledgerProbe(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+		return platform.Fail(403, "not_allowed")
+	}
 	if h.s.Balances == nil {
 		return platform.Fail(503, "service_unavailable")
 	}

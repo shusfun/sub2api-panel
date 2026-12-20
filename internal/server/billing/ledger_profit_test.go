@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,13 +16,20 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/keypurpose"
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/ledgerday"
 	"sub2api-panel/ent/ledgerevent"
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
+	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
 )
 
 type fakeLedgerRows struct {
@@ -131,21 +137,115 @@ func TestLedgerExcludedSelfIDsAreValidatedAndDeduplicated(t *testing.T) {
 	}
 }
 
-func TestLedgerProfitDegradedWithoutOfficialDatabase(t *testing.T) {
-	if got := ledgerProfitDegradedReason(false); got != gateProfitUnavailableReason {
-		t.Fatalf("got %q", got)
+func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
+	hour1 := time.Date(2026, 12, 1, 1, 0, 0, 0, time.UTC).Unix()
+	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
+		queryFn: func(query string, _ any) ([]string, [][]any, error) {
+			switch {
+			case strings.Contains(query, `"runtime_settings"`):
+				return []string{"id", "key", "value", "updated"}, [][]any{{int64(1), LedgerSettingsKey, `{}`, int64(100)}}, nil
+			case strings.Contains(query, `"usage_key_hours"`):
+				return usagekeyhour.Columns, [][]any{
+					// id, site_id, hour, key_id, model, req, in, out, cr, cw, std, actual, cost, sealed, updated
+					{int64(1), int64(1), hour1, int64(10), "claude", int64(5), int64(0), int64(0), int64(0), int64(0), int64(10_000_000), int64(12_000_000), int64(4_000_000), true, hour1},
+					{int64(2), int64(1), hour1, int64(20), "claude", int64(2), int64(0), int64(0), int64(0), int64(0), int64(3_000_000), int64(5_000_000), int64(2_000_000), true, hour1},
+				}, nil
+			case strings.Contains(query, `"usage_hours"`):
+				return usagehour.Columns, [][]any{
+					// id, site_id, hour, group_id, account_id, model, req, in, out, cr, cw, std, actual, cost, sealed, updated
+					{int64(1), int64(1), hour1, int64(1), int64(101), "claude", int64(7), int64(0), int64(0), int64(0), int64(0), int64(13_000_000), int64(17_000_000), int64(6_000_000), true, hour1},
+				}, nil
+			case strings.Contains(query, `"key_purposes"`):
+				return keypurpose.Columns, [][]any{
+					{int64(1), int64(1), int64(20), "self", "", hour1},
+				}, nil
+			case strings.Contains(query, `"site_api_keys"`):
+				return siteapikey.Columns, [][]any{
+					{int64(1), int64(1), int64(10), int64(100), "k1", "sk-", "••••1", nil, "active", int64(0), int64(0), nil, hour1},
+					{int64(2), int64(1), int64(20), int64(200), "k2", "sk-", "••••2", nil, "active", int64(0), int64(0), nil, hour1},
+				}, nil
+			case strings.Contains(query, `"site_users"`):
+				return siteuser.Columns, [][]any{
+					{int64(1), int64(1), int64(100), "buyer@example.com", "buyer", "user", int64(0), "active", 10, hour1, false, hour1},
+					{int64(2), int64(1), int64(200), "self@example.com", "self", "user", int64(0), "active", 10, hour1, false, hour1},
+				}, nil
+			case strings.Contains(query, `"site_accounts"`):
+				return siteaccount.Columns, [][]any{
+					{int64(1), int64(1), int64(101), "主号A", "anthropic", "oauth", true, "active", true, 1, 5, int64(1_500_000), nil, false, nil, hour1, hour1},
+				}, nil
+			case strings.Contains(query, `"ledger_accounts"`):
+				return ledgeraccount.Columns, nil, nil
+			case strings.Contains(query, `"ledger_samples"`):
+				return ledgersample.Columns, nil, nil
+			case strings.Contains(query, `"ledger_events"`):
+				return ledgerevent.Columns, nil, nil
+			default:
+				return nil, nil, nil
+			}
+		},
+	}))
+
+	h := &handler{s: &core.Server{Database: db, UsageLocation: time.UTC}}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+
+	// Exclude self cost (default true)
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01&exclude_self=true", nil)
+	if err := h.ledgerProfit(rec, req, owner); err != nil {
+		t.Fatalf("ledgerProfit error: %v", err)
 	}
-	if got := ledgerProfitDegradedReason(true); got != gateProfitUnavailableReason {
-		t.Fatalf("got %q", got)
+	var got LedgerProfitSummary
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
 	}
+	if got.Degraded {
+		t.Fatalf("expected non-degraded center profit, got %+v", got)
+	}
+	if !near(got.ExternalRevenueUSD, 12.0) || !near(got.UpstreamCostUSD, 4.0) || !near(got.NetProfitUSD, 8.0) ||
+		!near(got.SelfRevenueUSD, 5.0) || !near(got.SelfUpstreamCostUSD, 2.0) {
+		t.Fatalf("unexpected excluded profit totals: %+v", got)
+	}
+	if len(got.ByAccount) != 1 || got.ByAccount[0].AccountName != "主号A" || got.ByAccount[0].EffectiveMultiplier == nil || !near(*got.ByAccount[0].EffectiveMultiplier, 1.5) {
+		t.Fatalf("unexpected ByAccount: %+v", got.ByAccount)
+	}
+
+	// Include self cost (exclude_self=false): self key counts toward cost, NOT revenue.
+	rec2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01&exclude_self=false", nil)
+	if err := h.ledgerProfit(rec2, req2, owner); err != nil {
+		t.Fatalf("ledgerProfit error: %v", err)
+	}
+	var got2 LedgerProfitSummary
+	if err := json.Unmarshal(rec2.Body.Bytes(), &got2); err != nil {
+		t.Fatal(err)
+	}
+	if !near(got2.ExternalRevenueUSD, 12.0) || !near(got2.UpstreamCostUSD, 6.0) || !near(got2.NetProfitUSD, 6.0) {
+		t.Fatalf("unexpected included profit totals: %+v", got2)
+	}
+
+	// Issuer cannot access profit (403 not_allowed).
+	issuer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: 1}},
+	}}
+	err := h.ledgerProfit(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01", nil), issuer)
+	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
 }
 
-func TestLedgerProfitDegradedForcesExcludeSelfFalse(t *testing.T) {
+func TestLedgerProfitDegradedWhenCenterEmpty(t *testing.T) {
 	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, _ any) ([]string, [][]any, error) {
 			switch {
 			case strings.Contains(query, `"runtime_settings"`):
 				return []string{"id", "key", "value", "updated"}, [][]any{{int64(1), LedgerSettingsKey, `{"excluded_self_user_ids":[1]}`, int64(100)}}, nil
+			case strings.Contains(query, `"usage_key_hours"`):
+				return usagekeyhour.Columns, nil, nil
+			case strings.Contains(query, `"usage_hours"`):
+				return usagehour.Columns, nil, nil
+			case strings.Contains(query, `"usage_days"`):
+				return usageday.Columns, nil, nil
 			case strings.Contains(query, `"ledger_hours"`):
 				return ledgerhour.Columns, nil, nil
 			case strings.Contains(query, `"ledger_days"`):
@@ -158,134 +258,42 @@ func TestLedgerProfitDegradedForcesExcludeSelfFalse(t *testing.T) {
 		},
 	}))
 	h := &handler{s: &core.Server{Database: db, UsageLocation: time.UTC}}
-
-	for _, rawQuery := range []string{"?start=2026-12-01&end=2026-12-02", "?start=2026-12-01&end=2026-12-02&exclude_self=true"} {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/billing/profit"+rawQuery, nil)
-		rec := httptest.NewRecorder()
-		if err := h.ledgerProfit(rec, req, core.SessionAuth{}); err != nil {
-			t.Fatalf("query %q failed: %v", rawQuery, err)
-		}
-		var got LedgerProfitSummary
-		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatalf("decode response failed: %v", err)
-		}
-		if !got.Degraded || got.DegradedReason != gateProfitUnavailableReason || got.UpstreamCostSource != "unavailable" {
-			t.Fatalf("expected degraded response, got %+v", got)
-		}
-		if got.ExcludeSelf {
-			t.Fatalf("expected ExcludeSelf=false in degraded mode for %q, got true", rawQuery)
-		}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-02&exclude_self=true", nil)
+	rec := httptest.NewRecorder()
+	if err := h.ledgerProfit(rec, req, owner); err != nil {
+		t.Fatalf("ledgerProfit failed: %v", err)
+	}
+	var got LedgerProfitSummary
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !got.Degraded || got.DegradedReason != centerProfitUnavailableReason || got.UpstreamCostSource != "unavailable" || got.ExcludeSelf {
+		t.Fatalf("expected degraded response, got %+v", got)
 	}
 }
 
-func TestLedgerProfitFallbackAggregatesMultiDayByAccount(t *testing.T) {
-	day1 := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Unix()
-	day2 := time.Date(2026, 12, 2, 0, 0, 0, 0, time.UTC).Unix()
-	end := time.Date(2026, 12, 3, 0, 0, 0, 0, time.UTC)
-
+func TestLedgerLocalMultipliersReadsSiteAccountMicros(t *testing.T) {
+	now := time.Now().Unix()
 	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, _ any) ([]string, [][]any, error) {
-			switch {
-			case strings.Contains(query, `"ledger_hours"`):
-				return ledgerhour.Columns, nil, nil
-			case strings.Contains(query, `"ledger_days"`):
-				return ledgerday.Columns, [][]any{
-					{int64(1), int64(101), day1, int64(10), 12.0, 6.0, 2.0, 7.5, "usage_delta", day1},
-					{int64(2), int64(101), day2, int64(5), 6.0, 3.0, 1.0, nil, "", day2},
-					{int64(3), int64(202), day1, int64(4), 5.0, 2.5, 0.5, 2.0, "usage_delta", day1},
-				}, nil
-			case strings.Contains(query, `"ledger_accounts"`):
-				return ledgeraccount.Columns, [][]any{
-					{int64(1), int64(101), int64(10), "fp1", "主号A", "claude", nil, day1, day1},
-					{int64(2), int64(202), int64(11), "fp2", "备号B", "openai", nil, day1, day1},
-				}, nil
-			case strings.Contains(query, `"ledger_samples"`):
-				return ledgersample.Columns, nil, nil
-			case strings.Contains(query, `"ledger_events"`):
-				return ledgerevent.Columns, nil, nil
-			default:
-				return nil, nil, nil
+			if !strings.Contains(query, `"site_accounts"`) {
+				return nil, nil, errors.New("expected site_accounts query")
 			}
+			return siteaccount.Columns, [][]any{
+				{int64(1), int64(1), int64(10), "A", "anthropic", "oauth", true, "active", true, 1, 5, int64(1_250_000), nil, false, nil, now, now},
+				{int64(2), int64(1), int64(20), "B", "openai", "apikey", false, "active", true, 1, 5, int64(500_000), nil, false, nil, now, now},
+			}, nil
 		},
 	}))
-	h := &handler{s: &core.Server{Database: db, UsageLocation: time.UTC}}
-	view := LedgerProfitSummary{Start: "2026-12-01", End: "2026-12-02", ExcludeSelf: true, ByAccount: []LedgerProfitAccountRow{}, ByUser: []LedgerProfitUserRow{}}
-	if err := h.ledgerProfitFallback(context.Background(), db, view.Start, end, time.UTC, &view); err != nil {
-		t.Fatalf("ledgerProfitFallback failed: %v", err)
-	}
-	if view.ExcludeSelf {
-		t.Fatal("expected ExcludeSelf=false after fallback")
-	}
-	if len(view.ByAccount) != 2 {
-		t.Fatalf("expected 2 aggregated account rows, got %d: %+v", len(view.ByAccount), view.ByAccount)
-	}
-	a101, a202 := view.ByAccount[0], view.ByAccount[1]
-	if a101.AccountID != 101 || a101.AccountName != "主号A" || a101.Platform != "claude" ||
-		a101.Requests != 15 || !near(a101.ExternalRevenueUSD, 18.0) || !near(a101.StdCostUSD, 12.0) ||
-		!near(a101.UpstreamCostUSD, 11.5) || !near(a101.NetProfitUSD, 6.5) {
-		t.Fatalf("unexpected account 101 row: %+v", a101)
-	}
-	if a202.AccountID != 202 || a202.Requests != 4 || !near(a202.ExternalRevenueUSD, 5.0) ||
-		!near(a202.StdCostUSD, 3.0) || !near(a202.UpstreamCostUSD, 2.0) || !near(a202.NetProfitUSD, 3.0) {
-		t.Fatalf("unexpected account 202 row: %+v", a202)
-	}
-	if !near(view.ExternalRevenueUSD, 23.0) || !near(view.ExternalStdCostUSD, 15.0) || !near(view.UpstreamCostUSD, 13.5) {
-		t.Fatalf("unexpected summary totals: %+v", view)
-	}
-	if view.UpstreamCostSource != "mixed" {
-		t.Fatalf("expected mixed source, got %q", view.UpstreamCostSource)
-	}
-}
-
-func TestLedgerLocalMultipliersDeduplicatesAndCapsConcurrency(t *testing.T) {
-	var inFlight, maxInFlight, queryCount atomic.Int32
-	officialDB := officialent.NewClient(officialent.Driver(&fakeLedgerDriver{
-		queryFn: func(query string, args any) ([]string, [][]any, error) {
-			if !strings.Contains(query, "LIMIT 1") {
-				return nil, nil, errors.New("expected LIMIT 1 query")
-			}
-			cur := inFlight.Add(1)
-			for {
-				prev := maxInFlight.Load()
-				if cur <= prev || maxInFlight.CompareAndSwap(prev, cur) {
-					break
-				}
-			}
-			defer inFlight.Add(-1)
-			queryCount.Add(1)
-			time.Sleep(5 * time.Millisecond)
-
-			vals, ok := args.([]any)
-			if !ok || len(vals) == 0 {
-				return []string{"account_rate_multiplier"}, nil, nil
-			}
-			id, ok := vals[0].(int64)
-			if !ok {
-				return []string{"account_rate_multiplier"}, nil, nil
-			}
-			return []string{"account_rate_multiplier"}, [][]any{{float64(id) / 100.0}}, nil
-		},
-	}))
-	accounts := make([]*ent.LedgerAccount, 0, 22)
-	for id := int64(1); id <= 20; id++ {
-		accounts = append(accounts, &ent.LedgerAccount{AccountID: id})
-	}
-	accounts = append(accounts, &ent.LedgerAccount{AccountID: 1}, &ent.LedgerAccount{AccountID: 2})
-
-	got, err := ledgerLocalMultipliers(context.Background(), officialDB, accounts)
+	accounts := []*ent.LedgerAccount{{AccountID: 10}, {AccountID: 20}, {AccountID: 10}}
+	got, err := ledgerLocalMultipliers(context.Background(), db, 1, accounts)
 	if err != nil {
 		t.Fatalf("ledgerLocalMultipliers failed: %v", err)
 	}
-	if len(got) != 20 {
-		t.Fatalf("expected 20 multipliers, got %d", len(got))
-	}
-	if queryCount.Load() != 20 {
-		t.Fatalf("expected 20 deduplicated queries, got %d", queryCount.Load())
-	}
-	if maxInFlight.Load() > ledgerLocalMultiplierConcurrency {
-		t.Fatalf("concurrency exceeded %d: got %d", ledgerLocalMultiplierConcurrency, maxInFlight.Load())
-	}
-	if got[1] == nil || !near(*got[1], 0.01) || got[20] == nil || !near(*got[20], 0.20) {
-		t.Fatalf("unexpected multipliers: 1=%v 20=%v", got[1], got[20])
+	if len(got) != 2 || got[10] == nil || *got[10] != 1_250_000 || got[20] == nil || *got[20] != 500_000 {
+		t.Fatalf("unexpected multipliers: %+v", got)
 	}
 }

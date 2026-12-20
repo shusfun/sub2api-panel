@@ -21,7 +21,6 @@ import (
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	"sub2api-panel/internal/server/observe"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
 )
@@ -196,14 +195,6 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			Database:      db,
 			DataDir:       dataDir,
 			Setup:         !configured,
-		}
-		if raw := os.Getenv("PANEL_OFFICIAL_DATABASE_URL"); raw != "" {
-			officialDB, err := observe.OpenOfficialDatabase(context.Background(), raw)
-			if err != nil {
-				slog.Error("official read-only database unavailable")
-				os.Exit(2)
-			}
-			app.OfficialDB = officialDB
 		}
 		var gateDataDir string
 		var localPairFile string

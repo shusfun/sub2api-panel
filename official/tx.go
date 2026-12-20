@@ -12,10 +12,20 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// APIKey is the client for interacting with the APIKey builders.
+	APIKey *APIKeyClient
+	// Account is the client for interacting with the Account builders.
+	Account *AccountClient
+	// AccountGroup is the client for interacting with the AccountGroup builders.
+	AccountGroup *AccountGroupClient
+	// Group is the client for interacting with the Group builders.
+	Group *GroupClient
 	// OfficialUser is the client for interacting with the OfficialUser builders.
 	OfficialUser *OfficialUserClient
 	// OpsErrorLog is the client for interacting with the OpsErrorLog builders.
 	OpsErrorLog *OpsErrorLogClient
+	// SchemaMigration is the client for interacting with the SchemaMigration builders.
+	SchemaMigration *SchemaMigrationClient
 	// UsageLog is the client for interacting with the UsageLog builders.
 	UsageLog *UsageLogClient
 
@@ -149,8 +159,13 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.APIKey = NewAPIKeyClient(tx.config)
+	tx.Account = NewAccountClient(tx.config)
+	tx.AccountGroup = NewAccountGroupClient(tx.config)
+	tx.Group = NewGroupClient(tx.config)
 	tx.OfficialUser = NewOfficialUserClient(tx.config)
 	tx.OpsErrorLog = NewOpsErrorLogClient(tx.config)
+	tx.SchemaMigration = NewSchemaMigrationClient(tx.config)
 	tx.UsageLog = NewUsageLogClient(tx.config)
 }
 
@@ -161,7 +176,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: OfficialUser.QueryXXX(), the query will be executed
+// applies a query, for example: APIKey.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

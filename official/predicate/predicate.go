@@ -6,11 +6,26 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// APIKey is the predicate function for apikey builders.
+type APIKey func(*sql.Selector)
+
+// Account is the predicate function for account builders.
+type Account func(*sql.Selector)
+
+// AccountGroup is the predicate function for accountgroup builders.
+type AccountGroup func(*sql.Selector)
+
+// Group is the predicate function for group builders.
+type Group func(*sql.Selector)
+
 // OfficialUser is the predicate function for officialuser builders.
 type OfficialUser func(*sql.Selector)
 
 // OpsErrorLog is the predicate function for opserrorlog builders.
 type OpsErrorLog func(*sql.Selector)
+
+// SchemaMigration is the predicate function for schemamigration builders.
+type SchemaMigration func(*sql.Selector)
 
 // UsageLog is the predicate function for usagelog builders.
 type UsageLog func(*sql.Selector)

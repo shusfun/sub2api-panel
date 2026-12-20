@@ -7,8 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sub2api-panel/official/account"
+	"sub2api-panel/official/accountgroup"
+	"sub2api-panel/official/apikey"
+	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
 	"sub2api-panel/official/opserrorlog"
+	"sub2api-panel/official/schemamigration"
 	"sub2api-panel/official/usagelog"
 	"sync"
 
@@ -75,9 +80,14 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			officialuser.Table: officialuser.ValidColumn,
-			opserrorlog.Table:  opserrorlog.ValidColumn,
-			usagelog.Table:     usagelog.ValidColumn,
+			apikey.Table:          apikey.ValidColumn,
+			account.Table:         account.ValidColumn,
+			accountgroup.Table:    accountgroup.ValidColumn,
+			group.Table:           group.ValidColumn,
+			officialuser.Table:    officialuser.ValidColumn,
+			opserrorlog.Table:     opserrorlog.ValidColumn,
+			schemamigration.Table: schemamigration.ValidColumn,
+			usagelog.Table:        usagelog.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

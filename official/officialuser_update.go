@@ -68,6 +68,15 @@ func (_u *OfficialUserUpdate) sqlSave(ctx context.Context) (_node int, err error
 			}
 		}
 	}
+	if _u.mutation.CreatedAtCleared() {
+		_spec.ClearField(officialuser.FieldCreatedAt, field.TypeTime)
+	}
+	if _u.mutation.UpdatedAtCleared() {
+		_spec.ClearField(officialuser.FieldUpdatedAt, field.TypeTime)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(officialuser.FieldDeletedAt, field.TypeTime)
+	}
 	if _node, err = sqlgraph.UpdateNodes(ctx, _u.driver, _spec); err != nil {
 		if _, ok := err.(*sqlgraph.NotFoundError); ok {
 			err = &NotFoundError{officialuser.Label}
@@ -158,6 +167,15 @@ func (_u *OfficialUserUpdateOne) sqlSave(ctx context.Context) (_node *OfficialUs
 				ps[i](selector)
 			}
 		}
+	}
+	if _u.mutation.CreatedAtCleared() {
+		_spec.ClearField(officialuser.FieldCreatedAt, field.TypeTime)
+	}
+	if _u.mutation.UpdatedAtCleared() {
+		_spec.ClearField(officialuser.FieldUpdatedAt, field.TypeTime)
+	}
+	if _u.mutation.DeletedAtCleared() {
+		_spec.ClearField(officialuser.FieldDeletedAt, field.TypeTime)
 	}
 	_node = &OfficialUser{config: _u.config}
 	_spec.Assign = _node.assignValues

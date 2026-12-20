@@ -132,10 +132,10 @@ func TestLedgerExcludedSelfIDsAreValidatedAndDeduplicated(t *testing.T) {
 }
 
 func TestLedgerProfitDegradedWithoutOfficialDatabase(t *testing.T) {
-	if got := ledgerProfitDegradedReason(false); got != "official_usage_unavailable" {
+	if got := ledgerProfitDegradedReason(false); got != gateProfitUnavailableReason {
 		t.Fatalf("got %q", got)
 	}
-	if got := ledgerProfitDegradedReason(true); got != "" {
+	if got := ledgerProfitDegradedReason(true); got != gateProfitUnavailableReason {
 		t.Fatalf("got %q", got)
 	}
 }
@@ -160,7 +160,7 @@ func TestLedgerProfitDegradedForcesExcludeSelfFalse(t *testing.T) {
 	h := &handler{s: &core.Server{Database: db, UsageLocation: time.UTC}}
 
 	for _, rawQuery := range []string{"?start=2026-12-01&end=2026-12-02", "?start=2026-12-01&end=2026-12-02&exclude_self=true"} {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/ledger/profit"+rawQuery, nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/admin/billing/profit"+rawQuery, nil)
 		rec := httptest.NewRecorder()
 		if err := h.ledgerProfit(rec, req, core.SessionAuth{}); err != nil {
 			t.Fatalf("query %q failed: %v", rawQuery, err)
@@ -169,7 +169,7 @@ func TestLedgerProfitDegradedForcesExcludeSelfFalse(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("decode response failed: %v", err)
 		}
-		if !got.Degraded || got.DegradedReason != "official_usage_unavailable" {
+		if !got.Degraded || got.DegradedReason != gateProfitUnavailableReason || got.UpstreamCostSource != "unavailable" {
 			t.Fatalf("expected degraded response, got %+v", got)
 		}
 		if got.ExcludeSelf {

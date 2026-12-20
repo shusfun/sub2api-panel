@@ -3,6 +3,10 @@
 package official
 
 import (
+	"sub2api-panel/official/account"
+	"sub2api-panel/official/accountgroup"
+	"sub2api-panel/official/apikey"
+	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
 	"sub2api-panel/official/schema"
 	"sub2api-panel/official/usagelog"
@@ -12,6 +16,110 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	apikeyFields := schema.APIKey{}.Fields()
+	_ = apikeyFields
+	// apikeyDescKey is the schema descriptor for key field.
+	apikeyDescKey := apikeyFields[2].Descriptor()
+	// apikey.DefaultKey holds the default value on creation for the key field.
+	apikey.DefaultKey = apikeyDescKey.Default.(string)
+	// apikeyDescName is the schema descriptor for name field.
+	apikeyDescName := apikeyFields[3].Descriptor()
+	// apikey.DefaultName holds the default value on creation for the name field.
+	apikey.DefaultName = apikeyDescName.Default.(string)
+	// apikeyDescStatus is the schema descriptor for status field.
+	apikeyDescStatus := apikeyFields[5].Descriptor()
+	// apikey.DefaultStatus holds the default value on creation for the status field.
+	apikey.DefaultStatus = apikeyDescStatus.Default.(string)
+	// apikeyDescQuota is the schema descriptor for quota field.
+	apikeyDescQuota := apikeyFields[6].Descriptor()
+	// apikey.DefaultQuota holds the default value on creation for the quota field.
+	apikey.DefaultQuota = apikeyDescQuota.Default.(float64)
+	// apikeyDescQuotaUsed is the schema descriptor for quota_used field.
+	apikeyDescQuotaUsed := apikeyFields[7].Descriptor()
+	// apikey.DefaultQuotaUsed holds the default value on creation for the quota_used field.
+	apikey.DefaultQuotaUsed = apikeyDescQuotaUsed.Default.(float64)
+	accountFields := schema.Account{}.Fields()
+	_ = accountFields
+	// accountDescName is the schema descriptor for name field.
+	accountDescName := accountFields[1].Descriptor()
+	// account.DefaultName holds the default value on creation for the name field.
+	account.DefaultName = accountDescName.Default.(string)
+	// accountDescPlatform is the schema descriptor for platform field.
+	accountDescPlatform := accountFields[2].Descriptor()
+	// account.DefaultPlatform holds the default value on creation for the platform field.
+	account.DefaultPlatform = accountDescPlatform.Default.(string)
+	// accountDescType is the schema descriptor for type field.
+	accountDescType := accountFields[3].Descriptor()
+	// account.DefaultType holds the default value on creation for the type field.
+	account.DefaultType = accountDescType.Default.(string)
+	// accountDescExtra is the schema descriptor for extra field.
+	accountDescExtra := accountFields[4].Descriptor()
+	// account.DefaultExtra holds the default value on creation for the extra field.
+	account.DefaultExtra = accountDescExtra.Default.(func() map[string]interface{})
+	// accountDescConcurrency is the schema descriptor for concurrency field.
+	accountDescConcurrency := accountFields[5].Descriptor()
+	// account.DefaultConcurrency holds the default value on creation for the concurrency field.
+	account.DefaultConcurrency = accountDescConcurrency.Default.(int)
+	// accountDescPriority is the schema descriptor for priority field.
+	accountDescPriority := accountFields[6].Descriptor()
+	// account.DefaultPriority holds the default value on creation for the priority field.
+	account.DefaultPriority = accountDescPriority.Default.(int)
+	// accountDescRateMultiplier is the schema descriptor for rate_multiplier field.
+	accountDescRateMultiplier := accountFields[7].Descriptor()
+	// account.DefaultRateMultiplier holds the default value on creation for the rate_multiplier field.
+	account.DefaultRateMultiplier = accountDescRateMultiplier.Default.(float64)
+	// accountDescStatus is the schema descriptor for status field.
+	accountDescStatus := accountFields[8].Descriptor()
+	// account.DefaultStatus holds the default value on creation for the status field.
+	account.DefaultStatus = accountDescStatus.Default.(string)
+	// accountDescSchedulable is the schema descriptor for schedulable field.
+	accountDescSchedulable := accountFields[9].Descriptor()
+	// account.DefaultSchedulable holds the default value on creation for the schedulable field.
+	account.DefaultSchedulable = accountDescSchedulable.Default.(bool)
+	accountgroupFields := schema.AccountGroup{}.Fields()
+	_ = accountgroupFields
+	// accountgroupDescPriority is the schema descriptor for priority field.
+	accountgroupDescPriority := accountgroupFields[2].Descriptor()
+	// accountgroup.DefaultPriority holds the default value on creation for the priority field.
+	accountgroup.DefaultPriority = accountgroupDescPriority.Default.(int)
+	groupFields := schema.Group{}.Fields()
+	_ = groupFields
+	// groupDescName is the schema descriptor for name field.
+	groupDescName := groupFields[1].Descriptor()
+	// group.DefaultName holds the default value on creation for the name field.
+	group.DefaultName = groupDescName.Default.(string)
+	// groupDescPlatform is the schema descriptor for platform field.
+	groupDescPlatform := groupFields[2].Descriptor()
+	// group.DefaultPlatform holds the default value on creation for the platform field.
+	group.DefaultPlatform = groupDescPlatform.Default.(string)
+	// groupDescStatus is the schema descriptor for status field.
+	groupDescStatus := groupFields[3].Descriptor()
+	// group.DefaultStatus holds the default value on creation for the status field.
+	group.DefaultStatus = groupDescStatus.Default.(string)
+	// groupDescIsExclusive is the schema descriptor for is_exclusive field.
+	groupDescIsExclusive := groupFields[4].Descriptor()
+	// group.DefaultIsExclusive holds the default value on creation for the is_exclusive field.
+	group.DefaultIsExclusive = groupDescIsExclusive.Default.(bool)
+	// groupDescRateMultiplier is the schema descriptor for rate_multiplier field.
+	groupDescRateMultiplier := groupFields[5].Descriptor()
+	// group.DefaultRateMultiplier holds the default value on creation for the rate_multiplier field.
+	group.DefaultRateMultiplier = groupDescRateMultiplier.Default.(float64)
+	// groupDescPeakRateEnabled is the schema descriptor for peak_rate_enabled field.
+	groupDescPeakRateEnabled := groupFields[6].Descriptor()
+	// group.DefaultPeakRateEnabled holds the default value on creation for the peak_rate_enabled field.
+	group.DefaultPeakRateEnabled = groupDescPeakRateEnabled.Default.(bool)
+	// groupDescPeakStart is the schema descriptor for peak_start field.
+	groupDescPeakStart := groupFields[7].Descriptor()
+	// group.DefaultPeakStart holds the default value on creation for the peak_start field.
+	group.DefaultPeakStart = groupDescPeakStart.Default.(string)
+	// groupDescPeakEnd is the schema descriptor for peak_end field.
+	groupDescPeakEnd := groupFields[8].Descriptor()
+	// group.DefaultPeakEnd holds the default value on creation for the peak_end field.
+	group.DefaultPeakEnd = groupDescPeakEnd.Default.(string)
+	// groupDescPeakRateMultiplier is the schema descriptor for peak_rate_multiplier field.
+	groupDescPeakRateMultiplier := groupFields[9].Descriptor()
+	// group.DefaultPeakRateMultiplier holds the default value on creation for the peak_rate_multiplier field.
+	group.DefaultPeakRateMultiplier = groupDescPeakRateMultiplier.Default.(float64)
 	officialuserFields := schema.OfficialUser{}.Fields()
 	_ = officialuserFields
 	// officialuserDescEmail is the schema descriptor for email field.
@@ -22,6 +130,34 @@ func init() {
 	officialuserDescUsername := officialuserFields[2].Descriptor()
 	// officialuser.DefaultUsername holds the default value on creation for the username field.
 	officialuser.DefaultUsername = officialuserDescUsername.Default.(string)
+	// officialuserDescRole is the schema descriptor for role field.
+	officialuserDescRole := officialuserFields[3].Descriptor()
+	// officialuser.DefaultRole holds the default value on creation for the role field.
+	officialuser.DefaultRole = officialuserDescRole.Default.(string)
+	// officialuserDescBalance is the schema descriptor for balance field.
+	officialuserDescBalance := officialuserFields[4].Descriptor()
+	// officialuser.DefaultBalance holds the default value on creation for the balance field.
+	officialuser.DefaultBalance = officialuserDescBalance.Default.(float64)
+	// officialuserDescFrozenBalance is the schema descriptor for frozen_balance field.
+	officialuserDescFrozenBalance := officialuserFields[5].Descriptor()
+	// officialuser.DefaultFrozenBalance holds the default value on creation for the frozen_balance field.
+	officialuser.DefaultFrozenBalance = officialuserDescFrozenBalance.Default.(float64)
+	// officialuserDescTotalRecharged is the schema descriptor for total_recharged field.
+	officialuserDescTotalRecharged := officialuserFields[6].Descriptor()
+	// officialuser.DefaultTotalRecharged holds the default value on creation for the total_recharged field.
+	officialuser.DefaultTotalRecharged = officialuserDescTotalRecharged.Default.(float64)
+	// officialuserDescConcurrency is the schema descriptor for concurrency field.
+	officialuserDescConcurrency := officialuserFields[7].Descriptor()
+	// officialuser.DefaultConcurrency holds the default value on creation for the concurrency field.
+	officialuser.DefaultConcurrency = officialuserDescConcurrency.Default.(int)
+	// officialuserDescRpmLimit is the schema descriptor for rpm_limit field.
+	officialuserDescRpmLimit := officialuserFields[8].Descriptor()
+	// officialuser.DefaultRpmLimit holds the default value on creation for the rpm_limit field.
+	officialuser.DefaultRpmLimit = officialuserDescRpmLimit.Default.(int)
+	// officialuserDescStatus is the schema descriptor for status field.
+	officialuserDescStatus := officialuserFields[9].Descriptor()
+	// officialuser.DefaultStatus holds the default value on creation for the status field.
+	officialuser.DefaultStatus = officialuserDescStatus.Default.(string)
 	usagelogFields := schema.UsageLog{}.Fields()
 	_ = usagelogFields
 	// usagelogDescModel is the schema descriptor for model field.

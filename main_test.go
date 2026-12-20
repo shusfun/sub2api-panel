@@ -52,8 +52,7 @@ func TestArchGuard(t *testing.T) {
 	// 2. 递归扫描 internal/**/*.go（跳过 *_test.go）校验分层、安全边界与单文件行数
 	fset := token.NewFileSet()
 	allowedSQLFiles := map[string]bool{
-		"internal/platform/database.go":            true,
-		"internal/server/observe/official_stats.go": true,
+		"internal/platform/database.go": true,
 	}
 	viewTypeSuffix := regexp.MustCompile(`(View|Row|Summary|Response)$`)
 	const maxLines = 600

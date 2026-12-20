@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sub2api-panel/official/officialuser"
+	"time"
 
 	"entgo.io/ent/dialect/sql/sqlgraph"
 	"entgo.io/ent/schema/field"
@@ -43,6 +44,146 @@ func (_c *OfficialUserCreate) SetUsername(v string) *OfficialUserCreate {
 func (_c *OfficialUserCreate) SetNillableUsername(v *string) *OfficialUserCreate {
 	if v != nil {
 		_c.SetUsername(*v)
+	}
+	return _c
+}
+
+// SetRole sets the "role" field.
+func (_c *OfficialUserCreate) SetRole(v string) *OfficialUserCreate {
+	_c.mutation.SetRole(v)
+	return _c
+}
+
+// SetNillableRole sets the "role" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableRole(v *string) *OfficialUserCreate {
+	if v != nil {
+		_c.SetRole(*v)
+	}
+	return _c
+}
+
+// SetBalance sets the "balance" field.
+func (_c *OfficialUserCreate) SetBalance(v float64) *OfficialUserCreate {
+	_c.mutation.SetBalance(v)
+	return _c
+}
+
+// SetNillableBalance sets the "balance" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableBalance(v *float64) *OfficialUserCreate {
+	if v != nil {
+		_c.SetBalance(*v)
+	}
+	return _c
+}
+
+// SetFrozenBalance sets the "frozen_balance" field.
+func (_c *OfficialUserCreate) SetFrozenBalance(v float64) *OfficialUserCreate {
+	_c.mutation.SetFrozenBalance(v)
+	return _c
+}
+
+// SetNillableFrozenBalance sets the "frozen_balance" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableFrozenBalance(v *float64) *OfficialUserCreate {
+	if v != nil {
+		_c.SetFrozenBalance(*v)
+	}
+	return _c
+}
+
+// SetTotalRecharged sets the "total_recharged" field.
+func (_c *OfficialUserCreate) SetTotalRecharged(v float64) *OfficialUserCreate {
+	_c.mutation.SetTotalRecharged(v)
+	return _c
+}
+
+// SetNillableTotalRecharged sets the "total_recharged" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableTotalRecharged(v *float64) *OfficialUserCreate {
+	if v != nil {
+		_c.SetTotalRecharged(*v)
+	}
+	return _c
+}
+
+// SetConcurrency sets the "concurrency" field.
+func (_c *OfficialUserCreate) SetConcurrency(v int) *OfficialUserCreate {
+	_c.mutation.SetConcurrency(v)
+	return _c
+}
+
+// SetNillableConcurrency sets the "concurrency" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableConcurrency(v *int) *OfficialUserCreate {
+	if v != nil {
+		_c.SetConcurrency(*v)
+	}
+	return _c
+}
+
+// SetRpmLimit sets the "rpm_limit" field.
+func (_c *OfficialUserCreate) SetRpmLimit(v int) *OfficialUserCreate {
+	_c.mutation.SetRpmLimit(v)
+	return _c
+}
+
+// SetNillableRpmLimit sets the "rpm_limit" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableRpmLimit(v *int) *OfficialUserCreate {
+	if v != nil {
+		_c.SetRpmLimit(*v)
+	}
+	return _c
+}
+
+// SetStatus sets the "status" field.
+func (_c *OfficialUserCreate) SetStatus(v string) *OfficialUserCreate {
+	_c.mutation.SetStatus(v)
+	return _c
+}
+
+// SetNillableStatus sets the "status" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableStatus(v *string) *OfficialUserCreate {
+	if v != nil {
+		_c.SetStatus(*v)
+	}
+	return _c
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (_c *OfficialUserCreate) SetCreatedAt(v time.Time) *OfficialUserCreate {
+	_c.mutation.SetCreatedAt(v)
+	return _c
+}
+
+// SetNillableCreatedAt sets the "created_at" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableCreatedAt(v *time.Time) *OfficialUserCreate {
+	if v != nil {
+		_c.SetCreatedAt(*v)
+	}
+	return _c
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (_c *OfficialUserCreate) SetUpdatedAt(v time.Time) *OfficialUserCreate {
+	_c.mutation.SetUpdatedAt(v)
+	return _c
+}
+
+// SetNillableUpdatedAt sets the "updated_at" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableUpdatedAt(v *time.Time) *OfficialUserCreate {
+	if v != nil {
+		_c.SetUpdatedAt(*v)
+	}
+	return _c
+}
+
+// SetDeletedAt sets the "deleted_at" field.
+func (_c *OfficialUserCreate) SetDeletedAt(v time.Time) *OfficialUserCreate {
+	_c.mutation.SetDeletedAt(v)
+	return _c
+}
+
+// SetNillableDeletedAt sets the "deleted_at" field if the given value is not nil.
+func (_c *OfficialUserCreate) SetNillableDeletedAt(v *time.Time) *OfficialUserCreate {
+	if v != nil {
+		_c.SetDeletedAt(*v)
 	}
 	return _c
 }
@@ -96,6 +237,34 @@ func (_c *OfficialUserCreate) defaults() {
 		v := officialuser.DefaultUsername
 		_c.mutation.SetUsername(v)
 	}
+	if _, ok := _c.mutation.Role(); !ok {
+		v := officialuser.DefaultRole
+		_c.mutation.SetRole(v)
+	}
+	if _, ok := _c.mutation.Balance(); !ok {
+		v := officialuser.DefaultBalance
+		_c.mutation.SetBalance(v)
+	}
+	if _, ok := _c.mutation.FrozenBalance(); !ok {
+		v := officialuser.DefaultFrozenBalance
+		_c.mutation.SetFrozenBalance(v)
+	}
+	if _, ok := _c.mutation.TotalRecharged(); !ok {
+		v := officialuser.DefaultTotalRecharged
+		_c.mutation.SetTotalRecharged(v)
+	}
+	if _, ok := _c.mutation.Concurrency(); !ok {
+		v := officialuser.DefaultConcurrency
+		_c.mutation.SetConcurrency(v)
+	}
+	if _, ok := _c.mutation.RpmLimit(); !ok {
+		v := officialuser.DefaultRpmLimit
+		_c.mutation.SetRpmLimit(v)
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		v := officialuser.DefaultStatus
+		_c.mutation.SetStatus(v)
+	}
 }
 
 // check runs all checks and user-defined validators on the builder.
@@ -105,6 +274,27 @@ func (_c *OfficialUserCreate) check() error {
 	}
 	if _, ok := _c.mutation.Username(); !ok {
 		return &ValidationError{Name: "username", err: errors.New(`official: missing required field "OfficialUser.username"`)}
+	}
+	if _, ok := _c.mutation.Role(); !ok {
+		return &ValidationError{Name: "role", err: errors.New(`official: missing required field "OfficialUser.role"`)}
+	}
+	if _, ok := _c.mutation.Balance(); !ok {
+		return &ValidationError{Name: "balance", err: errors.New(`official: missing required field "OfficialUser.balance"`)}
+	}
+	if _, ok := _c.mutation.FrozenBalance(); !ok {
+		return &ValidationError{Name: "frozen_balance", err: errors.New(`official: missing required field "OfficialUser.frozen_balance"`)}
+	}
+	if _, ok := _c.mutation.TotalRecharged(); !ok {
+		return &ValidationError{Name: "total_recharged", err: errors.New(`official: missing required field "OfficialUser.total_recharged"`)}
+	}
+	if _, ok := _c.mutation.Concurrency(); !ok {
+		return &ValidationError{Name: "concurrency", err: errors.New(`official: missing required field "OfficialUser.concurrency"`)}
+	}
+	if _, ok := _c.mutation.RpmLimit(); !ok {
+		return &ValidationError{Name: "rpm_limit", err: errors.New(`official: missing required field "OfficialUser.rpm_limit"`)}
+	}
+	if _, ok := _c.mutation.Status(); !ok {
+		return &ValidationError{Name: "status", err: errors.New(`official: missing required field "OfficialUser.status"`)}
 	}
 	return nil
 }
@@ -145,6 +335,46 @@ func (_c *OfficialUserCreate) createSpec() (*OfficialUser, *sqlgraph.CreateSpec)
 	if value, ok := _c.mutation.Username(); ok {
 		_spec.SetField(officialuser.FieldUsername, field.TypeString, value)
 		_node.Username = value
+	}
+	if value, ok := _c.mutation.Role(); ok {
+		_spec.SetField(officialuser.FieldRole, field.TypeString, value)
+		_node.Role = value
+	}
+	if value, ok := _c.mutation.Balance(); ok {
+		_spec.SetField(officialuser.FieldBalance, field.TypeFloat64, value)
+		_node.Balance = value
+	}
+	if value, ok := _c.mutation.FrozenBalance(); ok {
+		_spec.SetField(officialuser.FieldFrozenBalance, field.TypeFloat64, value)
+		_node.FrozenBalance = value
+	}
+	if value, ok := _c.mutation.TotalRecharged(); ok {
+		_spec.SetField(officialuser.FieldTotalRecharged, field.TypeFloat64, value)
+		_node.TotalRecharged = value
+	}
+	if value, ok := _c.mutation.Concurrency(); ok {
+		_spec.SetField(officialuser.FieldConcurrency, field.TypeInt, value)
+		_node.Concurrency = value
+	}
+	if value, ok := _c.mutation.RpmLimit(); ok {
+		_spec.SetField(officialuser.FieldRpmLimit, field.TypeInt, value)
+		_node.RpmLimit = value
+	}
+	if value, ok := _c.mutation.Status(); ok {
+		_spec.SetField(officialuser.FieldStatus, field.TypeString, value)
+		_node.Status = value
+	}
+	if value, ok := _c.mutation.CreatedAt(); ok {
+		_spec.SetField(officialuser.FieldCreatedAt, field.TypeTime, value)
+		_node.CreatedAt = value
+	}
+	if value, ok := _c.mutation.UpdatedAt(); ok {
+		_spec.SetField(officialuser.FieldUpdatedAt, field.TypeTime, value)
+		_node.UpdatedAt = value
+	}
+	if value, ok := _c.mutation.DeletedAt(); ok {
+		_spec.SetField(officialuser.FieldDeletedAt, field.TypeTime, value)
+		_node.DeletedAt = &value
 	}
 	return _node, _spec
 }

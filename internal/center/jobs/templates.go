@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -10,14 +11,22 @@ import (
 
 // TemplateView is the whitelisted JSON representation returned by GET /api/fleet/templates.
 type TemplateView struct {
-	ID          int64          `json:"id"`
-	Name        string         `json:"name"`
-	Description string         `json:"description"`
-	Version     int            `json:"version"`
-	Config      map[string]any `json:"config"`
-	SiteCount   int            `json:"site_count"`
-	DriftCount  int            `json:"drift_count"`
-	UpdatedAt   int64          `json:"updated_at"`
+	ID          int64                      `json:"id"`
+	Name        string                     `json:"name"`
+	Description string                     `json:"description"`
+	Version     int                        `json:"version"`
+	Config      map[string]json.RawMessage `json:"config"`
+	SiteCount   int                        `json:"site_count"`
+	DriftCount  int                        `json:"drift_count"`
+	UpdatedAt   int64                      `json:"updated_at"`
+}
+
+func templateConfigView(cfg map[string]any) map[string]json.RawMessage {
+	out := make(map[string]json.RawMessage, len(cfg))
+	for k, v := range cfg {
+		out[k] = marshalRaw(v)
+	}
+	return out
 }
 
 // DriftView is the whitelisted JSON representation returned by drift queries.
@@ -87,7 +96,7 @@ func (s *Service) ListTemplates(ctx context.Context, op platform.OperatorPrincip
 			Name:        t.Name,
 			Description: t.Description,
 			Version:     t.Version,
-			Config:      t.Config,
+			Config:      templateConfigView(t.Config),
 			SiteCount:   bindCount[t.ID],
 			DriftCount:  driftCount[t.ID],
 			UpdatedAt:   t.UpdatedAt,
@@ -133,7 +142,7 @@ func (s *Service) CreateTemplate(ctx context.Context, op platform.OperatorPrinci
 		Name:        rec.Name,
 		Description: rec.Description,
 		Version:     rec.Version,
-		Config:      rec.Config,
+		Config:      templateConfigView(rec.Config),
 		UpdatedAt:   rec.UpdatedAt,
 	}, nil
 }
@@ -178,7 +187,7 @@ func (s *Service) UpdateTemplate(ctx context.Context, op platform.OperatorPrinci
 		Name:        rec.Name,
 		Description: rec.Description,
 		Version:     rec.Version,
-		Config:      rec.Config,
+		Config:      templateConfigView(rec.Config),
 		UpdatedAt:   rec.UpdatedAt,
 	}, nil
 }

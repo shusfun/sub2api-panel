@@ -112,3 +112,64 @@ func TestDecimalToMicros(t *testing.T) {
 		t.Fatalf("expected scientific notation rejected, got %v", err)
 	}
 }
+
+func TestMapOpsAlertTypedFiltersAndDimensions(t *testing.T) {
+	ruleRaw := json.RawMessage(`{
+		"code": 0,
+		"data": [{
+			"id": 1,
+			"name": "上游 429 激增",
+			"enabled": true,
+			"metric_type": "upstream_error_rate",
+			"operator": ">",
+			"threshold": 5,
+			"window_minutes": 5,
+			"sustained_minutes": 1,
+			"severity": "warning",
+			"cooldown_minutes": 30,
+			"notify_email": true,
+			"filters": {"platform": "openai", "group_id": 7, "secret_token": "LEAKED"}
+		}]
+	}`)
+	rules, err := MapAs[[]OpsAlertRuleView](DefaultRegistry(), "observe.ops.alert_rules.list", ruleRaw)
+	if err != nil || len(rules) != 1 || rules[0].Filters == nil {
+		t.Fatalf("unexpected alert rules: %+v err=%v", rules, err)
+	}
+	if rules[0].Filters.Platform != "openai" || rules[0].Filters.GroupID == nil || *rules[0].Filters.GroupID != 7 {
+		t.Fatalf("unexpected alert rule filters: %+v", rules[0].Filters)
+	}
+	ruleBytes, _ := json.Marshal(rules[0])
+	if strings.Contains(string(ruleBytes), "LEAKED") || strings.Contains(string(ruleBytes), "secret_token") {
+		t.Fatalf("unknown filter field leaked: %s", string(ruleBytes))
+	}
+
+	eventRaw := json.RawMessage(`{
+		"code": 0,
+		"data": [{
+			"id": 31,
+			"rule_id": 1,
+			"severity": "warning",
+			"status": "firing",
+			"title": "上游 429",
+			"description": "触发预警",
+			"metric_value": 6.2,
+			"threshold_value": 5.0,
+			"dimensions": {"platform": "openai", "group_id": 7, "error_code": "429", "api_key": "LEAKED"},
+			"fired_at": "2026-11-21T11:56:00Z",
+			"resolved_at": null,
+			"email_sent": false,
+			"created_at": "2026-11-21T11:56:00Z"
+		}]
+	}`)
+	events, err := MapAs[[]OpsAlertEventView](DefaultRegistry(), "observe.ops.alert_events.list", eventRaw)
+	if err != nil || len(events) != 1 || events[0].Dimensions == nil {
+		t.Fatalf("unexpected alert events: %+v err=%v", events, err)
+	}
+	if events[0].Dimensions.Platform != "openai" || events[0].Dimensions.ErrorCode != "429" {
+		t.Fatalf("unexpected alert event dimensions: %+v", events[0].Dimensions)
+	}
+	eventBytes, _ := json.Marshal(events[0])
+	if strings.Contains(string(eventBytes), "LEAKED") || strings.Contains(string(eventBytes), "api_key") {
+		t.Fatalf("unknown dimension field leaked: %s", string(eventBytes))
+	}
+}

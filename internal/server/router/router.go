@@ -4,9 +4,13 @@ import (
 	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"sub2api-panel/internal/center/fleetapi"
 	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/jobs"
+	"sub2api-panel/internal/center/upgrade"
+	"sub2api-panel/internal/ghrelease"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/auth"
 	"sub2api-panel/internal/server/billing"
@@ -48,6 +52,42 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 
 	gatehub.RegisterRoutes(mux, hub)
 	if s != nil {
+		if hub != nil {
+			s.GateHub = hub
+			resolveOp := func(r *http.Request) (platform.OperatorPrincipal, error) {
+				if s.Sessions == nil || s.Database == nil {
+					return platform.OperatorPrincipal{}, platform.Fail(http.StatusUnauthorized, "sign_in_required")
+				}
+				active, err := s.Sessions.Authenticate(nil, r, s.Origin, time.Now())
+				if err != nil {
+					return platform.OperatorPrincipal{}, err
+				}
+				return platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
+			}
+			verifyTOTP := func(ctx context.Context, operatorID int64, code string, now time.Time) error {
+				if s.Database == nil {
+					return platform.Fail(http.StatusForbidden, "totp_required")
+				}
+				return platform.VerifyOperatorTOTP(ctx, s.Database, s.EnsureSecretBox(), operatorID, code, now)
+			}
+			if jobsSvc, err := jobs.NewService(jobs.Options{
+				Store:      jobs.NewEntStore(s.Database),
+				Dispatcher: hub,
+				DB:         s.Database,
+				VerifyTOTP: verifyTOTP,
+			}); err == nil {
+				jobs.RegisterRoutes(mux, jobsSvc, resolveOp)
+			}
+			if upgradeSvc, err := upgrade.NewService(upgrade.Options{
+				Store:      upgrade.NewEntStore(s.Database),
+				Releases:   ghrelease.Client{},
+				Dispatcher: hub,
+				DB:         s.Database,
+				VerifyTOTP: verifyTOTP,
+			}); err == nil {
+				upgrade.RegisterRoutes(mux, upgradeSvc, resolveOp)
+			}
+		}
 		fleetapi.RegisterRoutes(mux, fleetapi.Config{
 			Server:   s,
 			Repo:     fleetapi.NewEntRepo(s.Database),

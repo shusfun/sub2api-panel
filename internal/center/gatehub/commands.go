@@ -94,6 +94,11 @@ func (h *Hub) EnqueueCommand(ctx context.Context, deviceID, opID string, kind fl
 	return stored, created, nil
 }
 
+// GetCommand returns a command record by commandID from the underlying store.
+func (h *Hub) GetCommand(ctx context.Context, commandID string) (*CommandRecord, error) {
+	return h.store.GetCommand(ctx, strings.TrimSpace(commandID))
+}
+
 // RevokeDevice marks a Gate device revoked, clears cached observation/auth state,
 // and wakes any active long-poll waiters for immediate disconnect.
 func (h *Hub) RevokeDevice(ctx context.Context, deviceID string) error {

@@ -13,13 +13,12 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
-	"time"
 	_ "time/tzdata"
 
 	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/ingest"
-	"sub2api-panel/internal/issuer"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -34,7 +33,6 @@ const cliHelp = `Sub2API 管理面板
   center            启动中控台
   gate              启动站点 Gate 代理
   standalone        同机启动中控台与本机 Gate（自动配对）
-  issuer            启动发码进程
   migrate           执行 PostgreSQL 迁移
   --version         显示版本和构建信息
   update check      核对下载后的候选二进制
@@ -71,7 +69,7 @@ func loopback(name string) string {
 func handleSubcommand(args []string, version, commit string) (handled bool, code int) {
 	if len(args) == 1 {
 		switch args[0] {
-		case "center", "gate", "standalone", "issuer", "migrate":
+		case "center", "gate", "standalone", "migrate":
 			return false, 0
 		case "--version", "version":
 			fmt.Printf("sub2api-panel %s (%s, %s/%s)\n", version, commit, runtime.GOOS, runtime.GOARCH)
@@ -133,114 +131,121 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		slog.Error("invalid runtime upstream", "error", err)
 		os.Exit(2)
 	}
-	if cmd == "issuer" && !configured {
-		slog.Error("issuer requires a configured upstream")
-		os.Exit(2)
-	}
 	up := platform.NewClient(upstreamURL)
 	var address string
 	var handler http.Handler
 	var onReady func(string)
-	if cmd == "issuer" {
-		address = loopback("PANEL_ISSUER_ADDR")
-		handler = (&issuer.Service{
-			DB:       db,
-			Secret:   secret,
-			AdminKey: required("PANEL_UPSTREAM_ADMIN_KEY"),
-			Upstream: up,
-		}).Routes()
-	} else {
-		location, err := core.LoadUsageLocation(os.Getenv("PANEL_USAGE_TIMEZONE"))
+	location, err := core.LoadUsageLocation(os.Getenv("PANEL_USAGE_TIMEZONE"))
+	if err != nil {
+		slog.Error("invalid PANEL_USAGE_TIMEZONE")
+		os.Exit(2)
+	}
+	address = loopback("PANEL_ADDR")
+	origin, official := required("PANEL_ORIGIN"), required("PANEL_OFFICIAL_ORIGIN")
+	if !platform.CheckOrigin(origin, true) || !platform.CheckOrigin(official, true) || origin == official {
+		slog.Error("distinct HTTPS origins are required")
+		os.Exit(2)
+	}
+	dist, err := frontendDist(os.Getenv("PANEL_WEB_DIST"))
+	if err != nil {
+		slog.Error("frontend assets unavailable", "error", err)
+		os.Exit(2)
+	}
+	var kv platform.KV
+	if rawRedis := strings.TrimSpace(os.Getenv("PANEL_REDIS_URL")); rawRedis != "" {
+		kv, err = platform.OpenRedis(context.Background(), rawRedis)
 		if err != nil {
-			slog.Error("invalid PANEL_USAGE_TIMEZONE")
+			slog.Error("cannot connect to Redis", "error", err)
 			os.Exit(2)
 		}
-		address = loopback("PANEL_ADDR")
-		origin, official := required("PANEL_ORIGIN"), required("PANEL_OFFICIAL_ORIGIN")
-		if !platform.CheckOrigin(origin, true) || !platform.CheckOrigin(official, true) || origin == official {
-			slog.Error("distinct HTTPS origins are required")
-			os.Exit(2)
-		}
-		dist, err := frontendDist(os.Getenv("PANEL_WEB_DIST"))
-		if err != nil {
-			slog.Error("frontend assets unavailable", "error", err)
-			os.Exit(2)
-		}
-		var kv platform.KV
-		if rawRedis := strings.TrimSpace(os.Getenv("PANEL_REDIS_URL")); rawRedis != "" {
-			kv, err = platform.OpenRedis(context.Background(), rawRedis)
-			if err != nil {
-				slog.Error("cannot connect to Redis", "error", err)
+		defer kv.Close()
+	}
+	sessionSecret := strings.TrimSpace(os.Getenv("PANEL_SESSION_SECRET"))
+	if sessionSecret != "" && len(sessionSecret) < 32 {
+		slog.Error("invalid session secret")
+		os.Exit(2)
+	}
+	if sessionSecret == "" {
+		sessionSecret = secret
+	}
+	dataDir := os.Getenv("PANEL_DATA_DIR")
+	app := &core.Server{
+		Origin:        origin,
+		Official:      official,
+		Upstream:      up,
+		PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
+		Secret:        secret,
+		Sessions:      platform.NewSessionsWithStores(db, kv, sessionSecret),
+		UsageLocation: location,
+		Database:      db,
+		DataDir:       dataDir,
+		Setup:         !configured,
+	}
+	var gateDataDir string
+	var localPairFile string
+	if cmd == "standalone" {
+		gateDataDir = strings.TrimSpace(os.Getenv("GATE_DATA_DIR"))
+		if gateDataDir == "" {
+			if strings.TrimSpace(dataDir) == "" {
+				slog.Error("standalone requires GATE_DATA_DIR or PANEL_DATA_DIR")
 				os.Exit(2)
 			}
-			defer kv.Close()
+			gateDataDir = filepath.Join(dataDir, "gate")
 		}
-		sessionSecret := strings.TrimSpace(os.Getenv("PANEL_SESSION_SECRET"))
-		if sessionSecret != "" && len(sessionSecret) < 32 {
-			slog.Error("invalid session secret")
-			os.Exit(2)
-		}
-		if sessionSecret == "" {
-			sessionSecret = secret
-		}
-		issuerClient := platform.NewClient("http://" + loopback("PANEL_ISSUER_ADDR")).WithTimeout(60 * time.Second)
-		dataDir := os.Getenv("PANEL_DATA_DIR")
-		app := &core.Server{
-			Origin:        origin,
-			Official:      official,
-			Upstream:      up,
-			Issuer:        issuerClient,
-			PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
-			Secret:        secret,
-			Sessions:      platform.NewSessionsWithStores(db, kv, sessionSecret),
-			UsageLocation: location,
-			Database:      db,
-			DataDir:       dataDir,
-			Setup:         !configured,
-		}
-		var gateDataDir string
-		var localPairFile string
-		if cmd == "standalone" {
-			gateDataDir = strings.TrimSpace(os.Getenv("GATE_DATA_DIR"))
-			if gateDataDir == "" {
-				if strings.TrimSpace(dataDir) == "" {
-					slog.Error("standalone requires GATE_DATA_DIR or PANEL_DATA_DIR")
-					os.Exit(2)
+		localPairFile = filepath.Join(gateDataDir, "local-pair.sha256")
+	}
+	gateStore := gatehub.NewEntStore(db)
+	ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db), ingest.WithLocation(location))
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:         gateStore,
+		KV:            kv,
+		ReportSink:    ingestReportSink{store: gateStore, ingestor: ingestor},
+		DataDir:       dataDir,
+		Version:       version,
+		LocalPairFile: localPairFile,
+		PublicOrigin:  func() string { return origin },
+	})
+	if err != nil {
+		slog.Error("cannot initialize gatehub", "error", err)
+		os.Exit(2)
+	}
+	app.GateHub = hub
+	hub.StartCheckpoint(ctx)
+	router.StartRuntime(ctx, app)
+	handler = router.NewHandlerWithGateHub(app, router.SPAFileServer(dist), hub)
+	if cmd == "standalone" {
+		onReady = func(boundAddr string) {
+			go func() {
+				if err := StartStandaloneLocalGate(ctx, hub, boundAddr, gateDataDir, version); err != nil && ctx.Err() == nil {
+					slog.Error("standalone local gate stopped", "error", err)
 				}
-				gateDataDir = filepath.Join(dataDir, "gate")
-			}
-			localPairFile = filepath.Join(gateDataDir, "local-pair.sha256")
-		}
-		ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db), ingest.WithLocation(location))
-		// TODO(integration): pass ingestor as gatehub ReportSink once gatehub exposes it.
-		_ = ingestor
-		hub, err := gatehub.NewHub(gatehub.Options{
-			Store:         gatehub.NewEntStore(db),
-			KV:            kv,
-			DataDir:       dataDir,
-			Version:       version,
-			LocalPairFile: localPairFile,
-			PublicOrigin:  func() string { return origin },
-		})
-		if err != nil {
-			slog.Error("cannot initialize gatehub", "error", err)
-			os.Exit(2)
-		}
-		hub.StartCheckpoint(ctx)
-		router.StartRuntime(ctx, app)
-		handler = router.NewHandlerWithGateHub(app, router.SPAFileServer(dist), hub)
-		if cmd == "standalone" {
-			onReady = func(boundAddr string) {
-				go func() {
-					if err := StartStandaloneLocalGate(ctx, hub, boundAddr, gateDataDir, version); err != nil && ctx.Err() == nil {
-						slog.Error("standalone local gate stopped", "error", err)
-					}
-				}()
-			}
+			}()
 		}
 	}
 	if os.Getenv("PANEL_LOCAL_READINESS") == "1" {
 		handler = withReadiness(handler, db, cmd, version)
 	}
 	listenAndServeRole(ctx, address, cmd, handler, onReady)
+}
+
+type ingestReportSink struct {
+	store    gatehub.Store
+	ingestor *ingest.Ingestor
+}
+
+func (s ingestReportSink) HandleReport(ctx context.Context, siteKey, _ string, report fleetproto.Report) error {
+	if !report.HasChanges() {
+		return nil
+	}
+	if s.store == nil || s.ingestor == nil {
+		return fmt.Errorf("report sink is not configured")
+	}
+	siteRec, err := s.store.GetSite(ctx, siteKey)
+	if err != nil {
+		return err
+	}
+	if siteRec == nil || siteRec.ID <= 0 {
+		return gatehub.ErrSiteNotFound
+	}
+	return s.ingestor.HandleReport(ctx, siteRec.ID, report)
 }

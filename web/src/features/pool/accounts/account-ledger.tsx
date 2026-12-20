@@ -4,7 +4,7 @@ import {account} from "@/schemas";
 import {ledgerAccountSeries, type LedgerAccountSeries} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
 import {date, smartMoney} from "@/lib/format";
-import {Badge, Button, ErrorLine, HeroMetricChart, InlineStack, InsetGroup, InsetRow, Resource, Segmented, toast} from "@/ui";
+import {Badge, Button, ErrorLine, HeroMetricChart, InlineStack, InsetGroup, InsetRow, Resource, Segmented, toast, useSiteKey, withSiteKey} from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountLedgerConnect} from "./account-ledger-connect";
 import {AccountLedgerEvents} from "./account-ledger-events";
@@ -85,11 +85,13 @@ export function AccountLedger({
   autoExpandConnect?: boolean;
   onChanged: () => void;
 }) {
+  const siteKey = useSiteKey();
   const [granularity, setGranularity] = useState<Granularity>("day");
   const syncOp = useAction();
+  const ledgerPath = withSiteKey(`/admin/ledger/accounts/${acc.id}?granularity=${granularity}`, siteKey);
   const series = useResource(
-    () => api(`/admin/ledger/accounts/${acc.id}?granularity=${granularity}`, ledgerAccountSeries),
-    `acc-ledger-${acc.id}-${granularity}`,
+    () => api(ledgerPath, ledgerAccountSeries),
+    ledgerPath,
     true,
     revision,
   );
@@ -149,7 +151,7 @@ export function AccountLedger({
                           busy={syncOp.busy}
                           onClick={() =>
                             void syncOp.run(async () => {
-                              await api(`/admin/accounts/${acc.id}`, account, "PUT", {rate_multiplier: s.multiplier});
+                              await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), account, "PUT", {rate_multiplier: s.multiplier});
                               toast(`已同步本地倍率为 ×${s.multiplier}`);
                               onChanged();
                             })

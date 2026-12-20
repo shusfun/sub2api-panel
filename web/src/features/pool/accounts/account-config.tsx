@@ -21,6 +21,8 @@ import {
   SaveBar,
   Switch,
   Textarea,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {resolveAccountJumpURL} from "./account-helpers";
@@ -89,6 +91,7 @@ export function AccountConfigForm({
   const initialAccessKeyID = acc.access_key_id ?? "";
   const initialGcpProjectID = acc.project_id ?? "";
   const initialGcpLocation = acc.location ?? "";
+  const siteKey = useSiteKey();
   const [proxyID, setProxyID] = useState(initialProxyID);
   const [groupIDs, setGroupIDs] = useState<number[]>(acc.group_ids);
   const [concurrency, setConcurrency] = useState(String(acc.concurrency));
@@ -246,7 +249,7 @@ export function AccountConfigForm({
       credentials.model_mapping = Object.fromEntries(entries);
     }
     if (!confirmMixedRisk && groupIDs.length > 0 && groupIDs.join(",") !== acc.group_ids.join(",")) {
-      const check = await api("/admin/accounts/check-mixed-channel", z.object({has_risk: z.boolean(), message: z.string().optional()}), "POST", {
+      const check = await api(withSiteKey("/admin/accounts/check-mixed-channel", siteKey), z.object({has_risk: z.boolean(), message: z.string().optional()}), "POST", {
         platform: acc.platform,
         group_ids: groupIDs,
         account_id: acc.id,
@@ -256,7 +259,7 @@ export function AccountConfigForm({
         return;
       }
     }
-    await api(`/admin/accounts/${acc.id}`, account, "PUT", {
+    await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), account, "PUT", {
       name: name.trim(),
       notes,
       status: enabled ? "active" : "inactive",

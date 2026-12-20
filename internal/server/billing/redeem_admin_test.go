@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -253,7 +255,7 @@ func postTestJSON(t *testing.T, url, bearer string, body any) *http.Response {
 	return resp
 }
 
-func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, func()) {
+func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, string, func()) {
 	t.Helper()
 	store := newFakeGateStore()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -354,7 +356,18 @@ func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (b
 		<-doneCh
 		srv.Close()
 	}
-	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry()}, sr.ID, cleanup
+	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
+			if strings.Contains(query, `"sites"`) {
+				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 && argSlice[0] == pr.SiteKey {
+					return []string{site.FieldID}, [][]any{{sr.ID}}, nil
+				}
+				return []string{site.FieldID}, nil, nil
+			}
+			return []string{"id"}, nil, nil
+		},
+	}))
+	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry(), Database: db}, sr.ID, pr.SiteKey, cleanup
 }
 
 func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode string) {
@@ -377,7 +390,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 		queries    []string
 		missingTot bool
 	)
-	s, siteID, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+	s, siteID, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
 		var p fleetproto.SiteCallParams
 		_ = json.Unmarshal(cmd.Payload, &p)
 		switch p.EndpointID {
@@ -424,7 +437,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 
 	t.Run("list masks code", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes?site=1", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes?site_key="+siteKey, nil)
 		if err := h.listAdminRedeemCodes(rec, req, owner); err != nil {
 			t.Fatalf("list error: %v", err)
 		}
@@ -442,7 +455,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 
 	t.Run("export masks code", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/export?site=1", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/export?site_key="+siteKey, nil)
 		if err := h.exportMaskedRedeemCodes(rec, req, viewer); err != nil {
 			t.Fatalf("export error: %v", err)
 		}
@@ -452,7 +465,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 	})
 
 	t.Run("expire masks code and blocks issuer", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/51/expire?site=1", nil)
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/51/expire?site_key="+siteKey, nil)
 		req.SetPathValue("id", "51")
 		err := h.expireAdminRedeemCode(httptest.NewRecorder(), req, issuer)
 		assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
@@ -471,12 +484,12 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 	})
 
 	t.Run("generate blocks non-owner and requires totp", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site=1", strings.NewReader(`{"count":1,"type":"balance","value":25}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value":25}`))
 		req.Header.Set("Content-Type", "application/json")
 		err := h.generateAdminRedeemCodes(httptest.NewRecorder(), req, issuer)
 		assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
 
-		req2 := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site=1", strings.NewReader(`{"count":1,"type":"balance","value":25}`))
+		req2 := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value":25}`))
 		req2.Header.Set("Content-Type", "application/json")
 		err = h.generateAdminRedeemCodes(httptest.NewRecorder(), req2, owner)
 		assertProblemStatus(t, err, http.StatusForbidden, "totp_required")
@@ -487,7 +500,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 		queries = nil
 		mu.Unlock()
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site=1", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site_key="+siteKey, nil)
 		if err := h.adminRedeemCodeStats(rec, req, owner); err != nil {
 			t.Fatalf("stats error: %v", err)
 		}
@@ -515,7 +528,7 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 			missingTot = false
 			mu.Unlock()
 		}()
-		err := h.adminRedeemCodeStats(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site=1", nil), owner)
+		err := h.adminRedeemCodeStats(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site_key="+siteKey, nil), owner)
 		assertProblemStatus(t, err, http.StatusBadGateway, "invalid_upstream")
 	})
 }
@@ -531,7 +544,17 @@ func TestNormalizeGrantAmountsAndIssueAuthGuards(t *testing.T) {
 		}
 	}
 
-	h := &handler{s: &core.Server{}}
+	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
+			if strings.Contains(query, `"sites"`) {
+				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 && argSlice[0] == "site-alpha" {
+					return []string{site.FieldID}, [][]any{{int64(1)}}, nil
+				}
+			}
+			return []string{site.FieldID}, nil, nil
+		},
+	}))
+	h := &handler{s: &core.Server{Database: db}}
 	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
 		ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
@@ -542,7 +565,7 @@ func TestNormalizeGrantAmountsAndIssueAuthGuards(t *testing.T) {
 	}}
 
 	// Viewer cannot issue redeem codes (403 not_allowed).
-	req := httptest.NewRequest(http.MethodPost, "/api/issues?site=1", strings.NewReader(`{"operation_id":"op_12345678","kind":"balance","amount_cents":100}`))
+	req := httptest.NewRequest(http.MethodPost, "/api/issues?site_key=site-alpha", strings.NewReader(`{"operation_id":"op_12345678","kind":"balance","amount_cents":100}`))
 	req.Header.Set("Content-Type", "application/json")
 	assertProblemStatus(t, h.createIssue(httptest.NewRecorder(), req, viewer), http.StatusForbidden, "not_allowed")
 

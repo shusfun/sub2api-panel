@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {enumLabel} from "@/lib/format";
 import {ledgerProbeResult, type LedgerAccountSeries, type LedgerProbeResult} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
-import {Button, ErrorLine, Field, Form, FormSection, Input, InsetRow, PasswordInput, Resource, Select, Switch, Toolbar, toast} from "@/ui";
+import {Button, ErrorLine, Field, Form, FormSection, Input, InsetRow, PasswordInput, Resource, Select, Switch, Toolbar, toast, useSiteKey, withSiteKey} from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {balancePlatforms} from "./account-helpers";
 
@@ -35,7 +35,8 @@ const newApiScopes = ["profile:read", "usage:read", "wallet:read"];
 //      后端先试采一次，失败返回 502 且不保存；provider 与地址未变时，密钥和访问令牌留空沿用旧值；
 //   3. POST /admin/accounts/{id}/balance-settings：立即查询。
 export function AccountLedgerConnect({account: acc, connection, revision, autoExpand, onChanged}: {account: AccountRow; connection: LedgerAccountSeries["connection"]; revision: number; autoExpand?: boolean; onChanged: () => void}) {
-  const path = `/admin/accounts/${acc.id}/balance-settings`;
+  const siteKey = useSiteKey();
+  const path = withSiteKey(`/admin/accounts/${acc.id}/balance-settings`, siteKey);
   const settings = useResource(() => api(path, balanceSettingsSchema), path, true, revision);
   return <Resource state={settings}>{value => <ConnectEditor key={revision} path={path} value={value} account={acc} connection={connection} autoExpand={autoExpand} onChanged={onChanged} />}</Resource>;
 }

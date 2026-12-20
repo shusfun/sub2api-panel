@@ -5,7 +5,7 @@ import {empty, named} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
   AccountSelect, Button, ChoiceCards, ConfirmDialog, ErrorLine, Field, Form, FormGrid, InlineStack, Input, InsetGroup,
-  InsetRow, Overlay, PasswordInput, PlatformBadge, Resource, Select, Switch, TagInput, toast,
+  InsetRow, Overlay, PasswordInput, PlatformBadge, Resource, Select, Switch, TagInput, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 
@@ -18,6 +18,7 @@ const providers: Record<string, string> = {openai: "OpenAI", anthropic: "Anthrop
   kimi: "Kimi", zhipu: "智谱", deepseek: "DeepSeek", minimax: "MiniMax", opencode_go: "OpenCode Go"};
 
 export function ChannelRules() {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [selected, select] = useState<number>();
   const [removing, remove] = useState<z.infer<typeof entry>>();
@@ -36,14 +37,15 @@ export function ChannelRules() {
     {selected !== undefined && <RuleDialog key={selected} id={selected} close={() => select(undefined)} onSaved={saved} />}
     {removing && <ConfirmDialog open title="删除监控规则" description={"将删除监控规则「" + removing.name + "」。"} confirm="删除规则"
       busy={action.busy} error={action.error} onClose={() => remove(undefined)} onConfirm={() => void action.run(async () => {
-        await api(base + "/" + removing.id, empty, "DELETE");
+        await api(withSiteKey(base + "/" + removing.id, siteKey), empty, "DELETE");
         saved("监控规则已删除");
       })} />}
   </InsetGroup>;
 }
 
 function RuleDialog({id, close, onSaved}: {id: number; close: () => void; onSaved: (message: string) => void}) {
-  const path = base + "/" + id;
+  const siteKey = useSiteKey();
+  const path = withSiteKey(base + "/" + id, siteKey);
   const data = useResource(() => api(path, rule), path, id > 0);
   const action = useAction();
   const formID = useId();
@@ -58,6 +60,7 @@ function RuleDialog({id, close, onSaved}: {id: number; close: () => void; onSave
 }
 
 function RuleForm({value, action, formID, onSaved}: {value?: Rule; action: ReturnType<typeof useAction>; formID: string; onSaved: (message: string) => void}) {
+  const siteKey = useSiteKey();
   const [mode, setMode] = useState(value?.check_mode || "probe");
   const [provider, setProvider] = useState(value?.provider || "openai");
   const [account, setAccount] = useState(value?.account_id ? String(value.account_id) : "");
@@ -71,7 +74,7 @@ function RuleForm({value, action, formID, onSaved}: {value?: Rule; action: Retur
     const field = (name: string) => String(fields.get(name) ?? "").trim();
     void action.run(async () => {
       if (quota && !account) throw new Error("请选择用于查询配额的上游账号。");
-      await api(value ? base + "/" + value.id : base, rule, value ? "PUT" : "POST", {
+      await api(withSiteKey(value ? base + "/" + value.id : base, siteKey), rule, value ? "PUT" : "POST", {
         name: field("name"), provider, check_mode: mode, enabled, group_name: field("group_name"),
         interval_seconds: Number(fields.get("interval")), jitter_seconds: Number(fields.get("jitter")),
         account_id: quota ? Number(account) : value?.account_id ? 0 : undefined,

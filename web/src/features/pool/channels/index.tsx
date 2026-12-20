@@ -8,7 +8,7 @@ import {useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, EmptyState, EntityLink, FilterBar, InlineStack, Inspector, RefreshButton,
-  RemoteTable, SearchInput, Status, WorkspaceStage, toast, type Column,
+  RemoteTable, SearchInput, Status, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {groupBriefSchema, type ChannelRow} from "@/features/pool/shared";
 import {ChannelInspector} from "./channel-inspector";
@@ -27,6 +27,7 @@ function parsePositiveID(raw: string | null): number | undefined {
 }
 
 export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [search, setSearch] = useState(() => initial.get("search") ?? "");
   const [revision, revise] = useState(0);
@@ -65,12 +66,14 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
     }
   }, [debouncedSearch, search]);
 
-  const allGroups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "group-names", true, revision);
+  const groupsPath = withSiteKey("/admin/groups/all", siteKey);
+  const allGroups = useResource(() => api(groupsPath, z.array(groupBriefSchema)), groupsPath, true, revision);
 
   const columns: Column<ChannelRow>[] = [
     {
       id: "name",
       title: "调价模板",
+      width: "primary",
       render: row => (
         <div>
           <strong className="compact-text" title={row.name}>{row.name}</strong>
@@ -81,24 +84,26 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "groups",
       title: "作用分组",
+      width: "text",
       hideWhenNarrow: true,
       grow: true,
       render: row => (
         <InlineStack density="compact" wrap>
           {row.group_ids.length ? row.group_ids.map(gid => {
             const g = allGroups?.value?.find(item => item.id === gid);
-            return <EntityLink key={gid} kind="group" id={gid} label={g?.name ?? "分组"} onClick={() => navigateTo("groups", {inspect: gid})} />;
+            return <EntityLink key={gid} kind="group" id={gid} label={g?.name ?? "分组"} onClick={() => navigateTo("groups", {site: siteKey, inspect: gid})} />;
           }) : <span className="muted">全部分组</span>}
         </InlineStack>
       ),
     },
-    {id: "rules", title: "自定义价目", align: "number", render: row => `${row.model_pricing.length} 组`},
+    {id: "rules", title: "自定义价目", width: "number", align: "number", render: row => `${row.model_pricing.length} 组`},
     {
       id: "source",
       title: "计费模型",
+      width: "short",
       render: row => <Badge variant="tag">{billingSourceLabel(row.billing_model_source)}</Badge>,
     },
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
   ];
 
   const index = inspectID ? rows.findIndex(row => row.id === inspectID) : -1;

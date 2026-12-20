@@ -33,11 +33,12 @@ export function PluginsWorkspace() {
   const builtinActive = builtinList.filter(p => p.status === "active").length;
 
   const builtinColumns: Column<BuiltinPlugin>[] = [
-    {id: "name", title: "内置模块", render: plugin => <EllipsisText text={plugin.name} className="font-semibold" />},
-    {id: "cat", title: "分类", hideWhenCompact: true, render: plugin => <Badge variant="tag">{categoryLabels[plugin.category] ?? enumLabel(plugin.category)}</Badge>},
+    {id: "name", title: "内置模块", width: "primary", render: plugin => <EllipsisText text={plugin.name} className="font-semibold" />},
+    {id: "cat", title: "分类", width: "short", hideWhenCompact: true, render: plugin => <Badge variant="tag">{categoryLabels[plugin.category] ?? enumLabel(plugin.category)}</Badge>},
     {
       id: "status",
       title: "运行状态",
+      width: "status",
       align: "center",
       render: plugin => (
         <Status
@@ -49,6 +50,7 @@ export function PluginsWorkspace() {
     {
       id: "enabled",
       title: "启用",
+      width: "status",
       align: "center",
       render: plugin => (
         <Switch
@@ -67,6 +69,7 @@ export function PluginsWorkspace() {
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: plugin => (
         <RowActions>

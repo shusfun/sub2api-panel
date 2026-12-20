@@ -74,10 +74,11 @@ export function errorTypeLabel(value: string | null | undefined): string {
 }
 
 export const opsErrorColumns: Column<OpsErrorRow>[] = [
-  {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
+  {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
   {
     id: "status",
     title: "状态码 / 阶段",
+    width: "status",
     render: row => (
       <InlineStack density="compact">
         <Badge variant="soft" tone={row.status_code >= 500 ? "bad" : "warn"}>{row.status_code}</Badge>
@@ -86,10 +87,11 @@ export const opsErrorColumns: Column<OpsErrorRow>[] = [
       </InlineStack>
     ),
   },
-  {id: "model", title: "模型", render: row => <EllipsisText className="compact-model code-mono" text={row.model || row.requested_model || "—"} />},
+  {id: "model", title: "模型", width: "text", render: row => <EllipsisText className="compact-model code-mono" text={row.model || row.requested_model || "—"} />},
   {
     id: "entities",
     title: "关联用户 / 分组 / 上游账号",
+    width: "primary",
     grow: true,
     render: row => (
       <InlineStack density="compact" wrap>
@@ -99,15 +101,16 @@ export const opsErrorColumns: Column<OpsErrorRow>[] = [
       </InlineStack>
     ),
   },
-  {id: "trace", title: "请求编号", render: row => <TraceId value={row.request_id} />},
-  {id: "state", title: "状态", align: "center", render: row => <Status value={row.resolved ? "resolved" : "error"} />},
+  {id: "trace", title: "请求编号", width: "short", render: row => <TraceId value={row.request_id} />},
+  {id: "state", title: "状态", width: "status", align: "center", render: row => <Status value={row.resolved ? "resolved" : "error"} />},
 ];
 
 export const opsRequestColumns: Column<OpsRequestRow>[] = [
-  {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
+  {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
   {
     id: "kind",
     title: "状态码 / 阶段",
+    width: "status",
     render: row => (
       <InlineStack density="compact">
         <Badge variant="soft" tone={row.kind === "error" ? "bad" : "ok"}>{row.status_code ?? (row.kind === "error" ? "异常" : "200")}</Badge>
@@ -115,10 +118,11 @@ export const opsRequestColumns: Column<OpsRequestRow>[] = [
       </InlineStack>
     ),
   },
-  {id: "platform", title: "平台 / 模型", render: row => <InlineStack density="compact"><PlatformBadge platform={row.platform} /><EllipsisText className="compact-model code-mono" text={row.model || "—"} /></InlineStack>},
+  {id: "platform", title: "平台 / 模型", width: "text", render: row => <InlineStack density="compact"><PlatformBadge platform={row.platform} /><EllipsisText className="compact-model code-mono" text={row.model || "—"} /></InlineStack>},
   {
     id: "links",
     title: "路由归属",
+    width: "primary",
     grow: true,
     render: row => (
       <InlineStack density="compact" wrap>
@@ -128,9 +132,9 @@ export const opsRequestColumns: Column<OpsRequestRow>[] = [
       </InlineStack>
     ),
   },
-  {id: "ttft", title: "首字 TTFT", align: "number", render: row => durationText(row.first_token_ms)},
-  {id: "dur", title: "总耗时", align: "number", render: row => durationText(row.duration_ms)},
-  {id: "req", title: "请求编号", render: row => <TraceId value={row.request_id} />},
+  {id: "ttft", title: "首字 TTFT", width: "number", align: "number", render: row => durationText(row.first_token_ms)},
+  {id: "dur", title: "总耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)},
+  {id: "req", title: "请求编号", width: "short", render: row => <TraceId value={row.request_id} />},
 ];
 
 export function OpsErrorInspector({

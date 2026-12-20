@@ -11,7 +11,7 @@ import {navigateTo} from "@/app/route";
 import {
   Button, Checkbox, ConfirmDialog, CronField, DataTable, EllipsisText, EmptyState, Field, Form, FormGrid, InlineStack, Input,
   InsetGroup, InsetRow, Overlay, PasswordInput, RefreshButton, Resource, RowActions, SaveBar, Stack, Status, StepUpDialog, Switch, Tabs, TagInput,
-  WorkspaceContent, toast, type Column, type TabItem,
+  WorkspaceContent, toast, useSiteKey, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 
 import {ImageStorageSection} from "./image-storage";
@@ -47,9 +47,13 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
   const [expireDays, setExpireDays] = useState("14");
   const action = useAction();
   const refresh = () => revise(v => v + 1);
-  const list = useResource(() => api(base, z.array(rowSchema)), base, true, revision);
-  const storage = useResource(() => api(base + "/s3-config", storageSchema), base + "/s3-config");
-  const schedule = useResource(() => api(base + "/schedule", scheduleSchema), base + "/schedule");
+  const siteKey = useSiteKey();
+  const basePath = withSiteKey(base, siteKey);
+  const storagePath = withSiteKey(base + "/s3-config", siteKey);
+  const schedulePath = withSiteKey(base + "/schedule", siteKey);
+  const list = useResource(() => api(basePath, z.array(rowSchema)), basePath, true, revision);
+  const storage = useResource(() => api(storagePath, storageSchema), storagePath);
+  const schedule = useResource(() => api(schedulePath, scheduleSchema), schedulePath);
   const pending = list?.value?.some(row => row.status === "pending" || row.status === "running" || row.restore_status === "running");
 
   useEffect(() => {
@@ -58,7 +62,10 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
 
   const selectTab = (next: BackupTab) => {
     setTab(next);
-    navigateTo("backups", next === "records" ? {} : {tab: next}, true);
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    if (next === "records") delete params.tab;
+    else params.tab = next;
+    navigateTo("backups", params, true);
   };
 
   useEffect(() => {
@@ -76,13 +83,13 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
   const done = (message: string) => { setDialog(undefined); toast(message); refresh(); };
 
   const columns: Column<Row>[] = [
-    {id: "file", title: "备份文件", render: row => <EllipsisText text={row.file_name || row.id} mono />},
-    {id: "status", title: "备份状态", align: "center", render: row => <Status value={row.progress || row.status} />},
-    {id: "restore", title: "恢复状态", align: "center", hideWhenCompact: true, render: row => row.restore_status ? <Status value={row.restore_status} /> : <span className="muted">—</span>},
-    {id: "size", title: "大小", align: "number", hideWhenCompact: true, render: row => row.size_bytes ? formatBytes(row.size_bytes) : "—"},
-    {id: "created", title: "开始时间", hideWhenNarrow: true, render: row => row.started_at ? date(row.started_at) : "—"},
-    {id: "expires", title: "到期时间", hideWhenNarrow: true, render: row => row.expires_at ? date(row.expires_at) : "长期"},
-    {id: "operations", title: "操作", align: "end", render: row => <RowActions>
+    {id: "file", title: "备份文件", width: "primary", render: row => <EllipsisText text={row.file_name || row.id} mono />},
+    {id: "status", title: "备份状态", width: "status", align: "center", render: row => <Status value={row.progress || row.status} />},
+    {id: "restore", title: "恢复状态", width: "status", align: "center", hideWhenCompact: true, render: row => row.restore_status ? <Status value={row.restore_status} /> : <span className="muted">—</span>},
+    {id: "size", title: "大小", width: "number", align: "number", hideWhenCompact: true, render: row => row.size_bytes ? formatBytes(row.size_bytes) : "—"},
+    {id: "created", title: "开始时间", width: "time", hideWhenNarrow: true, render: row => row.started_at ? date(row.started_at) : "—"},
+    {id: "expires", title: "到期时间", width: "time", hideWhenNarrow: true, render: row => row.expires_at ? date(row.expires_at) : "长期"},
+    {id: "operations", title: "操作", width: "action", align: "end", render: row => <RowActions>
       {row.status === "completed" && <>
         <Button size="icon-xs" variant="ghost" title="下载备份" aria-label={`下载 ${row.file_name || row.id}`} onClick={() => open({kind: "download", row})}><Download /></Button>
         <Button size="icon-xs" variant="ghost" title="覆盖恢复" aria-label={`恢复 ${row.file_name || row.id}`} disabled={row.restore_status === "running"} onClick={() => open({kind: "restore", row})}><RotateCcw /></Button>
@@ -136,7 +143,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
           onClose={() => setDialog(undefined)}
           onConfirm={({totp}) =>
             void action.run(async () => {
-              await api(base, rowSchema, "POST", {expire_days: Number(expireDays), ...(totp ? {totp} : {})});
+              await api(basePath, rowSchema, "POST", {expire_days: Number(expireDays), ...(totp ? {totp} : {})});
               done("官方已开始创建数据库备份");
             })
           }
@@ -169,7 +176,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
           onClose={() => setDialog(undefined)}
           onConfirm={({totp, password}) =>
             void action.run(async () => {
-              await api(base + "/" + dialog.row.id + "/restore", rowSchema, "POST", {password, ...(totp ? {totp} : {})});
+              await api(withSiteKey(base + "/" + dialog.row.id + "/restore", siteKey), rowSchema, "POST", {password, ...(totp ? {totp} : {})});
               done("官方已开始恢复数据库");
             })
           }
@@ -187,7 +194,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
           onClose={() => setDialog(undefined)}
           onConfirm={() =>
             void action.run(async () => {
-              await api(base + "/" + dialog.row.id + (archived ? "?delete_archived=true" : ""), empty, "DELETE");
+              await api(withSiteKey(base + "/" + dialog.row.id + (archived ? "?delete_archived=true" : ""), siteKey), empty, "DELETE");
               done("备份已删除");
             })
           }
@@ -202,7 +209,8 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
 }
 
 function BackupDownload({row, close}: {row: Row; close: () => void}) {
-  const path = base + "/" + row.id + "/download-url";
+  const siteKey = useSiteKey();
+  const path = withSiteKey(base + "/" + row.id + "/download-url", siteKey);
   const [links, setLinks] = useState<z.infer<typeof downloadSchema>>();
   const action = useAction();
 
@@ -244,6 +252,7 @@ const storageFields = [
 ] as const;
 
 function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>; stepUp: boolean}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState(() => ({...initial, secret_access_key: ""}));
@@ -267,7 +276,7 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
 
   const save = (totp?: string) =>
     action.run(async () => {
-      const updated = await api(base + "/s3-config", storageSchema, "PUT", {...payload(), ...(totp ? {totp} : {})});
+      const updated = await api(withSiteKey(base + "/s3-config", siteKey), storageSchema, "PUT", {...payload(), ...(totp ? {totp} : {})});
       setSaved(updated);
       setValues({...updated, secret_access_key: ""});
       setConfirming(false);
@@ -298,7 +307,7 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
             busy={action.busy}
             onClick={() =>
               void action.run(async () => {
-                const result = await api(base + "/s3-config/test", z.object({ok: z.boolean()}), "POST", payload());
+                const result = await api(withSiteKey(base + "/s3-config/test", siteKey), z.object({ok: z.boolean()}), "POST", payload());
                 if (!result.ok) throw new Error("无法访问对象存储，请核对端点、存储桶和凭据。");
                 toast("对象存储连接测试通过");
               })
@@ -371,6 +380,7 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
 const defaultCron = "0 2 * * *";
 
 function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
+  const siteKey = useSiteKey();
   const [saved, setSaved] = useState(initial);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [cronExpr, setCronExpr] = useState(initial.cron_expr || defaultCron);
@@ -424,7 +434,7 @@ function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
                   : {...saved.monthly_archive, enabled: false},
               }
             : {...saved, enabled};
-          const updated = await api(base + "/schedule", scheduleSchema, "PUT", plan);
+          const updated = await api(withSiteKey(base + "/schedule", siteKey), scheduleSchema, "PUT", plan);
           setSaved(updated);
           syncFromSaved(updated);
           toast("定时备份计划已保存");

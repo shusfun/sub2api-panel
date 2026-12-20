@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api, describeError, operationTrace, testAccount} from "@/lib/http";
 import {account, named} from "@/schemas";
 import {useAction} from "@/lib/requests";
-import {Button, ErrorLine, InsetGroup, InsetRow, Overlay, Segmented} from "@/ui";
+import {Button, ErrorLine, InsetGroup, InsetRow, Overlay, Segmented, useSiteKey, withSiteKey} from "@/ui";
 
 type Target = z.infer<typeof named>;
 type BatchOperation = "test" | "refresh" | "recover";
@@ -11,6 +11,7 @@ type BatchResult = {ok: boolean; message: string};
 const operations = [["test", "测活"], ["refresh", "刷新凭据"], ["recover", "恢复调度"]] as const;
 
 export function AccountBatch({targets, onClose, onChanged}: {targets: Target[]; onClose: () => void; onChanged: () => void}) {
+  const siteKey = useSiteKey();
   const action = useAction();
   const [operation, setOperation] = useState<BatchOperation>("test");
   const [results, setResults] = useState<Record<number, BatchResult>>({});
@@ -23,10 +24,10 @@ export function AccountBatch({targets, onClose, onChanged}: {targets: Target[]; 
       try {
         if (operation === "test") {
           let passed = false;
-          await testAccount(row.id, "", status => { passed = status === "passed"; }, trace);
+          await testAccount(row.id, "", status => { passed = status === "passed"; }, trace, siteKey);
           if (!passed) throw new Error("测活失败");
         } else {
-          await api("/admin/accounts/" + row.id + "/" + operation, account, "POST", {}, undefined, trace);
+          await api(withSiteKey("/admin/accounts/" + row.id + "/" + operation, siteKey), account, "POST", {}, undefined, trace);
         }
         result = {ok: true, message: operation === "test" ? "测活通过" : operation === "refresh" ? "凭据已刷新" : "已恢复调度"};
       } catch (error) {

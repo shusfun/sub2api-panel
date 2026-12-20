@@ -3,8 +3,7 @@ package observe
 import (
 	"context"
 	"net/http"
-	"strconv"
-	"strings"
+	"net/url"
 	"time"
 
 	"sub2api-panel/ent/site"
@@ -88,29 +87,14 @@ func registerProbeRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 // resolveObserveSiteScope determines the authorized site IDs for a multi-site read query.
-// When allSites is true and no explicit site filter is given, returns (true, nil).
-// When an explicit site/site_id query param is present, strictly checks ActionSiteRead (403 on denial).
-func resolveObserveSiteScope(ctx context.Context, s *core.Server, op platform.OperatorPrincipal, query map[string][]string) (allSites bool, siteIDs []int64, err error) {
-	var raw string
-	var provided bool
-	if vals, ok := query["site"]; ok && len(vals) > 0 {
-		raw = vals[0]
-		provided = true
-	} else if vals, ok := query["site_id"]; ok && len(vals) > 0 {
-		raw = vals[0]
-		provided = true
-	}
-	if provided {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			return false, nil, platform.FailField("site", "site 参数不能为空且必须为正整数")
-		}
-		sid, parseErr := strconv.ParseInt(trimmed, 10, 64)
-		if parseErr != nil || sid <= 0 {
-			return false, nil, platform.FailField("site", "site 参数必须为正整数")
-		}
-		if !platform.Can(op, platform.ActionSiteRead, sid) {
-			return false, nil, platform.Fail(http.StatusForbidden, "forbidden")
+// When allSites is true and no explicit site_key filter is given, returns (true, nil).
+// When an explicit site_key (or legacy site/site_id) query param is present, delegates to s.ResolveSiteID.
+func resolveObserveSiteScope(ctx context.Context, s *core.Server, op platform.OperatorPrincipal, query url.Values) (allSites bool, siteIDs []int64, err error) {
+	if query.Has("site_key") || query.Has("site") || query.Has("site_id") {
+		req := (&http.Request{URL: &url.URL{RawQuery: query.Encode()}}).WithContext(ctx)
+		sid, rErr := s.ResolveSiteID(ctx, req, op)
+		if rErr != nil {
+			return false, nil, rErr
 		}
 		return false, []int64{sid}, nil
 	}

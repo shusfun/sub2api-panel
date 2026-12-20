@@ -69,6 +69,11 @@ try {
     "fleet-users",
     "system",
     "ledger",
+    "pool",
+    "billing",
+    "users",
+    "affiliates",
+    "observe",
   ];
   const mods = {};
   for (const name of schemaNames) {
@@ -130,6 +135,16 @@ try {
     ["admin_risk_config.json", mods["system"].adminRiskConfigSchema],
     ["admin_risk_logs.json", mods["common"].page(mods["system"].adminRiskLogSchema)],
     ["admin_payment_orders.json", mods["common"].page(mods["system"].adminPaymentOrderSchema)],
+    ["admin_accounts.json", mods["common"].page(mods["pool"].account)],
+    ["admin_groups.json", mods["common"].page(mods["pool"].adminGroupRow)],
+    ["admin_proxies.json", mods["common"].page(mods["pool"].proxyRow)],
+    ["admin_channels.json", mods["common"].page(mods["pool"].channelRowSchema)],
+    ["admin_passthrough_rules.json", mods["common"].page(mods["pool"].passthroughRuleSchema)],
+    ["admin_channel_monitors.json", mods["common"].page(mods["common"].named.extend({provider: mods["common"].named.shape.name, primary_model: mods["common"].named.shape.name}))],
+    ["admin_redeem_codes.json", mods["common"].page(mods["billing"].redeemCodeRow)],
+    ["admin_subscriptions.json", mods["common"].page(mods["users"].adminSubscriptionRow)],
+    ["admin_affiliates_users.json", mods["common"].page(mods["affiliates"].affiliateUserRow)],
+    ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
   ];
   for (const file of readdirSync(fixturesDir)) {
     if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {
@@ -307,6 +322,42 @@ try {
     failures.push("settings_totp_method.json: strict schema unexpectedly accepted unsupported email method");
   }
   negativeCases++;
+
+  // Ensure no legacy fixture exposes site_id and strict row schemas reject site_id.
+  for (const file of readdirSync(fixturesDir)) {
+    if (!file.endsWith(".json")) continue;
+    const raw = readFileSync(join(fixturesDir, file), "utf8");
+    if (raw.includes('"site_id"')) {
+      failures.push(`${file}: response leaked forbidden site_id field`);
+    }
+  }
+  const legacySiteIdChecks = [
+    ["admin_payment_orders.json", mods["system"].adminPaymentOrderSchema, true],
+    ["admin_accounts.json", mods["pool"].account, true],
+    ["admin_groups.json", mods["pool"].adminGroupRow, true],
+    ["admin_proxies.json", mods["pool"].proxyRow, true],
+    ["admin_channels.json", mods["pool"].channelRowSchema, true],
+    ["admin_passthrough_rules.json", mods["pool"].passthroughRuleSchema, true],
+    ["admin_redeem_codes.json", mods["billing"].redeemCodeRow, true],
+    ["admin_subscriptions.json", mods["users"].adminSubscriptionRow, true],
+    ["admin_affiliates_users.json", mods["affiliates"].affiliateUserRow, true],
+    ["admin_usage.json", mods["observe"].usageRecord, true],
+    ["admin_backups.json", mods["system"].adminBackupRowSchema, false],
+    ["admin_announcements.json", mods["system"].adminAnnouncementSummarySchema, true],
+    ["admin_risk_logs.json", mods["system"].adminRiskLogSchema, true],
+  ];
+  for (const [file, rowSchema, isPage] of legacySiteIdChecks) {
+    const parsed = JSON.parse(readFileSync(join(fixturesDir, file), "utf8"));
+    const sample = isPage ? parsed.items[0] : parsed[0];
+    if (!sample) {
+      failures.push(`${file}: expected at least one fixture row for negative site_id check`);
+      continue;
+    }
+    if (rowSchema.strict().safeParse({...sample, site_id: 1}).success) {
+      failures.push(`${file}: strict schema unexpectedly accepted legacy site_id field`);
+    }
+    negativeCases++;
+  }
 
   if (failures.length > 0) {
     console.error("Contract verification FAILED:\n" + failures.join("\n"));

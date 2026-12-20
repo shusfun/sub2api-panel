@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {count, date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast,
+  Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 
 const base = "/admin/risk-control";
@@ -44,16 +44,18 @@ const modeLabels: Record<string, string> = {
 };
 
 export function RiskStatusPanel() {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [tested, setTested] = useState<Test>();
   const [hashDialog, setHashDialog] = useState<"one" | "all">();
   const [hash, setHash] = useState("");
-  const status = useResource(() => api(base + "/status", statusSchema), "risk-status", true, revision);
+  const statusPath = withSiteKey(base + "/status", siteKey);
+  const status = useResource(() => api(statusPath, statusSchema), statusPath, true, revision);
   const test = useAction();
   const clear = useAction();
 
   const runTest = () => void test.run(async () => {
-    setTested(await api(base + "/api-keys/test", testSchema, "POST", {}));
+    setTested(await api(withSiteKey(base + "/api-keys/test", siteKey), testSchema, "POST", {}));
     toast("密钥测试完成");
     revise(v => v + 1);
   });
@@ -116,8 +118,8 @@ export function RiskStatusPanel() {
               onClose={closeHash}
               onConfirm={({totp: code}) => void clear.run(async () => {
                 const auth = code ? {totp: code} : {};
-                if (hashDialog === "all") await api(base + "/hashes/all", hashResult, "DELETE", auth);
-                else await api(base + "/hashes", hashResult, "DELETE", {input_hash: hash.trim(), ...auth});
+                if (hashDialog === "all") await api(withSiteKey(base + "/hashes/all", siteKey), hashResult, "DELETE", auth);
+                else await api(withSiteKey(base + "/hashes", siteKey), hashResult, "DELETE", {input_hash: hash.trim(), ...auth});
                 closeHash();
                 toast(hashDialog === "all" ? "已清空全部哈希" : "已删除该哈希");
                 revise(v => v + 1);

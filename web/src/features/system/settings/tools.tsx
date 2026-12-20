@@ -8,16 +8,13 @@ import {
 import {useAction, useResource} from "@/lib/requests";
 import {
   Badge, Button, ErrorLine, Field, Form, FormActions, FormSection, InlineStack, Input, InsetGroup, InsetRow,
-  Overlay, RefreshButton, Resource, Select, StepUpDialog, Textarea, toast,
+  Overlay, RefreshButton, Resource, Select, StepUpDialog, Textarea, toast, withSiteKey,
 } from "@/ui";
 import {AdminAccessKeys} from "./access-keys";
 import {PanelUpdateRows} from "./panel-update";
 
 const base = "/admin/settings-tools";
-
-function withSite(path: string, siteKey: string): string {
-  return siteKey ? `${path}?site_key=${encodeURIComponent(siteKey)}` : path;
-}
+const withSite = withSiteKey;
 
 export function SectionTools({id, siteKey = "", draft = {}}: {id: string; siteKey?: string; draft?: Record<string, unknown>}) {
   if (id === "mail") return <MailTools siteKey={siteKey} draft={draft} />;

@@ -7,7 +7,7 @@ import {useAction, useResource} from "@/lib/requests";
 import {patrolBoardSchema, patrolRunDetailSchema} from "@/schemas";
 import {
   Badge, Button, ChevronMorphIcon, EmptyState, ErrorLine, FilterSlot, InlineStack, KpiStrip,
-  PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, type KpiItem,
+  PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, useSiteKey, withSiteKey, type KpiItem,
 } from "@/ui";
 import {PatrolRunDetailDialog} from "./patrol-details";
 import {PatrolAccountBreakdownStrip, PatrolHistorySection, patrolVerdictBadge} from "./patrol-history";
@@ -65,11 +65,13 @@ export function PatrolBoardSection({
   onEditPolicy?: (groupID?: number) => void;
   onOpenTemplates?: () => void;
 }) {
+  const siteKey = useSiteKey();
   const [localRev, bump] = useState(0);
   const mergedRev = revision + localRev;
+  const boardPath = withSiteKey("/patrol", siteKey);
   const boardState = useResource(
-    () => api("/patrol", patrolBoardSchema, "GET"),
-    "patrol-board:/patrol",
+    () => api(boardPath, patrolBoardSchema, "GET"),
+    boardPath,
     true,
     mergedRev,
   );
@@ -260,7 +262,7 @@ export function PatrolBoardSection({
                                 variant="outline"
                                 busy={triggerAct.busy}
                                 onClick={() => void triggerAct.run(async () => {
-                                  const run = await api(`/admin/patrol/policies/${row.policy_id}/run`, patrolRunDetailSchema, "POST", {});
+                                  const run = await api(withSiteKey(`/admin/patrol/policies/${row.policy_id}/run`, siteKey), patrolRunDetailSchema, "POST", {});
                                   reload();
                                   setDetailRunID(run.id);
                                 })}

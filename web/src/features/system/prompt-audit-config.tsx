@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast,
+  Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 
 const base = "/admin/prompt-audit";
@@ -27,8 +27,11 @@ const runtimeSchema = z.object({
 type Config = z.infer<typeof configSchema>;
 
 export function PromptAuditConfig({revision, onSaved}: {revision: number; onSaved: () => void}) {
-  const config = useResource(() => api(base + "/config", configSchema), "prompt-config", true, revision);
-  const runtime = useResource(() => api(base + "/runtime", runtimeSchema), "prompt-runtime", true, revision);
+  const siteKey = useSiteKey();
+  const configPath = withSiteKey(base + "/config", siteKey);
+  const runtimePath = withSiteKey(base + "/runtime", siteKey);
+  const config = useResource(() => api(configPath, configSchema), configPath, true, revision);
+  const runtime = useResource(() => api(runtimePath, runtimeSchema), runtimePath, true, revision);
   return (
     <>
       <Resource state={runtime}>
@@ -50,6 +53,7 @@ export function PromptAuditConfig({revision, onSaved}: {revision: number; onSave
 }
 
 function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const [enabled, setEnabled] = useState(value.enabled);
   const [blocking, setBlocking] = useState(value.blocking_enabled);
   const [latestOnly, setLatestOnly] = useState(value.blocking_latest_turn_only);
@@ -82,7 +86,7 @@ function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
       onSubmit={event => {
         const fields = new FormData(event.currentTarget);
         void action.run(async () => {
-          await api(base + "/config", configSchema, "PUT", {
+          await api(withSiteKey(base + "/config", siteKey), configSchema, "PUT", {
             expected_config_version: value.config_version,
             enabled,
             blocking_enabled: blocking,

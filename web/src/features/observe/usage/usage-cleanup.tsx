@@ -5,7 +5,7 @@ import {api} from "@/lib/http";
 import {date} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {
-  Button, DatePicker, ErrorLine, Feedback, Field, Form, FormGrid, Input, Overlay, RefreshButton, RemoteTable, Status, rangeEndPresets, rangeStartPresets, toast, type Column,
+  Button, DatePicker, ErrorLine, Feedback, Field, Form, FormGrid, Input, Overlay, RefreshButton, RemoteTable, Status, rangeEndPresets, rangeStartPresets, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
 const base = "/admin/usage/cleanup-tasks";
@@ -30,23 +30,24 @@ const scopeText = (f: Task["filters"]) => [
 ].filter(Boolean).join(" · ") || "全部记录";
 
 export function UsageCleanupPanel() {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [open, setOpen] = useState(false);
   const action = useAction();
   const refresh = () => revise(v => v + 1);
 
   const columns: Column<Task>[] = [
-    {id: "id", title: "任务", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
-    {id: "range", title: "清理区间", render: row => <span className="code-mono text-fine">{date(row.filters.start_time)} – {date(row.filters.end_time)}</span>},
-    {id: "scope", title: "范围", hideWhenCompact: true, render: row => scopeText(row.filters)},
-    {id: "rows", title: "已删除行数", align: "number", render: row => <span className="weir-digits">{row.deleted_rows}</span>},
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
-    {id: "at", title: "创建时间", hideWhenNarrow: true, render: row => date(row.created_at)},
+    {id: "id", title: "任务", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
+    {id: "range", title: "清理区间", width: "time", render: row => <span className="code-mono text-fine">{date(row.filters.start_time)} – {date(row.filters.end_time)}</span>},
+    {id: "scope", title: "范围", width: "text", hideWhenCompact: true, render: row => scopeText(row.filters)},
+    {id: "rows", title: "已删除行数", width: "number", align: "number", render: row => <span className="weir-digits">{row.deleted_rows}</span>},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
+    {id: "at", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {
-      id: "ops", title: "操作", align: "end",
+      id: "ops", title: "操作", width: "action", align: "end",
       render: row => (row.status === "pending" || row.status === "running") && (
         <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
-          await api(`${base}/${row.id}/cancel`, cancelResult, "POST", {});
+          await api(withSiteKey(`${base}/${row.id}/cancel`, siteKey), cancelResult, "POST", {});
           toast("已取消清理任务");
           refresh();
         })}>取消</Button>
@@ -71,6 +72,7 @@ export function UsageCleanupPanel() {
 }
 
 function CreateDialog({onClose, onCreated}: {onClose: () => void; onCreated: () => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
   const [operationID] = useState(() => crypto.randomUUID());
@@ -89,7 +91,7 @@ function CreateDialog({onClose, onCreated}: {onClose: () => void; onCreated: () 
         const fd = new FormData(e.currentTarget);
         const model = String(fd.get("model") ?? "").trim();
         void op.run(async () => {
-          await api(base, taskSchema, "POST", {
+          await api(withSiteKey(base, siteKey), taskSchema, "POST", {
             start_date: String(fd.get("start_date") ?? ""),
             end_date: String(fd.get("end_date") ?? ""),
             ...optionalID(fd, "user_id"), ...optionalID(fd, "account_id"), ...optionalID(fd, "group_id"), ...optionalID(fd, "api_key_id"),

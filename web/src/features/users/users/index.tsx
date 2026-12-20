@@ -109,6 +109,7 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
     {
       id: "email",
       title: "用户账号",
+      width: "primary",
       render: row => (
         <IdentityBadge
           name={row.email}
@@ -120,14 +121,16 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
     {
       id: "role",
       title: "角色",
+      width: "short",
       align: "center",
       hideWhenCompact: true,
       render: row => <Badge variant="soft" tone={row.role === "admin" ? "info" : "neutral"}>{row.role === "admin" ? "管理员" : "普通用户"}</Badge>,
     },
-    {id: "balance", title: "可用余额", align: "number", render: row => money(row.balance)},
+    {id: "balance", title: "可用余额", width: "number", align: "number", render: row => money(row.balance)},
     {
       id: "conc",
       title: "并发 / RPM",
+      width: "meter",
       align: "number",
       render: row => {
         const label = `${row.current_concurrency}/${row.concurrency || "不限"}${row.rpm_limit ? ` · ${row.rpm_limit}rpm` : ""}`;
@@ -139,13 +142,14 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
     },
     {
       id: "groups",
+      width: "text",
       hideWhenNarrow: true,
       title: "私有分组",
       render: row => <PlanSummary items={(groupCatalog?.value ?? []).filter(group => group.is_exclusive && row.allowed_groups.includes(group.id))} label="私有分组" empty="—" />,
     },
-    {id: "active", title: "最近调用", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.last_used_at ? date(row.last_used_at) : "—"}</span>},
-    {id: "created", title: "注册时间", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.created_at ? date(row.created_at) : "—"}</span>},
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "active", title: "最近调用", width: "time", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.last_used_at ? date(row.last_used_at) : "—"}</span>},
+    {id: "created", title: "注册时间", width: "time", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.created_at ? date(row.created_at) : "—"}</span>},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
   ];
 
   const chips: FilterChip[] = [];

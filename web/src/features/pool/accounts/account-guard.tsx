@@ -15,6 +15,8 @@ import {
   Switch,
   Textarea,
   expiryDatePresets,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 
@@ -42,6 +44,7 @@ export function AccountGuardForm({
   acc: AccountRow;
   onSaved: () => void;
 }) {
+  const siteKey = useSiteKey();
   const save = useAction();
   const extra = acc.extra;
   const initialWindowCostLimit = extra?.window_cost_limit != null ? String(extra.window_cost_limit) : "";
@@ -66,7 +69,8 @@ export function AccountGuardForm({
   const [codexCLIOnly, setCodexCLIOnly] = useState(initialCodexCLIOnly);
   const [tlsFingerprint, setTlsFingerprint] = useState(initialTlsFingerprint);
   const [tlsProfileID, setTlsProfileID] = useState(initialTlsProfileID);
-  const profiles = useResource(() => api("/admin/tls-fingerprint-profiles", page(tlsProfileSchema)), "tls-profiles-select", true);
+  const tlsProfilesPath = withSiteKey("/admin/tls-fingerprint-profiles", siteKey);
+  const profiles = useResource(() => api(tlsProfilesPath, page(tlsProfileSchema)), tlsProfilesPath, true);
   const [interceptWarmup, setInterceptWarmup] = useState(initialInterceptWarmup);
   const [allowlistText, setAllowlistText] = useState(initialAllowlistText);
   const [expiresDate, setExpiresDate] = useState(initialExpiresDate);
@@ -147,7 +151,7 @@ export function AccountGuardForm({
         }
         const expEpoch = expiresDate ? Math.floor(new Date(expiresDate + "T23:59:59Z").getTime() / 1000) : undefined;
         const allowlist = allowlistText.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-        await api(`/admin/accounts/${acc.id}`, account, "PUT", {
+        await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), account, "PUT", {
           ...(expEpoch ? {expires_at: expEpoch} : acc.expires_at ? {clear_expires: true} : {}),
           auto_pause_on_expired: autoPauseOnExpired,
           extra: {

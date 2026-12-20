@@ -116,33 +116,37 @@ export function AuditLogs() {
     {
       id: "action",
       title: "操作",
+      width: "primary",
       render: row => <EllipsisText text={formatAuditAction(row.action, row.method)} />,
     },
     {
       id: "site",
       title: "站点",
+      width: "short",
       hideWhenCompact: true,
       render: row => row.site_key ? <EllipsisText text={row.site_key} mono /> : <span className="muted">全局</span>,
     },
     {
       id: "actor",
       title: "操作者",
+      width: "text",
       hideWhenCompact: true,
       render: row => row.actor_email ? <EllipsisText text={row.actor_email} /> : "—",
     },
-    {id: "path", title: "请求路径", hideWhenCompact: true, render: row => <EllipsisText text={row.path} mono />},
+    {id: "path", title: "请求路径", width: "text", hideWhenCompact: true, render: row => <EllipsisText text={row.path} mono />},
     {
       id: "result",
       title: "结果",
+      width: "status",
       align: "center",
       render: row => {
         const meta = resultMeta[row.result];
         return <Badge variant="soft" tone={meta.tone}>{meta.label}</Badge>;
       },
     },
-    {id: "status", title: "状态码", align: "center", hideWhenNarrow: true, render: row => <Badge variant="soft" tone={row.status_code >= 400 ? "bad" : "ok"}>{row.status_code}</Badge>},
-    {id: "time", title: "时间", hideWhenNarrow: true, render: row => date(row.created_at)},
-    {id: "detail", title: "详情", align: "end", render: row => <Button variant="ghost" size="sm" onClick={() => select(row.id)}>查看</Button>},
+    {id: "status", title: "状态码", width: "short", align: "center", hideWhenNarrow: true, render: row => <Badge variant="soft" tone={row.status_code >= 400 ? "bad" : "ok"}>{row.status_code}</Badge>},
+    {id: "time", title: "时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
+    {id: "detail", title: "详情", width: "action", align: "end", render: row => <Button variant="ghost" size="sm" onClick={() => select(row.id)}>查看</Button>},
   ];
 
   const query = new URLSearchParams();

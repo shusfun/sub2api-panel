@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -157,18 +156,18 @@ func (s *Server) handleAuthorized(
 	active, err := s.Sessions.Authenticate(w, r, s.Origin, time.Now())
 	if err != nil {
 		if isMutatingMethod(r.Method) {
-			s.AuditRequest(r, platform.OperatorPrincipal{}, inferAuditTarget(r, pattern, action, siteIDFn), err)
+			s.AuditRequest(r, platform.OperatorPrincipal{}, s.inferAuditTarget(r, pattern, action, siteIDFn), err)
 		}
 		return err
 	}
 	op, err := platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
 	if err != nil {
 		if isMutatingMethod(r.Method) {
-			s.AuditRequest(r, platform.OperatorPrincipal{ID: active.OperatorID()}, inferAuditTarget(r, pattern, action, siteIDFn), err)
+			s.AuditRequest(r, platform.OperatorPrincipal{ID: active.OperatorID()}, s.inferAuditTarget(r, pattern, action, siteIDFn), err)
 		}
 		return err
 	}
-	target := inferAuditTarget(r, pattern, action, siteIDFn)
+	target := s.inferAuditTarget(r, pattern, action, siteIDFn)
 	if ownerOnly && op.RoleCode != platform.RoleOwner {
 		deny := platform.Fail(403, "not_allowed")
 		if isMutatingMethod(r.Method) {
@@ -200,7 +199,7 @@ func isMutatingMethod(method string) bool {
 	}
 }
 
-func inferAuditTarget(r *http.Request, pattern, action string, siteIDFn func(*http.Request) int64) AuditTarget {
+func (s *Server) inferAuditTarget(r *http.Request, pattern, action string, siteIDFn func(*http.Request) int64) AuditTarget {
 	t := AuditTarget{
 		Action: action,
 	}
@@ -211,22 +210,17 @@ func inferAuditTarget(r *http.Request, pattern, action string, siteIDFn func(*ht
 		if sid := siteIDFn(r); sid > 0 {
 			t.SiteID = sid
 		}
-	} else {
-		raw := strings.TrimSpace(r.PathValue("site_id"))
-		if raw == "" {
-			raw = strings.TrimSpace(r.URL.Query().Get("site_id"))
-		}
-		if raw == "" {
-			raw = strings.TrimSpace(r.URL.Query().Get("site"))
-		}
-		if raw != "" {
-			if sid, err := strconv.ParseInt(raw, 10, 64); err == nil && sid > 0 {
+	} else if r != nil && r.URL != nil && s != nil && s.Database != nil {
+		if raw := strings.TrimSpace(r.URL.Query().Get("site_key")); platform.IsFleetSegmentID(raw) {
+			if sid, err := platform.LookupSiteIDByKey(r.Context(), s.Database, raw); err == nil && sid > 0 {
 				t.SiteID = sid
 			}
 		}
 	}
-	if id := strings.TrimSpace(r.PathValue("id")); id != "" {
-		t.TargetKey = id
+	if r != nil {
+		if id := strings.TrimSpace(r.PathValue("id")); id != "" {
+			t.TargetKey = id
+		}
 	}
 	return t
 }

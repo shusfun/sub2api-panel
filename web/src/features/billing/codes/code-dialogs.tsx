@@ -5,12 +5,13 @@ import {useAction} from "@/lib/requests";
 import {createdRedeemCode, empty} from "@/schemas";
 import {
   Button, DatePicker, ErrorLine, Field, Form, FormGrid, GroupSelect, Input, InsetRow,
-  Overlay, Segmented, Select, Switch, UserSelect, expiryDateTimePresets,
+  Overlay, Segmented, Select, Switch, UserSelect, expiryDateTimePresets, useSiteKey, withSiteKey,
 } from "@/ui";
 
 export type CreatedCode = z.infer<typeof createdRedeemCode>;
 
 export function EditCodesBatch({ids, onClose, onSaved}: {ids: number[]; onClose: () => void; onSaved: (total: number) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const action = useAction();
   const [expiry, setExpiry] = useState("");
@@ -46,7 +47,7 @@ export function EditCodesBatch({ids, onClose, onSaved}: {ids: number[]; onClose:
             if (editGroup) fields.group_id = group ? Number(group) : null;
             if (editNotes) fields.notes = String(values.get("notes") ?? "");
             if (!Object.keys(fields).length) throw new Error("请选择要修改的字段");
-            const result = await api("/admin/redeem-codes/batch-update", z.object({updated: z.number()}), "POST", {ids, fields});
+            const result = await api(withSiteKey("/admin/redeem-codes/batch-update", siteKey), z.object({updated: z.number()}), "POST", {ids, fields});
             onSaved(result.updated);
           });
         }}
@@ -77,6 +78,7 @@ export function GenerateRedeemDialog({
   onGenerated: (codes: CreatedCode[]) => void;
   onDirectRedeemed: (userID: number) => void;
 }) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [mode, setMode] = useState<"batch" | "direct">("batch");
   const [kind, setKind] = useState<"balance" | "subscription" | "concurrency" | "invitation">("balance");
@@ -148,7 +150,7 @@ export function GenerateRedeemDialog({
               if (!Number.isInteger(uid) || uid < 1) {
                 throw new Error("请选择目标用户");
               }
-              await api("/admin/redeem-codes/create-and-redeem", empty, "POST", {
+              await api(withSiteKey("/admin/redeem-codes/create-and-redeem", siteKey), empty, "POST", {
                 user_id: uid,
                 type: kind,
                 value: kind === "subscription" ? 1 : parsedValue,
@@ -169,7 +171,7 @@ export function GenerateRedeemDialog({
             if (!rawExpiry || !Number.isInteger(parsedExpiry) || parsedExpiry < 1 || parsedExpiry > 3650) {
               throw new Error("兑换码有效天数必须为 1–3650 的整数");
             }
-            const res = await api("/admin/redeem-codes/generate", z.object({codes: z.array(createdRedeemCode)}), "POST", {
+            const res = await api(withSiteKey("/admin/redeem-codes/generate", siteKey), z.object({codes: z.array(createdRedeemCode)}), "POST", {
               count: parsedCount,
               type: kind,
               value: kind === "invitation" ? 0 : kind === "subscription" ? 1 : parsedValue,

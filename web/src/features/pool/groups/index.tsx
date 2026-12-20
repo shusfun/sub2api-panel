@@ -24,6 +24,8 @@ import {
   Status,
   WorkspaceStage,
   toast,
+  useSiteKey,
+  withSiteKey,
   type Column,
 } from "@/ui";
 import {groupBriefSchema, type GroupRow} from "@/features/pool/shared";
@@ -42,6 +44,7 @@ function healthBadge(row: GroupRow) {
 }
 
 export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [platform, setPlatform] = useState(() => initial.get("platform") ?? "");
   const [search, setSearch] = useState(() => initial.get("search") ?? "");
@@ -91,7 +94,8 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     navigateTo("groups", p);
   };
 
-  const allGroups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "group-names", true, revision);
+  const groupsPath = withSiteKey("/admin/groups/all", siteKey);
+  const allGroups = useResource(() => api(groupsPath, z.array(groupBriefSchema)), groupsPath, true, revision);
   const groupNameByID = useMemo(() => new Map((allGroups?.value ?? []).map(g => [g.id, g.name])), [allGroups?.value]);
 
   async function moveGroup(rowID: number, dir: -1 | 1) {
@@ -102,7 +106,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     const [moved] = next.splice(idx, 1);
     next.splice(swapIdx, 0, moved);
     await reorderOp.run(async () => {
-      await api("/admin/groups/sort-order", empty, "PUT", {
+      await api(withSiteKey("/admin/groups/sort-order", siteKey), empty, "PUT", {
         updates: next.map((g, i) => ({id: g.id, sort_order: i + 1})),
       });
       toast("分组排序已更新");
@@ -145,6 +149,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "group",
       title: "调度分组",
+      width: "primary",
       render: row => (
         <InlineStack density="compact">
           <strong className="compact-text" title={row.description ? `${row.name} · ${row.description}` : row.name}>{row.name}</strong>
@@ -153,14 +158,15 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         </InlineStack>
       ),
     },
-    {id: "platform", title: "平台", hideWhenCompact: true, render: row => <PlatformBadge platform={row.platform} />},
-    {id: "rate", title: "倍率", align: "number", render: row => <span className="weir-digits">{row.rate_multiplier}×</span>},
+    {id: "platform", title: "平台", width: "short", hideWhenCompact: true, render: row => <PlatformBadge platform={row.platform} />},
+    {id: "rate", title: "倍率", width: "number", align: "number", render: row => <span className="weir-digits">{row.rate_multiplier}×</span>},
     {
       id: "capacity",
       title: "账号",
+      width: "meter",
       hideWhenNarrow: true,
       render: row => (
-        <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); navigateTo("accounts", {group: row.id}); }}>
+        <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); navigateTo("accounts", {site: siteKey, group: row.id}); }}>
           <SegmentBar
             compact
             segments={[
@@ -176,6 +182,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "health",
       title: "24h 健康",
+      width: "status",
       hideWhenNarrow: true,
       align: "center",
       render: healthBadge,
@@ -183,6 +190,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "route",
       title: "兜底链",
+      width: "text",
       hideWhenNarrow: true,
       render: row => {
         const nodes: string[] = [row.name];
@@ -194,6 +202,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "load",
       title: "并发 / RPM",
+      width: "number",
       hideWhenCompact: true,
       align: "number",
       render: row => (
@@ -206,6 +215,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "cost",
       title: "今日 / 累计",
+      width: "number",
       align: "number",
       hideWhenCompact: true,
       render: row => (
@@ -214,10 +224,11 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         </span>
       ),
     },
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {
       id: "sort",
       title: "排序",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>

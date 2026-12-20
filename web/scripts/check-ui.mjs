@@ -104,12 +104,12 @@ function checkColumnArray(expr, ast, file) {
       const widthProp = obj.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText(ast) === "width");
       const line = ast.getLineAndCharacterOfPosition(obj.getStart(ast)).line + 1;
       if (!widthProp) {
-        report(file, line, `fleet 表格列 "${colId}" 缺少 width 宽度策略（可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}）`);
+        report(file, line, `表格列 "${colId}" 缺少 width 宽度策略（可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}）`);
         continue;
       }
       const widthVal = unwrapExpr(widthProp.initializer);
       if (!widthVal || !ts.isStringLiteralLike(widthVal) || !VALID_COLUMN_WIDTHS.has(widthVal.text)) {
-        report(file, line, `fleet 表格列 "${colId}" 的 width 值非法，可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}`);
+        report(file, line, `表格列 "${colId}" 的 width 值非法，可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}`);
       }
     }
   }
@@ -209,24 +209,22 @@ for (const {file, text} of sources) {
   }
 
   function visit(node) {
-    if (file.startsWith("src/features/fleet/")) {
-      if (ts.isVariableDeclaration(node) && node.initializer && typeReferencesColumn(node.type)) {
-        checkColumnArray(node.initializer, ast, file);
-      } else if (
-        ts.isCallExpression(node) &&
-        node.expression.getText(ast) === "useMemo" &&
-        node.typeArguments?.some(typeReferencesColumn) &&
-        node.arguments.length > 0
-      ) {
-        const fn = unwrapExpr(node.arguments[0]);
-        if (fn && ts.isArrowFunction(fn)) {
-          if (ts.isBlock(fn.body)) {
-            for (const stmt of fn.body.statements) {
-              if (ts.isReturnStatement(stmt) && stmt.expression) checkColumnArray(stmt.expression, ast, file);
-            }
-          } else {
-            checkColumnArray(fn.body, ast, file);
+    if (ts.isVariableDeclaration(node) && node.initializer && typeReferencesColumn(node.type)) {
+      checkColumnArray(node.initializer, ast, file);
+    } else if (
+      ts.isCallExpression(node) &&
+      node.expression.getText(ast) === "useMemo" &&
+      node.typeArguments?.some(typeReferencesColumn) &&
+      node.arguments.length > 0
+    ) {
+      const fn = unwrapExpr(node.arguments[0]);
+      if (fn && ts.isArrowFunction(fn)) {
+        if (ts.isBlock(fn.body)) {
+          for (const stmt of fn.body.statements) {
+            if (ts.isReturnStatement(stmt) && stmt.expression) checkColumnArray(stmt.expression, ast, file);
           }
+        } else {
+          checkColumnArray(fn.body, ast, file);
         }
       }
     }

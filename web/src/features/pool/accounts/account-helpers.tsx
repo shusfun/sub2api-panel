@@ -4,6 +4,7 @@ import {api} from "@/lib/http";
 import {accountBalance, accountModelDriftSchema, accountQuota, accountQuotaBatch, type AccountModelDrift} from "@/schemas";
 import {relativeUntil} from "@/lib/format";
 import {type AccountRow} from "@/features/pool/shared";
+import {useSiteKey, withSiteKey} from "@/ui";
 
 export type AccountSort = "priority" | "today_cost" | "five_hours" | "week" | "last_used" | "activity";
 export type QuotaInfo = z.infer<typeof accountQuota>;
@@ -109,6 +110,7 @@ export function resolveAccountJumpURL(row: Pick<AccountRow, "name" | "base_url" 
 }
 
 export function useAccountTelemetry({rows, revision}: {rows: AccountRow[]; revision: number}) {
+  const siteKey = useSiteKey();
   const [quotaMap, setQuotaMap] = useState<Record<number, QuotaInfo>>({});
   const [balanceMap, setBalanceMap] = useState<Record<number, BalanceInfo>>({});
   const [driftMap, setDriftMap] = useState<Record<number, AccountModelDrift>>({});
@@ -118,7 +120,7 @@ export function useAccountTelemetry({rows, revision}: {rows: AccountRow[]; revis
     const oauthIDs = rows.filter(r => r.type === "oauth" || r.type === "setup-token").map(r => r.id);
     if (oauthIDs.length === 0) return;
     let cancelled = false;
-    void api("/admin/accounts/quota/batch", accountQuotaBatch, "POST", {account_ids: oauthIDs, force: false})
+    void api(withSiteKey("/admin/accounts/quota/batch", siteKey), accountQuotaBatch, "POST", {account_ids: oauthIDs, force: false})
       .then(res => {
         if (cancelled) return;
         setQuotaMap(prev => {
@@ -139,7 +141,7 @@ export function useAccountTelemetry({rows, revision}: {rows: AccountRow[]; revis
     if (targets.length === 0) return;
     let cancelled = false;
     void Promise.allSettled(
-      targets.map(async id => ({id, drift: await api(`/admin/accounts/${id}/models/drift`, accountModelDriftSchema)})),
+      targets.map(async id => ({id, drift: await api(withSiteKey(`/admin/accounts/${id}/models/drift`, siteKey), accountModelDriftSchema)})),
     ).then(results => {
       if (cancelled) return;
       setDriftMap(prev => {
@@ -157,14 +159,14 @@ export function useAccountTelemetry({rows, revision}: {rows: AccountRow[]; revis
 
   async function refreshRowTelemetry(row: AccountRow) {
     if (canRefreshBalance(row)) {
-      const bal = await api(`/admin/accounts/${row.id}/balance`, accountBalance, "POST", {});
+      const bal = await api(withSiteKey(`/admin/accounts/${row.id}/balance`, siteKey), accountBalance, "POST", {});
       setBalanceMap(prev => ({...prev, [row.id]: bal}));
     } else if (isQuotaCapable(row, quotaMap[row.id])) {
-      const q = await api(`/admin/accounts/${row.id}/quota?source=active`, accountQuota);
+      const q = await api(withSiteKey(`/admin/accounts/${row.id}/quota?source=active`, siteKey), accountQuota);
       setQuotaMap(prev => ({...prev, [row.id]: q}));
     }
     if (hasModelDriftScope(row)) {
-      const drift = await api(`/admin/accounts/${row.id}/models/drift`, accountModelDriftSchema);
+      const drift = await api(withSiteKey(`/admin/accounts/${row.id}/models/drift`, siteKey), accountModelDriftSchema);
       setDriftMap(prev => ({...prev, [row.id]: drift}));
     }
   }

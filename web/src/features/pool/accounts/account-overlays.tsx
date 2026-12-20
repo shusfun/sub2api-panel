@@ -24,10 +24,13 @@ import {
   Segmented,
   Switch,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 
 export function AccountModelsDialog({accountRow, onClose}: {accountRow?: AccountRow; onClose: () => void}) {
+  const siteKey = useSiteKey();
   const [keyword, setKeyword] = useState("");
   const [syncRevision, setSyncRevision] = useState(0);
   const syncOp = useAction();
@@ -36,9 +39,10 @@ export function AccountModelsDialog({accountRow, onClose}: {accountRow?: Account
     setKeyword("");
   }, [accountRow?.id]);
 
+  const modelsPath = accountRow ? withSiteKey(`/admin/accounts/${accountRow.id}/models`, siteKey) : "acc-models-none";
   const models = useResource(
-    () => (accountRow ? api(`/admin/accounts/${accountRow.id}/models`, z.array(z.object({id: z.string(), display_name: z.string()}))) : Promise.resolve([])),
-    accountRow ? `acc-models-modal-${accountRow.id}` : "acc-models-none",
+    () => (accountRow ? api(modelsPath, z.array(z.object({id: z.string(), display_name: z.string()}))) : Promise.resolve([])),
+    modelsPath,
     !!accountRow,
     syncRevision,
   );
@@ -62,7 +66,7 @@ export function AccountModelsDialog({accountRow, onClose}: {accountRow?: Account
               busy={syncOp.busy}
               onClick={() =>
                 void syncOp.run(async () => {
-                  const res = await api(`/admin/accounts/${accountRow.id}/models/sync`, z.object({models: z.array(z.string())}), "POST", {});
+                  const res = await api(withSiteKey(`/admin/accounts/${accountRow.id}/models/sync`, siteKey), z.object({models: z.array(z.string())}), "POST", {});
                   toast(`已同步 ${res.models.length} 个上游模型`);
                   setSyncRevision(v => v + 1);
                 })
@@ -110,6 +114,7 @@ export function BulkBindAccountsDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [applyGroups, setApplyGroups] = useState(true);
   const [groupMode, setGroupMode] = useState<"replace" | "append" | "remove">("replace");
@@ -126,7 +131,7 @@ export function BulkBindAccountsDialog({
 
   async function submitBulk(confirmMixedRisk = false) {
     if (!confirmMixedRisk && applyGroups && groupMode !== "remove" && groupIDs.length > 0 && platform) {
-      const check = await api("/admin/accounts/check-mixed-channel", z.object({has_risk: z.boolean(), message: z.string().optional()}), "POST", {
+      const check = await api(withSiteKey("/admin/accounts/check-mixed-channel", siteKey), z.object({has_risk: z.boolean(), message: z.string().optional()}), "POST", {
         platform,
         group_ids: groupIDs,
       });
@@ -135,7 +140,7 @@ export function BulkBindAccountsDialog({
         return;
       }
     }
-    await api("/admin/accounts/bulk-update", z.object({success: z.number(), failed: z.number()}), "POST", {
+    await api(withSiteKey("/admin/accounts/bulk-update", siteKey), z.object({success: z.number(), failed: z.number()}), "POST", {
       account_ids: ids,
       ...(applyGroups ? {group_ids: groupIDs, group_mode: groupMode} : {}),
       ...(applyProxy ? (proxyID ? {proxy_id: Number(proxyID)} : {clear_proxy: true}) : {}),

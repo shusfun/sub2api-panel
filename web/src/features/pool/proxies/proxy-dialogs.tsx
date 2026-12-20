@@ -18,6 +18,8 @@ import {
   Select,
   Textarea,
   expiryDatePresets,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
@@ -54,6 +56,7 @@ function parseWarnDays(raw: string): number {
 }
 
 export function CreateProxyDialog({open, revision, onClose, onCreated}: {open: boolean; revision: number; onClose: () => void; onCreated: (px: ProxyRow) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [backupID, setBackupID] = useState("");
   const [mode, setMode] = useState("none");
@@ -89,7 +92,7 @@ export function CreateProxyDialog({open, revision, onClose, onCreated}: {open: b
               if (Number.isNaN(ms)) throw new Error("到期日期格式无效");
               expEpoch = Math.floor(ms / 1000);
             }
-            const created = await api("/admin/proxies", proxyRow, "POST", {
+            const created = await api(withSiteKey("/admin/proxies", siteKey), proxyRow, "POST", {
               name,
               protocol: String(fd.get("protocol") ?? "http"),
               host,
@@ -137,6 +140,7 @@ export function CreateProxyDialog({open, revision, onClose, onCreated}: {open: b
 }
 
 export function PasteProxiesDialog({onClose, onImported}: {onClose: () => void; onImported: (message: string) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const action = useAction();
   const [text, setText] = useState("");
@@ -168,7 +172,7 @@ export function PasteProxiesDialog({onClose, onImported}: {onClose: () => void; 
           throw new Error("第 " + (index + 1) + " 行代理地址格式有误");
         }
       });
-      const result = await api("/admin/proxies/batch", z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
+      const result = await api(withSiteKey("/admin/proxies/batch", siteKey), z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
       onImported("已创建 " + result.created + " 条代理，跳过 " + result.skipped + " 条");
     })}>
       <Field label="代理地址" hint="每行一个地址，IPv6 写成 [::1]:1080。"><Textarea required rows={7} value={text} onChange={event => setText(event.target.value)} placeholder="socks5://127.0.0.1:1080" /></Field>
@@ -178,6 +182,7 @@ export function PasteProxiesDialog({onClose, onImported}: {onClose: () => void; 
 }
 
 export function ImportProxiesDialog({open, onClose, onImported}: {open: boolean; onClose: () => void; onImported: (msg: string) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -204,7 +209,7 @@ export function ImportProxiesDialog({open, onClose, onImported}: {open: boolean;
           const missing = parsed.data.proxies.filter(proxy => proxy.has_auth && (!proxy.username || proxy.password === undefined));
           if (missing.length) throw new Error("有 " + missing.length + " 条代理缺少认证字段。请补录 username 和 password 后重新导入。");
           const proxies = parsed.data.proxies.map(({has_auth, ...proxy}) => proxy);
-          const res = await api("/admin/proxies/import", z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
+          const res = await api(withSiteKey("/admin/proxies/import", siteKey), z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
           setText("");
           setFiles([]);
           onImported(`导入完成：新增 ${res.created} 条，跳过 ${res.skipped} 条`);

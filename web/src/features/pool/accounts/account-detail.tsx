@@ -27,6 +27,8 @@ import {
   Tabs,
   WorkspaceContent,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {AddAccountDialog} from "./account-add-dialog";
 import {AccountConfigForm} from "./account-config";
@@ -104,18 +106,22 @@ function AccountDetailPage({
   onChanged: () => void;
   onDeleted: () => void;
 }) {
+  const siteKey = useSiteKey();
   const [quotaSource, setQuotaSource] = useState<"passive" | "active">("passive");
   const [statsDays, setStatsDays] = useState<"1" | "7" | "30">("7");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [reauthOpen, setReauthOpen] = useState(false);
   const [modelsOpen, setModelsOpen] = useState(false);
 
-  const detail = useResource(() => api(`/admin/accounts/${id}`, account), `acc-detail-${id}`, true, revision);
-  const quota = useResource(() => api(`/admin/accounts/${id}/quota?source=${quotaSource}`, accountQuota), `acc-quota-${id}-${quotaSource}`, true, revision);
-  const models = useModelCatalog(`/admin/accounts/${id}/models`, revision, activeTab === "probe", true);
+  const detailPath = withSiteKey(`/admin/accounts/${id}`, siteKey);
+  const quotaPath = withSiteKey(`/admin/accounts/${id}/quota?source=${quotaSource}`, siteKey);
+  const statsPath = withSiteKey(`/admin/accounts/${id}/stats?days=${statsDays}`, siteKey);
+  const detail = useResource(() => api(detailPath, account), detailPath, true, revision);
+  const quota = useResource(() => api(quotaPath, accountQuota), quotaPath, true, revision);
+  const models = useModelCatalog(withSiteKey(`/admin/accounts/${id}/models`, siteKey), revision, activeTab === "probe", true);
   const stats = useResource(
-    () => api(`/admin/accounts/${id}/stats?days=${statsDays}`, accountStatsSummary),
-    `acc-stats-${id}-${statsDays}`,
+    () => api(statsPath, accountStatsSummary),
+    statsPath,
     true,
     revision,
   );
@@ -219,30 +225,30 @@ function AccountDetailPage({
               <InsetGroup title="快捷维护">
                 <InsetRow label="状态与凭据" vertical>
                   <InlineStack wrap>
-                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/recover`, account, "POST", {}); toast("已恢复账号运行状态"); onChanged(); })}>
+                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/recover`, siteKey), account, "POST", {}); toast("已恢复账号运行状态"); onChanged(); })}>
                       <Wrench aria-hidden />一键恢复
                     </Button>
-                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/clear-error`, account, "POST", {}); toast("已清除错误标记"); onChanged(); })}>
+                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/clear-error`, siteKey), account, "POST", {}); toast("已清除错误标记"); onChanged(); })}>
                       清异常
                     </Button>
-                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/clear-rate-limit`, account, "POST", {}); toast("已清除限流状态"); onChanged(); })}>
+                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/clear-rate-limit`, siteKey), account, "POST", {}); toast("已清除限流状态"); onChanged(); })}>
                       清限流
                     </Button>
-                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/temp-unschedulable`, empty, "DELETE"); toast("已解除临时冷却"); onChanged(); })}>
+                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/temp-unschedulable`, siteKey), empty, "DELETE"); toast("已解除临时冷却"); onChanged(); })}>
                       解冷却
                     </Button>
-                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/refresh`, account, "POST", {}); toast("已刷新上游凭据"); onChanged(); })}>
+                    <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/refresh`, siteKey), account, "POST", {}); toast("已刷新上游凭据"); onChanged(); })}>
                       刷 Token
                     </Button>
                     {canRefreshBalance(acc) && (
-                      <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(`/admin/accounts/${acc.id}/balance`, accountBalance, "POST", {}); toast("已刷新上游渠道余额"); onChanged(); })}>
+                      <Button size="xs" variant="outline" busy={op.busy} onClick={() => void op.run(async () => { await api(withSiteKey(`/admin/accounts/${acc.id}/balance`, siteKey), accountBalance, "POST", {}); toast("已刷新上游渠道余额"); onChanged(); })}>
                         刷余额
                       </Button>
                     )}
                     {(acc.type === "oauth" || acc.type === "setup-token") && (
                       <Button size="xs" variant="outline" onClick={() => setReauthOpen(true)}>重授权</Button>
                     )}
-                    <Button size="xs" variant="ghost" onClick={() => navigateTo("usage", {account: acc.id})}>查账单</Button>
+                    <Button size="xs" variant="ghost" onClick={() => navigateTo("usage", {site: siteKey, account: acc.id})}>查账单</Button>
                   </InlineStack>
                 </InsetRow>
               </InsetGroup>
@@ -338,7 +344,7 @@ function AccountDetailPage({
                 onClose={() => setConfirmDelete(false)}
                 onConfirm={() =>
                   void del.run(async () => {
-                    await api(`/admin/accounts/${acc.id}`, empty, "DELETE");
+                    await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), empty, "DELETE");
                     setConfirmDelete(false);
                     onDeleted();
                   })

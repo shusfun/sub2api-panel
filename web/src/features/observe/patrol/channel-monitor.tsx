@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {durationText} from "@/lib/format";
 import {useResource} from "@/lib/requests";
-import {DataTable, EllipsisText, EmptyState, InsetGroup, PlatformBadge, RefreshButton, Resource, Status, WorkspaceContent} from "@/ui";
+import {DataTable, EllipsisText, EmptyState, InsetGroup, PlatformBadge, RefreshButton, Resource, Status, WorkspaceContent, useSiteKey, withSiteKey} from "@/ui";
 import {ChannelRules} from "./channel-rules";
 
 const active = z.object({id: z.number(), name: z.string(), provider: z.string(), group_name: z.string(), primary_model: z.string(),
@@ -13,8 +13,10 @@ const health = z.object({platform: z.string(), group_id: z.number().optional(), 
 const monitor = z.object({mode: z.enum(["v1", "v2"]), active: z.array(active), health: z.array(health)});
 
 export function ChannelMonitor({admin}: {admin: boolean}) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
-  const data = useResource(() => api("/channel-monitor", monitor), "channel-monitor", true, revision);
+  const path = withSiteKey("/channel-monitor", siteKey);
+  const data = useResource(() => api(path, monitor), path, true, revision);
   return <WorkspaceContent><Resource state={data}>{rows => <InsetGroup
     title={rows.mode === "v1" ? "主动探测" : "真实流量健康度"}
     actions={<RefreshButton size="sm" busy={data?.loading} onClick={() => revise(value => value + 1)} />}>

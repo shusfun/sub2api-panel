@@ -6,6 +6,7 @@ import {page} from "@/schemas";
 import {PagedTable, type Column, type TableSelection, type TableSort} from "./data-table";
 import {DataCardGrid, MappedDataCard, type DataCardExtras} from "./data-card";
 import type {ListLayout} from "./view-layout";
+import {useSiteKey, withSiteKey} from "../domain/site-scope";
 
 const pageMemory = new Map<string, number>();
 onResourceCacheClear(() => {
@@ -60,12 +61,14 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   cardExtras?: (row: z.output<Schema>) => DataCardExtras;
   renderItems?: (rows: z.output<Schema>[], stale: boolean) => ReactNode;
 }) {
-  const [current, setPage] = useState(() => ({path, number: pageMemory.get(path) ?? 1}));
-  const number = current.path === path ? current.number : (pageMemory.get(path) ?? 1);
-  const url = path + (path.includes("?") ? "&" : "?") + "page=" + number;
+  const siteKey = useSiteKey();
+  const scopedPath = siteKey ? withSiteKey(path, siteKey) : path;
+  const [current, setPage] = useState(() => ({path: scopedPath, number: pageMemory.get(scopedPath) ?? 1}));
+  const number = current.path === scopedPath ? current.number : (pageMemory.get(scopedPath) ?? 1);
+  const url = scopedPath + (scopedPath.includes("?") ? "&" : "?") + "page=" + number;
   const data = useResource(() => api(url, page(schema)), url, true, revision);
 
-  const liveURL = livePath ? livePath + url.slice(url.indexOf("?")) : undefined;
+  const liveURL = livePath ? (siteKey ? withSiteKey(livePath, siteKey) : livePath) + url.slice(url.indexOf("?")) : undefined;
   const [incoming, setIncoming] = useState<{url: string; value: NonNullable<typeof data>["value"]}>();
   const [applied, setApplied] = useState<typeof incoming>();
   useEffect(() => {
@@ -99,8 +102,8 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
       label={label}
       number={number}
       onChange={next => {
-        pageMemory.set(path, next);
-        setPage({path, number: next});
+        pageMemory.set(scopedPath, next);
+        setPage({path: scopedPath, number: next});
       }}
       onRowClick={onRowClick}
       activeRowID={activeRowID}

@@ -8,7 +8,7 @@ import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
   Button, ConfirmDialog, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
   Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
-  Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, type Column,
+  Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
 const base = "/admin/promo-codes";
@@ -21,12 +21,13 @@ const usage = z.object({id: z.number(), user_id: z.number(), user_email: z.strin
 type PromoCode = z.infer<typeof promoCode>;
 
 const usageColumns: Column<z.infer<typeof usage>>[] = [
-  {id: "user", title: "兑换用户", render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />},
-  {id: "bonus", title: "入账金额", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
-  {id: "date", title: "使用时间", render: row => <span className="code-mono text-fine weir-digits">{date(row.used_at)}</span>},
+  {id: "user", title: "兑换用户", width: "primary", render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />},
+  {id: "bonus", title: "入账金额", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
+  {id: "date", title: "使用时间", width: "time", render: row => <span className="code-mono text-fine weir-digits">{date(row.used_at)}</span>},
 ];
 
 export function PromoCodes() {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -42,11 +43,13 @@ export function PromoCodes() {
     {
       id: "code",
       title: "优惠码",
+      width: "primary",
       render: row => <code className="code-mono">{row.code}</code>,
     },
     {
       id: "status",
       title: "启用",
+      width: "status",
       align: "center",
       render: row => (
         <Switch
@@ -54,7 +57,7 @@ export function PromoCodes() {
           disabled={removal.busy}
           label={`${row.status === "active" ? "停用" : "启用"}优惠码 ${row.code}`}
           onChange={checked => void removal.run(async () => {
-            await api(base + "/" + row.id, empty, "PUT", {
+            await api(withSiteKey(base + "/" + row.id, siteKey), empty, "PUT", {
               bonus_amount: row.bonus_amount,
               max_uses: row.max_uses,
               notes: row.notes,
@@ -67,12 +70,13 @@ export function PromoCodes() {
         />
       ),
     },
-    {id: "amount", title: "赠送余额", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
-    {id: "uses", title: "已用 / 上限", align: "number", hideWhenCompact: true, render: row => <span className="weir-digits">{count.format(row.used_count) + " / " + (row.max_uses ? count.format(row.max_uses) : "不限")}</span>},
-    {id: "expiry", title: "到期时间", hideWhenNarrow: true, render: row => <span className="code-mono text-fine weir-digits">{row.expires_at ? date(row.expires_at) : "长期"}</span>},
+    {id: "amount", title: "赠送余额", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
+    {id: "uses", title: "已用 / 上限", width: "number", align: "number", hideWhenCompact: true, render: row => <span className="weir-digits">{count.format(row.used_count) + " / " + (row.max_uses ? count.format(row.max_uses) : "不限")}</span>},
+    {id: "expiry", title: "到期时间", width: "time", hideWhenNarrow: true, render: row => <span className="code-mono text-fine weir-digits">{row.expires_at ? date(row.expires_at) : "长期"}</span>},
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <div className="row-actions">
@@ -129,7 +133,7 @@ export function PromoCodes() {
     </Overlay>}
     {removing && <ConfirmDialog open title="删除优惠码" description="删除后，此优惠码将无法继续用于注册赠送。" confirm="删除优惠码"
       busy={removal.busy} error={removal.error} onClose={() => remove(undefined)} onConfirm={() => void removal.run(async () => {
-        await api(base + "/" + removing.id, empty, "DELETE");
+        await api(withSiteKey(base + "/" + removing.id, siteKey), empty, "DELETE");
         remove(undefined);
         revise(value => value + 1);
         toast("优惠码已删除");
@@ -138,6 +142,7 @@ export function PromoCodes() {
 }
 
 function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => void; onSaved: (code?: string) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const action = useAction();
   return <Overlay open drawer title={row ? "编辑优惠码" : "创建优惠码"} busy={action.busy} onClose={onClose}
@@ -167,10 +172,10 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
           expires_at: dateTimeInputSeconds(data.get("expires_at")),
         };
         if (row) {
-          await api(base + "/" + row.id, empty, "PUT", {...input, expires_at: input.expires_at ?? 0, status: data.get("status")});
+          await api(withSiteKey(base + "/" + row.id, siteKey), empty, "PUT", {...input, expires_at: input.expires_at ?? 0, status: data.get("status")});
           onSaved();
         } else {
-          const created = await api(base, newPromoCode, "POST", input);
+          const created = await api(withSiteKey(base, siteKey), newPromoCode, "POST", input);
           onSaved(created.code);
         }
       });

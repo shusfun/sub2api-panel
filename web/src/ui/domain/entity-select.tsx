@@ -8,6 +8,7 @@ import {useResource} from "@/lib/requests";
 import {SearchSelect, type SelectOption} from "../patterns/combobox";
 import {useFieldControl} from "../patterns/field";
 import {PlatformMark} from "./entity";
+import {useSiteKey, withSiteKey} from "./site-scope";
 
 export const PLATFORM_OPTIONS: readonly SelectOption[] = getPlatforms().map(p => ({value: p.id, label: p.label}));
 
@@ -125,9 +126,10 @@ export function UserSelect({
   placeholder?: string;
   clearable?: boolean;
 }) {
+  const siteKey = useSiteKey();
   const [search, setSearch] = useState("");
   const [cachedLabel, setCachedLabel] = useState("");
-  const path = "/admin/usage/users?search=" + encodeURIComponent(search);
+  const path = withSiteKey("/admin/usage/users?search=" + encodeURIComponent(search), siteKey);
   const resource = useResource(() => api(path, page(usageUser)), path);
   const options = useMemo(() => {
     const map = new Map<string, SelectOption>();
@@ -175,7 +177,9 @@ export function ProxySelect({
   placeholder?: string;
   revision?: number;
 }) {
-  const resource = useResource(() => api("/admin/proxies?page=1", page(proxyOptionSchema)), "proxy-options", true, revision);
+  const siteKey = useSiteKey();
+  const path = withSiteKey("/admin/proxies?page=1", siteKey);
+  const resource = useResource(() => api(path, page(proxyOptionSchema)), path, true, revision);
   const options = useMemo<SelectOption[]>(() => {
     return (resource?.value?.items ?? [])
       .filter(p => p.id !== excludeID)
@@ -209,8 +213,9 @@ export function AccountSelect({
   onChange: (value: string) => void;
   placeholder?: string;
 }) {
+  const siteKey = useSiteKey();
   const [search, setSearch] = useState("");
-  const path = "/admin/accounts?page=1" + (search ? "&search=" + encodeURIComponent(search) : "");
+  const path = withSiteKey("/admin/accounts?page=1" + (search ? "&search=" + encodeURIComponent(search) : ""), siteKey);
   const resource = useResource(() => api(path, page(accountOptionSchema)), path);
   const options = useMemo<SelectOption[]>(
     () => (resource?.value?.items ?? []).map(a => ({value: String(a.id), label: a.name, meta: `${a.platform} · #${a.id}`})),
@@ -242,9 +247,11 @@ export function KeySelect({
   onChange: (value: string) => void;
   placeholder?: string;
 }) {
+  const siteKey = useSiteKey();
   const [pageNumber, setPageNumber] = useState(1);
   const [previous, setPrevious] = useState<SelectOption[]>([]);
-  const url = path + (path.includes("?") ? "&" : "?") + "page=" + pageNumber;
+  const basePath = siteKey && path.startsWith("/admin/") ? withSiteKey(path, siteKey) : path;
+  const url = basePath + (basePath.includes("?") ? "&" : "?") + "page=" + pageNumber;
   const resource = useResource(() => api(url, page(named)), url);
   const rows = resource?.stale ? [] : resource?.value?.items ?? [];
   const current = rows.map(row => ({value: String(row.id), label: row.name, meta: `#${row.id}`}));

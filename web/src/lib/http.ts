@@ -106,8 +106,9 @@ export async function api<Schema extends z.ZodTypeAny>(path: string, schema: Sch
   return parsed.data;
 }
 
-export async function testAccount(id: number, model: string, progress: (state: string) => void, trace?: string) {
-  const response = await request("/admin/accounts/" + id + "/test", "POST", model ? {model_id: model} : {}, undefined, trace);
+export async function testAccount(id: number, model: string, progress: (state: string) => void, trace?: string, siteKey = "") {
+  const path = "/admin/accounts/" + id + "/test" + (siteKey ? "?site_key=" + encodeURIComponent(siteKey) : "");
+  const response = await request(path, "POST", model ? {model_id: model} : {}, undefined, trace);
   if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) {
     throw new Error("测活结果格式错误。");
   }

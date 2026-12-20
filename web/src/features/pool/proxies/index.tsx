@@ -29,6 +29,8 @@ import {
   Status,
   WorkspaceStage,
   toast,
+  useSiteKey,
+  withSiteKey,
   type Column,
 } from "@/ui";
 import {statusPills, type ProxyRow} from "@/features/pool/shared";
@@ -41,6 +43,7 @@ function parsePositiveID(raw: string | null): number | undefined {
 }
 
 export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [status, setStatus] = useState(() => initial.get("status") ?? "");
   const [protocol, setProtocol] = useState(() => initial.get("protocol") ?? "");
@@ -111,6 +114,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "proxy",
       title: "代理节点",
+      width: "primary",
       render: row => (
         <div>
           <strong>{row.name}</strong>
@@ -121,12 +125,14 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "geo",
       title: "出口位置",
+      width: "text",
       hideWhenCompact: true,
       render: row => <GeoExitBadge countryCode={row.country_code} country={row.country} city={row.city} ip={row.ip_address} />,
     },
     {
       id: "fallback",
       title: "回退链路",
+      width: "text",
       hideWhenNarrow: true,
       render: row => {
         if (row.fallback_mode === "direct") return <RouteChain nodes={[row.name, "直连"]} />;
@@ -139,10 +145,11 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "accounts",
       title: "挂载账号",
+      width: "number",
       hideWhenCompact: true,
       align: "number",
       render: row => (
-        <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); navigateTo("accounts", {proxy: row.id}); }}>
+        <Button size="xs" variant="ghost" onClick={event => { event.stopPropagation(); navigateTo("accounts", {site: siteKey, proxy: row.id}); }}>
           {count.format(row.account_count)} 个
         </Button>
       ),
@@ -150,6 +157,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "latency",
       title: "延迟",
+      width: "number",
       align: "number",
       render: row => row.latency_ms === null
         ? <span className="muted">未测速</span>
@@ -158,27 +166,29 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "quality",
       title: "质量",
+      width: "status",
       hideWhenNarrow: true,
       render: row => row.quality_status
         ? <Badge variant="soft" tone={row.quality_status === "healthy" ? "ok" : row.quality_status === "failed" ? "bad" : "warn"}>{row.quality_grade || enumLabel(row.quality_status, statusLabel(row.quality_status))}</Badge>
         : <span className="muted">未检查</span>,
     },
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {
       id: "ops",
       title: "",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>
           <Button size="icon-sm" variant="ghost" title="测连通" aria-label={`测试 ${row.name}`} busy={action.busy}
             onClick={() => void action.run(async () => {
-              const res = await api(`/admin/proxies/${row.id}/test`, proxyTest, "POST", {});
+              const res = await api(withSiteKey(`/admin/proxies/${row.id}/test`, siteKey), proxyTest, "POST", {});
               toast(res.success ? `${row.name} 连通正常（${res.latency_ms ?? 0} ms）` : `${row.name} 连接失败`, res.success ? "success" : "warn");
               refresh();
             })}><Activity /></Button>
           <MoreActions label={row.name + " 的更多操作"}>
             <MenuItem disabled={action.busy} onSelect={() => void action.run(async () => {
-              const res = await api(`/admin/proxies/${row.id}/quality-check`, proxyQuality, "POST", {});
+              const res = await api(withSiteKey(`/admin/proxies/${row.id}/quality-check`, siteKey), proxyQuality, "POST", {});
               toast(`${row.name} 质量 ${res.grade}（${res.score} 分）`);
               refresh();
             })}><Gauge aria-hidden />检查质量</MenuItem>
@@ -190,7 +200,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
 
   async function exportProxies() {
     await action.run(async () => {
-      const data = await api("/admin/proxies/export", z.object({exported_at: z.string(), proxies: z.array(proxyRow)}));
+      const data = await api(withSiteKey("/admin/proxies/export", siteKey), z.object({exported_at: z.string(), proxies: z.array(proxyRow)}));
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
       const a = document.createElement("a");
       a.href = url;
@@ -260,13 +270,13 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
 
         <BatchBar count={selected.length} onClear={() => setSelected([])}>
           <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(`/admin/proxies/${id}`, proxyRow, "PUT", {status: "active"});
+            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "active"});
             toast(`已启用 ${selected.length} 个代理`);
             setSelected([]);
             refresh();
           })}>批量启用</Button>
           <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(`/admin/proxies/${id}`, proxyRow, "PUT", {status: "inactive"});
+            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "inactive"});
             toast(`已停用 ${selected.length} 个代理`);
             setSelected([]);
             refresh();
@@ -274,13 +284,13 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
           <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
             let passed = 0;
             for (const id of selected) {
-              if ((await api(`/admin/proxies/${id}/test`, proxyTest, "POST", {})).success) passed++;
+              if ((await api(withSiteKey(`/admin/proxies/${id}/test`, siteKey), proxyTest, "POST", {})).success) passed++;
             }
             toast(`${passed} / ${selected.length} 个代理连通正常`);
             refresh();
           })}>测连通</Button>
           <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(`/admin/proxies/${id}/quality-check`, proxyQuality, "POST", {});
+            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}/quality-check`, siteKey), proxyQuality, "POST", {});
             toast(`已检查 ${selected.length} 个代理的质量`);
             refresh();
           })}>检查质量</Button>
@@ -336,7 +346,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         error={batchAction.error}
         onClose={() => { batchAction.clearError(); setConfirmDelete(false); }}
         onConfirm={() => void batchAction.run(async () => {
-          const res = await api("/admin/proxies/batch-delete", z.object({deleted_ids: z.array(z.number()), skipped: z.array(z.any())}), "POST", {ids: selected});
+          const res = await api(withSiteKey("/admin/proxies/batch-delete", siteKey), z.object({deleted_ids: z.array(z.number()), skipped: z.array(z.any())}), "POST", {ids: selected});
           toast(res.skipped.length ? `已删除 ${res.deleted_ids.length} 个代理，跳过 ${res.skipped.length} 个` : `已删除 ${res.deleted_ids.length} 个代理`);
           setSelected([]);
           setConfirmDelete(false);

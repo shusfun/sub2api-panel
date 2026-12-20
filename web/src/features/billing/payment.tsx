@@ -7,7 +7,7 @@ import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   Button, Checkbox, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form,
   Input, InsetGroup, InsetRow, Overlay, RefreshButton, Resource, SearchInput, Select, Status,
-  WorkspaceStage, toast, type Column,
+  WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 
@@ -33,13 +33,13 @@ export function PaymentOrders() {
   const [selected, select] = useState<number>();
   const query = new URLSearchParams({status, payment_type: method, keyword: useDebouncedValue(keyword.trim())});
   const columns: Column<AdminOrder>[] = [
-    {id: "id", title: "订单号", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
-    {id: "user", title: "用户", hideWhenCompact: true, render: row => <OrderUser row={row} />},
-    {id: "method", title: "支付方式", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
-    {id: "amount", title: "支付金额", align: "number", render: row => currencyMoney(row.pay_amount, row.currency || "USD")},
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
-    {id: "created", title: "创建时间", hideWhenNarrow: true, render: row => date(row.created_at)},
-    {id: "actions", title: "操作", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
+    {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
+    {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
+    {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
+    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => currencyMoney(row.pay_amount, row.currency || "USD")},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
+    {id: "created", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
+    {id: "actions", title: "操作", width: "action", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
   ];
   return <WorkspaceStage flush>
     <FilterBar sticky>
@@ -85,8 +85,10 @@ function OrderUser({row}: {row: AdminOrder}) {
 }
 
 function AdminOrderDetail({id, revision, close, update}: {id: number; revision: number; close: () => void; update: (value: string) => void}) {
+  const siteKey = useSiteKey();
   const path = adminBase + "/" + id;
-  const data = useResource(() => api(path, adminOrder), path, true, revision);
+  const scopedPath = withSiteKey(path, siteKey);
+  const data = useResource(() => api(scopedPath, adminOrder), scopedPath, true, revision);
   const [operation, select] = useState<OrderAction>();
   const [deduct, setDeduct] = useState(true);
   const [force, setForce] = useState(false);
@@ -126,14 +128,14 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
           const fields = new FormData(event.currentTarget);
           void action.run(async () => {
             if (operation === "refund") {
-              const result = await api(path + "/refund", refund, "POST", {amount: Number(fields.get("amount")),
+              const result = await api(withSiteKey(path + "/refund", siteKey), refund, "POST", {amount: Number(fields.get("amount")),
                 reason: String(fields.get("reason")), deduct_balance: deduct, force});
               if (result.require_force) { requireForce(true); return; }
               if (!result.success) { reset(); update("退款尚未完成，已刷新订单状态"); return; }
             } else if (operation === "refund/query") {
-              await api(path + "/refund/query", refund, "POST", {});
+              await api(withSiteKey(path + "/refund/query", siteKey), refund, "POST", {});
             } else {
-              await api(path + "/" + operation, empty, "POST", {});
+              await api(withSiteKey(path + "/" + operation, siteKey), empty, "POST", {});
             }
             reset();
             update(operation === "refund/query" ? "退款状态已查询并刷新" : "已提交" + orderActions[operation]);

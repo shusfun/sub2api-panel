@@ -10,7 +10,7 @@ import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, EmptyState, EntityLink, ErrorLine, FilterBar,
   FilterSlot, InlineStack, MetricStrip, Panel, PlanIdentity, QuickPills, RefreshButton,
   RemoteTable, SearchInput, Section, Segmented, Select, Status, WorkspaceContent,
-  WorkspaceStage, toast, type Column,
+  WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {EditCodesBatch, GenerateRedeemDialog, type CreatedCode} from "./code-dialogs";
 import {IssuerAuditSection} from "./issue-panel";
@@ -27,6 +27,7 @@ const typeNames: Record<string, string> = {
 };
 
 export function CodesWorkspace() {
+  const siteKey = useSiteKey();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [codeType, setCodeType] = useState("");
@@ -62,7 +63,7 @@ export function CodesWorkspace() {
   }, [codeType, debouncedSearch, sort, status]);
 
   const exportMasked = () => void batchAction.run(async () => {
-    const rows = await api(codeListPath.replace("redeem-codes", "redeem-codes/export"), z.array(redeemCodeRow));
+    const rows = await api(withSiteKey(codeListPath.replace("redeem-codes", "redeem-codes/export"), siteKey), z.array(redeemCodeRow));
     const entries = [
       ["编号", "兑换码", "类型", "状态", "到期时间"],
       ...rows.map(row => [
@@ -86,9 +87,10 @@ export function CodesWorkspace() {
     toast("已导出 " + rows.length + " 条兑换码记录");
   });
 
+  const statsPath = withSiteKey("/admin/redeem-codes/stats", siteKey);
   const codeStats = useResource(
-    () => api("/admin/redeem-codes/stats", z.object({total_codes: z.number(), active_codes: z.number(), used_codes: z.number(), expired_codes: z.number()})),
-    "redeem-stats",
+    () => api(statsPath, z.object({total_codes: z.number(), active_codes: z.number(), used_codes: z.number(), expired_codes: z.number()})),
+    statsPath,
     true,
     revision,
   );
@@ -97,11 +99,13 @@ export function CodesWorkspace() {
     {
       id: "code",
       title: "兑换码",
+      width: "primary",
       render: row => <code className="code-mono">{row.code}</code>,
     },
     {
       id: "type",
       title: "类型 / 面值",
+      width: "short",
       render: row => (
         <InlineStack density="compact" className="table-label-value">
           <Badge variant="soft" tone="neutral">{typeNames[row.type] ?? enumLabel(row.type)}</Badge>
@@ -119,12 +123,14 @@ export function CodesWorkspace() {
     },
     {
       id: "group",
+      width: "text",
       hideWhenNarrow: true,
       title: "关联订阅组",
       render: row => row.group_id ? <PlanIdentity item={{id: row.group_id, name: row.group_name || `渠道分组 ${row.group_id}`}} /> : <span className="muted">—</span>,
     },
     {
       id: "usedBy",
+      width: "text",
       hideWhenNarrow: true,
       grow: true,
       title: "兑换人",
@@ -135,10 +141,11 @@ export function CodesWorkspace() {
           <span className="muted">—</span>
         ),
     },
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {
       id: "ops",
       title: "",
+      width: "action",
       align: "end",
       render: row => (
         <div className="row-actions">
@@ -153,7 +160,7 @@ export function CodesWorkspace() {
                 e.stopPropagation();
                 const nextStatus = row.status === "disabled" ? "unused" : "disabled";
                 void batchAction.run(async () => {
-                  await api("/admin/redeem-codes/batch-update", z.object({updated: z.number()}), "POST", {
+                  await api(withSiteKey("/admin/redeem-codes/batch-update", siteKey), z.object({updated: z.number()}), "POST", {
                     ids: [row.id],
                     fields: {status: nextStatus},
                   });
@@ -175,7 +182,7 @@ export function CodesWorkspace() {
               onClick={e => {
                 e.stopPropagation();
                 void batchAction.run(async () => {
-                  await api(`/admin/redeem-codes/${row.id}/expire`, redeemCodeRow, "POST", {});
+                  await api(withSiteKey(`/admin/redeem-codes/${row.id}/expire`, siteKey), redeemCodeRow, "POST", {});
                   refresh();
                 });
               }}
@@ -353,7 +360,7 @@ export function CodesWorkspace() {
                 variant="destructive"
                 busy={batchAction.busy}
                 onClick={() => void batchAction.run(async () => {
-                  await api("/admin/redeem-codes/batch-delete", z.object({deleted: z.number()}), "POST", {ids: selectedCodes});
+                  await api(withSiteKey("/admin/redeem-codes/batch-delete", siteKey), z.object({deleted: z.number()}), "POST", {ids: selectedCodes});
                   setSelectedCodes([]);
                   toast("已删除所选兑换码");
                   refresh();
@@ -414,7 +421,7 @@ export function CodesWorkspace() {
         error={batchAction.error}
         onClose={() => setDeletingCode(undefined)}
         onConfirm={() => deletingCode && void batchAction.run(async () => {
-          await api(`/admin/redeem-codes/${deletingCode.id}`, empty, "DELETE");
+          await api(withSiteKey(`/admin/redeem-codes/${deletingCode.id}`, siteKey), empty, "DELETE");
           setDeletingCode(undefined);
           toast("兑换码已删除");
           refresh();

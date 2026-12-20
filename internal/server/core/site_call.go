@@ -5,12 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
-	"sub2api-panel/ent/gatedevice"
-	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -24,121 +21,51 @@ func (s *Server) siteCallRegistry() *sitecall.Registry {
 	return sitecall.DefaultRegistry()
 }
 
-// ResolveSiteID extracts the target site ID from query ("site" or "site_id") or
-// path value ("site_id"), enforces operator site permissions (returning 403
-// "forbidden" on unauthorized access), and falls back to the unique authorized
-// or online site when the parameter is omitted.
+// ResolveSiteID extracts the target site ID strictly from the "site_key" query
+// parameter, validates syntax with platform.IsFleetSegmentID (400), resolves the
+// internal ID via platform.LookupSiteIDByKey (404 when missing), and enforces
+// operator ActionSiteRead permission (403 "forbidden" when unauthorized).
+//
+// Legacy numeric "site" / "site_id" query parameters and path "site_id" values
+// are explicitly rejected with 400.
+//
+// Omitted "site_key" no longer falls back to a unique authorized or online site:
+// this stays strictly equivalent to the frontend empty state ("请先选择一个站点"),
+// preventing accidental reads or writes against an implicit site when a second
+// site is added or comes online. Operators without any ActionSiteRead grant
+// still receive 403 "forbidden".
 func (s *Server) ResolveSiteID(ctx context.Context, r *http.Request, op platform.OperatorPrincipal) (int64, error) {
-	if r == nil {
-		return 0, platform.FailField("site", "缺少 site 参数")
+	if r == nil || r.URL == nil {
+		return 0, platform.FailField("site_key", "缺少 site_key 参数")
 	}
 
-	var raw string
-	var provided bool
-	if r.URL != nil {
-		q := r.URL.Query()
-		if q.Has("site") {
-			raw = q.Get("site")
-			provided = true
-		} else if q.Has("site_id") {
-			raw = q.Get("site_id")
-			provided = true
-		}
+	q := r.URL.Query()
+	if q.Has("site") || q.Has("site_id") || r.PathValue("site_id") != "" {
+		return 0, platform.FailField("site_key", "请使用 site_key 参数，不支持数字 site 或 site_id")
 	}
-	if !provided {
-		if pv := r.PathValue("site_id"); pv != "" {
-			raw = pv
-			provided = true
-		}
-	}
-
-	if provided {
-		trimmed := strings.TrimSpace(raw)
-		if trimmed == "" {
-			return 0, platform.FailField("site", "site 参数不能为空且必须为正整数")
-		}
-		siteID, err := strconv.ParseInt(trimmed, 10, 64)
-		if err != nil || siteID <= 0 {
-			return 0, platform.FailField("site", "site 参数必须为正整数")
-		}
-		if !platform.Can(op, platform.ActionSiteRead, siteID) {
+	if !q.Has("site_key") {
+		allSites, allowedIDs := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
+		if !allSites && len(allowedIDs) == 0 {
 			return 0, platform.Fail(http.StatusForbidden, "forbidden")
 		}
-		return siteID, nil
+		return 0, platform.FailField("site_key", "缺少 site_key 参数")
 	}
 
-	allSites, allowedIDs := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
-	if !allSites && len(allowedIDs) == 0 {
-		return 0, platform.Fail(http.StatusForbidden, "forbidden")
+	raw := strings.TrimSpace(q.Get("site_key"))
+	if !platform.IsFleetSegmentID(raw) {
+		return 0, platform.FailField("site_key", "site_key 参数不合法")
 	}
-
 	if s == nil || s.Database == nil {
-		if !allSites && len(allowedIDs) == 1 {
-			return allowedIDs[0], nil
-		}
-		return 0, platform.FailField("site", "缺少 site 参数")
-	}
-
-	q := s.Database.Site.Query()
-	if !allSites {
-		intIDs := make([]int, 0, len(allowedIDs))
-		for _, id := range allowedIDs {
-			intIDs = append(intIDs, int(id))
-		}
-		q = q.Where(site.IDIn(intIDs...))
-	}
-	rows, err := q.Select(site.FieldID, site.FieldSiteKey).Limit(1000).All(ctx)
-	if err != nil {
 		return 0, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	if len(rows) == 1 {
-		onlyID := int64(rows[0].ID)
-		if !platform.Can(op, platform.ActionSiteRead, onlyID) {
-			return 0, platform.Fail(http.StatusForbidden, "forbidden")
-		}
-		return onlyID, nil
+	siteID, err := platform.LookupSiteIDByKey(ctx, s.Database, raw)
+	if err != nil {
+		return 0, err
 	}
-	if len(rows) > 1 {
-		keyToID := make(map[string]int64, len(rows))
-		keys := make([]string, 0, len(rows))
-		for _, row := range rows {
-			if row.SiteKey == "" {
-				continue
-			}
-			keyToID[row.SiteKey] = int64(row.ID)
-			keys = append(keys, row.SiteKey)
-		}
-		if len(keys) > 0 {
-			cutoff := time.Now().Add(-fleetproto.OfflineAfter).Unix()
-			devs, err := s.Database.GateDevice.Query().
-				Where(
-					gatedevice.SiteKeyIn(keys...),
-					gatedevice.StatusEQ(gatedevice.StatusActive),
-					gatedevice.LastSeenAtGTE(cutoff),
-				).
-				Select(gatedevice.FieldSiteKey).
-				All(ctx)
-			if err != nil {
-				return 0, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
-			}
-			onlineSites := make(map[int64]struct{}, len(devs))
-			for _, dev := range devs {
-				if sid, ok := keyToID[dev.SiteKey]; ok {
-					onlineSites[sid] = struct{}{}
-				}
-			}
-			if len(onlineSites) == 1 {
-				for onlyID := range onlineSites {
-					if !platform.Can(op, platform.ActionSiteRead, onlyID) {
-						return 0, platform.Fail(http.StatusForbidden, "forbidden")
-					}
-					return onlyID, nil
-				}
-			}
-		}
+	if !platform.Can(op, platform.ActionSiteRead, siteID) {
+		return 0, platform.Fail(http.StatusForbidden, "forbidden")
 	}
-
-	return 0, platform.FailField("site", "缺少 site 参数")
+	return siteID, nil
 }
 
 // SiteQuery dispatches a signed CommandSiteQuery ("site.query") to the target

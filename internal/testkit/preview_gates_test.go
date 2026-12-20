@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -73,10 +72,7 @@ func loginPreviewOperator(t *testing.T, app http.Handler, origin, email string) 
 }
 
 func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL preview gate integration tests")
-	}
+	baseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL preview gate integration tests")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()

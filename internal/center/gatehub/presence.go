@@ -70,33 +70,93 @@ func (h *Hub) Presence(ctx context.Context, deviceIDs []string) map[string]Devic
 	return out
 }
 
-// IsSiteOnline checks real-time Gate presence for siteID without falling back
-// to DB last_seen_at.
+// IsSiteOnline checks real-time Gate presence across all active devices for
+// siteID without falling back to DB last_seen_at. Any online active device counts
+// as online, matching fleetapi.resolveDeviceStates.
 func (h *Hub) IsSiteOnline(ctx context.Context, siteID int64) (bool, error) {
+	dev, err := h.selectOnlineSiteDevice(ctx, siteID)
+	if err != nil {
+		return false, err
+	}
+	return dev != nil, nil
+}
+
+// selectOnlineSiteDevice resolves siteID and batch-checks real-time Presence
+// across all active devices for that site. It returns the online device with
+// the newest live heartbeat (tie-breaking on UpdatedAt then DeviceID), or nil
+// when no active device is online. DB last_seen_at is never used to judge
+// liveness.
+func (h *Hub) selectOnlineSiteDevice(ctx context.Context, siteID int64) (*DeviceRecord, error) {
 	if h == nil || h.store == nil || siteID <= 0 {
-		return false, ErrGateOffline
+		return nil, ErrGateOffline
 	}
 	resolver, ok := h.store.(SiteResolver)
 	if !ok {
-		return false, errors.New("gatehub store does not support site ID lookup")
+		return nil, errors.New("gatehub store does not support site ID lookup")
 	}
 	siteRec, err := resolver.GetSiteByID(ctx, siteID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
-			return false, ErrSiteNotFound
+			return nil, ErrSiteNotFound
 		}
-		return false, err
+		return nil, err
 	}
-	dev, err := resolver.GetActiveDeviceBySiteKey(ctx, siteRec.SiteKey)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return false, nil
+	var candidates []DeviceRecord
+	if lister, hasLister := h.store.(SiteDeviceLister); hasLister {
+		devs, err := lister.ListActiveDevicesBySiteKey(ctx, siteRec.SiteKey)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return nil, err
 		}
-		return false, err
+		candidates = devs
+	} else {
+		dev, err := resolver.GetActiveDeviceBySiteKey(ctx, siteRec.SiteKey)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		if dev != nil {
+			candidates = []DeviceRecord{*dev}
+		}
 	}
-	if dev == nil || dev.Status != string(gatedevice.StatusActive) || dev.DeviceID == "" {
-		return false, nil
+	active := make([]DeviceRecord, 0, len(candidates))
+	ids := make([]string, 0, len(candidates))
+	for _, dev := range candidates {
+		if dev.Status != string(gatedevice.StatusActive) {
+			continue
+		}
+		id := strings.TrimSpace(dev.DeviceID)
+		if id == "" {
+			continue
+		}
+		dev.DeviceID = id
+		active = append(active, dev)
+		ids = append(ids, id)
+		if len(ids) >= MaxPresenceBatch {
+			break
+		}
 	}
-	pres := h.Presence(ctx, []string{dev.DeviceID})
-	return pres[dev.DeviceID].Online, nil
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	pres := h.Presence(ctx, ids)
+	var best *DeviceRecord
+	var bestSeen int64
+	for i := range active {
+		cand := &active[i]
+		p := pres[cand.DeviceID]
+		if !p.Online {
+			continue
+		}
+		if best == nil ||
+			p.LastSeenAt > bestSeen ||
+			(p.LastSeenAt == bestSeen && cand.UpdatedAt > best.UpdatedAt) ||
+			(p.LastSeenAt == bestSeen && cand.UpdatedAt == best.UpdatedAt && cand.DeviceID < best.DeviceID) {
+			cp := *cand
+			best = &cp
+			bestSeen = p.LastSeenAt
+		}
+	}
+	return best, nil
 }

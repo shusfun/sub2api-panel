@@ -6,7 +6,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"net/url"
-	"os"
 	"testing"
 	"time"
 
@@ -17,10 +16,7 @@ import (
 )
 
 func TestSeedPreviewOperatorsConvergesLegacyTOTP(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL preview seed tests")
-	}
+	baseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL preview seed tests")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()

@@ -140,10 +140,7 @@ func RunOfficialCompatibility(t *testing.T) {
 	if json.Unmarshal(call("GET", "/user/profile", registered.Access, nil, 200), &user) != nil || user.ID < 1 {
 		t.Fatal("could not fetch registered delegate profile")
 	}
-	databaseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
-	}
+	databaseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
 	db, err := platform.OpenDatabase(context.Background(), databaseURL)
 	if err != nil {
 		t.Fatal(err)

@@ -2,7 +2,6 @@ package testkit
 
 import (
 	"encoding/json"
-	"net/http"
 	"strings"
 	"testing"
 )
@@ -23,8 +22,8 @@ func collectKeys(v any, out map[string]bool) {
 
 // 表驱动：每个接口的响应既不能出现夹具混入的敏感字段，也必须保留界面用到的字段。
 func TestWhitelistProjections(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	admin := browserLogin(t, f.app, "admin")
+	f := setupOperatorFixture(t, true)
+	admin := operatorBrowser(t, f.app, "admin@example.test")
 
 	cases := []struct {
 		name, method, path, body string
@@ -52,7 +51,7 @@ func TestWhitelistProjections(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			res := admin.request(c.method, c.path, c.body)
+			res := admin.request(c.method, withSiteKey(c.path, previewSingleSiteKey), c.body)
 			checkResponse(t, res, c.status)
 			if strings.Contains(res.Body.String(), fixtureLeak) {
 				t.Fatalf("fixture secret leaked: %s", res.Body.String())

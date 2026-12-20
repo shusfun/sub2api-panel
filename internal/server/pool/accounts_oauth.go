@@ -80,27 +80,139 @@ func (h *handler) oauthStart(w http.ResponseWriter, r *http.Request, a core.Sess
 	return nil
 }
 
+func oauthCompleteEndpoint(plat, mode string) (string, bool, bool) {
+	switch plat {
+	case "openai":
+		return "pool.oauth.complete.openai", true, true
+	case "anthropic":
+		if mode == "setup-token" {
+			return "pool.oauth.complete.anthropic_setup", false, true
+		}
+		if mode != "" && mode != "oauth" {
+			return "", false, false
+		}
+		return "pool.oauth.complete.anthropic", false, true
+	case "gemini":
+		return "pool.oauth.complete.gemini", true, true
+	case "antigravity":
+		return "pool.oauth.complete.antigravity", true, true
+	case "grok":
+		return "pool.oauth.complete.grok", false, true
+	default:
+		return "", false, false
+	}
+}
+
 func (h *handler) oauthComplete(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	if _, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite); err != nil {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Platform  string `json:"platform"`
-		Mode      string `json:"mode,omitempty"`
-		SessionID string `json:"session_id"`
-		Code      string `json:"code"`
-		AccountID *int64 `json:"account_id,omitempty"`
-		Name      string `json:"name,omitempty"`
+		Platform    string  `json:"platform"`
+		Mode        string  `json:"mode,omitempty"`
+		SessionID   string  `json:"session_id"`
+		State       string  `json:"state,omitempty"`
+		Code        string  `json:"code"`
+		ProjectID   string  `json:"project_id,omitempty"`
+		OAuthType   string  `json:"oauth_type,omitempty"`
+		TierID      string  `json:"tier_id,omitempty"`
+		RedirectURI string  `json:"redirect_uri,omitempty"`
+		ProxyID     *int64  `json:"proxy_id,omitempty"`
+		AccountID   *int64  `json:"account_id,omitempty"`
+		Name        string  `json:"name,omitempty"`
+		GroupIDs    []int64 `json:"group_ids,omitempty"`
+		Concurrency *int    `json:"concurrency,omitempty"`
+		Priority    *int    `json:"priority,omitempty"`
 	}](r)
-	if err != nil || strings.TrimSpace(input.SessionID) == "" || strings.TrimSpace(input.Code) == "" ||
-		input.AccountID == nil && strings.TrimSpace(input.Name) == "" {
+	if err != nil {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if _, ok := oauthStartEndpoint(input.Platform, input.Mode); !ok {
+	endpointID, requireState, ok := oauthCompleteEndpoint(input.Platform, input.Mode)
+	if !ok {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	// OAuth token exchange must run locally inside Gate so upstream tokens never traverse center.
-	return platform.Fail(http.StatusNotImplemented, "not_implemented")
+	sid := strings.TrimSpace(input.SessionID)
+	code := strings.TrimSpace(input.Code)
+	state := strings.TrimSpace(input.State)
+	name := strings.TrimSpace(input.Name)
+	if sid == "" || len(sid) > 256 || code == "" || len(code) > 4096 || len(state) > 512 || (requireState && state == "") {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.ProxyID != nil && *input.ProxyID < 1 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.AccountID != nil && *input.AccountID < 1 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.AccountID == nil && (name == "" || len(name) > 100) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.Concurrency != nil && (*input.Concurrency < 0 || *input.Concurrency > 10000) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.Priority != nil && (*input.Priority < -1000 || *input.Priority > 10000) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if len(input.GroupIDs) > 100 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	for _, gid := range input.GroupIDs {
+		if gid < 1 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	if input.OAuthType != "" && input.Platform == "gemini" {
+		switch input.OAuthType {
+		case "code_assist", "google_one", "ai_studio":
+		default:
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	payload := map[string]any{
+		"session_id": sid,
+		"code":       code,
+	}
+	if state != "" {
+		payload["state"] = state
+	}
+	if input.ProxyID != nil {
+		payload["proxy_id"] = *input.ProxyID
+	}
+	if p := strings.TrimSpace(input.ProjectID); p != "" {
+		payload["project_id"] = p
+	}
+	if input.OAuthType != "" {
+		payload["oauth_type"] = input.OAuthType
+	}
+	if input.TierID != "" {
+		payload["tier_id"] = strings.TrimSpace(input.TierID)
+	}
+	if input.RedirectURI != "" {
+		payload["redirect_uri"] = strings.TrimSpace(input.RedirectURI)
+	}
+	status := http.StatusCreated
+	if input.AccountID != nil {
+		payload["account_id"] = *input.AccountID
+		status = http.StatusOK
+	} else {
+		payload["name"] = name
+		if len(input.GroupIDs) > 0 {
+			payload["group_ids"] = input.GroupIDs
+		}
+		if input.Concurrency != nil {
+			payload["concurrency"] = *input.Concurrency
+		}
+		if input.Priority != nil {
+			payload["priority"] = *input.Priority
+		}
+	}
+	raw, err := siteMutateAs[sitecall.PoolAccountView](h, r.Context(), siteID, endpointID, nil, nil, payload, "", poolSyncTimeout)
+	if err != nil {
+		return err
+	}
+	view, err := projectPoolAccount(raw)
+	return platform.Send(w, status, view, err)
 }
 
 func (h *handler) importAccounts(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -198,16 +310,68 @@ func (h *handler) importAccounts(w http.ResponseWriter, r *http.Request, a core.
 }
 
 func (h *handler) oauthCookieAuth(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	if _, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite); err != nil {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		SessionKey string `json:"session_key"`
-		Name       string `json:"name"`
+		SessionKey string  `json:"session_key"`
+		Mode       string  `json:"mode,omitempty"`
+		ProxyID    *int64  `json:"proxy_id,omitempty"`
+		AccountID  *int64  `json:"account_id,omitempty"`
+		Name       string  `json:"name,omitempty"`
+		GroupIDs   []int64 `json:"group_ids,omitempty"`
 	}](r)
-	if err != nil || strings.TrimSpace(input.SessionKey) == "" || strings.TrimSpace(input.Name) == "" {
+	if err != nil {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	// Cookie-auth token exchange must run locally inside Gate so upstream tokens never traverse center.
-	return platform.Fail(http.StatusNotImplemented, "not_implemented")
+	sk := strings.TrimSpace(input.SessionKey)
+	name := strings.TrimSpace(input.Name)
+	if sk == "" || len(sk) > 4096 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.Mode != "" && input.Mode != "oauth" && input.Mode != "setup-token" {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.ProxyID != nil && *input.ProxyID < 1 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.AccountID != nil && *input.AccountID < 1 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.AccountID == nil && (name == "" || len(name) > 100) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if len(input.GroupIDs) > 100 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	for _, gid := range input.GroupIDs {
+		if gid < 1 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	endpointID := "pool.oauth.cookie_auth.anthropic"
+	if input.Mode == "setup-token" {
+		endpointID = "pool.oauth.cookie_auth.anthropic_setup"
+	}
+	payload := map[string]any{"session_key": sk}
+	if input.ProxyID != nil {
+		payload["proxy_id"] = *input.ProxyID
+	}
+	status := http.StatusCreated
+	if input.AccountID != nil {
+		payload["account_id"] = *input.AccountID
+		status = http.StatusOK
+	} else {
+		payload["name"] = name
+		if len(input.GroupIDs) > 0 {
+			payload["group_ids"] = input.GroupIDs
+		}
+	}
+	raw, err := siteMutateAs[sitecall.PoolAccountView](h, r.Context(), siteID, endpointID, nil, nil, payload, "", poolSyncTimeout)
+	if err != nil {
+		return err
+	}
+	view, err := projectPoolAccount(raw)
+	return platform.Send(w, status, view, err)
 }

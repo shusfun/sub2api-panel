@@ -173,6 +173,43 @@ type PoolProxyBatchCreateView struct {
 	Skipped int `json:"skipped"`
 }
 
+// PoolProxyExportRow holds sanitized proxy metadata for export (never username, password, or proxy_key).
+type PoolProxyExportRow struct {
+	Name            string `json:"name"`
+	Protocol        string `json:"protocol"`
+	Host            string `json:"host"`
+	Port            int    `json:"port"`
+	HasAuth         bool   `json:"has_auth"`
+	Status          string `json:"status"`
+	ExpiresAt       *int64 `json:"expires_at,omitempty"`
+	FallbackMode    string `json:"fallback_mode,omitempty"`
+	BackupProxyName string `json:"backup_proxy_name,omitempty"`
+	ExpiryWarnDays  int    `json:"expiry_warn_days,omitempty"`
+}
+
+// PoolProxyExportView is the allowlisted proxy data export bundle view.
+type PoolProxyExportView struct {
+	Type       string               `json:"type"`
+	Version    int                  `json:"version"`
+	ExportedAt string               `json:"exported_at"`
+	Proxies    []PoolProxyExportRow `json:"proxies"`
+}
+
+// PoolProxyImportErrorView holds a redacted proxy import error entry.
+type PoolProxyImportErrorView struct {
+	Kind    string `json:"kind,omitempty"`
+	Name    string `json:"name,omitempty"`
+	Message string `json:"message"`
+}
+
+// PoolProxyImportView summarizes official proxies/data import counts.
+type PoolProxyImportView struct {
+	Created int                        `json:"proxy_created"`
+	Reused  int                        `json:"proxy_reused"`
+	Failed  int                        `json:"proxy_failed"`
+	Errors  []PoolProxyImportErrorView `json:"errors,omitempty"`
+}
+
 // PoolPassthroughRuleView holds an allowlisted error passthrough rule.
 type PoolPassthroughRuleView struct {
 	ID              int64    `json:"id"`
@@ -240,6 +277,8 @@ func registerPoolInfra(r *Registry) {
 	r.MustRegister("pool.proxy.accounts", mapData[[]PoolProxyAccountView])
 	r.MustRegister("pool.proxies.batch_delete", mapData[PoolProxyBatchDeleteView])
 	r.MustRegister("pool.proxies.batch_create", mapData[PoolProxyBatchCreateView])
+	r.MustRegister("pool.proxies.data_export", mapPoolProxiesDataExport)
+	r.MustRegister("pool.proxies.data_import", mapPoolProxiesDataImport)
 
 	// Upstream rules & TLS profiles
 	r.MustRegister("pool.passthrough.list", mapData[[]PoolPassthroughRuleView])
@@ -334,4 +373,93 @@ func mapPoolProxiesPage(raw json.RawMessage) (any, error) {
 		items = append(items, convertOfficialProxy(p))
 	}
 	return PoolPage[PoolProxyView]{Items: items, Pages: src.Pages, Total: src.Total}, nil
+}
+
+func mapPoolProxiesDataExport(raw json.RawMessage) (any, error) {
+	src, err := DecodeOfficialData[struct {
+		ExportedAt string `json:"exported_at"`
+		Proxies    []struct {
+			Name            string  `json:"name"`
+			Protocol        string  `json:"protocol"`
+			Host            string  `json:"host"`
+			Port            int     `json:"port"`
+			Username        *string `json:"username"`
+			Password        *string `json:"password"`
+			Status          string  `json:"status"`
+			ExpiresAt       *int64  `json:"expires_at"`
+			FallbackMode    string  `json:"fallback_mode"`
+			BackupProxyName string  `json:"backup_proxy_name"`
+			ExpiryWarnDays  int     `json:"expiry_warn_days"`
+		} `json:"proxies"`
+	}](raw)
+	if err != nil {
+		return nil, err
+	}
+	rows := make([]PoolProxyExportRow, 0, len(src.Proxies))
+	for _, p := range src.Proxies {
+		if p.Host == "" || p.Port < 1 || p.Port > 65535 || p.ExpiryWarnDays < 0 ||
+			(p.Protocol != "http" && p.Protocol != "https" && p.Protocol != "socks5" && p.Protocol != "socks5h") {
+			return nil, ErrInvalidPayload
+		}
+		hasAuth := (p.Username != nil && *p.Username != "") || (p.Password != nil && *p.Password != "")
+		status := p.Status
+		if status != "active" && status != "inactive" && status != "expired" {
+			status = "active"
+		}
+		rows = append(rows, PoolProxyExportRow{
+			Name:            p.Name,
+			Protocol:        p.Protocol,
+			Host:            p.Host,
+			Port:            p.Port,
+			HasAuth:         hasAuth,
+			Status:          status,
+			ExpiresAt:       p.ExpiresAt,
+			FallbackMode:    p.FallbackMode,
+			BackupProxyName: p.BackupProxyName,
+			ExpiryWarnDays:  p.ExpiryWarnDays,
+		})
+	}
+	return PoolProxyExportView{
+		Type:       "sub2api-data",
+		Version:    1,
+		ExportedAt: src.ExportedAt,
+		Proxies:    rows,
+	}, nil
+}
+
+func mapPoolProxiesDataImport(raw json.RawMessage) (any, error) {
+	src, err := DecodeOfficialData[struct {
+		Created int `json:"proxy_created"`
+		Reused  int `json:"proxy_reused"`
+		Failed  int `json:"proxy_failed"`
+		Errors  []struct {
+			Kind    string  `json:"kind"`
+			Name    string  `json:"name"`
+			Message *string `json:"message"`
+		} `json:"errors"`
+	}](raw)
+	if err != nil {
+		return nil, err
+	}
+	if src.Created < 0 || src.Reused < 0 || src.Failed < 0 {
+		return nil, ErrInvalidPayload
+	}
+	errs := make([]PoolProxyImportErrorView, 0, len(src.Errors))
+	for _, e := range src.Errors {
+		code, _ := redactPoolError("", "", e.Message)
+		if code == "" || code == "upstream_error" {
+			code = "import_failed"
+		}
+		errs = append(errs, PoolProxyImportErrorView{
+			Kind:    e.Kind,
+			Name:    e.Name,
+			Message: code,
+		})
+	}
+	return PoolProxyImportView{
+		Created: src.Created,
+		Reused:  src.Reused,
+		Failed:  src.Failed,
+		Errors:  errs,
+	}, nil
 }

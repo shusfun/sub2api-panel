@@ -62,6 +62,7 @@ func (h *handler) registerAccountRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/refresh", false, h.refreshAdminAccount)
 	h.s.Route(mux, "DELETE /api/admin/accounts/{id}/temp-unschedulable", false, h.clearTempUnschedulable)
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/cooldown-rules", false, h.addAccountCooldownRule)
+	h.s.Route(mux, "POST /api/admin/accounts/batch", false, h.batchCreateAccounts)
 	h.s.Route(mux, "POST /api/admin/accounts/bulk-update", false, h.bulkUpdateAccounts)
 	h.s.Route(mux, "POST /api/admin/accounts/batch-delete", false, h.batchDeleteAccounts)
 	h.s.Route(mux, "POST /api/admin/accounts/batch-clear-error", false, h.batchAccountIDsAction("pool.account.batch_clear_error"))

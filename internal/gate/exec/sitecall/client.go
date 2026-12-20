@@ -90,7 +90,7 @@ func (c *Client) ExecuteQuery(ctx context.Context, cmd fleetproto.CommandEnvelop
 	if cmd.Kind != fleetproto.CommandSiteQuery {
 		return nil, newErr(ErrCodeKindMismatch)
 	}
-	return c.Execute(ctx, fleetproto.CommandSiteQuery, cmd.Payload)
+	return c.executeWithOpID(ctx, fleetproto.CommandSiteQuery, cmd.Payload, cmd.OpID)
 }
 
 // ExecuteMutate implements gate.ExecutorFunc for CommandSiteMutate ("site.mutate").
@@ -98,12 +98,16 @@ func (c *Client) ExecuteMutate(ctx context.Context, cmd fleetproto.CommandEnvelo
 	if cmd.Kind != fleetproto.CommandSiteMutate {
 		return nil, newErr(ErrCodeKindMismatch)
 	}
-	return c.Execute(ctx, fleetproto.CommandSiteMutate, cmd.Payload)
+	return c.executeWithOpID(ctx, fleetproto.CommandSiteMutate, cmd.Payload, cmd.OpID)
 }
 
 // Execute validates rawPayload against the allowlist for kind, invokes the local
 // official endpoint, enforces response size caps, and returns sanitized errors.
 func (c *Client) Execute(ctx context.Context, kind fleetproto.CommandKind, rawPayload json.RawMessage) (json.RawMessage, error) {
+	return c.executeWithOpID(ctx, kind, rawPayload, "")
+}
+
+func (c *Client) executeWithOpID(ctx context.Context, kind fleetproto.CommandKind, rawPayload json.RawMessage, opID string) (json.RawMessage, error) {
 	params, err := decodeParams(rawPayload)
 	if err != nil {
 		return nil, err
@@ -129,7 +133,25 @@ func (c *Client) Execute(ctx context.Context, kind fleetproto.CommandKind, rawPa
 	if err != nil {
 		return nil, err
 	}
+	if ce.ep.LocalExec != nil {
+		return ce.ep.LocalExec(c, ctx, opID, bodyBytes)
+	}
+	return c.doEndpoint(ctx, ce.ep.ID, ce.ep.Method, renderedPath, encodedQuery, bodyBytes, opID, ce.ep.NoAuth, ce.ep.SendIdempotencyKey, ce.ep.RedactResponseLog, ce.ep.MaxResponseBytes)
+}
 
+func (c *Client) doEndpoint(
+	ctx context.Context,
+	endpointID string,
+	method string,
+	renderedPath string,
+	encodedQuery string,
+	bodyBytes []byte,
+	opID string,
+	noAuth bool,
+	sendIdempotencyKey bool,
+	redactResponseLog bool,
+	maxBytes int64,
+) (json.RawMessage, error) {
 	target := *c.baseURL
 	target.Path = strings.TrimRight(c.baseURL.Path, "/") + renderedPath
 	target.RawPath = ""
@@ -140,7 +162,7 @@ func (c *Client) Execute(ctx context.Context, kind fleetproto.CommandKind, rawPa
 	if len(bodyBytes) > 0 {
 		bodyReader = bytes.NewReader(bodyBytes)
 	}
-	req, err := http.NewRequestWithContext(ctx, ce.ep.Method, target.String(), bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, target.String(), bodyReader)
 	if err != nil {
 		return nil, newErr(ErrCodeConfigInvalid)
 	}
@@ -148,40 +170,50 @@ func (c *Client) Execute(ctx context.Context, kind fleetproto.CommandKind, rawPa
 	if len(bodyBytes) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if !ce.ep.NoAuth {
+	if !noAuth {
 		req.Header.Set("x-api-key", c.adminAPIKey)
+	}
+	if sendIdempotencyKey && strings.TrimSpace(opID) != "" {
+		req.Header.Set("Idempotency-Key", strings.TrimSpace(opID))
 	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, c.mapTransportError(ce.ep.ID, err)
+		return nil, c.mapTransportError(endpointID, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode >= 400 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxLogErrorBytes))
 		code := mapHTTPStatus(resp.StatusCode)
-		// Raw upstream response stays strictly in local logs.
-		c.logger.Warn("sitecall upstream http error",
-			"endpoint_id", ce.ep.ID,
-			"status", resp.StatusCode,
-			"error_code", code,
-			"body_snippet", strings.TrimSpace(string(snippet)),
-		)
+		if redactResponseLog {
+			c.logger.Warn("sitecall upstream http error",
+				"endpoint_id", endpointID,
+				"status", resp.StatusCode,
+				"error_code", code,
+			)
+		} else {
+			// Raw upstream response stays strictly in local logs.
+			c.logger.Warn("sitecall upstream http error",
+				"endpoint_id", endpointID,
+				"status", resp.StatusCode,
+				"error_code", code,
+				"body_snippet", strings.TrimSpace(string(snippet)),
+			)
+		}
 		return nil, newErr(code)
 	}
 
-	maxBytes := ce.ep.MaxResponseBytes
 	if maxBytes <= 0 || maxBytes > fleetproto.MaxPayloadBytes {
 		maxBytes = fleetproto.MaxPayloadBytes
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
 	if err != nil {
-		c.logger.Warn("sitecall read response failed", "endpoint_id", ce.ep.ID, "error", err)
+		c.logger.Warn("sitecall read response failed", "endpoint_id", endpointID, "error", err)
 		return nil, newErr(ErrCodeUnavailable)
 	}
 	if int64(len(data)) > maxBytes {
-		c.logger.Warn("sitecall response exceeded limit", "endpoint_id", ce.ep.ID, "max_bytes", maxBytes)
+		c.logger.Warn("sitecall response exceeded limit", "endpoint_id", endpointID, "max_bytes", maxBytes)
 		return nil, newErr(ErrCodeResponseTooLarge)
 	}
 	trimmed := bytes.TrimSpace(data)
@@ -189,15 +221,22 @@ func (c *Client) Execute(ctx context.Context, kind fleetproto.CommandKind, rawPa
 		return json.RawMessage(`{}`), nil
 	}
 	if !json.Valid(trimmed) {
-		c.logger.Warn("sitecall non-json response", "endpoint_id", ce.ep.ID, "status", resp.StatusCode)
+		c.logger.Warn("sitecall non-json response", "endpoint_id", endpointID, "status", resp.StatusCode)
 		return nil, newErr(ErrCodeInvalidResponse)
 	}
 	if errCode := detectEnvelopeError(trimmed); errCode != "" {
-		c.logger.Warn("sitecall upstream envelope error",
-			"endpoint_id", ce.ep.ID,
-			"error_code", errCode,
-			"body_snippet", truncateLog(string(trimmed), maxLogErrorBytes),
-		)
+		if redactResponseLog {
+			c.logger.Warn("sitecall upstream envelope error",
+				"endpoint_id", endpointID,
+				"error_code", errCode,
+			)
+		} else {
+			c.logger.Warn("sitecall upstream envelope error",
+				"endpoint_id", endpointID,
+				"error_code", errCode,
+				"body_snippet", truncateLog(string(trimmed), maxLogErrorBytes),
+			)
+		}
 		return nil, newErr(errCode)
 	}
 	return json.RawMessage(trimmed), nil

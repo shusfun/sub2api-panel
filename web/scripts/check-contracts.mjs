@@ -136,8 +136,11 @@ try {
     ["admin_risk_logs.json", mods["common"].page(mods["system"].adminRiskLogSchema)],
     ["admin_payment_orders.json", mods["common"].page(mods["system"].adminPaymentOrderSchema)],
     ["admin_accounts.json", mods["common"].page(mods["pool"].account)],
+    ["admin_accounts_batch_create.json", mods["pool"].accountBatchCreateResultSchema],
     ["admin_groups.json", mods["common"].page(mods["pool"].adminGroupRow)],
     ["admin_proxies.json", mods["common"].page(mods["pool"].proxyRow)],
+    ["admin_proxies_export.json", mods["pool"].proxyExportBundleSchema],
+    ["admin_proxies_import.json", mods["pool"].proxyImportResultSchema],
     ["admin_channels.json", mods["common"].page(mods["pool"].channelRowSchema)],
     ["admin_passthrough_rules.json", mods["common"].page(mods["pool"].passthroughRuleSchema)],
     ["admin_channel_monitors.json", mods["common"].page(mods["common"].named.extend({provider: mods["common"].named.shape.name, primary_model: mods["common"].named.shape.name}))],
@@ -320,6 +323,30 @@ try {
   negativeCases++;
   if (mods["system"].totpMethodSchema.safeParse({method: "email"}).success) {
     failures.push("settings_totp_method.json: strict schema unexpectedly accepted unsupported email method");
+  }
+  negativeCases++;
+
+  // Strict rejection checks for proxy export credential stripping.
+  const proxyExportFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_proxies_export.json"), "utf8"));
+  if (JSON.stringify(proxyExportFixture).includes("password") || JSON.stringify(proxyExportFixture).includes("username") || JSON.stringify(proxyExportFixture).includes("proxy_key")) {
+    failures.push("admin_proxies_export.json: response leaked credential field");
+  }
+  if (mods["pool"].proxyExportRowSchema.safeParse({...proxyExportFixture.proxies[0], password: "leak"}).success) {
+    failures.push("admin_proxies_export.json: strict schema unexpectedly accepted password field");
+  }
+  negativeCases++;
+  if (mods["pool"].proxyExportRowSchema.safeParse({...proxyExportFixture.proxies[0], proxy_key: "socks5://u:p@h:1"}).success) {
+    failures.push("admin_proxies_export.json: strict schema unexpectedly accepted proxy_key field");
+  }
+  negativeCases++;
+  const proxyImportFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_proxies_import.json"), "utf8"));
+  if (mods["pool"].proxyImportResultSchema.safeParse({...proxyImportFixture, site_id: 1}).success) {
+    failures.push("admin_proxies_import.json: strict schema unexpectedly accepted legacy site_id field");
+  }
+  negativeCases++;
+  const batchCreateFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_accounts_batch_create.json"), "utf8"));
+  if (mods["pool"].accountBatchCreateResultSchema.safeParse({...batchCreateFixture, site_id: 1}).success) {
+    failures.push("admin_accounts_batch_create.json: strict schema unexpectedly accepted legacy site_id field");
   }
   negativeCases++;
 

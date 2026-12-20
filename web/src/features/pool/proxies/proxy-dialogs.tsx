@@ -1,21 +1,26 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {proxyRow} from "@/schemas";
+import {proxyImportResultSchema, proxyRow} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
+  Badge,
   Button,
   DatePicker,
   ErrorLine,
+  Feedback,
   Field,
   FilePicker,
   Form,
   FormGrid,
   Input,
+  InsetGroup,
+  InsetRow,
   Overlay,
   PasswordInput,
   ProxySelect,
   Select,
+  StepUpDialog,
   Textarea,
   expiryDatePresets,
   useSiteKey,
@@ -23,17 +28,31 @@ import {
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
-const proxyImportSchema = z.object({
-  proxies: z.array(z.object({
-    name: z.string().min(1).max(100),
-    protocol: z.enum(["http", "https", "socks5", "socks5h"]),
-    host: z.string().min(1).max(255),
-    port: z.number().int().min(1).max(65535),
-    username: z.string().optional(),
-    password: z.string().optional(),
-    has_auth: z.boolean().optional(),
-  })).min(1).max(100),
+const proxyImportItemSchema = z.object({
+  name: z.string().trim().min(1).max(100),
+  protocol: z.enum(["http", "https", "socks5", "socks5h"]),
+  host: z.string().trim().min(1).max(255),
+  port: z.number().int().min(1).max(65535),
+  username: z.string().optional(),
+  password: z.string().optional(),
+  status: z.enum(["active", "inactive", "expired"]).optional(),
+  expires_at: z.number().int().nonnegative().nullish(),
+  fallback_mode: z.enum(["none", "proxy", "direct", ""]).optional(),
+  expiry_warn_days: z.number().int().nonnegative().optional(),
+  has_auth: z.boolean().optional(),
 });
+
+const proxyImportSchema = z.object({
+  type: z.literal("sub2api-data").optional(),
+  version: z.literal(1).optional(),
+  exported_at: z.string().optional(),
+  proxies: z.array(proxyImportItemSchema).min(1).max(100),
+});
+
+type ParsedProxyImportItem = Omit<z.infer<typeof proxyImportItemSchema>, "has_auth" | "expires_at" | "fallback_mode"> & {
+  expires_at?: number;
+  fallback_mode?: "none" | "proxy" | "direct";
+};
 
 function parsePort(raw: string): number {
   const trimmed = raw.trim();
@@ -144,17 +163,61 @@ export function PasteProxiesDialog({onClose, onImported}: {onClose: () => void; 
   const formID = useId();
   const action = useAction();
   const [text, setText] = useState("");
+  const [preview, setPreview] = useState<ParsedProxyImportItem[] | null>(null);
+
+  if (preview) {
+    return (
+      <StepUpDialog
+        open
+        title="确认批量创建代理"
+        description={`将向当前站点创建 ${preview.length} 个代理节点，预览中不显示认证密码。`}
+        actionLabel="创建代理"
+        busy={action.busy}
+        error={action.error}
+        fieldErrors={action.fieldErrors}
+        onClose={() => {
+          action.clearError();
+          setPreview(null);
+        }}
+        onConfirm={({totp}) => void action.run(async () => {
+          const result = await api(
+            withSiteKey("/admin/proxies/batch", siteKey),
+            z.object({created: z.number(), skipped: z.number()}),
+            "POST",
+            {proxies: preview, ...(totp ? {totp} : {})},
+          );
+          onImported("已创建 " + result.created + " 条代理，跳过 " + result.skipped + " 条");
+        })}
+      >
+        <InsetGroup title={`待创建代理（${preview.length}）`}>
+          {preview.slice(0, 20).map((item, idx) => (
+            <InsetRow
+              key={`${item.protocol}-${item.host}-${item.port}-${idx}`}
+              label={item.name}
+              hint={`${item.protocol}://${item.host}:${item.port}`}
+            >
+              <Badge variant="soft" tone={item.username || item.password ? "info" : "neutral"}>
+                {item.username || item.password ? "含认证" : "无认证"}
+              </Badge>
+            </InsetRow>
+          ))}
+          {preview.length > 20 && <InsetRow label={`其余 ${preview.length - 20} 条已省略预览`} />}
+        </InsetGroup>
+      </StepUpDialog>
+    );
+  }
+
   return <Overlay open title="粘贴代理地址" onClose={onClose} busy={action.busy} footer={<>
     <Button variant="outline" onClick={onClose}>取消</Button>
-    <Button type="submit" form={formID} busy={action.busy}>创建代理</Button>
+    <Button type="submit" form={formID} busy={action.busy}>预览并校验</Button>
   </>}>
     <Form id={formID} onSubmit={() => void action.run(async () => {
       const lines = [...new Set(text.split(/\r?\n/).map(line => line.trim()).filter(Boolean))];
       if (!lines.length || lines.length > 100) throw new Error("请输入 1–100 个代理地址");
-      const proxies = lines.map((line, index) => {
+      const proxies: ParsedProxyImportItem[] = lines.map((line, index) => {
         try {
           const url = new URL(line.includes("://") ? line : "http://" + line);
-          const protocol = url.protocol.slice(0, -1);
+          const protocol = url.protocol.slice(0, -1) as "http" | "https" | "socks5" | "socks5h";
           const host = url.hostname.replace(/^\[|\]$/g, "");
           const port = Number(url.port || (protocol === "http" ? 80 : protocol === "https" ? 443 : 0));
           if (
@@ -172,8 +235,7 @@ export function PasteProxiesDialog({onClose, onImported}: {onClose: () => void; 
           throw new Error("第 " + (index + 1) + " 行代理地址格式有误");
         }
       });
-      const result = await api(withSiteKey("/admin/proxies/batch", siteKey), z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
-      onImported("已创建 " + result.created + " 条代理，跳过 " + result.skipped + " 条");
+      setPreview(proxies);
     })}>
       <Field label="代理地址" hint="每行一个地址，IPv6 写成 [::1]:1080。"><Textarea required rows={7} value={text} onChange={event => setText(event.target.value)} placeholder="socks5://127.0.0.1:1080" /></Field>
       <ErrorLine value={action.error} />
@@ -186,13 +248,67 @@ export function ImportProxiesDialog({open, onClose, onImported}: {open: boolean;
   const formID = useId();
   const [text, setText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [preview, setPreview] = useState<ParsedProxyImportItem[] | null>(null);
   const op = useAction();
 
+  const resetAndClose = () => {
+    setPreview(null);
+    setText("");
+    setFiles([]);
+    op.clearError();
+    onClose();
+  };
+
+  if (preview) {
+    return (
+      <StepUpDialog
+        open={open}
+        title="确认导入代理节点"
+        description={`将通过官方代理导入接口写入 ${preview.length} 条代理配置，重复节点将自动复用。预览中不显示认证密码。`}
+        actionLabel="导入代理"
+        busy={op.busy}
+        error={op.error}
+        fieldErrors={op.fieldErrors}
+        onClose={() => {
+          op.clearError();
+          setPreview(null);
+        }}
+        onConfirm={({totp}) => void op.run(async () => {
+          const res = await api(
+            withSiteKey("/admin/proxies/import", siteKey),
+            proxyImportResultSchema,
+            "POST",
+            {proxies: preview, ...(totp ? {totp} : {})},
+          );
+          const parts = [`新增 ${res.proxy_created} 条`, `复用 ${res.proxy_reused} 条`];
+          if (res.proxy_failed > 0) parts.push(`失败 ${res.proxy_failed} 条`);
+          resetAndClose();
+          onImported(`导入完成：${parts.join("，")}`);
+        })}
+      >
+        <InsetGroup title={`待导入代理（${preview.length}）`}>
+          {preview.slice(0, 20).map((item, idx) => (
+            <InsetRow
+              key={`${item.name}-${idx}`}
+              label={item.name}
+              hint={`${item.protocol}://${item.host}:${item.port}${item.status ? ` · ${item.status}` : ""}`}
+            >
+              <Badge variant="soft" tone={item.username || item.password ? "info" : "neutral"}>
+                {item.username || item.password ? "含认证" : "无认证"}
+              </Badge>
+            </InsetRow>
+          ))}
+          {preview.length > 20 && <InsetRow label={`其余 ${preview.length - 20} 条已省略预览`} />}
+        </InsetGroup>
+      </StepUpDialog>
+    );
+  }
+
   return (
-    <Overlay open={open} title="批量导入代理 JSON" onClose={onClose} busy={op.busy} footer={
+    <Overlay open={open} title="批量导入代理 JSON" onClose={resetAndClose} busy={op.busy} footer={
       <>
-        <Button variant="outline" onClick={onClose}>取消</Button>
-        <Button type="submit" form={formID} busy={op.busy}>导入代理</Button>
+        <Button variant="outline" onClick={resetAndClose}>取消</Button>
+        <Button type="submit" form={formID} busy={op.busy}>预览并校验</Button>
       </>
     }>
       <Form id={formID}
@@ -208,13 +324,16 @@ export function ImportProxiesDialog({open, onClose, onImported}: {open: boolean;
           if (!parsed.success) throw new Error("JSON 格式无效，需包含 1–100 条 proxies 数组。");
           const missing = parsed.data.proxies.filter(proxy => proxy.has_auth && (!proxy.username || proxy.password === undefined));
           if (missing.length) throw new Error("有 " + missing.length + " 条代理缺少认证字段。请补录 username 和 password 后重新导入。");
-          const proxies = parsed.data.proxies.map(({has_auth, ...proxy}) => proxy);
-          const res = await api(withSiteKey("/admin/proxies/import", siteKey), z.object({created: z.number(), skipped: z.number()}), "POST", {proxies});
-          setText("");
-          setFiles([]);
-          onImported(`导入完成：新增 ${res.created} 条，跳过 ${res.skipped} 条`);
+          const proxies: ParsedProxyImportItem[] = parsed.data.proxies.map(({has_auth: _hasAuth, expires_at, fallback_mode, status, ...proxy}) => ({
+            ...proxy,
+            ...(status === "expired" ? {status: "inactive"} : status ? {status} : {}),
+            ...(typeof expires_at === "number" ? {expires_at} : {}),
+            ...(fallback_mode ? {fallback_mode} : {}),
+          }));
+          setPreview(proxies);
         })}
       >
+        <Feedback>支持本面板导出的 sub2api-data 脱敏文件或包含 proxies 数组的 JSON。校验通过后预览并确认导入。</Feedback>
         <Field label="选择 JSON 文件">
           <FilePicker
             accept="application/json,.json"

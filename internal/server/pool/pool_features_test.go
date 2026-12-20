@@ -556,15 +556,12 @@ func TestAdminGroupStatsPermissionAndDirtySiteBoundaries(t *testing.T) {
 		assertProblemStatus(t, h.adminGroupStats(httptest.NewRecorder(), badReq, ownerAuth()), http.StatusBadRequest, "invalid_input")
 	}
 
-	// OAuth complete / cookie-auth / live SSE test fail closed with 501 (secrets never traverse center).
+	// OpenAI OAuth complete requires state (returns 400 invalid_input).
 	oReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/complete?site_key=site-alpha", strings.NewReader(`{"platform":"openai","session_id":"s1","code":"c1","name":"n1"}`))
 	oReq.Header.Set("Content-Type", "application/json")
-	assertProblemStatus(t, h.oauthComplete(httptest.NewRecorder(), oReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
+	assertProblemStatus(t, h.oauthComplete(httptest.NewRecorder(), oReq, ownerAuth()), http.StatusBadRequest, "invalid_input")
 
-	cReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/cookie-auth?site_key=site-alpha", strings.NewReader(`{"session_key":"sk","name":"n1"}`))
-	cReq.Header.Set("Content-Type", "application/json")
-	assertProblemStatus(t, h.oauthCookieAuth(httptest.NewRecorder(), cReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
-
+	// Live SSE account test remains 501 over site.mutate.
 	tReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/5/test?site_key=site-alpha", strings.NewReader(`{}`))
 	tReq.Header.Set("Content-Type", "application/json")
 	tReq.SetPathValue("id", "5")
@@ -791,12 +788,15 @@ func TestPoolAllowlistAndMapperParity(t *testing.T) {
 		"pool.account.refresh", "pool.account.clear_temp_unsched", "pool.account.usage", "pool.account.usage_batch",
 		"pool.account.today_stats_batch", "pool.account.stats", "pool.account.models", "pool.account.models_sync",
 		"pool.account.balance", "pool.account.revert_proxy", "pool.account.privacy", "pool.account.shadow",
-		"pool.account.bulk_update", "pool.account.batch_delete", "pool.account.batch_clear_error", "pool.account.batch_refresh",
+		"pool.account.bulk_update", "pool.account.batch_create", "pool.account.batch_delete", "pool.account.batch_clear_error", "pool.account.batch_refresh",
 		"pool.account.data_export", "pool.account.data_import", "pool.account.sync_crs_preview", "pool.account.sync_crs",
 		"pool.account.import_codex_session", "pool.account.create_codex_pat", "pool.account.import_grok_sso", "pool.ops.concurrency",
 		"pool.account.test_plans.list", "pool.test_plans.create", "pool.test_plans.results", "pool.test_plans.update", "pool.test_plans.delete",
 		"pool.oauth.start.openai", "pool.oauth.start.anthropic", "pool.oauth.start.anthropic_setup",
 		"pool.oauth.start.gemini", "pool.oauth.start.antigravity", "pool.oauth.start.grok",
+		"pool.oauth.complete.openai", "pool.oauth.complete.anthropic", "pool.oauth.complete.anthropic_setup",
+		"pool.oauth.complete.gemini", "pool.oauth.complete.antigravity", "pool.oauth.complete.grok",
+		"pool.oauth.cookie_auth.anthropic", "pool.oauth.cookie_auth.anthropic_setup",
 		"pool.groups.list", "pool.groups.all", "pool.groups.capacity", "pool.groups.usage_summary", "pool.groups.sort_order",
 		"pool.group.get", "pool.group.create", "pool.group.update", "pool.group.delete", "pool.group.duplicate",
 		"pool.group.keys", "pool.group.model_candidates", "pool.group.rate_multipliers.get", "pool.group.rate_multipliers.set", "pool.group.rate_multipliers.clear",
@@ -807,7 +807,7 @@ func TestPoolAllowlistAndMapperParity(t *testing.T) {
 		"pool.monitor.matrix", "pool.monitor.public", "pool.settings.public",
 		"pool.proxies.list", "pool.proxy.get", "pool.proxy.create", "pool.proxy.update", "pool.proxy.delete",
 		"pool.proxy.test", "pool.proxy.quality_check", "pool.proxy.stats", "pool.proxy.accounts",
-		"pool.proxies.batch_delete", "pool.proxies.batch_create",
+		"pool.proxies.batch_delete", "pool.proxies.batch_create", "pool.proxies.data_export", "pool.proxies.data_import",
 		"pool.passthrough.list", "pool.passthrough.get", "pool.passthrough.create", "pool.passthrough.update", "pool.passthrough.delete",
 		"pool.tls_profiles.list", "pool.tls_profile.get", "pool.tls_profile.create", "pool.tls_profile.update", "pool.tls_profile.delete",
 	}

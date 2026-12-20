@@ -173,3 +173,60 @@ func TestMapOpsAlertTypedFiltersAndDimensions(t *testing.T) {
 		t.Fatalf("unknown dimension field leaked: %s", string(eventBytes))
 	}
 }
+
+func TestMapPoolBatchCreateProxyDataAndOAuthStripSecrets(t *testing.T) {
+	// batch_create redacts raw error messages containing upstream secrets.
+	bRaw := json.RawMessage(`{"code":0,"data":{"success":1,"failed":1,"results":[{"name":"OK","id":12,"success":true},{"name":"Bad","success":false,"error":"upstream rejected api_key=sk-SECRET-KEY-999"}]}}`)
+	bView, err := MapAs[PoolAccountBatchCreateView](DefaultRegistry(), "pool.account.batch_create", bRaw)
+	if err != nil || bView.Success != 1 || bView.Failed != 1 || len(bView.Results) != 2 {
+		t.Fatalf("unexpected batch_create view: %+v err=%v", bView, err)
+	}
+	bBytes, _ := json.Marshal(bView)
+	if strings.Contains(string(bBytes), "sk-SECRET-KEY-999") {
+		t.Fatalf("batch_create leaked raw error secret: %s", bBytes)
+	}
+	if bView.Results[1].Error != "create_failed" {
+		t.Fatalf("expected sanitized error code create_failed, got %q", bView.Results[1].Error)
+	}
+
+	// proxies.data_export strips username, password, proxy_key and keeps has_auth.
+	peRaw := json.RawMessage(`{"code":0,"data":{"exported_at":"2026-12-21T00:00:00Z","proxies":[{"proxy_key":"socks5://user:pass@1.2.3.4:1080","name":"SG","protocol":"socks5","host":"1.2.3.4","port":1080,"username":"u-secret","password":"p-secret","status":"active","expiry_warn_days":7}]}}`)
+	peView, err := MapAs[PoolProxyExportView](DefaultRegistry(), "pool.proxies.data_export", peRaw)
+	if err != nil || len(peView.Proxies) != 1 || !peView.Proxies[0].HasAuth {
+		t.Fatalf("unexpected proxies.data_export view: %+v err=%v", peView, err)
+	}
+	peBytes, _ := json.Marshal(peView)
+	for _, secret := range []string{"u-secret", "p-secret", "user:pass", "proxy_key", "username", "password"} {
+		if strings.Contains(string(peBytes), secret) {
+			t.Fatalf("proxies.data_export leaked %q: %s", secret, peBytes)
+		}
+	}
+
+	// proxies.data_import drops proxy_key and redacts raw error messages.
+	piRaw := json.RawMessage(`{"code":0,"data":{"proxy_created":1,"proxy_reused":2,"proxy_failed":1,"errors":[{"kind":"proxy","name":"BadProxy","proxy_key":"http://u:p@9.9.9.9:80","message":"dial failed with password=RAW_PWD_XYZ"}]}}`)
+	piView, err := MapAs[PoolProxyImportView](DefaultRegistry(), "pool.proxies.data_import", piRaw)
+	if err != nil || piView.Created != 1 || piView.Reused != 2 || piView.Failed != 1 {
+		t.Fatalf("unexpected proxies.data_import view: %+v err=%v", piView, err)
+	}
+	piBytes, _ := json.Marshal(piView)
+	for _, secret := range []string{"RAW_PWD_XYZ", "u:p@9.9.9.9", "proxy_key"} {
+		if strings.Contains(string(piBytes), secret) {
+			t.Fatalf("proxies.data_import leaked %q: %s", secret, piBytes)
+		}
+	}
+
+	// OAuth complete & cookie auth strip raw upstream tokens.
+	oRaw := json.RawMessage(`{"code":0,"data":{"id":8,"name":"OAI-OAuth","platform":"openai","type":"oauth","status":"active","schedulable":true,"credentials":{"access_token":"TOK-ACCESS-DROP","refresh_token":"TOK-REFRESH-DROP","id_token":"TOK-ID-DROP"}}}`)
+	for _, epID := range []string{"pool.oauth.complete.openai", "pool.oauth.cookie_auth.anthropic"} {
+		view, err := MapAs[PoolAccountView](DefaultRegistry(), epID, oRaw)
+		if err != nil || view.ID != 8 {
+			t.Fatalf("%s map failed: %+v err=%v", epID, view, err)
+		}
+		rawOut, _ := json.Marshal(view)
+		for _, tok := range []string{"TOK-ACCESS-DROP", "TOK-REFRESH-DROP", "TOK-ID-DROP"} {
+			if strings.Contains(string(rawOut), tok) {
+				t.Fatalf("%s leaked token %q: %s", epID, tok, rawOut)
+			}
+		}
+	}
+}

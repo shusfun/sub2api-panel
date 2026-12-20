@@ -17,6 +17,22 @@ type PoolBatchCountView struct {
 	Failed  int `json:"failed"`
 }
 
+// PoolAccountBatchCreateItemView holds one allowlisted result from accounts/batch.
+// Raw upstream error messages are redacted into controlled categories.
+type PoolAccountBatchCreateItemView struct {
+	Name    string `json:"name"`
+	ID      *int64 `json:"id,omitempty"`
+	Success bool   `json:"success"`
+	Error   string `json:"error,omitempty"`
+}
+
+// PoolAccountBatchCreateView summarizes batch account creation outcomes.
+type PoolAccountBatchCreateView struct {
+	Success int                              `json:"success"`
+	Failed  int                              `json:"failed"`
+	Results []PoolAccountBatchCreateItemView `json:"results"`
+}
+
 // PoolBatchDeleteAccountsView reports deleted count.
 type PoolBatchDeleteAccountsView struct {
 	Deleted int `json:"deleted"`
@@ -302,6 +318,49 @@ func registerPoolGroups(r *Registry) {
 	r.MustRegister("pool.group.composite.update", mapData[PoolCompositeRouteView])
 	r.MustRegister("pool.group.composite.delete", mapPoolEmpty)
 	r.MustRegister("pool.group.composite.preview", mapData[PoolCompositePreviewView])
+}
+
+func mapPoolAccountBatchCreate(raw json.RawMessage) (any, error) {
+	src, err := DecodeOfficialData[struct {
+		Success int `json:"success"`
+		Failed  int `json:"failed"`
+		Results []struct {
+			Name    string  `json:"name"`
+			ID      *int64  `json:"id"`
+			Success bool    `json:"success"`
+			Error   *string `json:"error"`
+		} `json:"results"`
+	}](raw)
+	if err != nil {
+		return nil, err
+	}
+	if src.Success < 0 || src.Failed < 0 {
+		return nil, ErrInvalidPayload
+	}
+	results := make([]PoolAccountBatchCreateItemView, 0, len(src.Results))
+	for _, item := range src.Results {
+		row := PoolAccountBatchCreateItemView{
+			Name:    item.Name,
+			Success: item.Success,
+		}
+		if item.ID != nil && *item.ID > 0 {
+			id := *item.ID
+			row.ID = &id
+		}
+		if !item.Success {
+			code, _ := redactPoolError("", "", item.Error)
+			if code == "" || code == "upstream_error" {
+				code = "create_failed"
+			}
+			row.Error = code
+		}
+		results = append(results, row)
+	}
+	return PoolAccountBatchCreateView{
+		Success: src.Success,
+		Failed:  src.Failed,
+		Results: results,
+	}, nil
 }
 
 func mapPoolAccountPrivacy(raw json.RawMessage) (any, error) {

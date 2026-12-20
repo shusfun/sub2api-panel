@@ -52,6 +52,36 @@ func (h *handler) batchAccountQuota(w http.ResponseWriter, r *http.Request, a co
 	return nil
 }
 
+func (h *handler) batchCreateAccounts(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
+	input, err := platform.DecodeBody[struct {
+		Accounts []accountWriteInput `json:"accounts"`
+		TOTP     string              `json:"totp,omitempty"`
+	}](r)
+	if err != nil || len(input.Accounts) == 0 || len(input.Accounts) > 100 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	validPlatform := h.s.EnsurePlatforms().ValidAccountPlatform
+	bodies := make([]map[string]any, 0, len(input.Accounts))
+	for _, row := range input.Accounts {
+		body, vErr := row.toBody(true, validPlatform)
+		if vErr != nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		bodies = append(bodies, body)
+	}
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
+		return err
+	}
+	res, err := siteMutateAs[sitecall.PoolAccountBatchCreateView](h, r.Context(), siteID, "pool.account.batch_create", nil, nil, map[string]any{
+		"accounts": bodies,
+	}, "", poolSyncTimeout)
+	return platform.Send(w, http.StatusOK, res, err)
+}
+
 func (h *handler) bulkUpdateAccounts(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
 	if err != nil {

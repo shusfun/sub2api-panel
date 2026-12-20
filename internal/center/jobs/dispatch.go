@@ -116,11 +116,11 @@ func (s *Service) RetryItem(ctx context.Context, op platform.OperatorPrincipal, 
 	if err != nil {
 		return err
 	}
-	now := s.nowFn()
-	targets, err := s.store.GetSitesByKeys(ctx, []string{siteKey}, now.Add(-s.onlineAfter).Unix())
+	targets, err := s.store.GetSitesByKeys(ctx, []string{siteKey})
 	if err != nil {
 		return err
 	}
+	targets = s.applyPresence(ctx, targets)
 	if len(targets) == 0 {
 		return platform.Fail(404, "not_found")
 	}

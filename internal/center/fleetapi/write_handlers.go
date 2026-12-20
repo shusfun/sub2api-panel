@@ -427,12 +427,12 @@ func (h *Handler) activeDeviceForSite(r *http.Request, siteID int64) (*GateDevic
 	if err != nil {
 		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	devByKey := latestDeviceBySiteKey(devices)
-	dev, ok := devByKey[siteRow.SiteKey]
-	if !ok || dev.Status != "active" {
+	devByKey := h.resolveDeviceStates(r.Context(), devices)
+	st, ok := devByKey[siteRow.SiteKey]
+	if !ok || st.row.Status != "active" {
 		return nil, platform.Fail(http.StatusConflict, "gate_offline")
 	}
-	return &dev, nil
+	return &st.row, nil
 }
 
 func idempotencyKey(r *http.Request, prefix string) string {

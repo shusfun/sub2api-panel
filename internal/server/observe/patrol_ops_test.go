@@ -2,7 +2,10 @@ package observe
 
 import (
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -11,12 +14,16 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -237,4 +244,152 @@ func TestObserveAuthorizationAndBoundaries(t *testing.T) {
 			t.Fatalf("unexpected concurrency view with nil DB: %+v", conc)
 		}
 	})
+}
+
+type fakePatrolGateStore struct {
+	sites   map[int64]*gatehub.SiteRecord
+	devices map[string]*gatehub.DeviceRecord
+}
+
+func (s *fakePatrolGateStore) CreateSiteAndDevice(context.Context, gatehub.SiteRecord, gatehub.DeviceRecord) error {
+	return nil
+}
+func (s *fakePatrolGateStore) GetSite(_ context.Context, siteKey string) (*gatehub.SiteRecord, error) {
+	for _, rec := range s.sites {
+		if rec.SiteKey == siteKey {
+			cp := *rec
+			return &cp, nil
+		}
+	}
+	return nil, gatehub.ErrNotFound
+}
+func (s *fakePatrolGateStore) GetSiteByID(_ context.Context, siteID int64) (*gatehub.SiteRecord, error) {
+	rec, ok := s.sites[siteID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := *rec
+	return &cp, nil
+}
+func (s *fakePatrolGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+	for _, d := range s.devices {
+		if d.SiteKey == siteKey && d.Status == string(gatedevice.StatusActive) {
+			cp := *d
+			return &cp, nil
+		}
+	}
+	return nil, gatehub.ErrNotFound
+}
+func (s *fakePatrolGateStore) UpdateSiteSnapshot(context.Context, gatehub.SiteRecord) error { return nil }
+func (s *fakePatrolGateStore) GetDevice(_ context.Context, id string) (*gatehub.DeviceRecord, error) {
+	d, ok := s.devices[id]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := *d
+	return &cp, nil
+}
+func (s *fakePatrolGateStore) ListActiveDevices(context.Context) ([]gatehub.DeviceRecord, error) { return nil, nil }
+func (s *fakePatrolGateStore) UpdateDeviceSnapshot(context.Context, gatehub.DeviceRecord) error   { return nil }
+func (s *fakePatrolGateStore) UpdateDeviceLastSeenIfOlder(context.Context, string, int64) (bool, error) {
+	return false, nil
+}
+func (s *fakePatrolGateStore) RevokeDevice(context.Context, string, int64) error { return nil }
+func (s *fakePatrolGateStore) CreateCommand(context.Context, gatehub.CommandRecord) (*gatehub.CommandRecord, bool, error) {
+	return nil, false, nil
+}
+func (s *fakePatrolGateStore) GetCommand(context.Context, string) (*gatehub.CommandRecord, error) {
+	return nil, gatehub.ErrNotFound
+}
+func (s *fakePatrolGateStore) ListLeaseableCommands(context.Context, string, int64, int) ([]gatehub.CommandRecord, error) {
+	return nil, nil
+}
+func (s *fakePatrolGateStore) UpdateCommand(context.Context, gatehub.CommandRecord) error { return nil }
+
+func TestPatrolBoardOfflineSiteReturnsGateOffline(t *testing.T) {
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC()
+	store := &fakePatrolGateStore{
+		sites: map[int64]*gatehub.SiteRecord{
+			1: {ID: 1, SiteKey: "site-online", Name: "Online"},
+			2: {ID: 2, SiteKey: "site-jp-03", Name: "JP-03"},
+		},
+		devices: map[string]*gatehub.DeviceRecord{
+			"dev-on":  {DeviceID: "dev-on", SiteKey: "site-online", PublicKey: base64.StdEncoding.EncodeToString(pub), Status: string(gatedevice.StatusActive)},
+			"dev-off": {DeviceID: "dev-off", SiteKey: "site-jp-03", PublicKey: base64.StdEncoding.EncodeToString(pub), Status: string(gatedevice.StatusActive), LastSeenAt: now.Unix()},
+		},
+	}
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:   store,
+		DataDir: t.TempDir(),
+		Version: "test",
+		NowFn:   func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Authenticate and send a real heartbeat only for dev-on.
+	mux := http.NewServeMux()
+	gatehub.RegisterRoutes(mux, hub)
+	gateSrv := httptest.NewServer(mux)
+	defer gateSrv.Close()
+
+	chRec := httptest.NewRecorder()
+	mux.ServeHTTP(chRec, httptest.NewRequest(http.MethodPost, "/api/v1/gate/challenge", strings.NewReader(`{"device_id":"dev-on"}`)))
+	var ch fleetproto.ChallengeResponse
+	_ = json.Unmarshal(chRec.Body.Bytes(), &ch)
+	sig := base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(ch.Challenge)))
+	authRec := httptest.NewRecorder()
+	authReq := httptest.NewRequest(http.MethodPost, "/api/v1/gate/auth", strings.NewReader(`{"device_id":"dev-on","challenge":"`+ch.Challenge+`","signature":"`+sig+`"}`))
+	mux.ServeHTTP(authRec, authReq)
+	var authReply fleetproto.AuthResponse
+	_ = json.Unmarshal(authRec.Body.Bytes(), &authReply)
+	hb := fleetproto.Heartbeat{
+		Protocol: fleetproto.HeartbeatProtocol, Full: true, Version: "0.9.0", Arch: "amd64",
+		Hostname: "on", DeployMode: "gate", Sub2APIVersion: "0.2.25",
+		Health: &fleetproto.HealthSnapshot{Status: "healthy", ObservedAt: now},
+	}
+	hb.Digest, _ = fleetproto.HeartbeatDigest(hb)
+	hbRaw, _ := json.Marshal(hb)
+	hbReq := httptest.NewRequest(http.MethodPost, "/api/v1/gate/heartbeat", strings.NewReader(string(hbRaw)))
+	hbReq.Header.Set("Authorization", "Bearer "+authReply.Token)
+	hbRec := httptest.NewRecorder()
+	mux.ServeHTTP(hbRec, hbReq)
+	if hbRec.Code != http.StatusOK {
+		t.Fatalf("heartbeat failed: %d %s", hbRec.Code, hbRec.Body.String())
+	}
+
+	s := &core.Server{
+		Database: ent.NewClient(ent.Driver(&fakeObsSiteDriver{sites: map[string]int64{"site-online": 1, "site-jp-03": 2}})),
+		GateHub:  hub,
+	}
+	owner := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{ID: 1, Email: "owner@example.test", RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive},
+	}
+
+	// Offline site must return 503 gate_offline even though DB LastSeenAt is fresh.
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/patrol?site_key=site-jp-03", nil)
+	assertObserveProblem(t, adminPatrolBoard(s)(rec, req, owner), http.StatusServiceUnavailable, "gate_offline")
+
+	// Online site returns 200.
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/patrol?site_key=site-online", nil)
+	if err := adminPatrolBoard(s)(rec, req, owner); err != nil {
+		t.Fatalf("online site patrol expected 200, got %v", err)
+	}
+
+	// Unauthorized site returns 403 forbidden.
+	opOnlyOnline := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID: 2, Email: "op@example.test", RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
+			Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}},
+		},
+	}
+	rec = httptest.NewRecorder()
+	req = httptest.NewRequest(http.MethodGet, "/api/patrol?site_key=site-jp-03", nil)
+	assertObserveProblem(t, adminPatrolBoard(s)(rec, req, opOnlyOnline), http.StatusForbidden, "forbidden")
 }

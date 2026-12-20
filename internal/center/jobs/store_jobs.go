@@ -208,7 +208,7 @@ func (s *entStore) UpdateJobItem(ctx context.Context, item JobItemRecord) error 
 	return nil
 }
 
-func (s *entStore) GetSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteTarget, error) {
+func (s *entStore) GetSitesByKeys(ctx context.Context, siteKeys []string) ([]SiteTarget, error) {
 	if len(siteKeys) == 0 {
 		return nil, nil
 	}
@@ -216,10 +216,10 @@ func (s *entStore) GetSitesByKeys(ctx context.Context, siteKeys []string, online
 	if err != nil {
 		return nil, err
 	}
-	return s.hydrateSiteTargets(ctx, rows, onlineCutoffUnix)
+	return s.hydrateSiteTargets(ctx, rows)
 }
 
-func (s *entStore) hydrateSiteTargets(ctx context.Context, rows []*ent.Site, onlineCutoffUnix int64) ([]SiteTarget, error) {
+func (s *entStore) hydrateSiteTargets(ctx context.Context, rows []*ent.Site) ([]SiteTarget, error) {
 	keys := make([]string, 0, len(rows))
 	for _, r := range rows {
 		keys = append(keys, r.SiteKey)
@@ -245,17 +245,18 @@ func (s *entStore) hydrateSiteTargets(ctx context.Context, rows []*ent.Site, onl
 			SiteKey:  r.SiteKey,
 			SiteName: r.Name,
 		}
+		// Online status is populated strictly from gatehub real-time Presence in Service,
+		// never inferred from DB last_seen_at.
 		if dev, ok := devBySite[r.SiteKey]; ok {
 			st.DeviceID = dev.DeviceID
 			st.LastSeenAt = dev.LastSeenAt
-			st.GateOnline = dev.LastSeenAt >= onlineCutoffUnix
 		}
 		out = append(out, st)
 	}
 	return out, nil
 }
 
-func (s *entStore) GetSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteTarget, error) {
+func (s *entStore) GetSitesByIDs(ctx context.Context, siteIDs []int64) ([]SiteTarget, error) {
 	if len(siteIDs) == 0 {
 		return nil, nil
 	}
@@ -267,7 +268,7 @@ func (s *entStore) GetSitesByIDs(ctx context.Context, siteIDs []int64, onlineCut
 	if err != nil {
 		return nil, err
 	}
-	return s.hydrateSiteTargets(ctx, rows, onlineCutoffUnix)
+	return s.hydrateSiteTargets(ctx, rows)
 }
 
 func (s *entStore) UpdateSiteDriftCount(ctx context.Context, siteKey string, count int, updatedAt int64) error {

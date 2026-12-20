@@ -236,15 +236,10 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 }
 
 func (h *Hub) isDeviceOnline(ctx context.Context, dev *DeviceRecord) bool {
-	lastSeen := dev.LastSeenAt
-	if obs, err := h.readObservation(ctx, dev.DeviceID); err == nil && obs != nil && obs.SeenAt > lastSeen {
-		lastSeen = obs.SeenAt
-	}
-	if lastSeen <= 0 {
+	if dev == nil || dev.DeviceID == "" {
 		return false
 	}
-	offlineSec := int64(fleetproto.OfflineAfter.Seconds())
-	return h.nowFn().Unix()-lastSeen < offlineSec
+	return h.Presence(ctx, []string{dev.DeviceID})[dev.DeviceID].Online
 }
 
 func (h *Hub) notifyCommandResult(ctx context.Context, commandID string) {

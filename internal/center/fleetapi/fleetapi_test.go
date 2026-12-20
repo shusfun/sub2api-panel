@@ -232,23 +232,39 @@ type auditCall struct {
 	err    error
 }
 
+type fakePresence struct {
+	states map[string]GatePresence
+}
+
+func (p *fakePresence) Presence(_ context.Context, deviceIDs []string) map[string]GatePresence {
+	out := make(map[string]GatePresence, len(deviceIDs))
+	for _, id := range deviceIDs {
+		if st, ok := p.states[id]; ok {
+			out[id] = st
+		}
+	}
+	return out
+}
+
 type testEnv struct {
-	mux     *http.ServeMux
-	repo    *fakeRepo
-	cmds    *fakeCommands
-	audits  []auditCall
-	now     time.Time
-	op      platform.OperatorPrincipal
-	totpErr error
+	mux      *http.ServeMux
+	repo     *fakeRepo
+	cmds     *fakeCommands
+	presence *fakePresence
+	audits   []auditCall
+	now      time.Time
+	op       platform.OperatorPrincipal
+	totpErr  error
 }
 
 func newTestEnv(repo *fakeRepo) *testEnv {
 	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC) // 2026-12-20 12:00 Asia/Shanghai
 	env := &testEnv{
-		mux:  http.NewServeMux(),
-		repo: repo,
-		cmds: &fakeCommands{},
-		now:  now,
+		mux:      http.NewServeMux(),
+		repo:     repo,
+		cmds:     &fakeCommands{},
+		presence: &fakePresence{states: map[string]GatePresence{}},
+		now:      now,
 		op: platform.OperatorPrincipal{
 			ID:       1,
 			Email:    "owner@panel.test",
@@ -261,6 +277,7 @@ func newTestEnv(repo *fakeRepo) *testEnv {
 		Server:          srv,
 		Repo:            repo,
 		Commands:        env.cmds,
+		Presence:        env.presence,
 		LatestReleaseFn: func() (string, bool) { return "0.2.25", true },
 		NowFn:           func() time.Time { return env.now },
 		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
@@ -355,6 +372,8 @@ func TestOverviewProfitSelfCostAndInflatedCost(t *testing.T) {
 		},
 	}
 	env := newTestEnv(repo)
+	env.presence.states["d1"] = GatePresence{Online: true, LastSeenAt: env.now.Add(-10 * time.Second).Unix()}
+	env.presence.states["d2"] = GatePresence{Online: true, LastSeenAt: env.now.Add(-10 * time.Second).Unix()}
 	env.op = platform.OperatorPrincipal{
 		ID: 2, Email: "viewer@panel.test", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
@@ -527,6 +546,7 @@ func TestTodosAllEightRulesAndCleanState(t *testing.T) {
 		runway:        map[string]int{"relay.ok": 30},
 	}
 	cleanEnv := newTestEnv(cleanRepo)
+	cleanEnv.presence.states["d1"] = GatePresence{Online: true, LastSeenAt: now.Add(-10 * time.Second).Unix()}
 	rec = cleanEnv.do(http.MethodGet, "/api/fleet/todos", nil)
 	if err := json.Unmarshal(rec.Body.Bytes(), &tv); err != nil {
 		t.Fatal(err)
@@ -833,6 +853,8 @@ func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
 		},
 	}
 	env := newTestEnv(repo)
+	env.presence.states["d1"] = GatePresence{Online: true, LastSeenAt: env.now.Add(-10 * time.Second).Unix()}
+	env.presence.states["d2"] = GatePresence{Online: true, LastSeenAt: env.now.Add(-10 * time.Second).Unix()}
 	env.op = platform.OperatorPrincipal{
 		ID: 4, Email: "scoped@panel.test", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
@@ -1033,5 +1055,118 @@ func TestUpgradeAvailabilityThreeStates(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestFleetPresenceThreeStates(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	staleDB := now.Add(-5 * time.Hour).Unix()
+	freshDB := now.Add(-10 * time.Second).Unix()
+	liveSeen := now.Add(-5 * time.Second).Unix()
+
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s-online", Name: "Online", Sub2APIVersion: "0.2.25", HealthStatus: "ok", LastHealthAt: now.Unix()},
+			{ID: 2, SiteKey: "s-offline", Name: "Offline", Sub2APIVersion: "0.2.25", HealthStatus: "ok", LastHealthAt: staleDB},
+			{ID: 3, SiteKey: "s-never", Name: "Never", Sub2APIVersion: "0.2.25", HealthStatus: "ok"},
+		},
+		devices: []GateDeviceRow{
+			// Online site has stale DB last_seen_at (zero idle DB writes!), must still be online via presence.
+			{DeviceID: "d-online", SiteKey: "s-online", Status: "active", Version: "0.9.0", LastSeenAt: staleDB},
+			// Offline site has fresh DB last_seen_at, must still be offline because presence says offline.
+			{DeviceID: "d-offline", SiteKey: "s-offline", Status: "active", Version: "0.9.0", LastSeenAt: freshDB},
+			// Never-online site has no presence observation and DB last_seen_at == 0.
+			{DeviceID: "d-never", SiteKey: "s-never", Status: "active", Version: "0.9.0", LastSeenAt: 0},
+		},
+	}
+
+	env := newTestEnv(repo)
+	env.presence.states["d-online"] = GatePresence{Online: true, LastSeenAt: liveSeen}
+	env.presence.states["d-offline"] = GatePresence{Online: false, LastSeenAt: staleDB}
+
+	// Overview counts strictly 1/3 online.
+	rec := env.do(http.MethodGet, "/api/fleet/overview?period=today", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("overview status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var ov OverviewView
+	if err := json.Unmarshal(rec.Body.Bytes(), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if ov.Sites.Total != 3 || ov.Sites.GateOnline != 1 || ov.Sites.Attention != 2 {
+		t.Fatalf("unexpected overview site counts: %+v", ov.Sites)
+	}
+
+	// Sites list checks all 3 states.
+	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=all", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("sites status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var list SitesListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	byKey := map[string]SiteSummaryView{}
+	for _, s := range list.Items {
+		byKey[s.SiteKey] = s
+	}
+	if !byKey["s-online"].Gate.Online || byKey["s-online"].Health != "ok" {
+		t.Fatalf("expected s-online online/ok, got %+v", byKey["s-online"])
+	}
+	if byKey["s-online"].Gate.LastSeen == nil || *byKey["s-online"].Gate.LastSeen != time.Unix(liveSeen, 0).UTC().Format(time.RFC3339) {
+		t.Fatalf("expected s-online last_seen=%d, got %v", liveSeen, byKey["s-online"].Gate.LastSeen)
+	}
+	if byKey["s-offline"].Gate.Online || byKey["s-offline"].Health != "offline" {
+		t.Fatalf("expected s-offline offline/offline even with fresh DB last_seen_at, got %+v", byKey["s-offline"])
+	}
+	if byKey["s-offline"].Gate.LastSeen == nil {
+		t.Fatalf("expected s-offline to retain last_seen display timestamp, got nil")
+	}
+	if byKey["s-never"].Gate.Online || byKey["s-never"].Health != "offline" || byKey["s-never"].Gate.LastSeen != nil {
+		t.Fatalf("expected s-never offline with nil last_seen, got %+v", byKey["s-never"])
+	}
+
+	// Todos flags strictly s-offline and s-never.
+	rec = env.do(http.MethodGet, "/api/fleet/todos", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("todos status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var tv TodosView
+	if err := json.Unmarshal(rec.Body.Bytes(), &tv); err != nil {
+		t.Fatal(err)
+	}
+	var offlineKeys []string
+	for _, item := range tv.Items {
+		if item.ID == "gate_offline" {
+			for _, ref := range item.Sites {
+				offlineKeys = append(offlineKeys, ref.SiteKey)
+			}
+		}
+	}
+	if len(offlineKeys) != 2 || !containsStr(offlineKeys, "s-offline") || !containsStr(offlineKeys, "s-never") {
+		t.Fatalf("expected gate_offline todos for [s-offline s-never], got %v", offlineKeys)
+	}
+
+	// Nil presence reader fails closed: all sites offline despite fresh DB timestamps.
+	nilMux := http.NewServeMux()
+	RegisterRoutes(nilMux, Config{
+		Server: &core.Server{Origin: "https://panel.test"},
+		Repo:   repo,
+		NowFn:  func() time.Time { return now },
+		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
+			return core.SessionAuth{Operator: env.op}, nil
+		},
+	})
+	nilRec := httptest.NewRecorder()
+	nilMux.ServeHTTP(nilRec, httptest.NewRequest(http.MethodGet, "/api/fleet/overview?period=today", nil))
+	if nilRec.Code != http.StatusOK {
+		t.Fatalf("nil presence overview status=%d body=%s", nilRec.Code, nilRec.Body.String())
+	}
+	var nilOv OverviewView
+	if err := json.Unmarshal(nilRec.Body.Bytes(), &nilOv); err != nil {
+		t.Fatal(err)
+	}
+	if nilOv.Sites.GateOnline != 0 {
+		t.Fatalf("expected 0 online when presence reader is nil, got %d", nilOv.Sites.GateOnline)
 	}
 }

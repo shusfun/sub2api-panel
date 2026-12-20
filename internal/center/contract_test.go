@@ -234,7 +234,7 @@ func (s *contractJobsStore) ListWaitingGateItemsBySite(context.Context, string, 
 	return nil, nil
 }
 func (s *contractJobsStore) UpdateJobItem(context.Context, jobs.JobItemRecord) error { return nil }
-func (s *contractJobsStore) GetSitesByIDs(_ context.Context, ids []int64, _ int64) ([]jobs.SiteTarget, error) {
+func (s *contractJobsStore) GetSitesByIDs(_ context.Context, ids []int64) ([]jobs.SiteTarget, error) {
 	var out []jobs.SiteTarget
 	for _, id := range ids {
 		for _, t := range s.sites {
@@ -245,7 +245,7 @@ func (s *contractJobsStore) GetSitesByIDs(_ context.Context, ids []int64, _ int6
 	}
 	return out, nil
 }
-func (s *contractJobsStore) GetSitesByKeys(_ context.Context, keys []string, _ int64) ([]jobs.SiteTarget, error) {
+func (s *contractJobsStore) GetSitesByKeys(_ context.Context, keys []string) ([]jobs.SiteTarget, error) {
 	var out []jobs.SiteTarget
 	for _, k := range keys {
 		for _, t := range s.sites {
@@ -299,7 +299,7 @@ func (s *contractUpgradeStore) GetWave(context.Context, string, int) (*upgrade.W
 	return nil, upgrade.ErrNotFound
 }
 func (s *contractUpgradeStore) UpdateWave(context.Context, upgrade.WaveRecord) error { return nil }
-func (s *contractUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64, _ int64) ([]upgrade.SiteSnapshot, error) {
+func (s *contractUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64) ([]upgrade.SiteSnapshot, error) {
 	var out []upgrade.SiteSnapshot
 	for _, id := range ids {
 		for _, sn := range s.sites {
@@ -310,7 +310,7 @@ func (s *contractUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64, _ 
 	}
 	return out, nil
 }
-func (s *contractUpgradeStore) ListSitesByKeys(_ context.Context, keys []string, _ int64) ([]upgrade.SiteSnapshot, error) {
+func (s *contractUpgradeStore) ListSitesByKeys(_ context.Context, keys []string) ([]upgrade.SiteSnapshot, error) {
 	var out []upgrade.SiteSnapshot
 	for _, k := range keys {
 		for _, sn := range s.sites {
@@ -323,6 +323,20 @@ func (s *contractUpgradeStore) ListSitesByKeys(_ context.Context, keys []string,
 }
 func (s *contractUpgradeStore) ListAllSiteVersions(context.Context) ([]string, error) {
 	return []string{"0.2.23", "0.2.25"}, nil
+}
+
+type contractPresenceMap struct {
+	data map[string]fleetapi.GatePresence
+}
+
+func (p *contractPresenceMap) Presence(_ context.Context, deviceIDs []string) map[string]fleetapi.GatePresence {
+	out := make(map[string]fleetapi.GatePresence, len(deviceIDs))
+	for _, id := range deviceIDs {
+		if v, ok := p.data[id]; ok {
+			out[id] = v
+		}
+	}
+	return out
 }
 
 type contractReleases struct{}
@@ -429,11 +443,18 @@ func TestFleetContractFixtures(t *testing.T) {
 		},
 	}
 
+	contractPresence := &contractPresenceMap{
+		data: map[string]fleetapi.GatePresence{
+			"dev-1": {Online: true, LastSeenAt: now.Add(-10 * time.Second).Unix()},
+			"dev-2": {Online: true, LastSeenAt: now.Add(-10 * time.Second).Unix()},
+		},
+	}
 	mux := http.NewServeMux()
 	srv := &core.Server{Origin: "https://panel.test"}
 	fleetapi.RegisterRoutes(mux, fleetapi.Config{
 		Server:          srv,
 		Repo:            fleetRepo,
+		Presence:        contractPresence,
 		LatestReleaseFn: func() (string, bool) { return "0.2.25", true },
 		NowFn:           func() time.Time { return now },
 		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
@@ -445,6 +466,7 @@ func TestFleetContractFixtures(t *testing.T) {
 	fleetapi.RegisterRoutes(unknownFleetMux, fleetapi.Config{
 		Server:          srv,
 		Repo:            fleetRepo,
+		Presence:        contractPresence,
 		LatestReleaseFn: nil,
 		NowFn:           func() time.Time { return now },
 		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {

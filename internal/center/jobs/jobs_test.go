@@ -283,7 +283,7 @@ func (m *memStore) UpdateJobItem(_ context.Context, item JobItemRecord) error {
 	return nil
 }
 
-func (m *memStore) GetSitesByIDs(_ context.Context, siteIDs []int64, _ int64) ([]SiteTarget, error) {
+func (m *memStore) GetSitesByIDs(_ context.Context, siteIDs []int64) ([]SiteTarget, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []SiteTarget
@@ -295,7 +295,7 @@ func (m *memStore) GetSitesByIDs(_ context.Context, siteIDs []int64, _ int64) ([
 	return out, nil
 }
 
-func (m *memStore) GetSitesByKeys(_ context.Context, siteKeys []string, _ int64) ([]SiteTarget, error) {
+func (m *memStore) GetSitesByKeys(_ context.Context, siteKeys []string) ([]SiteTarget, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var out []SiteTarget

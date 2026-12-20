@@ -164,7 +164,7 @@ func (s *Service) handleListDrifts(w http.ResponseWriter, r *http.Request, op pl
 		if err != nil {
 			return err
 		}
-		targets, err := s.store.GetSitesByKeys(r.Context(), []string{siteKey}, s.nowFn().Add(-s.onlineAfter).Unix())
+		targets, err := s.store.GetSitesByKeys(r.Context(), []string{siteKey})
 		if err != nil {
 			return err
 		}

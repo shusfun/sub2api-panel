@@ -100,8 +100,8 @@ type Store interface {
 	GetWave(ctx context.Context, planID string, waveIndex int) (*WaveRecord, error)
 	UpdateWave(ctx context.Context, wave WaveRecord) error
 
-	ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteSnapshot, error)
-	ListSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteSnapshot, error)
+	ListSitesByIDs(ctx context.Context, siteIDs []int64) ([]SiteSnapshot, error)
+	ListSitesByKeys(ctx context.Context, siteKeys []string) ([]SiteSnapshot, error)
 	ListAllSiteVersions(ctx context.Context) ([]string, error)
 }
 
@@ -288,7 +288,7 @@ func (s *entStore) UpdateWave(ctx context.Context, wave WaveRecord) error {
 	return nil
 }
 
-func (s *entStore) ListSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
+func (s *entStore) ListSitesByKeys(ctx context.Context, siteKeys []string) ([]SiteSnapshot, error) {
 	if len(siteKeys) == 0 {
 		return nil, nil
 	}
@@ -296,10 +296,10 @@ func (s *entStore) ListSitesByKeys(ctx context.Context, siteKeys []string, onlin
 	if err != nil {
 		return nil, err
 	}
-	return s.hydrateSiteSnapshots(ctx, rows, onlineCutoffUnix)
+	return s.hydrateSiteSnapshots(ctx, rows)
 }
 
-func (s *entStore) hydrateSiteSnapshots(ctx context.Context, rows []*ent.Site, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
+func (s *entStore) hydrateSiteSnapshots(ctx context.Context, rows []*ent.Site) ([]SiteSnapshot, error) {
 	keys := make([]string, 0, len(rows))
 	for _, r := range rows {
 		keys = append(keys, r.SiteKey)
@@ -329,16 +329,17 @@ func (s *entStore) hydrateSiteSnapshots(ctx context.Context, rows []*ent.Site, o
 			GatewayLatencyMS:    r.GatewayLatencyMs,
 			HealthStatus:        r.HealthStatus,
 		}
+		// Online status is populated strictly from gatehub real-time Presence in Service,
+		// never inferred from DB last_seen_at.
 		if dev, ok := devBySite[r.SiteKey]; ok {
 			sn.DeviceID = dev.DeviceID
-			sn.GateOnline = dev.LastSeenAt >= onlineCutoffUnix
 		}
 		out = append(out, sn)
 	}
 	return out, nil
 }
 
-func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
+func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64) ([]SiteSnapshot, error) {
 	if len(siteIDs) == 0 {
 		return nil, nil
 	}
@@ -350,7 +351,7 @@ func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCu
 	if err != nil {
 		return nil, err
 	}
-	return s.hydrateSiteSnapshots(ctx, rows, onlineCutoffUnix)
+	return s.hydrateSiteSnapshots(ctx, rows)
 }
 
 func (s *entStore) ListAllSiteVersions(ctx context.Context) ([]string, error) {

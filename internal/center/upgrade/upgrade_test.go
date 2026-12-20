@@ -155,7 +155,7 @@ func (s *memUpgradeStore) UpdateWave(_ context.Context, w WaveRecord) error {
 	}
 	return ErrNotFound
 }
-func (s *memUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64, _ int64) ([]SiteSnapshot, error) {
+func (s *memUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64) ([]SiteSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []SiteSnapshot
@@ -166,7 +166,7 @@ func (s *memUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64, _ int64
 	}
 	return out, nil
 }
-func (s *memUpgradeStore) ListSitesByKeys(_ context.Context, keys []string, _ int64) ([]SiteSnapshot, error) {
+func (s *memUpgradeStore) ListSitesByKeys(_ context.Context, keys []string) ([]SiteSnapshot, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []SiteSnapshot

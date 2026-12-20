@@ -2,6 +2,7 @@ package observe
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -443,6 +445,28 @@ func adminPatrolBoard(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
 			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
+		if q := r.URL.Query(); q.Has("site_key") || q.Has("site") || q.Has("site_id") {
+			siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+			if err != nil {
+				return err
+			}
+			if s.GateHub == nil {
+				return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+			}
+			online, err := s.GateHub.IsSiteOnline(r.Context(), siteID)
+			if err != nil {
+				if errors.Is(err, gatehub.ErrSiteNotFound) {
+					return platform.Fail(http.StatusNotFound, "not_found")
+				}
+				if errors.Is(err, gatehub.ErrGateOffline) {
+					return platform.Fail(http.StatusServiceUnavailable, "gate_offline")
+				}
+				return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+			}
+			if !online {
+				return platform.Fail(http.StatusServiceUnavailable, "gate_offline")
+			}
 		}
 		board, err := buildPatrolBoard(s, r.Context(), false)
 		return platform.Send(w, http.StatusOK, board, err)

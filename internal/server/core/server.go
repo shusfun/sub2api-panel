@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/platformcfg"
@@ -32,7 +34,8 @@ type Server struct {
 	Origin             string
 	Official           string
 	Upstream           platform.ServiceClient
-	Issuer             platform.ServiceClient
+	GateHub            *gatehub.Hub
+	SiteCalls          *sitecall.Registry
 	PanelUpdater       *panelupdate.Client
 	Secret             string
 	SecretBox          *platform.SecretBox

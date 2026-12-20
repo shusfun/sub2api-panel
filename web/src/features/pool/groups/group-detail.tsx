@@ -18,7 +18,6 @@ import {
   Feedback,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   InlineStack,
@@ -30,11 +29,13 @@ import {
   PlatformBadge,
   RemoteTable,
   Resource,
+  SaveBar,
   Stack,
   Status,
   Switch,
   Tabs,
   WorkspaceContent,
+  toast,
   type Column,
 } from "@/ui";
 import {type GroupRow, type PricingRule} from "@/features/pool/shared";
@@ -173,6 +174,7 @@ export function GroupDetailWorkspace({
                 value={activeTab}
                 onChange={next => {
                   if (next === activeTab && params.tab === next) return;
+                  setHint("");
                   navigateTo("groups", {...params, inspect: id, tab: next});
                 }}
                 items={tabItems}
@@ -180,15 +182,17 @@ export function GroupDetailWorkspace({
 
               {activeTab === "core" && (
                 <GroupCoreForm
+                  key={`grp-core-${grp.id}-${grp.updated_at ?? revision}`}
                   grp={grp}
                   revision={revision}
                   onSaved={() => { setHint("分组配置已保存"); onChanged(); }}
-                  onRequestDelete={() => setConfirmDelete(true)}
+                  onRequestDelete={() => { del.clearError(); setConfirmDelete(true); }}
                 />
               )}
 
               {activeTab === "models" && (
                 <GroupModelsPricingTab
+                  key={`grp-models-${grp.id}-${grp.updated_at ?? revision}`}
                   grp={grp}
                   revision={revision}
                   onSaved={() => { setHint("白名单与定价已保存"); onChanged(); }}
@@ -210,10 +214,11 @@ export function GroupDetailWorkspace({
                 confirm="删除"
                 busy={del.busy}
                 error={del.error}
-                onClose={() => setConfirmDelete(false)}
+                onClose={() => { del.clearError(); setConfirmDelete(false); }}
                 onConfirm={() => void del.run(async () => {
                   await api(`/admin/groups/${grp.id}`, empty, "DELETE");
                   setConfirmDelete(false);
+                  toast(`已删除分组「${grp.name}」`);
                   onDeleted();
                 })}
               />
@@ -234,7 +239,26 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
   const [draftModel, setDraftModel] = useState("");
   const [draftIn, setDraftIn] = useState("");
   const [draftOut, setDraftOut] = useState("");
+  const [draftError, setDraftError] = useState("");
   const candidates = useModelCatalog(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, revision);
+
+  const isDirty =
+    allowlistOn !== grp.model_allowlist.enabled ||
+    JSON.stringify(models) !== JSON.stringify(grp.model_allowlist.models) ||
+    longContext !== grp.long_context_pricing_enabled ||
+    JSON.stringify(pricing) !== JSON.stringify(grp.model_pricing);
+
+  function resetForm() {
+    setAllowlistOn(grp.model_allowlist.enabled);
+    setModels(grp.model_allowlist.models);
+    setLongContext(grp.long_context_pricing_enabled);
+    setPricing(grp.model_pricing);
+    setDraftModel("");
+    setDraftIn("");
+    setDraftOut("");
+    setDraftError("");
+    save.clearError();
+  }
 
   return (
     <Form
@@ -269,42 +293,53 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
             label={rule.models.join(", ")}
             hint={`入 $${((rule.input_price ?? 0) * 1_000_000).toFixed(2)}/M · 出 $${((rule.output_price ?? 0) * 1_000_000).toFixed(2)}/M`}
           >
-            <Button size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}>
+            <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}>
               <Trash2 />
             </Button>
           </InsetRow>
         ))}
         <FormGrid cols={3}>
-          <Field label="模型"><ModelSelect label="定价模型" value={draftModel} onChange={setDraftModel} catalog={candidates} allowCustom placeholder="选择或输入模型" /></Field>
-          <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => setDraftIn(e.target.value)} /></Field>
-          <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => setDraftOut(e.target.value)} /></Field>
+          <Field label="模型"><ModelSelect label="定价模型" value={draftModel} onChange={next => { setDraftModel(next); setDraftError(""); }} catalog={candidates} allowCustom placeholder="选择或输入模型" /></Field>
+          <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => { setDraftIn(e.target.value); setDraftError(""); }} /></Field>
+          <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => { setDraftOut(e.target.value); setDraftError(""); }} /></Field>
         </FormGrid>
+        <ErrorLine value={draftError} />
         <Button
           type="button"
           size="xs"
           variant="outline"
           disabled={!draftModel.trim()}
           onClick={() => {
+            const inVal = draftIn.trim() === "" ? 0 : Number(draftIn.trim());
+            const outVal = draftOut.trim() === "" ? 0 : Number(draftOut.trim());
+            if (!Number.isFinite(inVal) || inVal < 0 || !Number.isFinite(outVal) || outVal < 0) {
+              setDraftError("输入与输出单价需为大于等于 0 的数字");
+              return;
+            }
             setPricing([...pricing, {
               platform: grp.platform,
               models: [draftModel.trim()],
               billing_mode: "token",
-              input_price: Number(draftIn || 0) / 1_000_000,
-              output_price: Number(draftOut || 0) / 1_000_000,
+              input_price: inVal / 1_000_000,
+              output_price: outVal / 1_000_000,
             }]);
             setDraftModel("");
             setDraftIn("");
             setDraftOut("");
+            setDraftError("");
           }}
         >
           添加组级模型定价
         </Button>
       </FormSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="submit" size="sm" busy={save.busy}>保存白名单与定价</Button>
-      </FormActions>
+      <SaveBar
+        dirty={isDirty}
+        busy={save.busy}
+        error={save.error}
+        submitLabel="保存白名单与定价"
+        onReset={resetForm}
+      />
     </Form>
   );
 }

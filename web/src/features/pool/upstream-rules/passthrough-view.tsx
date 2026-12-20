@@ -18,7 +18,30 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
   const [editing, setEditing] = useState<Rule | "new">();
   const [deleting, setDeleting] = useState<Rule>();
   const del = useAction();
+  const toggleOp = useAction();
   const refresh = () => revise(v => v + 1);
+
+  async function toggleRule(row: Rule) {
+    await toggleOp.run(async () => {
+      await api(`/admin/error-passthrough-rules/${row.id}`, passthroughRuleSchema, "PUT", {
+        name: row.name,
+        description: row.description ?? null,
+        enabled: !row.enabled,
+        priority: row.priority,
+        error_codes: row.error_codes,
+        keywords: row.keywords,
+        match_mode: row.match_mode,
+        platforms: row.platforms,
+        passthrough_code: row.passthrough_code,
+        response_code: row.response_code ?? null,
+        passthrough_body: row.passthrough_body,
+        custom_message: row.custom_message ?? null,
+        skip_monitoring: row.skip_monitoring,
+      });
+      toast(!row.enabled ? `已启用规则「${row.name}」` : `已停用规则「${row.name}」`);
+      refresh();
+    });
+  }
 
   const columns: Column<Rule>[] = [
     {
@@ -63,8 +86,9 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
       align: "end",
       render: row => (
         <RowActions>
+          <Button size="xs" variant="outline" busy={toggleOp.busy} onClick={() => void toggleRule(row)}>{row.enabled ? "停用" : "启用"}</Button>
           <Button size="xs" variant="outline" onClick={() => setEditing(row)}>编辑</Button>
-          <Button size="xs" variant="destructive" onClick={() => setDeleting(row)}>删除</Button>
+          <Button size="xs" variant="destructive" onClick={() => { del.clearError(); setDeleting(row); }}>删除</Button>
         </RowActions>
       ),
     },
@@ -81,6 +105,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
               <Button onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>
             </div>
           </div>
+          <ErrorLine value={toggleOp.error} />
         </FilterBar>
         <div className="swift-pane-table">
           <RemoteTable
@@ -112,7 +137,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
         critical
         busy={del.busy}
         error={del.error}
-        onClose={() => setDeleting(undefined)}
+        onClose={() => { del.clearError(); setDeleting(undefined); }}
         onConfirm={() => void del.run(async () => {
           if (!deleting) return;
           await api(`/admin/error-passthrough-rules/${deleting.id}`, empty, "DELETE");
@@ -150,20 +175,38 @@ function RuleDialog({rule, onClose, onSaved}: {rule?: Rule; onClose: () => void;
       </>
     }>
       <Form id={formID} busy={op.busy} onSubmit={() => void op.run(async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请填写规则名称");
+        if (trimmedName.length > 100) throw new Error("规则名称不能超过 100 个字符");
+        const prioRaw = priority.trim();
+        const prioNum = prioRaw === "" ? 0 : Number(prioRaw);
+        if (!Number.isInteger(prioNum) || prioNum < 0 || prioNum > 100000) {
+          throw new Error("优先级需为 0–100000 之间的整数");
+        }
         const errorCodes = parseNumbers(codes);
         if (!validNumbers(errorCodes, 100, 599)) throw new Error("状态码需为 100-599 的整数");
         if (errorCodes.length === 0 && keywords.length === 0) throw new Error("至少填写一个状态码或关键词");
+        let parsedRespCode: number | null = null;
+        if (!passCode) {
+          const respRaw = responseCode.trim();
+          if (!respRaw) throw new Error("关闭透传状态码时，请填写自定义响应状态码（100–599）");
+          const respNum = Number(respRaw);
+          if (!Number.isInteger(respNum) || respNum < 100 || respNum > 599) {
+            throw new Error("自定义响应状态码需为 100–599 之间的整数");
+          }
+          parsedRespCode = respNum;
+        }
         const body = {
-          name: name.trim(),
+          name: trimmedName,
           description: description.trim() || null,
           enabled,
-          priority: Number(priority || 0),
+          priority: prioNum,
           error_codes: errorCodes,
           keywords,
           match_mode: matchMode,
           platforms,
           passthrough_code: passCode,
-          response_code: passCode || responseCode.trim() === "" ? null : Number(responseCode),
+          response_code: parsedRespCode,
           passthrough_body: passBody,
           custom_message: passBody || message.trim() === "" ? null : message.trim(),
           skip_monitoring: skipMonitoring,

@@ -35,32 +35,60 @@ import {statusPills, type ProxyRow} from "@/features/pool/shared";
 import {CreateProxyDialog, ImportProxiesDialog, PasteProxiesDialog} from "./proxy-dialogs";
 import {ProxyInspector} from "./proxy-inspector";
 
+function parsePositiveID(raw: string | null): number | undefined {
+  const id = Number(raw ?? 0);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
-  const [status, setStatus] = useState("");
-  const [protocol, setProtocol] = useState("");
-  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState(() => initial.get("status") ?? "");
+  const [protocol, setProtocol] = useState(() => initial.get("protocol") ?? "");
+  const [search, setSearch] = useState(() => initial.get("search") ?? "");
   const [revision, revise] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);
   const [rows, setRows] = useState<ProxyRow[]>([]);
-  const [inspect, setInspect] = useState<number | undefined>(() => {
-    const id = Number(initial.get("inspect") ?? 0);
-    return id > 0 ? id : undefined;
-  });
   const [createOpen, setCreateOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
+  const inspect = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
   const action = useAction();
   const batchAction = useAction();
 
   useEffect(() => {
-    const id = Number(new URLSearchParams(queryString).get("inspect") ?? 0);
-    if (id > 0) setInspect(id);
+    const params = new URLSearchParams(queryString);
+    setStatus(params.get("status") ?? "");
+    setProtocol(params.get("protocol") ?? "");
+    setSearch(params.get("search") ?? "");
   }, [queryString]);
+
+  function updateProxyQuery(update: Record<string, string | number | undefined>, replace = true) {
+    const current = Object.fromEntries(new URLSearchParams(location.search));
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(current)) {
+      if (v) next[k] = v;
+    }
+    if (inspect && !("inspect" in update)) {
+      next.inspect = String(inspect);
+    }
+    for (const [k, v] of Object.entries(update)) {
+      if (v === undefined || String(v) === "") delete next[k];
+      else next[k] = String(v);
+    }
+    navigateTo("proxies", next, replace);
+  }
+
+  useEffect(() => {
+    if (search.trim() !== debouncedSearch) return;
+    const urlSearch = new URLSearchParams(location.search).get("search") ?? "";
+    if (urlSearch !== debouncedSearch) {
+      updateProxyQuery({search: debouncedSearch}, true);
+    }
+  }, [debouncedSearch, search]);
 
   const query = useMemo(() => {
     const p = new URLSearchParams();
@@ -70,6 +98,10 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
     const qs = p.toString();
     return "/admin/proxies" + (qs ? "?" + qs : "");
   }, [debouncedSearch, status, protocol]);
+
+  useEffect(() => {
+    setSelected([]);
+  }, [query]);
 
   const proxyNameByID = useMemo(() => new Map(rows.map(r => [r.id, r.name])), [rows]);
 
@@ -97,7 +129,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
       render: row => {
         if (row.fallback_mode === "direct") return <RouteChain nodes={[row.name, "直连"]} />;
         if (row.fallback_mode === "proxy" && row.backup_proxy_id) {
-          return <RouteChain nodes={[row.name, proxyNameByID.get(row.backup_proxy_id) ?? `#${row.backup_proxy_id}`]} />;
+          return <RouteChain nodes={[row.name, proxyNameByID.get(row.backup_proxy_id) ?? "备用代理"]} />;
         }
         return <span className="muted">不回退</span>;
       },
@@ -168,6 +200,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
   }
 
   const index = inspect ? rows.findIndex(row => row.id === inspect) : -1;
+  const activeRow = index >= 0 ? rows[index] : undefined;
 
   return (
     <>
@@ -177,15 +210,23 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         inspector={
           <Inspector
             open={!!inspect}
-            title={rows[index]?.name ?? "代理节点"}
-            subtitle={inspect ? `代理节点 · #${inspect}` : undefined}
-            onClose={() => setInspect(undefined)}
-            onPrev={index > 0 ? () => setInspect(rows[index - 1].id) : undefined}
-            onNext={index >= 0 && index < rows.length - 1 ? () => setInspect(rows[index + 1].id) : undefined}
+            title={activeRow?.name ?? "代理节点"}
+            subtitle={activeRow ? `${activeRow.protocol}://${activeRow.host}:${activeRow.port}` : undefined}
+            onClose={() => updateProxyQuery({inspect: undefined}, false)}
+            onPrev={index > 0 ? () => updateProxyQuery({inspect: rows[index - 1].id}, true) : undefined}
+            onNext={index >= 0 && index < rows.length - 1 ? () => updateProxyQuery({inspect: rows[index + 1].id}, true) : undefined}
           >
             {inspect && (
-              <ProxyInspector key={`prx-${inspect}`} id={inspect} revision={revision} onChanged={refresh}
-                onDeleted={() => { setInspect(undefined); refresh(); }} />
+              <ProxyInspector
+                key={`prx-${inspect}`}
+                id={inspect}
+                revision={revision}
+                onChanged={refresh}
+                onDeleted={() => {
+                  updateProxyQuery({inspect: undefined}, true);
+                  refresh();
+                }}
+              />
             )}
           </Inspector>
         }
@@ -193,14 +234,14 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         <FilterBar sticky>
           <div className="obs-filter-row">
             <SearchInput value={search} onChange={setSearch} placeholder="搜索名称或地址" ariaLabel="搜索代理" />
-            <Select aria-label="按协议筛选" value={protocol} onChange={e => setProtocol(e.target.value)}>
+            <Select aria-label="按协议筛选" value={protocol} onChange={e => updateProxyQuery({protocol: e.target.value})}>
               <option value="">全部协议</option>
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
               <option value="socks5">SOCKS5</option>
               <option value="socks5h">SOCKS5H</option>
             </Select>
-            <QuickPills label="状态筛选" value={status} options={statusPills} onChange={setStatus} />
+            <QuickPills label="状态筛选" value={status} options={statusPills} onChange={next => updateProxyQuery({status: next})} />
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新代理" onClick={refresh} />
               <Menu trigger={<Button variant="outline" busy={action.busy}><FileUp aria-hidden />导入 / 导出</Button>}>
@@ -254,7 +295,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
             pinActions
             revision={revision}
             activeRowID={inspect}
-            onRowClick={row => setInspect(row.id)}
+            onRowClick={row => updateProxyQuery({inspect: row.id}, false)}
             selection={{selected, onChange: setSelected}}
             onItemsLoaded={setRows}
             empty={<EmptyState title="还没有代理" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>} />}
@@ -262,17 +303,26 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         </div>
       </WorkspaceStage>
 
-      <CreateProxyDialog
-        open={createOpen}
-        revision={revision}
-        onClose={() => setCreateOpen(false)}
-        onCreated={px => { setCreateOpen(false); refresh(); setInspect(px.id); }}
-      />
-      <ImportProxiesDialog
-        open={importOpen}
-        onClose={() => setImportOpen(false)}
-        onImported={msg => { setImportOpen(false); toast(msg); refresh(); }}
-      />
+      {createOpen && (
+        <CreateProxyDialog
+          open
+          revision={revision}
+          onClose={() => setCreateOpen(false)}
+          onCreated={px => {
+            setCreateOpen(false);
+            toast(`已添加代理「${px.name}」`);
+            refresh();
+            updateProxyQuery({inspect: px.id}, false);
+          }}
+        />
+      )}
+      {importOpen && (
+        <ImportProxiesDialog
+          open
+          onClose={() => setImportOpen(false)}
+          onImported={msg => { setImportOpen(false); toast(msg); refresh(); }}
+        />
+      )}
       {pasteOpen && <PasteProxiesDialog onClose={() => setPasteOpen(false)} onImported={message => { setPasteOpen(false); toast(message); refresh(); }} />}
       <ConfirmDialog
         open={confirmDelete}
@@ -281,9 +331,10 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         confirm="删除"
         busy={batchAction.busy}
         error={batchAction.error}
-        onClose={() => setConfirmDelete(false)}
+        onClose={() => { batchAction.clearError(); setConfirmDelete(false); }}
         onConfirm={() => void batchAction.run(async () => {
-          await api("/admin/proxies/batch-delete", z.object({deleted_ids: z.array(z.number()), skipped: z.array(z.any())}), "POST", {ids: selected});
+          const res = await api("/admin/proxies/batch-delete", z.object({deleted_ids: z.array(z.number()), skipped: z.array(z.any())}), "POST", {ids: selected});
+          toast(res.skipped.length ? `已删除 ${res.deleted_ids.length} 个代理，跳过 ${res.skipped.length} 个` : `已删除 ${res.deleted_ids.length} 个代理`);
           setSelected([]);
           setConfirmDelete(false);
           refresh();

@@ -10,14 +10,15 @@ import {
   ErrorLine,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   Input,
+  InsetGroup,
   InsetRow,
   MultiGroupSelect,
   PasswordInput,
   ProxySelect,
+  SaveBar,
   Switch,
   Textarea,
 } from "@/ui";
@@ -79,22 +80,31 @@ export function AccountConfigForm({
   const [name, setName] = useState(acc.name);
   const [consoleURL, setConsoleURL] = useState(acc.console_url ?? "");
   const [notes, setNotes] = useState(acc.notes);
-  const [proxyID, setProxyID] = useState(acc.proxy_id ? String(acc.proxy_id) : "");
+  const initialProxyID = acc.proxy_id ? String(acc.proxy_id) : "";
+  const initialConsoleURL = acc.console_url ?? "";
+  const initialBaseURL = acc.base_url ?? "";
+  const initialOrg = acc.organization ?? "";
+  const initialProject = acc.project ?? "";
+  const initialRegion = acc.region ?? "";
+  const initialAccessKeyID = acc.access_key_id ?? "";
+  const initialGcpProjectID = acc.project_id ?? "";
+  const initialGcpLocation = acc.location ?? "";
+  const [proxyID, setProxyID] = useState(initialProxyID);
   const [groupIDs, setGroupIDs] = useState<number[]>(acc.group_ids);
   const [concurrency, setConcurrency] = useState(String(acc.concurrency));
   const [priority, setPriority] = useState(String(acc.priority));
   const [multiplier, setMultiplier] = useState(String(acc.rate_multiplier));
   const [enabled, setEnabled] = useState(acc.status === "active");
   const [newApiKey, setNewApiKey] = useState("");
-  const [baseURL, setBaseURL] = useState(acc.base_url ?? "");
-  const [org, setOrg] = useState(acc.organization ?? "");
-  const [project, setProject] = useState(acc.project ?? "");
-  const [region, setRegion] = useState(acc.region ?? "");
-  const [accessKeyID, setAccessKeyID] = useState(acc.access_key_id ?? "");
+  const [baseURL, setBaseURL] = useState(initialBaseURL);
+  const [org, setOrg] = useState(initialOrg);
+  const [project, setProject] = useState(initialProject);
+  const [region, setRegion] = useState(initialRegion);
+  const [accessKeyID, setAccessKeyID] = useState(initialAccessKeyID);
   const [secretAccessKey, setSecretAccessKey] = useState("");
   const [sessionToken, setSessionToken] = useState("");
-  const [gcpProjectID, setGcpProjectID] = useState(acc.project_id ?? "");
-  const [gcpLocation, setGcpLocation] = useState(acc.location ?? "");
+  const [gcpProjectID, setGcpProjectID] = useState(initialGcpProjectID);
+  const [gcpLocation, setGcpLocation] = useState(initialGcpLocation);
   const [saJSON, setSaJSON] = useState("");
   const [customHeadersText, setCustomHeadersText] = useState(
     Object.keys(acc.custom_headers ?? {}).map(k => `${k} = `).join("\n"),
@@ -104,6 +114,57 @@ export function AccountConfigForm({
   const mappingText = Object.entries(acc.model_mapping ?? {}).map(([from, to]) => from + " = " + to).join("\n");
   const [mixedRiskMsg, setMixedRiskMsg] = useState<string>();
   const [fieldErrors, setFieldErrors] = useState<ConfigFieldErrors>({});
+
+  const isDirty =
+    name !== acc.name ||
+    consoleURL !== initialConsoleURL ||
+    notes !== acc.notes ||
+    proxyID !== initialProxyID ||
+    JSON.stringify(groupIDs) !== JSON.stringify(acc.group_ids) ||
+    concurrency !== String(acc.concurrency) ||
+    priority !== String(acc.priority) ||
+    multiplier !== String(acc.rate_multiplier) ||
+    enabled !== (acc.status === "active") ||
+    newApiKey !== "" ||
+    baseURL !== initialBaseURL ||
+    org !== initialOrg ||
+    project !== initialProject ||
+    region !== initialRegion ||
+    accessKeyID !== initialAccessKeyID ||
+    secretAccessKey !== "" ||
+    sessionToken !== "" ||
+    gcpProjectID !== initialGcpProjectID ||
+    gcpLocation !== initialGcpLocation ||
+    saJSON !== "" ||
+    customHeadersText !== initialHeadersText ||
+    mapping !== mappingText;
+
+  function resetForm() {
+    setName(acc.name);
+    setConsoleURL(initialConsoleURL);
+    setNotes(acc.notes);
+    setProxyID(initialProxyID);
+    setGroupIDs(acc.group_ids);
+    setConcurrency(String(acc.concurrency));
+    setPriority(String(acc.priority));
+    setMultiplier(String(acc.rate_multiplier));
+    setEnabled(acc.status === "active");
+    setNewApiKey("");
+    setBaseURL(initialBaseURL);
+    setOrg(initialOrg);
+    setProject(initialProject);
+    setRegion(initialRegion);
+    setAccessKeyID(initialAccessKeyID);
+    setSecretAccessKey("");
+    setSessionToken("");
+    setGcpProjectID(initialGcpProjectID);
+    setGcpLocation(initialGcpLocation);
+    setSaJSON("");
+    setCustomHeadersText(initialHeadersText);
+    setMapping(mappingText);
+    setFieldErrors({});
+    save.clearError();
+  }
 
   function clearFieldError(key: keyof ConfigFieldErrors) {
     setFieldErrors(prev => (prev[key] ? {...prev, [key]: undefined} : prev));
@@ -201,9 +262,9 @@ export function AccountConfigForm({
       status: enabled ? "active" : "inactive",
       ...(proxyID ? {proxy_id: Number(proxyID)} : {clear_proxy: true}),
       group_ids: groupIDs,
-      concurrency: Number(concurrency || 0),
-      priority: Number(priority || 0),
-      rate_multiplier: Number(multiplier || 1),
+      concurrency: concurrency.trim() === "" ? 0 : Number(concurrency),
+      priority: priority.trim() === "" ? 0 : Number(priority),
+      rate_multiplier: multiplier.trim() === "" ? 1 : Number(multiplier),
       ...(consoleURL.trim() !== (acc.console_url ?? "") ? {console_url: consoleURL.trim()} : {}),
       ...(Object.keys(credentials).length ? {credentials} : {}),
       ...(confirmMixedRisk ? {confirm_mixed_channel_risk: true} : {}),
@@ -351,11 +412,19 @@ export function AccountConfigForm({
           </CollapsibleSection>
         </FormSection>
 
-        <ErrorLine value={save.error} />
-        <FormActions>
-          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除账号</Button>
-          <Button type="submit" size="sm" busy={save.busy}>保存账号配置</Button>
-        </FormActions>
+        <InsetGroup title="危险操作">
+          <InsetRow label="删除该上游账号" hint="删除后无法恢复，请确认该账号已无在线依赖">
+            <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除账号</Button>
+          </InsetRow>
+        </InsetGroup>
+
+        <SaveBar
+          dirty={isDirty}
+          busy={save.busy}
+          error={save.error}
+          submitLabel="保存账号配置"
+          onReset={resetForm}
+        />
       </Form>
       <ConfirmDialog
         open={!!mixedRiskMsg}

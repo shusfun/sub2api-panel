@@ -42,7 +42,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
       render: row => (
         <RowActions>
           <Button size="xs" variant="outline" onClick={() => setEditing(row)}>编辑</Button>
-          <Button size="xs" variant="destructive" onClick={() => setDeleting(row)}>删除</Button>
+          <Button size="xs" variant="destructive" onClick={() => { del.clearError(); setDeleting(row); }}>删除</Button>
         </RowActions>
       ),
     },
@@ -90,7 +90,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
         critical
         busy={del.busy}
         error={del.error}
-        onClose={() => setDeleting(undefined)}
+        onClose={() => { del.clearError(); setDeleting(undefined); }}
         onConfirm={() => void del.run(async () => {
           if (!deleting) return;
           await api(`/admin/tls-fingerprint-profiles/${deleting.id}`, empty, "DELETE");
@@ -135,13 +135,18 @@ function ProfileDialog({profile, onClose, onSaved}: {profile?: Profile; onClose:
       </>
     }>
       <Form id={formID} busy={op.busy} onSubmit={() => void op.run(async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请填写档案名称");
+        if (trimmedName.length > 100) throw new Error("档案名称不能超过 100 个字符");
+        if (description.trim().length > 500) throw new Error("说明不能超过 500 个字符");
+        if (alpn.length > 10) throw new Error("ALPN 协议最多添加 10 项");
         const parsed = {} as Record<NumberKey, number[]>;
         for (const [key, label] of numberFields) {
           parsed[key] = parseNumbers(lists[key]);
           if (!validNumbers(parsed[key], 0, 65535)) throw new Error(`${label} 需为 0-65535 的整数，用逗号分隔`);
         }
         const body = {
-          name: name.trim(),
+          name: trimmedName,
           description: description.trim() || null,
           enable_grease: grease,
           alpn_protocols: alpn,

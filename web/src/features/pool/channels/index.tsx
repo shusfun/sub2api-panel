@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useState} from "react";
 import {z} from "zod";
 import {Plus} from "lucide-react";
 import {api} from "@/lib/http";
@@ -8,24 +8,60 @@ import {useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, EmptyState, EntityLink, FilterBar, InlineStack, Inspector, RefreshButton,
-  RemoteTable, SearchInput, Status, WorkspaceStage, type Column,
+  RemoteTable, SearchInput, Status, WorkspaceStage, toast, type Column,
 } from "@/ui";
 import {groupBriefSchema, type ChannelRow} from "@/features/pool/shared";
 import {ChannelInspector} from "./channel-inspector";
 import {CreateChannelDialog} from "./channel-dialogs";
 
+function billingSourceLabel(source: string) {
+  if (source === "upstream") return "上游模型";
+  if (source === "response_model") return "响应模型";
+  if (source === "requested") return "请求模型";
+  return enumLabel(source);
+}
+
+function parsePositiveID(raw: string | null): number | undefined {
+  const id = Number(raw ?? 0);
+  return Number.isSafeInteger(id) && id > 0 ? id : undefined;
+}
+
 export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => initial.get("search") ?? "");
   const [revision, revise] = useState(0);
-  const [inspectID, setInspectID] = useState<number | undefined>(() => {
-    const id = Number(initial.get("inspect") ?? 0);
-    return id > 0 ? id : undefined;
-  });
+  const [rows, setRows] = useState<ChannelRow[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
 
+  const inspectID = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
+
+  useEffect(() => {
+    const params = new URLSearchParams(queryString);
+    setSearch(params.get("search") ?? "");
+  }, [queryString]);
+
+  function updateChannelQuery(update: Record<string, string | number | undefined>, replace = true) {
+    const current = Object.fromEntries(new URLSearchParams(location.search));
+    const next: Record<string, string> = {};
+    for (const [k, v] of Object.entries(current)) {
+      if (v) next[k] = v;
+    }
+    for (const [k, v] of Object.entries(update)) {
+      if (v === undefined || String(v) === "") delete next[k];
+      else next[k] = String(v);
+    }
+    navigateTo("channels", next, replace);
+  }
+
+  useEffect(() => {
+    if (search.trim() !== debouncedSearch) return;
+    const urlSearch = new URLSearchParams(location.search).get("search") ?? "";
+    if (urlSearch !== debouncedSearch) {
+      updateChannelQuery({search: debouncedSearch}, true);
+    }
+  }, [debouncedSearch, search]);
 
   const allGroups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "group-names", true, revision);
 
@@ -49,7 +85,7 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
         <InlineStack density="compact" wrap>
           {row.group_ids.length ? row.group_ids.map(gid => {
             const g = allGroups?.value?.find(item => item.id === gid);
-            return <EntityLink key={gid} kind="group" id={gid} label={g?.name ?? `#${gid}`} onClick={() => navigateTo("groups", {inspect: gid})} />;
+            return <EntityLink key={gid} kind="group" id={gid} label={g?.name ?? "分组"} onClick={() => navigateTo("groups", {inspect: gid})} />;
           }) : <span className="muted">全部分组</span>}
         </InlineStack>
       ),
@@ -58,19 +94,13 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
     {
       id: "source",
       title: "计费模型",
-      render: row => {
-        const label = row.billing_model_source === "upstream"
-          ? "上游模型"
-          : row.billing_model_source === "response_model"
-            ? "响应模型"
-            : row.billing_model_source === "requested"
-              ? "请求模型"
-              : enumLabel(row.billing_model_source);
-        return <Badge variant="tag">{label}</Badge>;
-      },
+      render: row => <Badge variant="tag">{billingSourceLabel(row.billing_model_source)}</Badge>,
     },
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
   ];
+
+  const index = inspectID ? rows.findIndex(row => row.id === inspectID) : -1;
+  const activeRow = index >= 0 ? rows[index] : undefined;
 
   return (
     <>
@@ -80,13 +110,23 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
         inspector={
           <Inspector
             open={!!inspectID}
-            title="调价模板"
-            subtitle={inspectID ? `调价模板 · #${inspectID}` : undefined}
-            onClose={() => setInspectID(undefined)}
+            title={activeRow?.name ?? "调价模板"}
+            subtitle={activeRow ? `按${billingSourceLabel(activeRow.billing_model_source)}计费 · ${activeRow.model_pricing.length} 组价目` : undefined}
+            onClose={() => updateChannelQuery({inspect: undefined}, false)}
+            onPrev={index > 0 ? () => updateChannelQuery({inspect: rows[index - 1].id}, true) : undefined}
+            onNext={index >= 0 && index < rows.length - 1 ? () => updateChannelQuery({inspect: rows[index + 1].id}, true) : undefined}
           >
             {inspectID && (
-              <ChannelInspector key={`chn-${inspectID}`} id={inspectID} revision={revision} onChanged={refresh}
-                onDeleted={() => { setInspectID(undefined); refresh(); }} />
+              <ChannelInspector
+                key={`chn-${inspectID}`}
+                id={inspectID}
+                revision={revision}
+                onChanged={refresh}
+                onDeleted={() => {
+                  updateChannelQuery({inspect: undefined}, true);
+                  refresh();
+                }}
+              />
             )}
           </Inspector>
         }
@@ -111,7 +151,8 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
             label="调价模板"
             revision={revision}
             activeRowID={inspectID}
-            onRowClick={row => setInspectID(row.id)}
+            onRowClick={row => updateChannelQuery({inspect: row.id}, false)}
+            onItemsLoaded={setRows}
             empty={
               <EmptyState
                 title="没有调价模板"
@@ -123,12 +164,19 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
         </div>
       </WorkspaceStage>
 
-      <CreateChannelDialog
-        open={createOpen}
-        revision={revision}
-        onClose={() => setCreateOpen(false)}
-        onCreated={ch => { setCreateOpen(false); refresh(); setInspectID(ch.id); }}
-      />
+      {createOpen && (
+        <CreateChannelDialog
+          open
+          revision={revision}
+          onClose={() => setCreateOpen(false)}
+          onCreated={ch => {
+            setCreateOpen(false);
+            toast(`已创建调价模板「${ch.name}」`);
+            refresh();
+            updateChannelQuery({inspect: ch.id}, false);
+          }}
+        />
+      )}
     </>
   );
 }

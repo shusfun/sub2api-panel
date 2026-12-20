@@ -22,8 +22,11 @@ export function CreateChannelDialog({open, revision, onClose, onCreated}: {open:
         onSubmit={e => {
           const fd = new FormData(e.currentTarget);
           void op.run(async () => {
+            const name = String(fd.get("name") ?? "").trim();
+            if (!name) throw new Error("请填写模板名称");
+            if (name.length > 100) throw new Error("模板名称不能超过 100 个字符");
             const created = await api("/admin/channels", channelRowSchema, "POST", {
-              name: String(fd.get("name") ?? "").trim(),
+              name,
               description: String(fd.get("description") ?? "").trim(),
               billing_model_source: String(fd.get("billing_model_source") ?? "requested"),
               group_ids: groupIDs,

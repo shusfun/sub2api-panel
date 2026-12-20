@@ -53,6 +53,19 @@ try {
       },
     },
   );
+  execFileSync(
+    "go",
+    ["test", "-run", "^TestUserProxyContractFixtures$", "./internal/standalone/userproxy"],
+    {
+      cwd: repoDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        GOMEMLIMIT: "8GiB",
+        CONTRACT_OUT_DIR: fixturesDir,
+      },
+    },
+  );
 
   // Transpile the fleet and system schema graphs into ESM modules under tmpdir.
   const {mkdirSync, readdirSync} = await import("node:fs");
@@ -74,6 +87,7 @@ try {
     "users",
     "affiliates",
     "observe",
+    "user",
   ];
   const mods = {};
   for (const name of schemaNames) {
@@ -156,6 +170,25 @@ try {
     ["admin_payment_config.json", mods["billing"].paymentConfigSchema],
     ["admin_payment_plans.json", mods["billing"].paymentPlanSchema.array()],
     ["admin_payment_providers.json", mods["billing"].paymentProviderInstanceSchema.array()],
+    ["up_profile.json", mods["user"].userProfileSchema],
+    ["up_message.json", mods["user"].userMessageSchema],
+    ["up_keys.json", mods["user"].userKeyPageSchema],
+    ["up_key_detail.json", mods["user"].userKeySchema],
+    ["up_key_created.json", mods["user"].userKeyCreatedSchema],
+    ["up_usage.json", mods["user"].userUsagePageSchema],
+    ["up_usage_stats.json", mods["user"].userUsageStatsSchema],
+    ["up_usage_trend.json", mods["user"].userUsageTrendSchema],
+    ["up_redeem.json", mods["user"].userRedeemCodeSchema],
+    ["up_redeem_history.json", mods["user"].userRedeemHistorySchema],
+    ["up_subscriptions.json", mods["user"].userSubscriptionsListSchema],
+    ["up_subscription_progress.json", mods["user"].userSubscriptionProgressListSchema],
+    ["up_groups.json", mods["user"].userGroupsListSchema],
+    ["up_announcements.json", mods["user"].userAnnouncementsListSchema],
+    ["up_totp_status.json", mods["user"].userTOTPStatusSchema],
+    ["up_totp_setup.json", mods["user"].userTOTPSetupSchema],
+    ["up_totp_success.json", mods["user"].userSuccessSchema],
+    ["up_channels.json", mods["user"].userChannelsListSchema],
+    ["up_models.json", mods["user"].userModelPlazaSchema],
   ];
   for (const file of readdirSync(fixturesDir)) {
     if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {
@@ -443,6 +476,42 @@ try {
     ["standalone_session_unauthenticated with user_id", mods["auth"].sessionProbeSchema, {...standaloneUnauth, user_id: "101"}],
   ];
   for (const [label, schema, sample] of modeRejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
+    }
+    negativeCases++;
+  }
+
+  // Strict rejection checks for standalone /api/user/* schemas.
+  const userProfile = JSON.parse(readFileSync(join(fixturesDir, "up_profile.json"), "utf8"));
+  const userKeys = JSON.parse(readFileSync(join(fixturesDir, "up_keys.json"), "utf8"));
+  const userKeyDetail = JSON.parse(readFileSync(join(fixturesDir, "up_key_detail.json"), "utf8"));
+  const userKeyCreated = JSON.parse(readFileSync(join(fixturesDir, "up_key_created.json"), "utf8"));
+  const userUsage = JSON.parse(readFileSync(join(fixturesDir, "up_usage.json"), "utf8"));
+  const userUsageStats = JSON.parse(readFileSync(join(fixturesDir, "up_usage_stats.json"), "utf8"));
+  const userRedeem = JSON.parse(readFileSync(join(fixturesDir, "up_redeem.json"), "utf8"));
+  const userGroups = JSON.parse(readFileSync(join(fixturesDir, "up_groups.json"), "utf8"));
+  const userChannels = JSON.parse(readFileSync(join(fixturesDir, "up_channels.json"), "utf8"));
+  const userModels = JSON.parse(readFileSync(join(fixturesDir, "up_models.json"), "utf8"));
+
+  const userRejectChecks = [
+    ["user_profile unknown field", mods["user"].userProfileSchema, {...userProfile, password_hash: "leak"}],
+    ["user_profile numeric id", mods["user"].userProfileSchema, {...userProfile, id: 42}],
+    ["user_profile numeric allowed_groups", mods["user"].userProfileSchema, {...userProfile, allowed_groups: [1]}],
+    ["user_keys plaintext key leak", mods["user"].userKeySchema, {...userKeys.items[0], key: "sk-plaintext"}],
+    ["user_key_detail plaintext key leak", mods["user"].userKeySchema, {...userKeyDetail, key: "sk-plaintext"}],
+    ["user_key_detail numeric id", mods["user"].userKeySchema, {...userKeyDetail, id: 101}],
+    ["user_key_created empty key", mods["user"].userKeyCreatedSchema, {...userKeyCreated, key: ""}],
+    ["user_usage leaked account_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], account_id: "777"}],
+    ["user_usage leaked upstream_endpoint", mods["user"].userUsageLogSchema, {...userUsage.items[0], upstream_endpoint: "https://x"}],
+    ["user_usage numeric id", mods["user"].userUsageLogSchema, {...userUsage.items[0], id: 9001}],
+    ["user_usage_stats leaked total_account_cost", mods["user"].userUsageStatsSchema, {...userUsageStats, total_account_cost: 0.5}],
+    ["user_redeem plaintext code leak", mods["user"].userRedeemCodeSchema, {...userRedeem, code: "RDM-PLAINTEXT"}],
+    ["user_groups unknown field", mods["user"].userGroupSchema, {...userGroups.items[0], internal: true}],
+    ["user_channels leaked channel id", mods["user"].userChannelSchema, {...userChannels.items[0], id: "99"}],
+    ["user_models numeric group id", mods["user"].userModelPlazaGroupSchema, {...userModels.groups[0], id: 2}],
+  ];
+  for (const [label, schema, sample] of userRejectChecks) {
     if (schema.safeParse(sample).success) {
       failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
     }

@@ -19,6 +19,7 @@ import (
 	"sub2api-panel/internal/server/pool"
 	"sub2api-panel/internal/server/system"
 	"sub2api-panel/internal/server/users"
+	"sub2api-panel/internal/standalone/userproxy"
 )
 
 func WireHubs(s *core.Server) {
@@ -95,6 +96,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 			Presence:        hubAdapter,
 			LatestReleaseFn: latestReleaseFn,
 		})
+		userproxy.Register(mux, userproxy.Deps{Enabled: s.IsStandalone(), Origin: s.Origin, Sessions: s.StandaloneSessions, Official: s.OfficialClient})
 	}
 	auth.RegisterRoutes(mux, s)
 	pool.RegisterRoutes(mux, s)

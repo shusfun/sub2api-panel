@@ -7,7 +7,6 @@ import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
 import {canOperatorAny, canOperatorAt, empty, type Config, type SessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
-import {fleetReleasesResponseSchema} from "@/schemas/fleet-upgrade";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {FleetCommandPalette} from "./fleet-palette";
 import {
@@ -138,21 +137,10 @@ export function Workspace({
     "fleet-sites-all",
     true,
   );
-  const releasesRes = useResource(
-    () => api("/fleet/upgrades/releases", fleetReleasesResponseSchema),
-    "fleet-upgrades-releases",
-    true,
-  );
 
   const allSites = sitesRes?.value?.items ?? [];
   const attentionCount = useMemo(() => allSites.filter(s => s.health !== "ok").length, [allSites]);
-  const upgradableCount = useMemo(() => {
-    if (allSites.length) return allSites.filter(s => s.upgrade_available).length;
-    const dist = releasesRes?.value?.distribution ?? [];
-    const latest = releasesRes?.value?.latest;
-    if (!latest) return 0;
-    return dist.filter(d => d.version !== latest).reduce((sum, d) => sum + d.count, 0);
-  }, [allSites, releasesRes?.value]);
+  const upgradableCount = useMemo(() => allSites.filter(s => s.upgrade_available).length, [allSites]);
 
   const scopeSites = useMemo<ScopeSiteOption[]>(() => (
     allSites.map(s => ({

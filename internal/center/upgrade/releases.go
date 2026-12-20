@@ -2,8 +2,11 @@ package upgrade
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"sub2api-panel/internal/gate/collect/compat"
@@ -11,8 +14,22 @@ import (
 	"sub2api-panel/internal/platform"
 )
 
-// DefaultRepo is the official upstream Sub2API GitHub repository.
-const DefaultRepo = "Wei-Shaw/sub2api"
+const (
+	// DefaultRepo is the official upstream Sub2API GitHub repository.
+	DefaultRepo = "Wei-Shaw/sub2api"
+
+	// RemoteStatusOK indicates upstream release metadata is available.
+	RemoteStatusOK = "ok"
+	// RemoteStatusUnavailable indicates upstream release metadata could not be fetched.
+	RemoteStatusUnavailable = "unavailable"
+
+	defaultReleasePositiveTTL = 10 * time.Minute
+	defaultReleaseNegativeTTL = 1 * time.Minute
+	defaultReleaseMaxBackoff  = 15 * time.Minute
+	maxReleaseCacheEntries    = 32
+	maxReleaseBackoffShift    = 10
+	defaultReleasesPerPage    = 20
+)
 
 // ReleaseSource abstracts GitHub Release queries (backed by internal/ghrelease in production).
 type ReleaseSource interface {
@@ -37,24 +54,196 @@ type DistributionItemView struct {
 
 // ReleasesView is returned by GET /api/fleet/upgrades/releases.
 type ReleasesView struct {
-	Latest       string                 `json:"latest"`
+	Latest       *string                `json:"latest"`
+	RemoteStatus string                 `json:"remote_status"`
 	Releases     []ReleaseItemView      `json:"releases"`
 	Distribution []DistributionItemView `json:"distribution"`
 }
 
-// ListReleases queries official GitHub Releases, flags Gate adapter compatibility,
-// and aggregates the current fleet version distribution.
-func (s *Service) ListReleases(ctx context.Context, op platform.OperatorPrincipal) (*ReleasesView, error) {
-	if !platform.CanAny(op, platform.ActionSiteRead) && !platform.CanAny(op, platform.ActionUpgradeExecute) {
-		return nil, platform.Fail(403, "not_allowed")
+type releaseSnapshot struct {
+	latest string
+	items  []ReleaseItemView
+	ok     bool
+}
+
+type releaseCacheEntry struct {
+	snap      releaseSnapshot
+	failures  int
+	storedAt  time.Time
+	expiresAt time.Time
+}
+
+type releaseInflight struct {
+	done chan struct{}
+	snap releaseSnapshot
+}
+
+type releaseCache struct {
+	mu       sync.Mutex
+	posTTL   time.Duration
+	negTTL   time.Duration
+	maxBack  time.Duration
+	nowFn    func() time.Time
+	entries  map[string]releaseCacheEntry
+	inflight map[string]*releaseInflight
+}
+
+func newReleaseCache(posTTL, negTTL, maxBack time.Duration, nowFn func() time.Time) *releaseCache {
+	if posTTL <= 0 {
+		posTTL = defaultReleasePositiveTTL
 	}
-	if s.releases == nil {
-		return nil, platform.Fail(503, "service_unavailable")
+	if negTTL <= 0 {
+		negTTL = defaultReleaseNegativeTTL
 	}
-	raw, err := s.releases.List(ctx, s.repo, 20)
+	if maxBack < negTTL {
+		maxBack = defaultReleaseMaxBackoff
+		if maxBack < negTTL {
+			maxBack = negTTL
+		}
+	}
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	return &releaseCache{
+		posTTL:   posTTL,
+		negTTL:   negTTL,
+		maxBack:  maxBack,
+		nowFn:    nowFn,
+		entries:  make(map[string]releaseCacheEntry),
+		inflight: make(map[string]*releaseInflight),
+	}
+}
+
+func (c *releaseCache) backoffDuration(failures int) time.Duration {
+	if failures <= 1 {
+		return c.negTTL
+	}
+	shift := failures - 1
+	if shift > maxReleaseBackoffShift {
+		shift = maxReleaseBackoffShift
+	}
+	d := c.negTTL << shift
+	if d <= 0 || d > c.maxBack {
+		return c.maxBack
+	}
+	return d
+}
+
+func (c *releaseCache) evictLocked(now time.Time) {
+	if len(c.entries) < maxReleaseCacheEntries {
+		return
+	}
+	for k, e := range c.entries {
+		if !now.Before(e.expiresAt) {
+			delete(c.entries, k)
+		}
+	}
+	for len(c.entries) >= maxReleaseCacheEntries {
+		var oldestKey string
+		var oldestAt time.Time
+		first := true
+		for k, e := range c.entries {
+			if first || e.storedAt.Before(oldestAt) {
+				oldestKey = k
+				oldestAt = e.storedAt
+				first = false
+			}
+		}
+		if first {
+			break
+		}
+		delete(c.entries, oldestKey)
+	}
+}
+
+func cloneSnapshot(s releaseSnapshot) releaseSnapshot {
+	if len(s.items) == 0 {
+		return releaseSnapshot{latest: s.latest, items: []ReleaseItemView{}, ok: s.ok}
+	}
+	cp := make([]ReleaseItemView, len(s.items))
+	copy(cp, s.items)
+	return releaseSnapshot{latest: s.latest, items: cp, ok: s.ok}
+}
+
+func (c *releaseCache) get(ctx context.Context, src ReleaseSource, repo string, perPage int) releaseSnapshot {
+	if src == nil {
+		return releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+	}
+	key := fmt.Sprintf("%s|%d", repo, perPage)
+	now := c.nowFn()
+
+	c.mu.Lock()
+	if entry, exists := c.entries[key]; exists && now.Before(entry.expiresAt) {
+		snap := cloneSnapshot(entry.snap)
+		c.mu.Unlock()
+		return snap
+	}
+	if call, waiting := c.inflight[key]; waiting {
+		c.mu.Unlock()
+		select {
+		case <-call.done:
+			return cloneSnapshot(call.snap)
+		case <-ctx.Done():
+			return releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+		}
+	}
+	prevFailures := 0
+	if entry, exists := c.entries[key]; exists {
+		prevFailures = entry.failures
+	}
+	call := &releaseInflight{done: make(chan struct{})}
+	c.inflight[key] = call
+	c.mu.Unlock()
+
+	defer func() {
+		c.mu.Lock()
+		delete(c.inflight, key)
+		c.mu.Unlock()
+		close(call.done)
+	}()
+
+	raw, err := src.List(ctx, repo, perPage)
+	finishedAt := c.nowFn()
 	if err != nil {
-		return nil, platform.Fail(502, "upstream_unavailable")
+		snap := releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+		call.snap = snap
+		// Do not poison the negative cache when a caller simply disconnected.
+		if errors.Is(err, context.Canceled) && errors.Is(ctx.Err(), context.Canceled) {
+			return cloneSnapshot(snap)
+		}
+		failures := prevFailures + 1
+		if failures > maxReleaseBackoffShift+1 {
+			failures = maxReleaseBackoffShift + 1
+		}
+		c.mu.Lock()
+		c.evictLocked(finishedAt)
+		c.entries[key] = releaseCacheEntry{
+			snap:      snap,
+			failures:  failures,
+			storedAt:  finishedAt,
+			expiresAt: finishedAt.Add(c.backoffDuration(failures)),
+		}
+		c.mu.Unlock()
+		return cloneSnapshot(snap)
 	}
+
+	items, latest := buildReleaseItems(raw)
+	snap := releaseSnapshot{latest: latest, items: items, ok: true}
+	call.snap = snap
+
+	c.mu.Lock()
+	c.evictLocked(finishedAt)
+	c.entries[key] = releaseCacheEntry{
+		snap:      cloneSnapshot(snap),
+		failures:  0,
+		storedAt:  finishedAt,
+		expiresAt: finishedAt.Add(c.posTTL),
+	}
+	c.mu.Unlock()
+	return cloneSnapshot(snap)
+}
+
+func buildReleaseItems(raw []ghrelease.Release) ([]ReleaseItemView, string) {
 	items := make([]ReleaseItemView, 0, len(raw))
 	latest := ""
 	for _, rel := range raw {
@@ -75,11 +264,10 @@ func (s *Service) ListReleases(ctx context.Context, op platform.OperatorPrincipa
 			latest = ver
 		}
 	}
+	return items, latest
+}
 
-	versions, err := s.store.ListAllSiteVersions(ctx)
-	if err != nil {
-		return nil, err
-	}
+func buildVersionDistribution(versions []string) []DistributionItemView {
 	counts := map[string]int{}
 	for _, v := range versions {
 		nv := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(v), "v"), "V")
@@ -107,9 +295,45 @@ func (s *Service) ListReleases(ctx context.Context, op platform.OperatorPrincipa
 		}
 		return strings.Compare(a.Version, b.Version)
 	})
+	return dist
+}
+
+// ListReleases aggregates the current fleet version distribution from the center DB
+// and augments it with cached official GitHub Releases metadata. When upstream is
+// unavailable, local distribution is still returned with remote_status="unavailable".
+func (s *Service) ListReleases(ctx context.Context, op platform.OperatorPrincipal) (*ReleasesView, error) {
+	if !platform.CanAny(op, platform.ActionSiteRead) && !platform.CanAny(op, platform.ActionUpgradeExecute) {
+		return nil, platform.Fail(403, "not_allowed")
+	}
+
+	versions, err := s.store.ListAllSiteVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	dist := buildVersionDistribution(versions)
+
+	cache := s.releaseCache
+	if cache == nil {
+		cache = newReleaseCache(0, 0, 0, s.nowFn)
+	}
+	snap := cache.get(ctx, s.releases, s.repo, defaultReleasesPerPage)
+	if !snap.ok {
+		return &ReleasesView{
+			Latest:       nil,
+			RemoteStatus: RemoteStatusUnavailable,
+			Releases:     []ReleaseItemView{},
+			Distribution: dist,
+		}, nil
+	}
+	var latestPtr *string
+	if snap.latest != "" {
+		v := snap.latest
+		latestPtr = &v
+	}
 	return &ReleasesView{
-		Latest:       latest,
-		Releases:     items,
+		Latest:       latestPtr,
+		RemoteStatus: RemoteStatusOK,
+		Releases:     snap.items,
 		Distribution: dist,
 	}, nil
 }

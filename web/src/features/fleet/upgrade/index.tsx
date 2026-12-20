@@ -14,6 +14,7 @@ import {
 import {
   buildFleetApiUrl, FleetPageHeader, FleetSectionHead, scopeQueryEntries,
 } from "../shared";
+import {compareVersions} from "../version";
 import {
   buildDefaultWaves, UpgradeWavesPlanner, UpgradeWavesStatus,
   type PlannedWave,
@@ -57,11 +58,18 @@ export function UpgradePage({
   );
 
   const releasesData = releasesRes?.value;
-  const supportedReleases = useMemo(
-    () => (releasesData?.releases ?? []).filter(r => r.supported),
-    [releasesData?.releases],
+  const remoteAvailable = Boolean(releasesData && releasesData.remote_status === "ok" && releasesData.latest);
+  const remoteUnavailable = Boolean(
+    (releasesData && (releasesData.remote_status === "unavailable" || !releasesData.latest)) ||
+    (!releasesData && releasesRes?.error),
   );
-  const targetVersion = selectedVersion || (supportedReleases.find(r => r.version === releasesData?.latest)?.version ?? supportedReleases[0]?.version ?? "");
+  const supportedReleases = useMemo(
+    () => (remoteAvailable ? (releasesData?.releases ?? []).filter(r => r.supported) : []),
+    [remoteAvailable, releasesData?.releases],
+  );
+  const targetVersion = remoteAvailable
+    ? (selectedVersion || (supportedReleases.find(r => r.version === releasesData?.latest)?.version ?? supportedReleases[0]?.version ?? ""))
+    : "";
 
   const upgradeDetail = detailRes?.value;
   const isRunning = Boolean(activeUpgradeId && upgradeDetail && upgradeDetail.status === "running");
@@ -72,13 +80,15 @@ export function UpgradePage({
     return () => window.clearTimeout(timer);
   }, [detailRevision, isRunning]);
 
+  const allSites = sitesRes?.value?.items ?? [];
   const plannedWaves = useMemo<PlannedWave[]>(() => {
+    if (!remoteAvailable || !targetVersion) return [];
     const excluded = new Set(excludedIds);
-    const candidates = (sitesRes?.value?.items ?? []).filter(s => !excluded.has(s.site_key));
-    if (!graySiteId) return buildDefaultWaves(candidates, batchSize);
+    const candidates = allSites.filter(s => !excluded.has(s.site_key));
+    if (!graySiteId) return buildDefaultWaves(candidates, batchSize, targetVersion, compareVersions);
     const ordered = [...candidates].sort((a, b) => (a.site_key === graySiteId ? -1 : b.site_key === graySiteId ? 1 : 0));
-    return buildDefaultWaves(ordered, batchSize);
-  }, [batchSize, excludedIds, graySiteId, sitesRes?.value?.items]);
+    return buildDefaultWaves(ordered, batchSize, targetVersion, compareVersions);
+  }, [allSites, batchSize, excludedIds, graySiteId, remoteAvailable, targetVersion]);
 
   const distribution = releasesData?.distribution ?? [];
   const totalDistributed = distribution.reduce((sum, item) => sum + item.count, 0);
@@ -86,12 +96,22 @@ export function UpgradePage({
     distribution.map((item, idx) => ({
       label: item.supported ? item.version : `${item.version}（不支持）`,
       value: item.count,
-      tone: !item.supported ? "bad" : item.version === releasesData?.latest ? "ok" : idx % 2 === 0 ? "accent" : "warn",
+      tone: !item.supported
+        ? "bad"
+        : remoteAvailable && item.version === releasesData?.latest
+          ? "ok"
+          : idx % 2 === 0 ? "accent" : "warn",
     }))
-  ), [distribution, releasesData?.latest]);
+  ), [distribution, releasesData?.latest, remoteAvailable]);
 
   const unsupportedSitesCount = distribution.filter(d => !d.supported).reduce((sum, d) => sum + d.count, 0);
-  const upgradableCount = (sitesRes?.value?.items ?? []).filter(s => s.upgrade_available && s.supported).length;
+  const upgradableCount = remoteAvailable && targetVersion
+    ? allSites.filter(s => {
+        if (!s.supported) return false;
+        const cmp = compareVersions(s.version, targetVersion);
+        return cmp !== null && cmp < 0;
+      }).length
+    : 0;
 
   const confirmUpgradeAction = ({totp}: {totp: string}) => {
     if (!pendingOp) return;
@@ -126,13 +146,25 @@ export function UpgradePage({
         title="升级"
         summary={
           releasesData ? (
-            <>
-              Sub2API <strong className="code-mono">{releasesData.latest}</strong> 已发布 ·{" "}
-              <strong className="weir-digits">{upgradableCount}</strong> 个站点可升级
-              {unsupportedSitesCount > 0 ? (
-                <> · <strong className="fleet-tone-bad weir-digits">{unsupportedSitesCount} 个站点版本不在支持列表</strong></>
-              ) : " · 已通过 Gate 读库兼容检查"}
-            </>
+            remoteAvailable ? (
+              <>
+                Sub2API 最新版本 <strong className="code-mono">{releasesData.latest}</strong> ·{" "}
+                <strong className="weir-digits">{upgradableCount}</strong> 个站点可升级
+                {unsupportedSitesCount > 0 ? (
+                  <> · <strong className="fleet-tone-bad weir-digits">{unsupportedSitesCount} 个站点版本不在支持列表</strong></>
+                ) : " · 已通过 Gate 读库兼容检查"}
+              </>
+            ) : (
+              <>
+                Sub2API 最新版本 <strong>未知</strong> ·{" "}
+                <strong className="weir-digits">{totalDistributed}</strong> 个站点
+                {unsupportedSitesCount > 0 ? (
+                  <> · <strong className="fleet-tone-bad weir-digits">{unsupportedSitesCount} 个站点版本不在支持列表</strong></>
+                ) : null}
+              </>
+            )
+          ) : remoteUnavailable ? (
+            <>Sub2API 最新版本 <strong>未知</strong> · 暂无法获取远端发布列表</>
           ) : "查看版本分布并编排灰度与分批升级。"
         }
         actions={
@@ -161,7 +193,7 @@ export function UpgradePage({
         }
       />
 
-      <ErrorLine value={releasesRes?.error || sitesRes?.error || detailRes?.error || action.error} />
+      <ErrorLine value={sitesRes?.error || detailRes?.error || action.error} />
 
       <div className="fleet-card fleet-card-pad">
         <div className="fleet-sec-head">
@@ -170,6 +202,9 @@ export function UpgradePage({
           <span className="muted weir-digits">{totalDistributed} 个站点</span>
         </div>
         <SegmentBar segments={distSegments} showLegend />
+        {remoteUnavailable && (
+          <Feedback>远端发布信息暂时不可用，最新版本未知，当前仅展示本地站点版本分布；稍后可点击刷新重试。</Feedback>
+        )}
       </div>
 
       <section className="fleet-section">
@@ -207,6 +242,8 @@ export function UpgradePage({
         ) : (
           <UpgradeWavesPlanner
             waves={plannedWaves}
+            sites={allSites}
+            remoteAvailable={remoteUnavailable ? false : remoteAvailable ? true : undefined}
             batchSize={batchSize}
             canUpgrade={canUpgrade}
             onBatchSizeChange={setBatchSize}

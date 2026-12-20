@@ -8,6 +8,7 @@ import {
   type FleetSiteDetail,
 } from "@/schemas/fleet-sites";
 import {fleetJobExecuteResponseSchema, fleetJobPlanResponseSchema} from "@/schemas/fleet-jobs";
+import {fleetReleasesResponseSchema} from "@/schemas/fleet-upgrade";
 import {buildScopedHref, navigatePath} from "@/app/route";
 import {
   Badge, Button, EmptyState, ErrorLine, Feedback, Field, Form, FormGrid,
@@ -15,6 +16,7 @@ import {
   StepUpDialog, Tabs, TagInput, toast, type TabItem,
 } from "@/ui";
 import {formatCount, formatPct, formatTimeAgo, siteHealthMeta} from "../shared";
+import {compareVersions} from "../version";
 
 type DetailTab = "overview" | "config" | "gate" | "upstreams";
 
@@ -40,6 +42,16 @@ function SiteOverviewTab({
   const [name, setName] = useState(detail.name);
   const [region, setRegion] = useState(detail.region);
   const [tags, setTags] = useState<string[]>(detail.tags);
+  const releasesRes = useResource(
+    () => api("/fleet/upgrades/releases", fleetReleasesResponseSchema),
+    "fleet-upgrades-releases",
+    detail.supported,
+  );
+  const releasesData = releasesRes?.value;
+  const remoteLatest = releasesData?.remote_status === "ok" && releasesData.latest ? releasesData.latest : null;
+  const versionCmp = remoteLatest ? compareVersions(detail.version, remoteLatest) : null;
+  const isUpgradable = detail.supported && (versionCmp !== null ? versionCmp < 0 : detail.upgrade_available);
+  const isConfirmedLatest = detail.supported && versionCmp !== null && versionCmp >= 0;
 
   useEffect(() => {
     setName(detail.name);
@@ -76,7 +88,7 @@ function SiteOverviewTab({
       <div className="fleet-status-line">
         <StatusDot tone={meta.dot} />
         <strong>{meta.label}</strong>
-        {detail.issue && <span className="muted">· {detail.issue}</span>}
+        {detail.issue && detail.issue !== meta.label && <span className="muted">· {detail.issue}</span>}
       </div>
 
       <div className="fleet-kv-grid weir-digits">
@@ -108,15 +120,19 @@ function SiteOverviewTab({
             <span className="code-mono">{detail.version || "未知"}</span>
             {!detail.supported ? (
               <Badge variant="soft" tone="bad">不支持</Badge>
-            ) : detail.upgrade_available ? (
+            ) : isUpgradable ? (
               <>
                 <Badge variant="soft" tone="info">可升级</Badge>
                 {canUpgrade && (
                   <Button size="sm" variant="outline" onClick={onUpgrade}>单独升级</Button>
                 )}
               </>
-            ) : (
+            ) : isConfirmedLatest ? (
               <span className="muted">已是最新</span>
+            ) : releasesRes?.loading && !releasesData ? (
+              <span className="muted">检查更新中…</span>
+            ) : (
+              <span className="muted">最新版本未知</span>
             )}
           </div>
         </InsetRow>

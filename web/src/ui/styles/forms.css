@@ -163,42 +163,380 @@
 }
 .weir-textarea.weir-field-control { min-height: var(--weir-textarea-min); resize: vertical; padding-block: var(--weir-gap-7); }
 
-/* ---- 底部粘性保存栏（SaveBar） ---- */
+/* ---- 浮动胶囊保存栏（SaveBar，对齐方向 A 原型 .savebar） ---- */
 .weir-savebar {
   position: sticky;
-  inset-block-end: 0;
-  z-index: 3;
+  inset-block-end: var(--weir-space-4);
+  z-index: 19;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: var(--weir-space-2);
-  padding: var(--weir-space-2) var(--weir-space-3);
-  border-radius: var(--weir-radius-card);
-  corner-shape: squircle;
-  background: var(--weir-raised);
-  box-shadow: var(--weir-shadow-card);
+  gap: var(--weir-gap-9);
+  width: fit-content;
+  max-width: 100%;
+  margin-block-start: var(--weir-space-4);
+  margin-inline-start: auto;
+  padding: var(--weir-gap-7) var(--weir-gap-7) var(--weir-gap-7) var(--weir-space-5);
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-primary);
+  color: var(--weir-primary-ink);
+  box-shadow: var(--weir-shadow-pill);
   min-width: 0;
-  container-type: scroll-state;
-}
-/* 粘性定位停在滚动容器内边距之上；粘住时用视口底色补住栏下这段内边距，避免透出后面的字段。 */
-.weir-savebar-mask {
-  display: none;
-  position: absolute;
-  inset-block-start: 100%;
-  inset-inline: calc(-1 * var(--weir-space-5));
-  block-size: var(--weir-space-6);
-  background: var(--weir-base);
-  pointer-events: none;
-}
-@container scroll-state(stuck: block-end) {
-  .weir-savebar-mask { display: block; }
 }
 .weir-savebar-state {
-  color: var(--weir-ink-2);
+  color: var(--weir-primary-ink);
   font-size: var(--weir-text-meta);
+  font-weight: var(--weir-weight-medium);
+  white-space: nowrap;
   min-width: 0;
 }
+.weir-savebar-error {
+  padding: var(--weir-gap-3) var(--weir-space-2);
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-panel);
+  color: var(--weir-bad-ink);
+  font-size: var(--weir-text-fine);
+  max-width: 341px;
+  overflow-wrap: anywhere;
+}
+.weir-savebar-actions {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-7);
+}
+.weir-savebar .weir-button {
+  border-radius: var(--weir-radius-full);
+}
+.weir-savebar .weir-button[data-variant="ghost"],
+.weir-savebar .weir-button[data-variant="outline"] {
+  background: transparent;
+  color: var(--weir-primary-ink);
+  border-color: var(--weir-primary-line);
+}
+.weir-savebar .weir-button[data-variant="ghost"]:hover:not(:disabled),
+.weir-savebar .weir-button[data-variant="outline"]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--weir-primary-ink) 12%, transparent);
+  color: var(--weir-primary-ink);
+}
+.weir-savebar .weir-button[data-variant="default"] {
+  background: var(--weir-primary-ink);
+  color: var(--weir-primary);
+  border-color: transparent;
+  box-shadow: none;
+}
+.weir-savebar .weir-button[data-variant="default"]:hover:not(:disabled) {
+  opacity: 0.92;
+}
+.weir-savebar .weir-button[data-variant="default"]::after { display: none; }
+.weir-savebar .weir-button:focus-visible {
+  outline-color: var(--weir-primary-ink);
+}
+@media (max-width: 767.98px) {
+  .weir-savebar {
+    width: 100%;
+    border-radius: var(--weir-radius-card);
+    corner-shape: squircle;
+    padding: var(--weir-space-2) var(--weir-space-3);
+  }
+}
+
+/* ---- 视图切换胶囊（ViewToggle） ---- */
+.weir-view-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  padding: var(--weir-gap-3);
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-well);
+  border: 1px solid var(--weir-line-soft);
+}
+.weir-view-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--weir-gap-5);
+  min-height: calc(var(--weir-control-height) - var(--weir-gap-5));
+  padding-inline: var(--weir-space-3);
+  border: 0;
+  border-radius: var(--weir-radius-full);
+  background: transparent;
+  color: var(--weir-ink-2);
+  font-size: var(--weir-text-control);
+  line-height: var(--weir-leading-control);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--weir-fast) var(--weir-ease),
+    color var(--weir-fast) var(--weir-ease),
+    box-shadow var(--weir-fast) var(--weir-ease);
+}
+.weir-view-toggle-btn::after { display: none; }
+.weir-view-toggle-btn svg {
+  width: var(--weir-icon-sm);
+  height: var(--weir-icon-sm);
+  flex: none;
+  transition: scale var(--weir-fast) var(--weir-ease), translate var(--weir-fast) var(--weir-ease);
+}
+.weir-view-toggle-btn:hover { color: var(--weir-ink); }
+.weir-view-toggle-btn:is(:hover, :focus-visible) svg { scale: 1.12; translate: 0 -1px; }
+.weir-view-toggle-btn:active svg { scale: 0.92; }
+.weir-view-toggle-btn:focus-visible { outline-offset: -3px; }
+.weir-view-toggle-btn[data-selected] {
+  background: var(--weir-panel);
+  color: var(--weir-ink);
+  font-weight: var(--weir-weight-semibold);
+  box-shadow: var(--weir-shadow-card);
+}
+.weir-view-toggle-icon-only {
+  padding-inline: var(--weir-gap-7);
+}
+
+/* ---- 数据卡片网格与等高卡片（DataCardGrid / DataCard） ---- */
+.weir-dcard-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(301px, 100%), 1fr));
+  align-items: stretch;
+  gap: var(--weir-space-4);
+  min-width: 0;
+}
+.weir-dcard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--weir-space-3);
+  height: 100%;
+  min-width: 0;
+  padding: var(--weir-space-4) var(--weir-space-4) var(--weir-space-3);
+  border-radius: var(--weir-radius-card);
+  corner-shape: squircle;
+  background: var(--weir-panel);
+  box-shadow: var(--weir-shadow-card);
+  border: 1.5px solid transparent;
+  transition: border-color var(--weir-fast) var(--weir-ease), translate var(--weir-fast) var(--weir-ease);
+}
+.weir-dcard[data-clickable="true"] { cursor: pointer; }
+.weir-dcard[data-clickable="true"]:hover {
+  border-color: var(--weir-line);
+  translate: 0 -1px;
+}
+.weir-dcard[data-clickable="true"]:focus-visible {
+  outline: 3px solid var(--weir-focus-ring);
+  outline-offset: 1px;
+}
+.weir-dcard[data-selected="true"] {
+  border-color: var(--weir-accent);
+}
+.weir-dcard-head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--weir-gap-9);
+  min-width: 0;
+}
+.weir-dcard-leading {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding-block-start: 1px;
+}
+.weir-dcard-titles {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.weir-dcard-title {
+  font-size: var(--weir-text-body);
+  font-weight: var(--weir-weight-semibold);
+  color: var(--weir-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weir-dcard-sub {
+  font-size: var(--weir-text-meta);
+  color: var(--weir-ink-3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weir-dcard-status {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+}
+.weir-dcard-main {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--weir-space-3);
+  min-width: 0;
+}
+.weir-dcard-metric-primary { min-width: 0; display: grid; gap: 1px; }
+.weir-dcard-metric-secondary { min-width: 0; display: grid; gap: 1px; text-align: end; }
+.weir-dcard-k {
+  font-size: var(--weir-text-fine);
+  color: var(--weir-ink-3);
+  white-space: nowrap;
+}
+.weir-dcard-v {
+  font-size: var(--weir-text-title2);
+  line-height: var(--weir-leading-title2);
+  font-weight: var(--weir-weight-semibold);
+  letter-spacing: -0.02em;
+  color: var(--weir-ink);
+}
+.weir-dcard-v2 {
+  font-size: var(--weir-text-subheadline);
+  line-height: var(--weir-leading-subheadline);
+  font-weight: var(--weir-weight-semibold);
+  color: var(--weir-ink);
+}
+.weir-dcard [data-tone="ok"] { color: var(--weir-ok-ink); }
+.weir-dcard [data-tone="warn"] { color: var(--weir-warn-ink); }
+.weir-dcard [data-tone="bad"] { color: var(--weir-bad-ink); }
+.weir-dcard [data-tone="accent"] { color: var(--weir-accent-text); }
+.weir-dcard [data-tone="muted"] { color: var(--weir-ink-3); }
+.weir-dcard-chart {
+  display: grid;
+  gap: var(--weir-gap-3);
+  min-width: 0;
+}
+.weir-dcard-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--weir-space-2);
+  font-size: var(--weir-text-fine);
+  color: var(--weir-ink-3);
+}
+.weir-dcard-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--weir-gap-9);
+  padding-top: var(--weir-space-2);
+  border-top: 1px solid var(--weir-line-soft);
+}
+.weir-dcard-stat {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.weir-dcard-stat-v {
+  font-size: var(--weir-text-body);
+  font-weight: var(--weir-weight-semibold);
+  color: var(--weir-ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.weir-dcard-foot {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-7);
+  min-height: var(--weir-tap-xs);
+}
+.weir-dcard-tags {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-5);
+  min-width: 0;
+}
+.weir-dcard-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--weir-gap-5);
+  margin-inline-start: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  .weir-dcard[data-clickable="true"]:hover { translate: none; }
+}
+
+/* ---- 全局站点范围选择器（ScopeSelect） ---- */
+.weir-scope-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--weir-gap-9);
+  height: 35px;
+  max-width: 100%;
+  padding: 0 var(--weir-space-3) 0 var(--weir-space-2);
+  border-radius: var(--weir-radius-full);
+  border: 1px solid transparent;
+  background: var(--weir-panel);
+  color: var(--weir-ink);
+  box-shadow: var(--weir-shadow-card);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--weir-fast) var(--weir-ease), background-color var(--weir-fast) var(--weir-ease);
+}
+.weir-scope-trigger:hover { border-color: var(--weir-line); }
+.weir-scope-trigger:focus-visible {
+  outline: 3px solid var(--weir-focus-ring);
+  outline-offset: 1px;
+}
+.weir-scope-trigger-label { font-weight: var(--weir-weight-semibold); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.weir-scope-trigger-sub { color: var(--weir-ink-3); font-size: var(--weir-text-meta); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.weir-scope-chevron {
+  display: inline-flex;
+  color: var(--weir-ink-3);
+  flex: none;
+  transition: translate var(--weir-fast) var(--weir-ease);
+}
+.weir-scope-trigger:hover .weir-scope-chevron { translate: 0 1px; }
+.weir-scope-positioner { z-index: 70; }
+.weir-scope-popup {
+  width: min(301px, calc(100vw - 25px));
+  max-height: 461px;
+  display: flex;
+  flex-direction: column;
+  background: var(--weir-panel);
+  border-radius: var(--weir-radius-card);
+  corner-shape: squircle;
+  box-shadow: var(--weir-shadow-float);
+  overflow: hidden;
+}
+.weir-scope-list {
+  overflow-y: auto;
+  min-height: 0;
+  padding: var(--weir-gap-7);
+  display: grid;
+  gap: 1px;
+}
+.weir-scope-group-label {
+  padding: var(--weir-gap-9) var(--weir-space-2) var(--weir-gap-3);
+  font-size: var(--weir-text-fine);
+  color: var(--weir-ink-3);
+  font-weight: var(--weir-weight-medium);
+}
+.weir-scope-item {
+  display: flex;
+  align-items: center;
+  gap: var(--weir-gap-9);
+  width: 100%;
+  padding: var(--weir-gap-7) var(--weir-space-2);
+  border: 0;
+  border-radius: var(--weir-radius);
+  corner-shape: squircle;
+  background: transparent;
+  color: var(--weir-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  transition: background-color var(--weir-fast) var(--weir-ease);
+}
+.weir-scope-item:hover { background: var(--weir-hover); }
+.weir-scope-item[data-selected="true"] {
+  background: var(--weir-accent-soft);
+  color: var(--weir-accent-text);
+  font-weight: var(--weir-weight-semibold);
+}
+.weir-scope-item:focus-visible { outline-offset: -3px; }
+.weir-scope-item-main { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.weir-scope-item-meta { flex: none; max-width: 131px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
+.weir-scope-check { width: var(--weir-icon-sm); height: var(--weir-icon-sm); flex: none; color: var(--weir-accent-text); }
 
 /* ---- 多值胶囊输入（TagInput） ---- */
 .weir-tag-box {

@@ -199,3 +199,172 @@
 .patrol-legend-swatch[data-tone="skipped"] { background: color-mix(in srgb, var(--weir-bar-skip) 55%, transparent); }
 .terminal-comment { color: var(--weir-terminal-muted); }
 .terminal-success { color: var(--weir-terminal-ok); }
+
+/* ---- 方向 A 轻量金融图：Sparkline / AreaTrend / MiniBars ---- */
+.weir-sparkline {
+  display: block;
+  flex-shrink: 0;
+  overflow: visible;
+  color: var(--weir-accent);
+}
+.weir-sparkline[data-tone="ok"] { color: var(--weir-ok); }
+.weir-sparkline[data-tone="warn"] { color: var(--weir-warn); }
+.weir-sparkline[data-tone="bad"] { color: var(--weir-bad); }
+.weir-sparkline[data-tone="neutral"] { color: var(--weir-ink-3); }
+
+.weir-area-trend {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.weir-mini-bars {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.weir-mini-chart-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  border-radius: var(--weir-radius-sm);
+  corner-shape: squircle;
+  background: var(--weir-well);
+  color: var(--weir-ink-3);
+  font-size: var(--weir-text-fine);
+}
+
+/* ---- 大号英雄指标带（HeroStats） ---- */
+.weir-hero-stats {
+  display: grid;
+  grid-template-columns: 1.35fr repeat(3, minmax(0, 1fr));
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--weir-radius-card);
+  corner-shape: squircle;
+  background: var(--weir-panel);
+  box-shadow: var(--weir-shadow-card);
+  overflow: hidden;
+}
+.weir-hero-stats > li {
+  display: flex;
+  min-width: 0;
+}
+.weir-hero-stats > li + li {
+  border-inline-start: 1px solid var(--weir-line-soft);
+}
+.weir-hero-cell {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--weir-gap-9);
+  min-width: 0;
+  padding: var(--weir-space-5) var(--weir-space-6);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+.weir-hero-cell[data-clickable="true"] {
+  cursor: pointer;
+  transition: background-color var(--weir-fast) var(--weir-ease);
+}
+.weir-hero-cell[data-clickable="true"]:hover { background: var(--weir-hover); }
+.weir-hero-cell[data-clickable="true"]:focus-visible { outline-offset: -3px; }
+.weir-hero-k {
+  display: flex;
+  align-items: center;
+  gap: var(--weir-gap-7);
+  color: var(--weir-ink-3);
+  font-size: var(--weir-text-body);
+}
+.weir-hero-v {
+  font-size: var(--weir-text-title1);
+  line-height: var(--weir-leading-title1);
+  font-weight: var(--weir-weight-semibold);
+  letter-spacing: -0.025em;
+  color: var(--weir-ink);
+  overflow-wrap: anywhere;
+}
+.weir-hero-cell[data-primary="true"] .weir-hero-v {
+  font-size: var(--weir-text-hero);
+  line-height: var(--weir-leading-hero);
+  letter-spacing: -0.03em;
+}
+.weir-hero-cell[data-tone="ok"] .weir-hero-v { color: var(--weir-ok-ink); }
+.weir-hero-cell[data-tone="warn"] .weir-hero-v { color: var(--weir-warn-ink); }
+.weir-hero-cell[data-tone="bad"] .weir-hero-v { color: var(--weir-bad-ink); }
+.weir-hero-cell[data-tone="accent"] .weir-hero-v { color: var(--weir-accent-text); }
+.weir-hero-s {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--weir-gap-7);
+  color: var(--weir-ink-2);
+  font-size: var(--weir-text-meta);
+}
+.weir-hero-spark { margin-block-start: var(--weir-gap-5); }
+@media (max-width: 1024px) {
+  .weir-hero-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .weir-hero-stats > li:nth-child(odd) { border-inline-start: 0; }
+  .weir-hero-stats > li:nth-child(n + 3) { border-block-start: 1px solid var(--weir-line-soft); }
+}
+@media (max-width: 639.98px) {
+  .weir-hero-stats { grid-template-columns: minmax(0, 1fr); }
+  .weir-hero-stats > li + li { border-inline-start: 0; border-block-start: 1px solid var(--weir-line-soft); }
+  .weir-hero-cell { padding: var(--weir-space-4); }
+  .weir-hero-cell[data-primary="true"] .weir-hero-v { font-size: var(--weir-text-large-title); line-height: var(--weir-leading-large-title); }
+}
+
+/* ---- 待办清单（TodoList：「需要你处理」） ---- */
+.weir-todo {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-radius: var(--weir-radius-card);
+  corner-shape: squircle;
+  background: var(--weir-panel);
+  box-shadow: var(--weir-shadow-card);
+  overflow: hidden;
+}
+.weir-todo-row {
+  display: grid;
+  grid-template-columns: 3px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--weir-space-4);
+  padding: var(--weir-space-3) var(--weir-space-5);
+}
+.weir-todo-row + .weir-todo-row {
+  border-top: 1px solid var(--weir-line-soft);
+}
+.weir-todo-bar {
+  width: 3px;
+  height: 29px;
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-ink-4);
+}
+.weir-todo-row[data-tone="bad"] .weir-todo-bar { background: var(--weir-bad); }
+.weir-todo-row[data-tone="warn"] .weir-todo-bar { background: var(--weir-warn); }
+.weir-todo-row[data-tone="accent"] .weir-todo-bar { background: var(--weir-accent); }
+.weir-todo-row[data-tone="ok"] .weir-todo-bar { background: var(--weir-ok); }
+.weir-todo-copy { min-width: 0; display: grid; gap: 1px; }
+.weir-todo-title { font-size: var(--weir-text-body); font-weight: var(--weir-weight-semibold); color: var(--weir-ink); overflow-wrap: anywhere; }
+.weir-todo-desc { font-size: var(--weir-text-meta); color: var(--weir-ink-3); overflow-wrap: anywhere; }
+.weir-todo-tags { display: flex; align-items: center; flex-wrap: wrap; gap: var(--weir-gap-5); justify-content: flex-end; }
+.weir-todo-action { flex: none; }
+@media (max-width: 767.98px) {
+  .weir-todo-row {
+    grid-template-columns: 3px minmax(0, 1fr);
+    gap: var(--weir-gap-7) var(--weir-space-3);
+    padding: var(--weir-space-3) var(--weir-space-4);
+  }
+  .weir-todo-tags, .weir-todo-action {
+    grid-column: 2;
+    justify-content: flex-start;
+  }
+}

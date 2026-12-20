@@ -1,6 +1,6 @@
 /*
  * 外壳公共件样式：账户菜单、状态页结论（Verdict）、KPI 条（KpiStrip）。
- * 琥珀色只出现在 --weir-accent / --weir-chart-1 等语义变量里，这里不直接写色值。
+ * 强调色与状态色只通过语义变量引用，这里不直接写色值。
  */
 @layer components {
   /* ---- 账户菜单 ---- */
@@ -118,7 +118,6 @@
   .weir-verdict[data-tone="bad"] { --verdict-tone: var(--weir-bad); }
   .weir-verdict[data-tone="info"] { --verdict-tone: var(--weir-accent-text); }
   .weir-verdict:not([data-tone="ok"]) { box-shadow: var(--weir-shadow-card), inset 3px 0 0 var(--verdict-tone); }
-  .dark .weir-verdict { background: linear-gradient(180deg, color-mix(in srgb, var(--weir-raised) 55%, var(--weir-panel)), var(--weir-panel)); }
   .weir-verdict-mark {
     grid-row: 1;
     width: 9px;

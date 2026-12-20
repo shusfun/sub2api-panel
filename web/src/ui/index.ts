@@ -70,7 +70,14 @@ export {
 export {PluginSandboxFrame} from "./patterns/plugin-sandbox";
 export {PublicLayout, StageCard} from "./patterns/public-layout";
 export {QrCode} from "./patterns/qr-code";
-export {SaveBar} from "./patterns/save-bar";
+export {
+  SaveBar,
+  createDirtyTracker,
+  useDirtyTracker,
+  type DirtySnapshot,
+  type DirtyTracker,
+} from "./patterns/save-bar";
+export {TodoList, type TodoItem, type TodoTone} from "./patterns/todo-list";
 export {MaskedSecret, SecretRevealDialog} from "./patterns/secret-box";
 export {ListInput, RowsEditor, SecretInput, type RowColumn} from "./patterns/setting-inputs";
 export {WorkspaceStage} from "./patterns/split-view";
@@ -82,9 +89,28 @@ export {ToastViewport, dismissToast, toast, type ToastTone} from "./patterns/toa
 export {Verdict} from "./patterns/verdict";
 
 export {BatchBar} from "./data/batch-bar";
-export {DataTable, PagedTable, type Column, type TableSelection, type TableSort} from "./data/data-table";
+export {
+  DataCard,
+  DataCardGrid,
+  DataCardSkeleton,
+  MappedDataCard,
+  buildCardFromColumns,
+  type DataCardExtras,
+  type DataCardStat,
+  type DataCardTone,
+} from "./data/data-card";
+export {
+  DataTable,
+  PagedTable,
+  type CardSlot,
+  type Column,
+  type ColumnCardConfig,
+  type TableSelection,
+  type TableSort,
+} from "./data/data-table";
 export {Pagination} from "./data/pagination";
 export {RemoteTable} from "./data/remote-table";
+export {ViewToggle, useListLayout, type ListLayout} from "./data/view-layout";
 
 export {EntityLink, PlatformBadge, PlatformDot, PlatformMark, PlatformMonogram, platformLabel, TraceId} from "./domain/entity";
 export {EntityResult, MiniPills, type EntityCardResult} from "./domain/entity-card";
@@ -101,10 +127,25 @@ export {IdentityBadge} from "./domain/identity-badge";
 export {ModelSelect, MultiModelSelect, modelOptions, type ModelCatalog} from "./domain/model-select";
 export {GroupDialog, GroupSelect, MultiGroupSelect, PlanIdentity, PlanSummary, useGroups} from "./domain/plan-picker";
 export {RouteChain} from "./domain/route-chain";
+export {
+  ScopeSelect,
+  type ScopeGroupOption,
+  type ScopeHealth,
+  type ScopeSiteOption,
+  type SiteScope,
+} from "./domain/scope-select";
 
 export {useChartPalette} from "./charts/chart";
 export {DonutChart} from "./charts/donut-chart";
+export {HeroStats, type HeroStatItem} from "./charts/hero-stats";
 export {KpiStrip, type KpiItem} from "./charts/kpi-strip";
+export {
+  AreaTrend,
+  MiniBars,
+  Sparkline,
+  buildSparkPoints,
+  type MiniChartTone,
+} from "./charts/mini-charts";
 export {QualitySparkBars, type SparkBarSlot, type SparkBarVerdict} from "./charts/spark-bars";
 export {
   MetricStrip,

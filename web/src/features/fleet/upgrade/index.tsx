@@ -259,13 +259,12 @@ export function UpgradePage({
 
       <StepUpDialog
         open={Boolean(pendingOp)}
-        title={`验证并${opLabel}`}
         description={
           pendingOp === "start"
             ? `目标版本 ${targetVersion}，共 ${plannedWaves.length} 个批次。`
             : `对升级计划执行「${opLabel}」操作。`
         }
-        confirmLabel={`验证并${opLabel}`}
+        actionLabel={opLabel}
         busy={action.busy}
         error={action.error}
         fieldErrors={action.fieldErrors}

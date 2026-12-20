@@ -2,7 +2,7 @@ import {useRef, useState, type MutableRefObject} from "react";
 import {Badge, Button, FormGrid, FormSection, Input, InsetGroup, InsetRow, Switch, type DirtyTracker} from "@/ui";
 import {formatRateMicros} from "@/lib/money";
 import type {FleetAccountDetail} from "@/schemas/fleet-supply";
-import {microsToEditableString} from "../supply/supply-helpers";
+import {hasOfficialRateDeviation, microsToEditableString} from "../supply/supply-helpers";
 import {DirtyField} from "./command-status";
 
 export function AccountDispatchTab({
@@ -32,7 +32,7 @@ export function AccountDispatchTab({
   );
 
   const mismatch = mc.mismatch;
-  const officialDiff = ov.official && mc.effective_rate_micros !== null && mc.effective_rate_micros !== mc.rate_micros;
+  const officialDiff = hasOfficialRateDeviation(mc.rate_micros, mc.effective_rate_micros, ov.official);
   const syncSupported = mc.upstream_rate_micros !== null;
   const suggestedRateMicros = mismatch
     ? mc.upstream_rate_micros

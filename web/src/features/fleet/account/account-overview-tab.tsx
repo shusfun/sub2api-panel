@@ -2,7 +2,7 @@ import {Badge, Button, EmptyState, HeroStats, InlineStack, MiniBars, Panel, Stat
 import {durationText} from "@/lib/format";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import type {FleetAccountDetail} from "@/schemas/fleet-supply";
-import {formatCount, formatPct, formatRunwayDays} from "../supply/supply-helpers";
+import {formatCount, formatPct, formatRunwayDays, hasOfficialRateDeviation} from "../supply/supply-helpers";
 
 type AccountTabKey = "overview" | "access" | "models" | "dispatch" | "probe" | "ledger";
 
@@ -15,7 +15,7 @@ export function AccountOverviewTab({
 }) {
   const ov = detail.overview;
   const mismatch = detail.model_compare.mismatch;
-  const officialDiff = ov.official && ov.effective_rate_micros !== null && ov.rate_micros !== ov.effective_rate_micros;
+  const officialDiff = hasOfficialRateDeviation(ov.rate_micros, ov.effective_rate_micros, ov.official);
 
   const stats: HeroStatItem[] = [
     {

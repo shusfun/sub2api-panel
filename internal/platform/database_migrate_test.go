@@ -222,6 +222,134 @@ func TestMigrateDatabaseUpgradesLegacySchema(t *testing.T) {
 	}
 }
 
+func TestMigrateLegacyGateCommandsTextColumn(t *testing.T) {
+	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
+	if baseURL == "" {
+		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL migration upgrade tests")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	adminDB, err := sql.Open("pgx", baseURL)
+	if err != nil {
+		t.Fatalf("open admin db: %v", err)
+	}
+	t.Cleanup(func() { _ = adminDB.Close() })
+
+	var randBytes [6]byte
+	if _, err := rand.Read(randBytes[:]); err != nil {
+		t.Fatalf("rand: %v", err)
+	}
+	schemaName := "mig_txt_" + hex.EncodeToString(randBytes[:])
+	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
+
+	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
+		t.Fatalf("create temp schema %s: %v", schemaName, err)
+	}
+	t.Cleanup(func() {
+		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cleanCancel()
+		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
+			t.Errorf("drop temp schema %s: %v", schemaName, err)
+		}
+	})
+
+	scopedURL, err := withSearchPath(baseURL, schemaName)
+	if err != nil {
+		t.Fatalf("build scoped url: %v", err)
+	}
+	if err := MigrateDatabase(ctx, scopedURL); err != nil {
+		t.Fatalf("initial MigrateDatabase failed: %v", err)
+	}
+
+	db, err := openSQLDB(ctx, scopedURL)
+	if err != nil {
+		t.Fatalf("open scoped db: %v", err)
+	}
+	defer db.Close()
+
+	// Seed already-text gate_commands containing:
+	// 1. legacy plaintext terminal row (payload_sha256='') -> payload cleared, status unchanged
+	// 2. legacy plaintext non-terminal row (payload_sha256='', status='pending') -> cleared & expired
+	// 3. legacy plaintext non-terminal row (payload_sha256='', status='leased') -> cleared, expired, lease cleared
+	// 4. new encrypted row (payload_sha256<>'', payload='enc:v1:...') -> untouched
+	// 5. already-clean empty row (payload_sha256='', payload='') -> untouched
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO gate_commands (
+			command_id, op_id, device_id, site_key, kind, payload, payload_sha256,
+			key_id, signature, issued_at, expires_at, status,
+			lease_token_hash, lease_until, error_code, created_at, updated_at, completed_at
+		) VALUES
+		  ('cmd_txt_done',    'op_txt_done_0001',    'dev-1', 'site-1', 'site.mutate', '{"secret":"done"}',     '',            'k1', 's1', 1700000000, 1700000300, 'succeeded', '',         0,          '', 1700000000, 1700000010, 1700000010),
+		  ('cmd_txt_pending', 'op_txt_pending_0002', 'dev-1', 'site-1', 'site.mutate', '{"secret":"pending"}',  '',            'k1', 's2', 1700000000, 1700000300, 'pending',   '',         0,          '', 1700000000, 1700000020, 0),
+		  ('cmd_txt_leased',  'op_txt_leased_0003',  'dev-1', 'site-1', 'site.mutate', '{"secret":"leased"}',   '',            'k1', 's3', 1700000000, 1700000300, 'leased',    'hash-abc', 1700000200, '', 1700000000, 1700000030, 0),
+		  ('cmd_txt_enc',     'op_txt_enc_0004',     'dev-1', 'site-1', 'site.query',  'enc:v1:keep-ciphertext','deadbeef0123','k1', 's4', 1700000000, 1700000300, 'pending',   'hash-enc', 1700000200, '', 1700000000, 1700000040, 0),
+		  ('cmd_txt_clean',   'op_txt_clean_0005',   'dev-1', 'site-1', 'site.query',  '',                      '',            'k1', 's5', 1700000000, 1700000300, 'succeeded', '',         0,          '', 1700000000, 1700000050, 1700000050)
+	`); err != nil {
+		t.Fatalf("seed text gate_commands: %v", err)
+	}
+
+	if err := migrateLegacyGateCommands(ctx, db); err != nil {
+		t.Fatalf("first migrateLegacyGateCommands (text) failed: %v", err)
+	}
+
+	type cmdRow struct {
+		payload, sha, status, leaseHash, errCode string
+		leaseUntil, completedAt                  int64
+		xmin                                     uint32
+	}
+	load := func(id string) cmdRow {
+		var r cmdRow
+		if err := db.QueryRowContext(ctx, `
+			SELECT payload, payload_sha256, status, lease_token_hash, lease_until, error_code, completed_at, xmin::text::bigint
+			FROM gate_commands WHERE command_id = $1`, id).Scan(
+			&r.payload, &r.sha, &r.status, &r.leaseHash, &r.leaseUntil, &r.errCode, &r.completedAt, &r.xmin,
+		); err != nil {
+			t.Fatalf("load %s: %v", id, err)
+		}
+		return r
+	}
+
+	doneRow := load("cmd_txt_done")
+	if doneRow.payload != "" || doneRow.status != "succeeded" || doneRow.errCode != "" {
+		t.Fatalf("cmd_txt_done unexpected: %+v", doneRow)
+	}
+	pendRow := load("cmd_txt_pending")
+	if pendRow.payload != "" || pendRow.status != "expired" || pendRow.errCode != "command_expired" || pendRow.completedAt != 1700000020 {
+		t.Fatalf("cmd_txt_pending unexpected: %+v", pendRow)
+	}
+	leaseRow := load("cmd_txt_leased")
+	if leaseRow.payload != "" || leaseRow.status != "expired" || leaseRow.leaseHash != "" || leaseRow.leaseUntil != 0 || leaseRow.errCode != "command_expired" {
+		t.Fatalf("cmd_txt_leased unexpected: %+v", leaseRow)
+	}
+	encRow := load("cmd_txt_enc")
+	if encRow.payload != "enc:v1:keep-ciphertext" || encRow.sha != "deadbeef0123" || encRow.status != "pending" || encRow.leaseHash != "hash-enc" {
+		t.Fatalf("cmd_txt_enc should be untouched: %+v", encRow)
+	}
+	cleanRow := load("cmd_txt_clean")
+	if cleanRow.payload != "" || cleanRow.status != "succeeded" {
+		t.Fatalf("cmd_txt_clean should be untouched: %+v", cleanRow)
+	}
+
+	// Capture xmin for all rows before second execution to prove zero writes.
+	ids := []string{"cmd_txt_done", "cmd_txt_pending", "cmd_txt_leased", "cmd_txt_enc", "cmd_txt_clean"}
+	beforeXmin := make(map[string]uint32, len(ids))
+	for _, id := range ids {
+		beforeXmin[id] = load(id).xmin
+	}
+
+	if err := migrateLegacyGateCommands(ctx, db); err != nil {
+		t.Fatalf("second migrateLegacyGateCommands (text) failed: %v", err)
+	}
+	for _, id := range ids {
+		after := load(id)
+		if after.xmin != beforeXmin[id] {
+			t.Fatalf("expected zero writes on second run for %s: xmin %d -> %d", id, beforeXmin[id], after.xmin)
+		}
+	}
+}
+
 func seedLegacyTables(t *testing.T, ctx context.Context, db *sql.DB) {
 	t.Helper()
 	stmts := []string{

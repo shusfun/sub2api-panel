@@ -70,6 +70,7 @@ type workerRunner struct {
 	running     map[string]context.CancelFunc
 	wg          sync.WaitGroup
 	concurrency int
+	slotCh      chan struct{}
 }
 
 func newWorkerRunner(concurrency int) *workerRunner {
@@ -79,6 +80,7 @@ func newWorkerRunner(concurrency int) *workerRunner {
 	return &workerRunner{
 		running:     map[string]context.CancelFunc{},
 		concurrency: concurrency,
+		slotCh:      make(chan struct{}, 1),
 	}
 }
 
@@ -100,24 +102,51 @@ func (w *workerRunner) cancelID(commandID string) {
 	}
 }
 
-func (w *workerRunner) inFlight() []string {
+func (w *workerRunner) snapshot() (inFlight []string, free int) {
 	w.mu.Lock()
 	out := make([]string, 0, len(w.running))
 	for id := range w.running {
 		out = append(out, id)
 	}
+	free = w.concurrency - len(w.running)
+	if free < 0 {
+		free = 0
+	}
 	w.mu.Unlock()
-	return out
+	return out, free
 }
 
-func (w *workerRunner) start(ctx context.Context, cmd fleetproto.CommandEnvelope, run func(context.Context, fleetproto.CommandEnvelope)) bool {
+func (w *workerRunner) waitForSlot(ctx context.Context) bool {
+	for {
+		w.mu.Lock()
+		hasSlot := len(w.running) < w.concurrency
+		w.mu.Unlock()
+		if hasSlot {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-w.slotCh:
+		}
+	}
+}
+
+func (w *workerRunner) signalSlot() {
+	select {
+	case w.slotCh <- struct{}{}:
+	default:
+	}
+}
+
+func (w *workerRunner) start(ctx context.Context, cmd fleetproto.CommandEnvelope, run func(context.Context, fleetproto.CommandEnvelope)) (started bool, full bool) {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if _, exists := w.running[cmd.CommandID]; exists {
-		return false
+		return false, false
 	}
 	if len(w.running) >= w.concurrency {
-		return false
+		return false, true
 	}
 	deadline := time.Unix(cmd.ExpiresAt, 0)
 	jobCtx, cancel := context.WithDeadline(ctx, deadline)
@@ -130,22 +159,32 @@ func (w *workerRunner) start(ctx context.Context, cmd fleetproto.CommandEnvelope
 			w.mu.Lock()
 			delete(w.running, cmd.CommandID)
 			w.mu.Unlock()
+			w.signalSlot()
 		}()
 		run(jobCtx, cmd)
 	}()
-	return true
+	return true, false
 }
 
 func (a *Agent) pollOnce(ctx context.Context, w *workerRunner) error {
 	if a.isRevoked() {
 		return ErrGateRevoked
 	}
+	// Do not long-poll with zero free capacity: wait until a worker releases a
+	// slot so InFlight always leaves room for center to lease new commands.
+	if !w.waitForSlot(ctx) {
+		return ctx.Err()
+	}
+	if a.isRevoked() {
+		return ErrGateRevoked
+	}
+	inFlight, _ := w.snapshot()
 	req := fleetproto.PollRequest{
 		Protocol:       fleetproto.ProtocolVersion,
 		Version:        a.version,
 		Arch:           runtime.GOARCH,
 		SupportedKinds: a.registry.kinds(),
-		InFlight:       w.inFlight(),
+		InFlight:       inFlight,
 		Concurrency:    w.concurrency,
 	}
 	var reply fleetproto.PollResponse
@@ -163,7 +202,9 @@ func (a *Agent) pollOnce(ctx context.Context, w *workerRunner) error {
 			a.reportRejectedCommand(ctx, cmd, err)
 			continue
 		}
-		w.start(ctx, cmd, a.executeCommand)
+		if started, full := w.start(ctx, cmd, a.executeCommand); !started && full {
+			slog.Warn("gate dropped leased command due to full worker pool", "command_id", cmd.CommandID, "op_id", cmd.OpID)
+		}
 	}
 	return nil
 }

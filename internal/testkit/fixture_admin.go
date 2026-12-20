@@ -206,6 +206,9 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case path == "/admin/groups/usage-summary":
 		officialSuccess(w, []any{map[string]any{"group_id": 8, "today_cost": 1.25, "total_cost": 42.8}})
 		return true
+	case path == "/admin/groups/live-capability":
+		officialSuccess(w, map[string]any{"supported": true})
+		return true
 	case path == "/admin/groups":
 		if r.Method == "POST" {
 			var in map[string]any

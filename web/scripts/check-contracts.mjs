@@ -55,8 +55,13 @@ try {
   );
   execFileSync(
     "go",
-    ["test", "-run", "^TestStandaloneAuthContractFixtures$", "./internal/standalone/auth"],
-    ["test", "-run", "^TestUserProxyContractFixtures$", "./internal/standalone/userproxy"],
+    [
+      "test",
+      "-run",
+      "^(TestStandaloneAuthContractFixtures|TestUserProxyContractFixtures)$",
+      "./internal/standalone/auth",
+      "./internal/standalone/userproxy",
+    ],
     {
       cwd: repoDir,
       stdio: "inherit",

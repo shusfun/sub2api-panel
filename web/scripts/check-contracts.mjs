@@ -96,6 +96,7 @@ try {
     ["templates.json", mods["fleet-jobs"].fleetTemplatesResponseSchema],
     ["drifts.json", mods["fleet-jobs"].fleetDriftsResponseSchema],
     ["upgrades_releases.json", mods["fleet-upgrade"].fleetReleasesResponseSchema],
+    ["upgrades_releases_unavailable.json", mods["fleet-upgrade"].fleetReleasesResponseSchema],
     ["upgrades_list.json", mods["fleet-upgrade"].fleetUpgradeListResponseSchema],
     ["upgrade_detail.json", mods["fleet-upgrade"].fleetUpgradeDetailSchema],
   ];
@@ -145,6 +146,35 @@ try {
   negativeCases++;
   if (mods["auth"].permissionSnapshotSchema.safeParse({...sessionSiteFixture.permissions, extra: true}).success) {
     failures.push("session_operator_site.json: permissionSnapshotSchema unexpectedly accepted unknown field");
+  }
+  negativeCases++;
+
+  const releasesOkFixture = JSON.parse(readFileSync(join(fixturesDir, "upgrades_releases.json"), "utf8"));
+  if (releasesOkFixture.remote_status !== "ok" || typeof releasesOkFixture.latest !== "string" || releasesOkFixture.latest.length === 0) {
+    failures.push("upgrades_releases.json: expected remote_status='ok' with non-empty latest version");
+  }
+  const releasesOfflineFixture = JSON.parse(readFileSync(join(fixturesDir, "upgrades_releases_unavailable.json"), "utf8"));
+  if (
+    releasesOfflineFixture.remote_status !== "unavailable" ||
+    releasesOfflineFixture.latest !== null ||
+    !Array.isArray(releasesOfflineFixture.releases) ||
+    releasesOfflineFixture.releases.length !== 0 ||
+    !Array.isArray(releasesOfflineFixture.distribution) ||
+    releasesOfflineFixture.distribution.length === 0
+  ) {
+    failures.push("upgrades_releases_unavailable.json: expected remote_status='unavailable', latest=null, empty releases, and non-empty distribution");
+  }
+  if (mods["fleet-upgrade"].fleetReleasesResponseSchema.safeParse({...releasesOfflineFixture, remote_status: "down"}).success) {
+    failures.push("upgrades_releases_unavailable.json: strict schema unexpectedly accepted unknown remote_status");
+  }
+  negativeCases++;
+  const {remote_status: _droppedRemoteStatus, ...missingRemoteStatus} = releasesOfflineFixture;
+  if (mods["fleet-upgrade"].fleetReleasesResponseSchema.safeParse(missingRemoteStatus).success) {
+    failures.push("upgrades_releases_unavailable.json: strict schema unexpectedly accepted missing remote_status");
+  }
+  negativeCases++;
+  if (mods["fleet-upgrade"].fleetReleasesResponseSchema.safeParse({...releasesOfflineFixture, unexpected: 1}).success) {
+    failures.push("upgrades_releases_unavailable.json: strict schema unexpectedly accepted unknown top-level field");
   }
   negativeCases++;
 

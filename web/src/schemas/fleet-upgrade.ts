@@ -13,8 +13,12 @@ export const fleetVersionDistItemSchema = z.object({
   supported: z.boolean(),
 }).strict();
 
+export const fleetRemoteStatusSchema = z.enum(["ok", "unavailable"]);
+export type FleetRemoteStatus = z.infer<typeof fleetRemoteStatusSchema>;
+
 export const fleetReleasesResponseSchema = z.object({
-  latest: z.string(),
+  latest: z.string().nullable(),
+  remote_status: fleetRemoteStatusSchema,
   releases: z.array(fleetReleaseItemSchema),
   distribution: z.array(fleetVersionDistItemSchema),
 }).strict();

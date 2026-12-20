@@ -13,6 +13,7 @@ const MAX_CACHE_ENTRIES = 120;
 const CACHE_TTL_MS = 5 * 60_000;
 type CacheEntry = {value: unknown; updatedAt: number};
 const resourceCache = new Map<string, CacheEntry>();
+const inFlightRequests = new Map<string, {epoch: number; promise: Promise<unknown>}>();
 const clearListeners = new Set<() => void>();
 let cacheEpoch = 0;
 
@@ -46,6 +47,7 @@ export function onResourceCacheClear(listener: () => void): () => void {
 export function clearResourceCache() {
   cacheEpoch += 1;
   resourceCache.clear();
+  inFlightRequests.clear();
   clearListeners.forEach(listener => listener());
 }
 
@@ -69,7 +71,22 @@ export function useResource<T>(load: () => Promise<T>, key: string | number, ena
     if (!enabled) return;
     let active = true;
     const epoch = cacheEpoch;
-    load().then(
+    const existing = inFlightRequests.get(token);
+    let promise: Promise<T>;
+    if (existing && existing.epoch === epoch) {
+      promise = existing.promise as Promise<T>;
+    } else {
+      promise = load();
+      const entry = {epoch, promise};
+      inFlightRequests.set(token, entry);
+      const cleanup = () => {
+        if (inFlightRequests.get(token) === entry) {
+          inFlightRequests.delete(token);
+        }
+      };
+      promise.then(cleanup, cleanup);
+    }
+    promise.then(
       value => {
         if (!active || epoch !== cacheEpoch) return;
         writeCache(cacheKey, value);

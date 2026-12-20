@@ -342,6 +342,16 @@ func (contractReleases) Tag(context.Context, string, string) (ghrelease.Release,
 }
 func (contractReleases) URLs(raw string) ([]string, error) { return []string{raw}, nil }
 
+type contractFailingReleases struct{}
+
+func (contractFailingReleases) List(context.Context, string, int) ([]ghrelease.Release, error) {
+	return nil, errors.New("upstream unreachable")
+}
+func (contractFailingReleases) Tag(context.Context, string, string) (ghrelease.Release, error) {
+	return ghrelease.Release{}, errors.New("upstream unreachable")
+}
+func (contractFailingReleases) URLs(raw string) ([]string, error) { return []string{raw}, nil }
+
 type noopDispatcher struct{}
 
 func (noopDispatcher) EnqueueCommand(_ context.Context, dev, opID string, kind fleetproto.CommandKind, _ any, _ time.Duration) (*gatehub.CommandRecord, bool, error) {
@@ -470,6 +480,27 @@ func TestFleetContractFixtures(t *testing.T) {
 	}
 	upgrade.RegisterRoutes(mux, upgradeSvc, func(*http.Request) (platform.OperatorPrincipal, error) { return owner, nil })
 
+	offlineMux := http.NewServeMux()
+	upgradeOfflineSvc, err := upgrade.NewService(upgrade.Options{Store: uStore, Releases: contractFailingReleases{}, NowFn: func() time.Time { return now }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	upgrade.RegisterRoutes(offlineMux, upgradeOfflineSvc, func(*http.Request) (platform.OperatorPrincipal, error) { return owner, nil })
+	doOfflineReleases := func() []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/fleet/upgrades/releases", nil)
+		rec := httptest.NewRecorder()
+		offlineMux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("offline GET /api/fleet/upgrades/releases returned %d: %s", rec.Code, rec.Body.String())
+		}
+		raw := rec.Body.Bytes()
+		if bytes.Contains(raw, []byte(`"site_id"`)) {
+			t.Fatalf("offline GET /api/fleet/upgrades/releases leaked forbidden site_id field: %s", string(raw))
+		}
+		return raw
+	}
+
 	doReq := func(method, target string, body any) []byte {
 		t.Helper()
 		var buf bytes.Buffer
@@ -548,9 +579,10 @@ func TestFleetContractFixtures(t *testing.T) {
 		"job_detail.json":        doReq(http.MethodGet, "/api/fleet/jobs/job_seed0001", nil),
 		"templates.json":         doReq(http.MethodGet, "/api/fleet/templates", nil),
 		"drifts.json":            doReq(http.MethodGet, "/api/fleet/templates/drift", nil),
-		"upgrades_releases.json": doReq(http.MethodGet, "/api/fleet/upgrades/releases", nil),
-		"upgrades_list.json":     doReq(http.MethodGet, "/api/fleet/upgrades", nil),
-		"upgrade_detail.json":    doReq(http.MethodGet, "/api/fleet/upgrades/upg_seed0001", nil),
+		"upgrades_releases.json":             doReq(http.MethodGet, "/api/fleet/upgrades/releases", nil),
+		"upgrades_releases_unavailable.json": doOfflineReleases(),
+		"upgrades_list.json":                 doReq(http.MethodGet, "/api/fleet/upgrades", nil),
+		"upgrade_detail.json":                doReq(http.MethodGet, "/api/fleet/upgrades/upg_seed0001", nil),
 	}
 
 	outDir := strings.TrimSpace(os.Getenv("CONTRACT_OUT_DIR"))

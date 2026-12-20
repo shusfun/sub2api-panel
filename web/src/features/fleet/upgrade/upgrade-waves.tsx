@@ -7,8 +7,20 @@ export type PlannedWave = {
   sites: FleetSiteItem[];
 };
 
-export function buildDefaultWaves(sites: readonly FleetSiteItem[], batchSize: number): PlannedWave[] {
-  const upgradable = sites.filter(s => s.upgrade_available && s.supported);
+export function buildDefaultWaves(
+  sites: readonly FleetSiteItem[],
+  batchSize: number,
+  targetVersion?: string,
+  compareFn?: (a: string, b: string) => -1 | 0 | 1 | null,
+): PlannedWave[] {
+  const upgradable = sites.filter(s => {
+    if (!s.supported) return false;
+    if (targetVersion && compareFn) {
+      const cmp = compareFn(s.version, targetVersion);
+      return cmp !== null && cmp < 0;
+    }
+    return s.upgrade_available;
+  });
   if (!upgradable.length) return [];
   const size = Math.max(1, batchSize);
   const waves: PlannedWave[] = [{label: "灰度", sites: [upgradable[0]]}];
@@ -24,6 +36,8 @@ export function buildDefaultWaves(sites: readonly FleetSiteItem[], batchSize: nu
 
 export function UpgradeWavesPlanner({
   waves,
+  sites,
+  remoteAvailable,
   batchSize,
   canUpgrade,
   onBatchSizeChange,
@@ -31,12 +45,38 @@ export function UpgradeWavesPlanner({
   onRemoveSite,
 }: {
   waves: readonly PlannedWave[];
+  sites?: readonly FleetSiteItem[];
+  remoteAvailable?: boolean;
   batchSize: number;
   canUpgrade: boolean;
   onBatchSizeChange: (next: number) => void;
   onMoveSiteToGray: (siteId: string) => void;
   onRemoveSite: (siteId: string) => void;
 }) {
+  if (remoteAvailable === false) {
+    return (
+      <div className="fleet-card fleet-card-pad">
+        <div className="fleet-sec-head">
+          <strong>当前站点版本</strong>
+          <span className="fleet-spacer" />
+          <span className="muted">候选目标版本：未知</span>
+        </div>
+        {sites && sites.length > 0 ? (
+          <div className="fleet-wave-pills">
+            {sites.map(site => (
+              <span key={site.site_key} className="fleet-wave-pill-item">
+                <Badge variant="soft" tone={site.supported ? "neutral" : "bad"}>
+                  {site.name} · {site.version || "未知"}{site.supported ? "" : "（不支持）"}
+                </Badge>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <EmptyState title="暂无站点" description="远端发布信息暂时不可用，恢复后可编排升级批次。" />
+        )}
+      </div>
+    );
+  }
   if (!waves.length) {
     return (
       <div className="fleet-card fleet-card-pad">

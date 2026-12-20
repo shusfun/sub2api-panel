@@ -48,28 +48,32 @@ type Options struct {
 	AssetName   string
 	VerifyTOTP  TOTPVerifier
 	AuditFn     AuditFunc
-	ProbeFn     ProbeProvider
-	GateWindow  time.Duration
-	OnlineAfter time.Duration
-	LeaseTTL    time.Duration
-	NowFn       func() time.Time
+	ProbeFn            ProbeProvider
+	GateWindow         time.Duration
+	OnlineAfter        time.Duration
+	LeaseTTL           time.Duration
+	ReleasePositiveTTL time.Duration
+	ReleaseNegativeTTL time.Duration
+	ReleaseMaxBackoff  time.Duration
+	NowFn              func() time.Time
 }
 
 // Service orchestrates staged Sub2API upgrades across managed sites.
 type Service struct {
-	store       Store
-	releases    ReleaseSource
-	dispatcher  CommandDispatcher
-	kv          platform.KV
-	repo        string
-	assetName   string
-	verifyTOTP  TOTPVerifier
-	auditFn     AuditFunc
-	probeFn     ProbeProvider
-	gateWindow  time.Duration
-	onlineAfter time.Duration
-	leaseTTL    time.Duration
-	nowFn       func() time.Time
+	store        Store
+	releases     ReleaseSource
+	releaseCache *releaseCache
+	dispatcher   CommandDispatcher
+	kv           platform.KV
+	repo         string
+	assetName    string
+	verifyTOTP   TOTPVerifier
+	auditFn      AuditFunc
+	probeFn      ProbeProvider
+	gateWindow   time.Duration
+	onlineAfter  time.Duration
+	leaseTTL     time.Duration
+	nowFn        func() time.Time
 }
 
 // NewService constructs an upgrade.Service.
@@ -105,19 +109,20 @@ func NewService(opts Options) (*Service, error) {
 		}
 	}
 	return &Service{
-		store:       opts.Store,
-		releases:    opts.Releases,
-		dispatcher:  opts.Dispatcher,
-		kv:          opts.KV,
-		repo:        repo,
-		assetName:   strings.TrimSpace(opts.AssetName),
-		verifyTOTP:  opts.VerifyTOTP,
-		auditFn:     auditFn,
-		probeFn:     opts.ProbeFn,
-		gateWindow:  gateWin,
-		onlineAfter: onlineAfter,
-		leaseTTL:    leaseTTL,
-		nowFn:       nowFn,
+		store:        opts.Store,
+		releases:     opts.Releases,
+		releaseCache: newReleaseCache(opts.ReleasePositiveTTL, opts.ReleaseNegativeTTL, opts.ReleaseMaxBackoff, nowFn),
+		dispatcher:   opts.Dispatcher,
+		kv:           opts.KV,
+		repo:         repo,
+		assetName:    strings.TrimSpace(opts.AssetName),
+		verifyTOTP:   opts.VerifyTOTP,
+		auditFn:      auditFn,
+		probeFn:      opts.ProbeFn,
+		gateWindow:   gateWin,
+		onlineAfter:  onlineAfter,
+		leaseTTL:     leaseTTL,
+		nowFn:        nowFn,
 	}, nil
 }
 

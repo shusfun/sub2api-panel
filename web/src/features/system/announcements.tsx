@@ -6,7 +6,7 @@ import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
-  AudienceRuleBuilder, Badge, Button, ConfirmDialog, DatePicker, EllipsisText, EmptyState, EntityLink, ErrorLine, Field, FilterBar, Form, FormGrid,
+  AudienceRuleBuilder, Badge, Button, ConfirmDialog, DatePicker, EllipsisText, EmptyState, EntityLink, ErrorLine, Feedback, Field, FilterBar, Form, FormGrid,
   InlineStack, Input, InsetGroup, InsetRow, Inspector, KpiStrip, Overlay, RefreshButton, Resource, RowActions, SearchInput, Segmented, Select, Stack, StatsSkeleton, Status,
   Textarea, WorkspaceContent, WorkspaceStage, expiryDateTimePresets, toast, type AudienceCondition, type Column,
 } from "@/ui";
@@ -207,6 +207,10 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     toast(message);
     onChanged();
   };
+  const syncLoadedItems = useCallback((items: Announcement[]) => {
+    setPageItems(items);
+    setPreviewing(prev => prev ? items.find(row => row.id === prev.id) ?? prev : prev);
+  }, []);
   const closePreview = useCallback(() => setPreviewing(undefined), []);
   const nowMs = Date.now();
   const activeCount = (pageItems ?? []).filter(r => r.status === "active").length;
@@ -332,7 +336,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
             activeRowID={previewing?.id}
             onRowClick={row => setPreviewing(row)}
             onTotalLoaded={setAnnouncementTotal}
-            onItemsLoaded={setPageItems}
+            onItemsLoaded={syncLoadedItems}
             pinActions
             label="公告管理"
             revision={revision}
@@ -379,8 +383,8 @@ function AnnouncementInspector({
   return (
     <Inspector
       open
-      title={item.title}
-      badge={<Status value={item.status} label={statuses[item.status]} />}
+      title={detail?.value?.title ?? item.title}
+      badge={<Status value={detail?.value?.status ?? item.status} label={statuses[detail?.value?.status ?? item.status]} />}
       onClose={onClose}
       actions={
         <InlineStack density="compact">
@@ -391,9 +395,9 @@ function AnnouncementInspector({
       }
     >
       <InsetGroup title="投放概况">
-        <InsetRow label="提醒方式">{item.notify_mode === "popup" ? "登录后弹窗" : "站内查看"}</InsetRow>
-        <InsetRow label="开始时间">{item.starts_at ? date(item.starts_at) : "立即生效"}</InsetRow>
-        <InsetRow label="结束时间">{item.ends_at ? date(item.ends_at) : "长期有效"}</InsetRow>
+        <InsetRow label="提醒方式">{(detail?.value?.notify_mode ?? item.notify_mode) === "popup" ? "登录后弹窗" : "站内查看"}</InsetRow>
+        <InsetRow label="开始时间">{(detail?.value ? detail.value.starts_at : item.starts_at) ? date(detail?.value ? detail.value.starts_at : item.starts_at) : "立即生效"}</InsetRow>
+        <InsetRow label="结束时间">{(detail?.value ? detail.value.ends_at : item.ends_at) ? date(detail?.value ? detail.value.ends_at : item.ends_at) : "长期有效"}</InsetRow>
       </InsetGroup>
       <Resource state={detail}>
         {full => (
@@ -483,6 +487,10 @@ function AnnouncementForm({
 }) {
   const [groups, setGroups] = useState<AudienceCondition[][]>(() => (item?.targeting.any_of ?? []).map(g => g.all_of));
   const [targeted, setTargeted] = useState(groups.length > 0);
+  const incomplete =
+    targeted &&
+    (groups.length === 0 ||
+      groups.some(group => group.some(rule => rule.type === "subscription" && rule.group_ids.length === 0)));
 
   const checkValid = (isTargeted: boolean, currentGroups: AudienceCondition[][]) => {
     const incomplete =
@@ -540,6 +548,7 @@ function AnnouncementForm({
               checkValid(targeted, next);
             }}
           />
+          {incomplete && <Feedback>请完善定向条件：每个订阅条件至少选择一个分组，且至少保留一组条件。</Feedback>}
         </Stack>
       )}
       <ErrorLine value={error} />

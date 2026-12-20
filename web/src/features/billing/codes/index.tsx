@@ -31,7 +31,11 @@ export function CodesWorkspace({config}: {config: Config}) {
   const [status, setStatus] = useState("");
   const [codeType, setCodeType] = useState("");
   const [sort, setSort] = useState("");
-  const [codePoolMode, setCodePoolMode] = useState<"official" | "promo" | "issues">("official");
+  const [codePoolMode, setCodePoolMode] = useState<"official" | "promo" | "issues">(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    if (t === "promo" || t === "issues") return t;
+    return "official";
+  });
   const [revision, revise] = useState(0);
   const [selectedCodes, setSelectedCodes] = useState<number[]>([]);
   const [generateOpen, setGenerateOpen] = useState(false);
@@ -117,7 +121,7 @@ export function CodesWorkspace({config}: {config: Config}) {
       id: "group",
       hideWhenNarrow: true,
       title: "关联订阅组",
-      render: row => row.group_id ? <PlanIdentity item={{id: row.group_id, name: row.group_name || `分组 #${row.group_id}`}} /> : <span className="muted">—</span>,
+      render: row => row.group_id ? <PlanIdentity item={{id: row.group_id, name: row.group_name || `渠道分组 ${row.group_id}`}} /> : <span className="muted">—</span>,
     },
     {
       id: "usedBy",
@@ -126,7 +130,7 @@ export function CodesWorkspace({config}: {config: Config}) {
       title: "兑换人",
       render: row =>
         row.used_by ? (
-          <EntityLink kind="user" id={row.used_by} label={row.used_email || `用户 #${row.used_by}`} />
+          <EntityLink kind="user" id={row.used_by} label={row.used_email || `用户 ${row.used_by}`} />
         ) : (
           <span className="muted">—</span>
         ),
@@ -239,7 +243,14 @@ export function CodesWorkspace({config}: {config: Config}) {
                 ["promo", "优惠码"],
                 ["issues", "子管理员发码"],
               ] as const}
-              onChange={setCodePoolMode}
+              onChange={next => {
+                setCodePoolMode(next);
+                setSelectedCodes([]);
+                const nextParams = Object.fromEntries(new URLSearchParams(location.search));
+                if (next === "official") delete nextParams.tab;
+                else nextParams.tab = next;
+                navigateTo("codes", nextParams, true);
+              }}
             />
             {codePoolMode === "official" && (
               <>

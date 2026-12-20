@@ -43,8 +43,11 @@ function SiteLogoInput({value, onChange}: {value: string; onChange: (value: stri
         <img src={value || "/favicon.svg"} width={47} height={47} alt="站点图标预览" />
         <Input
           aria-label="图标来源"
+          readOnly={value.startsWith("data:")}
           value={value.startsWith("data:") ? "已上传内联图片" : value}
-          onChange={event => onChange(event.target.value)}
+          onChange={event => {
+            if (!value.startsWith("data:")) onChange(event.target.value);
+          }}
         />
         {value && <Button type="button" variant="outline" size="sm" busy={action.busy} onClick={() => { setFiles([]); onChange(""); }}>移除</Button>}
       </InlineStack>

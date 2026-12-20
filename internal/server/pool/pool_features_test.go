@@ -397,3 +397,30 @@ func TestModelPlazaAdminFallbackToPublicAndAdminCatalog(t *testing.T) {
 		}
 	})
 }
+
+func TestProxyInputRejectsWhitespaceHostAndDirtyValues(t *testing.T) {
+	negWarn := -1
+	cases := []struct {
+		name   string
+		input  proxyInput
+		create bool
+		want   bool
+	}{
+		{name: "valid create", input: proxyInput{Name: "JP-01", Protocol: "socks5", Host: "127.0.0.1", Port: 1080}, create: true, want: true},
+		{name: "create port zero", input: proxyInput{Name: "JP-01", Protocol: "socks5", Host: "127.0.0.1", Port: 0}, create: true, want: false},
+		{name: "create whitespace name", input: proxyInput{Name: "   ", Protocol: "http", Host: "127.0.0.1", Port: 8080}, create: true, want: false},
+		{name: "create whitespace host", input: proxyInput{Name: "JP-01", Protocol: "http", Host: "   ", Port: 8080}, create: true, want: false},
+		{name: "update whitespace host", input: proxyInput{Host: "   "}, create: false, want: false},
+		{name: "update whitespace name", input: proxyInput{Name: "   "}, create: false, want: false},
+		{name: "update negative warn days", input: proxyInput{ExpiryWarnDays: &negWarn}, create: false, want: false},
+		{name: "update port out of range", input: proxyInput{Port: 70000}, create: false, want: false},
+		{name: "update partial valid", input: proxyInput{Status: "inactive"}, create: false, want: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := tc.input.valid(tc.create); got != tc.want {
+				t.Fatalf("valid(%v) = %v, want %v", tc.create, got, tc.want)
+			}
+		})
+	}
+}

@@ -3,16 +3,14 @@ import {api} from "@/lib/http";
 import {account, page, tlsProfileSchema} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Button,
   DatePicker,
-  ErrorLine,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   Input,
   InsetRow,
+  SaveBar,
   Select,
   Switch,
   Textarea,
@@ -46,21 +44,67 @@ export function AccountGuardForm({
 }) {
   const save = useAction();
   const extra = acc.extra;
-  const [windowCostLimit, setWindowCostLimit] = useState(extra?.window_cost_limit != null ? String(extra.window_cost_limit) : "");
-  const [windowCostStickyReserve, setWindowCostStickyReserve] = useState(extra?.window_cost_sticky_reserve != null ? String(extra.window_cost_sticky_reserve) : "");
-  const [dailyQuota, setDailyQuota] = useState(extra?.daily_quota != null ? String(extra.daily_quota) : "");
-  const [totalQuota, setTotalQuota] = useState(extra?.total_quota != null ? String(extra.total_quota) : "");
-  const [maxSessions, setMaxSessions] = useState(extra?.max_sessions != null ? String(extra.max_sessions) : "");
-  const [rpmLimit, setRpmLimit] = useState(extra?.rpm_limit != null ? String(extra.rpm_limit) : "");
-  const [codexCLIOnly, setCodexCLIOnly] = useState(extra?.codex_cli_only ?? false);
-  const [tlsFingerprint, setTlsFingerprint] = useState(extra?.tls_fingerprint ?? false);
-  const [tlsProfileID, setTlsProfileID] = useState(extra?.tls_fingerprint_profile_id != null ? String(extra.tls_fingerprint_profile_id) : "");
+  const initialWindowCostLimit = extra?.window_cost_limit != null ? String(extra.window_cost_limit) : "";
+  const initialWindowCostStickyReserve = extra?.window_cost_sticky_reserve != null ? String(extra.window_cost_sticky_reserve) : "";
+  const initialDailyQuota = extra?.daily_quota != null ? String(extra.daily_quota) : "";
+  const initialTotalQuota = extra?.total_quota != null ? String(extra.total_quota) : "";
+  const initialMaxSessions = extra?.max_sessions != null ? String(extra.max_sessions) : "";
+  const initialRpmLimit = extra?.rpm_limit != null ? String(extra.rpm_limit) : "";
+  const initialCodexCLIOnly = extra?.codex_cli_only ?? false;
+  const initialTlsFingerprint = extra?.tls_fingerprint ?? false;
+  const initialTlsProfileID = extra?.tls_fingerprint_profile_id != null ? String(extra.tls_fingerprint_profile_id) : "";
+  const initialInterceptWarmup = extra?.intercept_warmup ?? false;
+  const initialAllowlistText = (extra?.model_allowlist ?? []).join("\n");
+  const initialExpiresDate = acc.expires_at ? new Date(acc.expires_at * 1000).toISOString().slice(0, 10) : "";
+
+  const [windowCostLimit, setWindowCostLimit] = useState(initialWindowCostLimit);
+  const [windowCostStickyReserve, setWindowCostStickyReserve] = useState(initialWindowCostStickyReserve);
+  const [dailyQuota, setDailyQuota] = useState(initialDailyQuota);
+  const [totalQuota, setTotalQuota] = useState(initialTotalQuota);
+  const [maxSessions, setMaxSessions] = useState(initialMaxSessions);
+  const [rpmLimit, setRpmLimit] = useState(initialRpmLimit);
+  const [codexCLIOnly, setCodexCLIOnly] = useState(initialCodexCLIOnly);
+  const [tlsFingerprint, setTlsFingerprint] = useState(initialTlsFingerprint);
+  const [tlsProfileID, setTlsProfileID] = useState(initialTlsProfileID);
   const profiles = useResource(() => api("/admin/tls-fingerprint-profiles", page(tlsProfileSchema)), "tls-profiles-select", true);
-  const [interceptWarmup, setInterceptWarmup] = useState(extra?.intercept_warmup ?? false);
-  const [allowlistText, setAllowlistText] = useState((extra?.model_allowlist ?? []).join("\n"));
-  const [expiresDate, setExpiresDate] = useState(acc.expires_at ? new Date(acc.expires_at * 1000).toISOString().slice(0, 10) : "");
+  const [interceptWarmup, setInterceptWarmup] = useState(initialInterceptWarmup);
+  const [allowlistText, setAllowlistText] = useState(initialAllowlistText);
+  const [expiresDate, setExpiresDate] = useState(initialExpiresDate);
   const [autoPauseOnExpired, setAutoPauseOnExpired] = useState(acc.auto_pause_on_expired);
   const [fieldErrors, setFieldErrors] = useState<GuardFieldErrors>({});
+
+  const isDirty =
+    windowCostLimit !== initialWindowCostLimit ||
+    windowCostStickyReserve !== initialWindowCostStickyReserve ||
+    dailyQuota !== initialDailyQuota ||
+    totalQuota !== initialTotalQuota ||
+    maxSessions !== initialMaxSessions ||
+    rpmLimit !== initialRpmLimit ||
+    codexCLIOnly !== initialCodexCLIOnly ||
+    tlsFingerprint !== initialTlsFingerprint ||
+    tlsProfileID !== initialTlsProfileID ||
+    interceptWarmup !== initialInterceptWarmup ||
+    allowlistText !== initialAllowlistText ||
+    expiresDate !== initialExpiresDate ||
+    autoPauseOnExpired !== acc.auto_pause_on_expired;
+
+  function resetForm() {
+    setWindowCostLimit(initialWindowCostLimit);
+    setWindowCostStickyReserve(initialWindowCostStickyReserve);
+    setDailyQuota(initialDailyQuota);
+    setTotalQuota(initialTotalQuota);
+    setMaxSessions(initialMaxSessions);
+    setRpmLimit(initialRpmLimit);
+    setCodexCLIOnly(initialCodexCLIOnly);
+    setTlsFingerprint(initialTlsFingerprint);
+    setTlsProfileID(initialTlsProfileID);
+    setInterceptWarmup(initialInterceptWarmup);
+    setAllowlistText(initialAllowlistText);
+    setExpiresDate(initialExpiresDate);
+    setAutoPauseOnExpired(acc.auto_pause_on_expired);
+    setFieldErrors({});
+    save.clearError();
+  }
 
   function clearFieldError(key: keyof GuardFieldErrors) {
     setFieldErrors(prev => (prev[key] ? {...prev, [key]: undefined} : prev));
@@ -107,12 +151,13 @@ export function AccountGuardForm({
           ...(expEpoch ? {expires_at: expEpoch} : acc.expires_at ? {clear_expires: true} : {}),
           auto_pause_on_expired: autoPauseOnExpired,
           extra: {
-            ...(windowCostLimit.trim() !== "" ? {window_cost_limit: Number(windowCostLimit)} : {}),
-            ...(windowCostStickyReserve.trim() !== "" ? {window_cost_sticky_reserve: Number(windowCostStickyReserve)} : {}),
-            ...(dailyQuota.trim() !== "" ? {daily_quota: Number(dailyQuota)} : {}),
-            ...(totalQuota.trim() !== "" ? {total_quota: Number(totalQuota)} : {}),
-            ...(maxSessions.trim() !== "" ? {max_sessions: Number(maxSessions)} : {}),
-            ...(rpmLimit.trim() !== "" ? {rpm_limit: Number(rpmLimit)} : {}),
+            // 显式传 null 才会触发后端 clearableExtraKeys 清除旧限额；缺省会被后端视为保持原值。
+            window_cost_limit: windowCostLimit.trim() !== "" ? Number(windowCostLimit) : null,
+            window_cost_sticky_reserve: windowCostStickyReserve.trim() !== "" ? Number(windowCostStickyReserve) : null,
+            daily_quota: dailyQuota.trim() !== "" ? Number(dailyQuota) : null,
+            total_quota: totalQuota.trim() !== "" ? Number(totalQuota) : null,
+            max_sessions: maxSessions.trim() !== "" ? Number(maxSessions) : null,
+            rpm_limit: rpmLimit.trim() !== "" ? Number(rpmLimit) : null,
             codex_cli_only: codexCLIOnly,
             tls_fingerprint: tlsFingerprint,
             tls_fingerprint_profile_id: tlsFingerprint && tlsProfileID ? Number(tlsProfileID) : null,
@@ -143,7 +188,7 @@ export function AccountGuardForm({
             <Select value={tlsProfileID} aria-label="TLS 指纹档案" onChange={e => setTlsProfileID(e.target.value)}>
               <option value="">上游默认档案</option>
               {(profiles?.value?.items ?? []).map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
-              {tlsProfileID && !(profiles?.value?.items ?? []).some(p => String(p.id) === tlsProfileID) && <option value={tlsProfileID}>档案 #{tlsProfileID}</option>}
+              {tlsProfileID && !(profiles?.value?.items ?? []).some(p => String(p.id) === tlsProfileID) && <option value={tlsProfileID}>已存档案</option>}
             </Select>
           </InsetRow>
         )}
@@ -164,10 +209,13 @@ export function AccountGuardForm({
         </InsetRow>
       </FormSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="submit" size="sm" busy={save.busy}>保存防封与生命周期</Button>
-      </FormActions>
+      <SaveBar
+        dirty={isDirty}
+        busy={save.busy}
+        error={save.error}
+        submitLabel="保存防封与生命周期"
+        onReset={resetForm}
+      />
     </Form>
   );
 }

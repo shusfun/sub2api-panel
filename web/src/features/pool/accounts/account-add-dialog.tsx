@@ -161,7 +161,7 @@ export function AddAccountDialog({
       {!reauthAccount && (
         <CollapsibleSection
           title="分组与代理配置"
-          summary={[groupIDs.length ? `已选 ${groupIDs.length} 个分组` : "未绑组", proxyID ? `代理 #${proxyID}` : "直连"].join(" · ")}
+          summary={[groupIDs.length ? `已选 ${groupIDs.length} 个分组` : "未绑组", proxyID ? "已选代理" : "直连"].join(" · ")}
         >
           <FormGrid>
             <Field label="代理节点">
@@ -184,11 +184,17 @@ export function AddAccountDialog({
                 busy={inlineOp.busy}
                 onClick={() =>
                   void inlineOp.run(async () => {
+                    const host = quickProxyHost.trim();
+                    if (!host) throw new Error("请填写代理主机");
+                    const portNum = Number(quickProxyPort.trim());
+                    if (!quickProxyPort.trim() || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+                      throw new Error("代理端口需为 1–65535 之间的整数");
+                    }
                     const px = await api("/admin/proxies", proxyRow, "POST", {
-                      name: `${quickProxyHost.trim()}:${quickProxyPort}`,
+                      name: `${host}:${portNum}`,
                       protocol: "http",
-                      host: quickProxyHost.trim(),
-                      port: Number(quickProxyPort || 8080),
+                      host,
+                      port: portNum,
                     });
                     setProxyID(String(px.id));
                     setQuickProxyHost("");

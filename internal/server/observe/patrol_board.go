@@ -240,7 +240,7 @@ func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView 
 		view.RoutedAccountID = &id
 		view.RoutedAccountName = row.AccountName
 		if view.RoutedAccountName == "" {
-			view.RoutedAccountName = fmt.Sprintf("账号 #%d", id)
+			view.RoutedAccountName = fmt.Sprintf("上游账号 %d", id)
 		}
 	}
 	return view
@@ -330,7 +330,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 				bar.RoutedAccountID = &id
 				bar.RoutedAccountName = r.AccountName
 				if bar.RoutedAccountName == "" {
-					bar.RoutedAccountName = fmt.Sprintf("账号 #%d", id)
+					bar.RoutedAccountName = fmt.Sprintf("上游账号 %d", id)
 				}
 			}
 			bars = append(bars, bar)

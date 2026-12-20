@@ -9,7 +9,7 @@ import {navigateTo} from "@/app/route";
 import {
   BatchBar, Button, EmptyState, EntityLink, ErrorLine, FilterBar, FilterChips, FilterSlot,
   GroupSelect, MetricStrip, PlanIdentity, QuickPills, RefreshButton, RemoteTable, SearchInput,
-  Status, WorkspaceStage, toast, type Column, type FilterChip,
+  Status, WorkspaceStage, toast, useGroups, type Column, type FilterChip,
 } from "@/ui";
 import {AssignSubscriptionDialog, ExtendSubscription} from "../users/user-dialogs";
 
@@ -28,6 +28,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
   const [assignOpen, setAssignOpen] = useState(false);
   const [renewing, setRenewing] = useState<SubRow>();
 
+  const groupCatalog = useGroups({subscriptionOnly: true}, true);
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
   const action = useAction();
@@ -48,10 +49,10 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
   });
 
   const bulk = (body: Record<string, unknown>, message: string) => () => void action.run(async () => {
-    await api("/admin/subscriptions/bulk-action", bulkResult, "POST", {
+    const result = await api("/admin/subscriptions/bulk-action", bulkResult, "POST", {
       subscription_ids: selected, ...body, operation_id: crypto.randomUUID(),
     });
-    toast(message);
+    toast(result.failed_count > 0 ? `成功 ${result.success_count} 条，失败 ${result.failed_count} 条` : message);
     setSelected([]);
     refresh();
   });
@@ -108,7 +109,10 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
   const chips: FilterChip[] = [];
   if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => setSearch("")});
   if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => setStatus("")});
-  if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => setGroupID("")});
+  if (groupID) {
+    const groupLabel = (groupCatalog?.value ?? []).find(g => String(g.id) === groupID)?.name ?? `#${groupID}`;
+    chips.push({id: "group", label: "分组", value: groupLabel, onRemove: () => setGroupID("")});
+  }
 
   const filtered = Boolean(debouncedSearch || status || groupID);
 

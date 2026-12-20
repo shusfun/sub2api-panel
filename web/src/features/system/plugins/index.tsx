@@ -6,7 +6,7 @@ import {enumLabel} from "@/lib/format";
 import {adminPluginsBundleSchema, builtinPluginStateSchema, extMarketOverviewSchema} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Badge, Button, DataTable, EllipsisText, EmptyState, ErrorLine, Field, FilterBar, Form,
+  Badge, Button, ConfirmDialog, DataTable, EllipsisText, EmptyState, ErrorLine, Field, FilterBar, Form,
   InlineStack, Input, InsetGroup, InsetRow, MetricStrip, Overlay, PluginSandboxFrame,
   RefreshButton, RefreshMorphIcon, Resource, RowActions, Select, Stack, Status, Switch, Tooltip,
   WorkspaceContent, WorkspaceStage, toast, type Column,
@@ -43,6 +43,7 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
   const [folderPath, setFolderPath] = useState("");
   const [editingExt, setEditingExt] = useState<ExtPlugin>();
   const [editingBuiltin, setEditingBuiltin] = useState<BuiltinPlugin>();
+  const [removingExt, setRemovingExt] = useState<ExtPlugin>();
   const [previewPlugin, setPreviewPlugin] = useState<ExtPlugin>();
   const act = useAction();
 
@@ -148,13 +149,7 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
               title="移除插件"
               aria-label={`移除 ${plug.name}`}
               busy={act.busy}
-              onClick={() =>
-                void act.run(async () => {
-                  await api(`/admin/plugins/external/${encodeURIComponent(plug.id)}`, extMarketOverviewSchema, "DELETE");
-                  toast(`已移除 ${plug.name}`);
-                  revise(v => v + 1);
-                })
-              }
+              onClick={() => { act.clearError(); setRemovingExt(plug); }}
             >
               <Trash2 aria-hidden />
             </Button>
@@ -253,7 +248,7 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
           />
           <div className="obs-filter-spacer">
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新插件" onClick={() => revise(v => v + 1)} />
-            <Button variant="outline" onClick={() => setFolderOpen(true)}><FolderOpen aria-hidden />挂载本地目录</Button>
+            <Button variant="outline" onClick={() => { act.clearError(); setFolderOpen(true); }}><FolderOpen aria-hidden />挂载本地目录</Button>
           </div>
         </div>
         <ErrorLine value={act.error} />
@@ -305,11 +300,11 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
 
       <Overlay
         open={folderOpen}
-        onClose={() => setFolderOpen(false)}
+        onClose={() => { act.clearError(); setFolderOpen(false); }}
         title="挂载受控本地插件目录"
         footer={
           <InlineStack>
-            <Button variant="outline" onClick={() => setFolderOpen(false)}>取消</Button>
+            <Button variant="outline" onClick={() => { act.clearError(); setFolderOpen(false); }}>取消</Button>
             <Button type="submit" form="mount-plugin-folder" busy={act.busy}>校验并挂载</Button>
           </InlineStack>
         }
@@ -345,6 +340,22 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
           <PluginSandboxFrame pluginId={previewPlugin.id} title={previewPlugin.name} permissions={previewPlugin.permissions} />
         )}
       </Overlay>
+
+      <ConfirmDialog
+        open={Boolean(removingExt)}
+        title="移除外部插件"
+        description={removingExt ? `确定移除插件「${removingExt.name}」吗？` : ""}
+        confirm="移除插件"
+        busy={act.busy}
+        error={act.error}
+        onClose={() => { act.clearError(); setRemovingExt(undefined); }}
+        onConfirm={() => removingExt && void act.run(async () => {
+          await api(`/admin/plugins/external/${encodeURIComponent(removingExt.id)}`, extMarketOverviewSchema, "DELETE");
+          toast(`已移除 ${removingExt.name}`);
+          setRemovingExt(undefined);
+          revise(v => v + 1);
+        })}
+      />
     </WorkspaceStage>
   );
 }
@@ -421,8 +432,22 @@ function BuiltinPluginConfigDrawer({plugin, onClose, onSaved}: {plugin: BuiltinP
         busy={act.busy}
         onSubmit={() =>
           void act.run(async () => {
+            const payload: Record<string, unknown> = {...draft};
+            for (const setting of plugin.settings) {
+              if (setting.kind === "int") {
+                const raw = payload[setting.key];
+                if (raw === "" || raw === undefined || raw === null) {
+                  throw new Error(`请输入「${setting.title}」的整数值`);
+                }
+                const parsed = Number(raw);
+                if (!Number.isInteger(parsed)) {
+                  throw new Error(`「${setting.title}」须为有效整数`);
+                }
+                payload[setting.key] = parsed;
+              }
+            }
             await api(`/admin/plugins/builtin/${plugin.id}`, z.object({builtin: z.array(builtinPluginStateSchema)}), "PUT", {
-              config: draft,
+              config: payload,
             });
             toast(`已保存 ${plugin.name} 参数`);
             onSaved();
@@ -458,7 +483,7 @@ function BuiltinPluginConfigDrawer({plugin, onClose, onSaved}: {plugin: BuiltinP
                 min={setting.min}
                 max={setting.max}
                 value={String(draft[setting.key] ?? "")}
-                onChange={e => setDraft(prev => ({...prev, [setting.key]: setting.kind === "int" ? Number(e.target.value) : e.target.value}))}
+                onChange={e => setDraft(prev => ({...prev, [setting.key]: setting.kind === "int" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value}))}
               />
             </Field>
           ),

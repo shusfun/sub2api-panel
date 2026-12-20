@@ -101,13 +101,19 @@ export function OpsCooldownRuleDialog({
         busy={save.busy}
         onSubmit={e => {
           e.preventDefault();
-          const code = Number(errorCode);
-          const mins = Number(durationMinutes);
-          const keywords = parseKeywords(keywordsText);
-          if (!Number.isInteger(code) || code < 100 || code > 599 || !Number.isInteger(mins) || mins < 1 || keywords.length === 0) {
-            return;
-          }
           void save.run(async () => {
+            const code = Number(errorCode);
+            const mins = Number(durationMinutes);
+            const keywords = parseKeywords(keywordsText);
+            if (!Number.isInteger(code) || code < 100 || code > 599) {
+              throw new Error("匹配状态码必须为 100–599 的整数");
+            }
+            if (!Number.isInteger(mins) || mins < 1 || mins > 43200) {
+              throw new Error("冷却时长必须为 1–43200 的整数分钟");
+            }
+            if (keywords.length === 0) {
+              throw new Error("请至少填写一个报错匹配关键词");
+            }
             const res = await api(`/admin/accounts/${errorRow.account_id}/cooldown-rules`, cooldownRuleResultSchema, "POST", {
               error_code: code,
               keywords,
@@ -256,9 +262,14 @@ export function OpsPassthroughRuleDialog({
         busy={save.busy}
         onSubmit={e => {
           e.preventDefault();
-          const code = Number(errorCode);
-          if (!name.trim() || !Number.isInteger(code) || code < 100 || code > 599) return;
           void save.run(async () => {
+            const code = Number(errorCode);
+            if (!name.trim()) {
+              throw new Error("请输入透传规则名称");
+            }
+            if (!Number.isInteger(code) || code < 100 || code > 599) {
+              throw new Error("匹配状态码必须为 100–599 的整数");
+            }
             await api("/admin/error-passthrough-rules", empty, "POST", {
               name: name.trim(),
               enabled: true,

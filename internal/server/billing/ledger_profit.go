@@ -403,7 +403,7 @@ func (h *handler) ledgerProfitOfficial(ctx context.Context, db *ent.Client, offi
 	}
 	for accountID, total := range accountRows {
 		acct := accountByID[accountID]
-		row := LedgerProfitAccountRow{AccountID: accountID, AccountName: "账号 #" + strconv.FormatInt(accountID, 10), Requests: total.requests,
+		row := LedgerProfitAccountRow{AccountID: accountID, AccountName: "上游账号 " + strconv.FormatInt(accountID, 10), Requests: total.requests,
 			StdCostUSD: total.stdCost, ExternalRevenueUSD: total.revenue, UpstreamCostUSD: total.upstream, NetProfitUSD: total.revenue - total.upstream}
 		if acct != nil {
 			if acct.Name != "" {

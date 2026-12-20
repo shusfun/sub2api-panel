@@ -75,7 +75,12 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
     return () => window.clearInterval(timer);
   }, [pending, dialog]);
 
-  const open = (value: Dialog) => { action.clearError(); setArchived(false); setDialog(value); };
+  const open = (value: Dialog) => {
+    action.clearError();
+    setArchived(false);
+    if (value.kind === "create") setExpireDays("14");
+    setDialog(value);
+  };
   const done = (message: string) => { setDialog(undefined); toast(message); refresh(); };
 
   const columns: Column<Row>[] = [
@@ -329,7 +334,10 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
             <Input
               name={name}
               value={values[name]}
-              onChange={e => setValues(prev => ({...prev, [name]: e.currentTarget.value}))}
+              onChange={e => {
+                const next = e.currentTarget.value;
+                setValues(prev => ({...prev, [name]: next}));
+              }}
             />
           </Field>
         ))}
@@ -340,7 +348,10 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
             autoComplete="new-password"
             placeholder="留空保持已保存的密钥不变"
             value={values.secret_access_key}
-            onChange={e => setValues(prev => ({...prev, secret_access_key: e.currentTarget.value}))}
+            onChange={e => {
+              const next = e.currentTarget.value;
+              setValues(prev => ({...prev, secret_access_key: next}));
+            }}
           />
         </Field>
       </FormGrid>
@@ -382,14 +393,25 @@ function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
   const [archiveRetain, setArchiveRetain] = useState(String(initial.monthly_archive?.retain_count ?? 0));
   const action = useAction();
 
+  const syncFromSaved = (next: z.infer<typeof scheduleSchema>) => {
+    setEnabled(next.enabled);
+    setCronExpr(next.cron_expr || defaultCron);
+    setRetainDays(String(next.retain_days));
+    setRetainCount(String(next.retain_count));
+    setArchive(next.monthly_archive?.enabled ?? false);
+    setDays((next.monthly_archive?.days ?? []).map(String));
+    setMonthEnd(next.monthly_archive?.include_month_end ?? false);
+    setArchiveRetain(String(next.monthly_archive?.retain_count ?? 0));
+  };
+
   const dirty =
     enabled !== saved.enabled ||
     cronExpr !== (saved.cron_expr || defaultCron) ||
-    Number(retainDays) !== saved.retain_days ||
-    Number(retainCount) !== saved.retain_count ||
+    retainDays.trim() !== String(saved.retain_days) ||
+    retainCount.trim() !== String(saved.retain_count) ||
     archive !== (saved.monthly_archive?.enabled ?? false) ||
     monthEnd !== (saved.monthly_archive?.include_month_end ?? false) ||
-    Number(archiveRetain) !== (saved.monthly_archive?.retain_count ?? 0) ||
+    archiveRetain.trim() !== String(saved.monthly_archive?.retain_count ?? 0) ||
     days.join(",") !== (saved.monthly_archive?.days ?? []).join(",");
 
   return (
@@ -415,6 +437,7 @@ function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
             : {...saved, enabled};
           const updated = await api(base + "/schedule", scheduleSchema, "PUT", plan);
           setSaved(updated);
+          syncFromSaved(updated);
           toast("定时备份计划已保存");
         });
       }}
@@ -469,14 +492,7 @@ function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
         error={action.error}
         submitLabel="保存定时设置"
         onReset={() => {
-          setEnabled(saved.enabled);
-          setCronExpr(saved.cron_expr || defaultCron);
-          setRetainDays(String(saved.retain_days));
-          setRetainCount(String(saved.retain_count));
-          setArchive(saved.monthly_archive?.enabled ?? false);
-          setDays((saved.monthly_archive?.days ?? []).map(String));
-          setMonthEnd(saved.monthly_archive?.include_month_end ?? false);
-          setArchiveRetain(String(saved.monthly_archive?.retain_count ?? 0));
+          syncFromSaved(saved);
           action.clearError();
         }}
       />

@@ -184,8 +184,8 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       hideWhenNarrow: true,
       render: row => {
         const nodes: string[] = [row.name];
-        if (row.fallback_group_id) nodes.push(groupNameByID.get(row.fallback_group_id) ?? `#${row.fallback_group_id}`);
-        if (row.fallback_group_id_on_invalid_request) nodes.push(`无效:${groupNameByID.get(row.fallback_group_id_on_invalid_request) ?? `#${row.fallback_group_id_on_invalid_request}`}`);
+        if (row.fallback_group_id) nodes.push(groupNameByID.get(row.fallback_group_id) ?? "兜底分组");
+        if (row.fallback_group_id_on_invalid_request) nodes.push(`无效:${groupNameByID.get(row.fallback_group_id_on_invalid_request) ?? "兜底分组"}`);
         return nodes.length > 1 ? <RouteChain nodes={nodes} /> : <span className="muted">直出</span>;
       },
     },
@@ -260,19 +260,22 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
         </div>
       </WorkspaceStage>
 
-      <CreateGroupDialog
-        open={createOpen}
-        revision={revision}
-        onClose={() => setCreateOpen(false)}
-        onCreated={grp => {
-          setCreateOpen(false);
-          invalidateResourceCache("/admin/groups");
-          refresh();
-          const p = Object.fromEntries(new URLSearchParams(location.search));
-          delete p.tab;
-          navigateTo("groups", {...p, inspect: grp.id});
-        }}
-      />
+      {createOpen && (
+        <CreateGroupDialog
+          open
+          revision={revision}
+          onClose={() => setCreateOpen(false)}
+          onCreated={grp => {
+            setCreateOpen(false);
+            toast(`已创建分组「${grp.name}」`);
+            invalidateResourceCache("/admin/groups");
+            refresh();
+            const p = Object.fromEntries(new URLSearchParams(location.search));
+            delete p.tab;
+            navigateTo("groups", {...p, inspect: grp.id});
+          }}
+        />
+      )}
     </>
   );
 }

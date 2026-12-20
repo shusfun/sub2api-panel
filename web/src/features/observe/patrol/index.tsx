@@ -1,4 +1,5 @@
 import {useEffect, useMemo, useState} from "react";
+import {navigateTo} from "@/app/route";
 import {FilterBar, Segmented, WorkspaceContent, WorkspaceStage} from "@/ui";
 import {ChannelMonitor} from "./channel-monitor";
 import {PatrolPolicyDialog, ProbeTemplatesDialog, type PatrolDialogTarget} from "./patrol-admin";
@@ -18,7 +19,12 @@ export function PatrolWorkspace({
   monitorEnabled?: boolean;
   queryString?: string;
 }) {
-  const [view, setView] = useState<PatrolView>("patrol");
+  const [view, setView] = useState<PatrolView>(() => {
+    const tab = new URLSearchParams(queryString).get("tab");
+    if (admin && tab === "plans") return "plans";
+    if (monitorEnabled && tab === "monitor") return "monitor";
+    return "patrol";
+  });
   const [revision, revise] = useState(0);
   const [editing, setEditing] = useState<PatrolDialogTarget>();
   const [templatesOpen, setTemplatesOpen] = useState(false);
@@ -61,7 +67,13 @@ export function PatrolWorkspace({
               label="渠道健康视角"
               value={view}
               options={viewOptions}
-              onChange={setView}
+              onChange={next => {
+                setView(next);
+                const nextParams = Object.fromEntries(new URLSearchParams(queryString));
+                if (next === "patrol") delete nextParams.tab;
+                else nextParams.tab = next;
+                navigateTo("patrol", nextParams, true);
+              }}
             />
           </div>
         </FilterBar>

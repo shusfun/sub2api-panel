@@ -25,8 +25,8 @@ const cancelResult = z.object({id: z.number(), status: z.string()});
 type Task = z.infer<typeof taskSchema>;
 
 const scopeText = (f: Task["filters"]) => [
-  f.user_id ? `用户 #${f.user_id}` : "", f.api_key_id ? `Key #${f.api_key_id}` : "", f.account_id ? `账号 #${f.account_id}` : "",
-  f.group_id ? `分组 #${f.group_id}` : "", f.model ?? "",
+  f.user_id ? `用户 ${f.user_id}` : "", f.api_key_id ? `Key ${f.api_key_id}` : "", f.account_id ? `上游账号 ${f.account_id}` : "",
+  f.group_id ? `渠道分组 ${f.group_id}` : "", f.model ?? "",
 ].filter(Boolean).join(" · ") || "全部记录";
 
 export function UsageCleanupPanel() {
@@ -39,7 +39,7 @@ export function UsageCleanupPanel() {
     {id: "id", title: "任务", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "range", title: "清理区间", render: row => <span className="code-mono text-fine">{date(row.filters.start_time)} – {date(row.filters.end_time)}</span>},
     {id: "scope", title: "范围", hideWhenCompact: true, render: row => scopeText(row.filters)},
-    {id: "rows", title: "已删除行数", align: "number", render: row => row.deleted_rows},
+    {id: "rows", title: "已删除行数", align: "number", render: row => <span className="weir-digits">{row.deleted_rows}</span>},
     {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
     {id: "at", title: "创建时间", hideWhenNarrow: true, render: row => date(row.created_at)},
     {

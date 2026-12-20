@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {date, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EmptyState, EntityLink, FilterBar, FilterSlot, InsetGroup,
+  BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EmptyState, EntityLink, ErrorLine, FilterBar, FilterSlot, InsetGroup,
   RefreshButton, RemoteTable, SearchInput, Select, toast, type Column,
 } from "@/ui";
 import {PromptAuditConfig} from "./prompt-audit-config";
@@ -77,7 +77,7 @@ export function PromptAudit() {
             </FilterSlot>
             <FilterSlot>
               <Select value={risk} aria-label="按风险筛选" onChange={e => setRisk(e.target.value)}>
-                <option value="">全部风险</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option>
+                <option value="">全部风险</option><option value="low">低</option><option value="medium">中</option><option value="high">高</option><option value="critical">严重</option>
               </Select>
             </FilterSlot>
             <div className="obs-filter-spacer">
@@ -85,6 +85,7 @@ export function PromptAudit() {
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新审计事件" onClick={refresh} />
             </div>
           </div>
+          {!confirm && <ErrorLine value={action.error} />}
         </FilterBar>
         <BatchBar count={selected.length} onClear={() => setSelected([])}>
           <Button size="xs" variant="destructive" onClick={() => setConfirm("batch")}>删除所选事件</Button>

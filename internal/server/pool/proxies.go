@@ -111,7 +111,7 @@ func (input proxyInput) valid(create bool) bool {
 		return false
 	}
 	if input.Name != "" && (strings.TrimSpace(input.Name) == "" || len(input.Name) > 100) ||
-		input.Host != "" && len(input.Host) > 255 || input.Port < 0 || input.Port > 65535 ||
+		input.Host != "" && (strings.TrimSpace(input.Host) == "" || len(input.Host) > 255) || input.Port < 0 || input.Port > 65535 ||
 		input.Protocol != "" && input.Protocol != "http" && input.Protocol != "https" && input.Protocol != "socks5" && input.Protocol != "socks5h" ||
 		input.Status != "" && input.Status != "active" && input.Status != "inactive" ||
 		input.Fallback != "" && input.Fallback != "none" && input.Fallback != "proxy" && input.Fallback != "direct" ||

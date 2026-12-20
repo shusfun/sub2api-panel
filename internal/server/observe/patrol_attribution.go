@@ -195,7 +195,7 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, adminToken st
 			return strings.TrimSpace(acct.Name)
 		}
 	}
-	return fmt.Sprintf("账号 #%d", accountID)
+	return fmt.Sprintf("上游账号 %d", accountID)
 }
 
 func resolvePatrolRunPolicy(ctx context.Context, db *ent.Client, run *ent.PatrolRun, publicOnly bool) (*ent.PatrolPolicy, error) {
@@ -256,7 +256,7 @@ func buildPatrolAccountBreakdown(runs []*ent.PatrolRun) []patrolAccountBreakdown
 	out := make([]patrolAccountBreakdown, 0, len(byAcc))
 	for _, item := range byAcc {
 		if item.AccountName == "" {
-			item.AccountName = fmt.Sprintf("账号 #%d", item.AccountID)
+			item.AccountName = fmt.Sprintf("上游账号 %d", item.AccountID)
 		}
 		if valid := item.OkRuns + item.DegradedRuns; valid > 0 {
 			rate := (float64(item.OkRuns) / float64(valid)) * 100

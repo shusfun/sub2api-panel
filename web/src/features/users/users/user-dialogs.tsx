@@ -5,7 +5,7 @@ import {useAction} from "@/lib/requests";
 import {adminSubscriptionRow, userRow} from "@/schemas";
 import {
   Button, ErrorLine, Field, Form, FormGrid, GroupDialog, Input,
-  MultiGroupSelect, Overlay, PasswordInput, UserSelect,
+  MultiGroupSelect, Overlay, PasswordInput, UserSelect, toast,
 } from "@/ui";
 import type {UserItem} from "./index";
 
@@ -162,12 +162,15 @@ function AssignSubscriptionForm({
         const validity_days = Number(fields.get("validity_days"));
         const notes = String(fields.get("notes") ?? "").trim();
         if (bulk && selectedUserIDs) {
-          await api("/admin/subscriptions/bulk-assign", z.object({success_count: z.number(), failed_count: z.number()}), "POST", {
+          const result = await api("/admin/subscriptions/bulk-assign", z.object({success_count: z.number(), failed_count: z.number()}), "POST", {
             user_ids: selectedUserIDs,
             group_id: groupID,
             validity_days,
             notes,
           });
+          if (result.failed_count > 0) {
+            toast(`已分配 ${result.success_count} 位，失败 ${result.failed_count} 位`);
+          }
         } else {
           await api("/admin/subscriptions/assign", adminSubscriptionRow, "POST", {
             user_id: fixedUserID ?? Number(userID),

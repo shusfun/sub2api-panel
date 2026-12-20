@@ -123,7 +123,7 @@ export function UserDetailWorkspace({
                       {usr.role !== "admin" && (
                         <>
                           <MenuSeparator />
-                          <MenuItem tone="bad" onSelect={() => setTask("delete")}>删除用户</MenuItem>
+                          <MenuItem tone="bad" onSelect={() => { op.clearError(); setTask("delete"); }}>删除用户</MenuItem>
                         </>
                       )}
                     </MoreActions>
@@ -155,7 +155,7 @@ export function UserDetailWorkspace({
                     id: "groups",
                     label: "私有分组",
                     value: privateGroups.length ? `${privateGroups.length} 个` : "未授权",
-                    onClick: () => setTask("groups"),
+                    onClick: () => { op.clearError(); setTask("groups"); },
                   },
                 ]}
               />
@@ -167,7 +167,7 @@ export function UserDetailWorkspace({
               {activeTab === "subs" && (
                 <Stack>
                   <InsetGroup title="专属分组授权">
-                    <InsetRow label="已授权私有分组" onClick={() => setTask("groups")}>
+                    <InsetRow label="已授权私有分组" onClick={() => { op.clearError(); setTask("groups"); }}>
                       {privateGroups.length
                         ? `${privateGroups.length} 个（${privateGroups.slice(0, 3).map(g => `${g.name} ×${g.rate_multiplier}`).join("、")}${privateGroups.length > 3 ? "…" : ""}）`
                         : "未授权"}
@@ -226,7 +226,7 @@ export function UserDetailWorkspace({
                   activeOnly
                   busy={op.busy}
                   error={op.error}
-                  onClose={() => setTask(undefined)}
+                  onClose={() => { op.clearError(); setTask(undefined); }}
                   onApply={ids => void op.run(async () => {
                     await api(`/admin/users/${usr.id}/private-groups`, userRow, "PUT", {group_ids: ids});
                     finish("私有分组已更新");
@@ -234,12 +234,12 @@ export function UserDetailWorkspace({
                 />
               )}
               {task === "replace-group" && (
-                <ReplaceUserGroup user={usr} groups={groups?.value ?? []} onClose={() => setTask(undefined)} onSaved={finish} />
+                <ReplaceUserGroup user={usr} groups={groups?.value ?? []} onClose={() => { op.clearError(); setTask(undefined); }} onSaved={finish} />
               )}
-              {task === "quotas" && <UserQuotas userID={usr.id} onClose={() => setTask(undefined)} />}
-              {task === "assign" && <AssignSubscriptionDialog open revision={revision} fixedUserID={usr.id} onClose={() => setTask(undefined)} onSaved={() => finish("已开通订阅")} />}
+              {task === "quotas" && <UserQuotas userID={usr.id} onClose={() => { op.clearError(); setTask(undefined); }} />}
+              {task === "assign" && <AssignSubscriptionDialog open revision={revision} fixedUserID={usr.id} onClose={() => { op.clearError(); setTask(undefined); }} onSaved={() => finish("已开通订阅")} />}
               {(task === "balance" || task === "limits" || task === "profile") && (
-                <UserChangeDialog task={task} usr={usr} onClose={() => setTask(undefined)} onSaved={finish} />
+                <UserChangeDialog task={task} usr={usr} onClose={() => { op.clearError(); setTask(undefined); }} onSaved={finish} />
               )}
               <ConfirmDialog
                 open={task === "delete"}
@@ -248,7 +248,7 @@ export function UserDetailWorkspace({
                 confirm="删除用户"
                 busy={op.busy}
                 error={op.error}
-                onClose={() => setTask(undefined)}
+                onClose={() => { op.clearError(); setTask(undefined); }}
                 onConfirm={() => void op.run(async () => {
                   await api(`/admin/users/${usr.id}`, empty, "DELETE");
                   toast("用户已删除");

@@ -152,7 +152,10 @@ export function UsersWorkspace({queryString = "", affiliateEnabled = false}: {qu
   if (debouncedSearch) chips.push({id: "search", label: "搜索", value: debouncedSearch, onRemove: () => { setSearch(""); updateUserQuery({search: ""}); }});
   if (status) chips.push({id: "status", label: "状态", value: statusLabel(status), onRemove: () => updateUserQuery({status: ""})});
   if (role) chips.push({id: "role", label: "角色", value: role === "admin" ? "管理员" : "普通用户", onRemove: () => updateUserQuery({role: ""})});
-  if (groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => updateUserQuery({group: ""})});
+  if (groupID) {
+    const groupLabel = (groupCatalog?.value ?? []).find(g => String(g.id) === groupID)?.name ?? `#${groupID}`;
+    chips.push({id: "group", label: "分组", value: groupLabel, onRemove: () => updateUserQuery({group: ""})});
+  }
 
   const filtered = Boolean(debouncedSearch || status || role || groupID);
 

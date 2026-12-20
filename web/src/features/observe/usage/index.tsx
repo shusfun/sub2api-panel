@@ -136,10 +136,10 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   };
 
   const chips: FilterChip[] = [];
-  if (admin && user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : `#${user}`, onRemove: () => { setUser("all"); setKey(""); }});
-  if (admin && groupID) chips.push({id: "group", label: "分组", value: `#${groupID}`, onRemove: () => setGroupID("")});
-  if (admin && accountID) chips.push({id: "account", label: "上游账号", value: `#${accountID}`, onRemove: () => setAccountID("")});
-  if (key) chips.push({id: "key", label: "API Key", value: `#${key}`, onRemove: () => setKey("")});
+  if (admin && user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : `用户 ${user}`, onRemove: () => { setUser("all"); setKey(""); }});
+  if (admin && groupID) chips.push({id: "group", label: "分组", value: `分组 ${groupID}`, onRemove: () => setGroupID("")});
+  if (admin && accountID) chips.push({id: "account", label: "上游账号", value: `上游账号 ${accountID}`, onRemove: () => setAccountID("")});
+  if (key) chips.push({id: "key", label: "API Key", value: `Key ${key}`, onRemove: () => setKey("")});
   if (model) chips.push({id: "model", label: "模型", value: model, onRemove: () => setModel("")});
   if (stream) chips.push({id: "stream", label: "调用方式", value: stream === "true" ? "流式" : "非流式", onRemove: () => setStream("")});
   if (time) chips.push({id: "time", label: "时间下钻", value: time.slice(5, 16).replace("T", " "), onRemove: () => setTime("")});

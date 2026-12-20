@@ -4,8 +4,9 @@ import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {date} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {navigateTo} from "@/app/route";
 import {
-  Button, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Field, FilterBar, Form, FormGrid, Input, InsetGroup, InsetRow,
+  Button, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Feedback, Field, FilterBar, Form, FormGrid, Input, InsetGroup, InsetRow,
   MultiGroupSelect, PasswordInput, RefreshButton, Resource, SaveBar, SearchInput, Select, Status, Switch,
   Segmented, WorkspaceContent, toast, type Column,
 } from "@/ui";
@@ -24,7 +25,11 @@ const log = z.object({id: z.number(), created_at: z.string(), user_id: z.number(
   highest_score: z.number(), auto_banned: z.boolean(), user_status: z.string()});
 
 export function RiskControl() {
-  const [view, setView] = useState<"moderation" | "prompt">("moderation");
+  const [view, setView] = useState<"moderation" | "prompt">(() => new URLSearchParams(location.search).get("tab") === "prompt" ? "prompt" : "moderation");
+  const switchView = (next: "moderation" | "prompt") => {
+    setView(next);
+    navigateTo("risk-control", next === "prompt" ? {tab: "prompt"} : {}, true);
+  };
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState<{id: number; label: string}>();
@@ -41,7 +46,7 @@ export function RiskControl() {
       <Button size="sm" variant="ghost" onClick={() => { action.clearError(); setTarget({id: row.user_id!, label: row.user_email || "用户 #" + row.user_id}); }}>解除封禁</Button>},
   ];
   return <WorkspaceContent>
-    <Segmented label="风控视图" value={view} options={[["moderation", "内容风控"], ["prompt", "提示词审计"]] as const} onChange={setView} />
+    <Segmented label="风控视图" value={view} options={[["moderation", "内容风控"], ["prompt", "提示词审计"]] as const} onChange={switchView} />
     {view === "prompt" ? <PromptAudit /> : <>
     <RiskStatusPanel />
     <Resource state={data}>{value => <RiskForm key={JSON.stringify(value)} value={value} onSaved={() => { revise(v => v + 1); toast("风控配置已保存"); }} />}</Resource>
@@ -84,8 +89,10 @@ function RiskForm({value, onSaved}: {value: z.infer<typeof config>; onSaved: () 
   const [mode, setMode] = useState(value.mode || "observe");
   const [record, setRecord] = useState(value.record_non_hits);
   const [dirtyForm, setDirtyForm] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const action = useAction();
 
+  const missingGroups = enabled && !allGroups && !groups.length;
   const dirty =
     dirtyForm ||
     enabled !== value.enabled ||
@@ -96,8 +103,22 @@ function RiskForm({value, onSaved}: {value: z.infer<typeof config>; onSaved: () 
     record !== value.record_non_hits ||
     groups.join(",") !== value.group_ids.join(",");
 
+  const reset = () => {
+    setEnabled(value.enabled);
+    setAllGroups(value.all_groups);
+    setGroups(value.group_ids);
+    setAutoBan(value.auto_ban_enabled);
+    setEngine(value.engine || "openai");
+    setMode(value.mode || "observe");
+    setRecord(value.record_non_hits);
+    setDirtyForm(false);
+    setFormKey(k => k + 1);
+    action.clearError();
+  };
+
   return (
     <Form
+      key={formKey}
       busy={action.busy}
       errors={action.fieldErrors}
       onChange={() => setDirtyForm(true)}
@@ -212,11 +233,13 @@ function RiskForm({value, onSaved}: {value: z.infer<typeof config>; onSaved: () 
           </>
         )}
       </InsetGroup>
+      {missingGroups && <Feedback>请至少选择一个适用调度分组，或开启「覆盖全部调度分组」后再保存。</Feedback>}
       <SaveBar
-        dirty={dirty && !(enabled && !allGroups && !groups.length)}
+        dirty={dirty && !missingGroups}
         busy={action.busy}
         error={action.error}
         submitLabel="保存风控配置"
+        onReset={reset}
       />
     </Form>
   );

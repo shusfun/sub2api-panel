@@ -9,23 +9,23 @@ import {
   ConfirmDialog,
   DatePicker,
   EntityLink,
-  ErrorLine,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   Input,
   InsetGroup,
   InsetRow,
   MetricStrip,
-  expiryDatePresets,
   PasswordInput,
   ProxySelect,
   Resource,
+  SaveBar,
   Select,
   Switch,
+  expiryDatePresets,
   platformLabel,
+  toast,
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
@@ -73,7 +73,16 @@ export function ProxyInspector({
               ]}
             />
           )}
-          <ProxyEditForm px={px} revision={revision} onSaved={onChanged} onRequestDelete={() => setConfirmDelete(true)} />
+          <ProxyEditForm
+            key={`${px.id}-${px.updated_at ?? revision}`}
+            px={px}
+            revision={revision}
+            onSaved={() => {
+              toast(`代理「${px.name}」已保存`);
+              onChanged();
+            }}
+            onRequestDelete={() => { del.clearError(); setConfirmDelete(true); }}
+          />
           <InsetGroup title={`挂载在此代理的账号 (${linked?.value?.length ?? 0})`}>
             {(linked?.value ?? []).length ? (
               (linked?.value ?? []).map(a => (
@@ -92,10 +101,11 @@ export function ProxyInspector({
             confirm="删除"
             busy={del.busy}
             error={del.error}
-            onClose={() => setConfirmDelete(false)}
+            onClose={() => { del.clearError(); setConfirmDelete(false); }}
             onConfirm={() => void del.run(async () => {
               await api(`/admin/proxies/${px.id}`, empty, "DELETE");
               setConfirmDelete(false);
+              toast(`已删除代理「${px.name}」`);
               onDeleted();
             })}
           />
@@ -117,37 +127,95 @@ function ProxyEditForm({
   onRequestDelete: () => void;
 }) {
   const save = useAction();
+  const initialExpires = dateInputValue(px.expires_at);
+  const initialBackup = px.backup_proxy_id ? String(px.backup_proxy_id) : "";
+  const initialFallback = px.fallback_mode || "none";
+  const initialWarnDays = String(px.expiry_warn_days ?? 0);
+
   const [name, setName] = useState(px.name);
   const [protocol, setProtocol] = useState<ProxyRow["protocol"]>(px.protocol);
   const [host, setHost] = useState(px.host);
   const [port, setPort] = useState(String(px.port));
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [fallbackMode, setFallbackMode] = useState(px.fallback_mode || "none");
-  const [backupID, setBackupID] = useState(px.backup_proxy_id ? String(px.backup_proxy_id) : "");
+  const [fallbackMode, setFallbackMode] = useState(initialFallback);
+  const [backupID, setBackupID] = useState(initialBackup);
   const [active, setActive] = useState(px.status === "active");
   const [clearAuth, setClearAuth] = useState(false);
-  const [expiresDate, setExpiresDate] = useState(dateInputValue(px.expires_at));
-  const [expiryWarnDays, setExpiryWarnDays] = useState(String(px.expiry_warn_days ?? 0));
+  const [expiresDate, setExpiresDate] = useState(initialExpires);
+  const [expiryWarnDays, setExpiryWarnDays] = useState(initialWarnDays);
+
+  const isDirty =
+    name !== px.name ||
+    protocol !== px.protocol ||
+    host !== px.host ||
+    port !== String(px.port) ||
+    active !== (px.status === "active") ||
+    fallbackMode !== initialFallback ||
+    backupID !== initialBackup ||
+    username !== "" ||
+    password !== "" ||
+    clearAuth ||
+    expiresDate !== initialExpires ||
+    expiryWarnDays !== initialWarnDays;
+
+  function resetForm() {
+    setName(px.name);
+    setProtocol(px.protocol);
+    setHost(px.host);
+    setPort(String(px.port));
+    setUsername("");
+    setPassword("");
+    setFallbackMode(initialFallback);
+    setBackupID(initialBackup);
+    setActive(px.status === "active");
+    setClearAuth(false);
+    setExpiresDate(initialExpires);
+    setExpiryWarnDays(initialWarnDays);
+    save.clearError();
+  }
 
   return (
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
-        const expEpoch = expiresDate ? Math.floor(new Date(expiresDate + "T23:59:59Z").getTime() / 1000) : undefined;
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请填写代理名称");
+        if (trimmedName.length > 100) throw new Error("代理名称不能超过 100 个字符");
+        const trimmedHost = host.trim();
+        if (!trimmedHost) throw new Error("请填写主机地址");
+        if (trimmedHost.length > 255) throw new Error("主机地址不能超过 255 个字符");
+        const portNum = Number(port.trim());
+        if (!port.trim() || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
+          throw new Error("端口需为 1–65535 之间的整数");
+        }
+        const warnRaw = expiryWarnDays.trim();
+        const warnNum = warnRaw === "" ? 0 : Number(warnRaw);
+        if (!Number.isInteger(warnNum) || warnNum < 0) {
+          throw new Error("提前预警天数需为大于等于 0 的整数");
+        }
+        if (fallbackMode === "proxy" && !backupID) {
+          throw new Error("请选择备用代理节点");
+        }
+        let expEpoch: number | undefined;
+        if (expiresDate) {
+          const ms = Date.parse(expiresDate + "T23:59:59Z");
+          if (Number.isNaN(ms)) throw new Error("到期日期格式无效");
+          expEpoch = Math.floor(ms / 1000);
+        }
         await api(`/admin/proxies/${px.id}`, proxyRow, "PUT", {
-          name: name.trim(),
+          name: trimmedName,
           protocol,
-          host: host.trim(),
-          port: Number(port),
+          host: trimmedHost,
+          port: portNum,
           status: active ? "active" : "inactive",
           fallback_mode: fallbackMode,
           ...(fallbackMode === "proxy" && backupID ? {backup_proxy_id: Number(backupID)} : {clear_backup_proxy_id: true}),
-          ...(username ? {username} : {}),
-          ...(password ? {password} : {}),
+          ...(!clearAuth && username ? {username} : {}),
+          ...(!clearAuth && password ? {password} : {}),
           ...(clearAuth ? {clear_auth: true} : {}),
           ...(expEpoch ? {expires_at: expEpoch} : px.expires_at ? {clear_expires: true} : {}),
-          expiry_warn_days: Math.max(0, Number(expiryWarnDays) || 0),
+          expiry_warn_days: warnNum,
         });
         setUsername("");
         setPassword("");
@@ -157,7 +225,7 @@ function ProxyEditForm({
     >
       <FormSection title="连接与协议设置">
         <InsetRow label="启用代理"><Switch label="启用代理" checked={active} onChange={setActive} /></InsetRow>
-        <Field label="名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
+        <Field label="名称"><Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="协议">
           <div className="row-field">
             <Select value={protocol} onChange={e => setProtocol(e.target.value as ProxyRow["protocol"])}>
@@ -168,8 +236,8 @@ function ProxyEditForm({
             </Select>
           </div>
         </Field>
-        <FormGrid cols={3}>
-          <div className="col-span-2"><Field label="主机地址"><Input required value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field></div>
+        <FormGrid cols={2}>
+          <Field label="主机地址"><Input required maxLength={255} value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field>
           <Field label="端口"><Input required type="number" min="1" max="65535" value={port} onChange={e => setPort(e.target.value)} /></Field>
         </FormGrid>
       </FormSection>
@@ -190,12 +258,35 @@ function ProxyEditForm({
           </Field>
         )}
         <FormGrid>
-          <Field label="新用户名"><Input value={username} onChange={e => setUsername(e.target.value)} placeholder={px.has_auth ? "留空保留原认证" : "选填"} /></Field>
-          <Field label="新密码"><PasswordInput toggleLabel="代理密码" autoComplete="new-password" value={password} onChange={e => setPassword(e.target.value)} placeholder={px.has_auth ? "留空保留原认证" : "选填"} /></Field>
+          <Field label="新用户名">
+            <Input
+              disabled={clearAuth}
+              value={clearAuth ? "" : username}
+              onChange={e => setUsername(e.target.value)}
+              placeholder={px.has_auth ? "留空保留原认证" : "选填"}
+            />
+          </Field>
+          <Field label="新密码">
+            <PasswordInput
+              disabled={clearAuth}
+              toggleLabel="代理密码"
+              autoComplete="new-password"
+              value={clearAuth ? "" : password}
+              onChange={e => setPassword(e.target.value)}
+              placeholder={px.has_auth ? "留空保留原认证" : "选填"}
+            />
+          </Field>
         </FormGrid>
         {px.has_auth && (
           <InsetRow label="清除已有代理认证">
-            <Switch label="清除代理认证" checked={clearAuth} onChange={setClearAuth} />
+            <Switch
+              label="清除代理认证"
+              checked={clearAuth}
+              onChange={next => {
+                setClearAuth(next);
+                if (next) { setUsername(""); setPassword(""); }
+              }}
+            />
           </InsetRow>
         )}
       </FormSection>
@@ -207,11 +298,19 @@ function ProxyEditForm({
         </FormGrid>
       </FormSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除</Button>
-        <Button type="submit" size="sm" busy={save.busy}>保存代理</Button>
-      </FormActions>
+      <InsetGroup title="危险操作">
+        <InsetRow label="删除该代理节点" hint="仍被账号挂载的代理会被服务端拒绝删除">
+          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除代理</Button>
+        </InsetRow>
+      </InsetGroup>
+
+      <SaveBar
+        dirty={isDirty}
+        busy={save.busy}
+        error={save.error}
+        submitLabel="保存代理"
+        onReset={resetForm}
+      />
     </Form>
   );
 }

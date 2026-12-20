@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast,
+  Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast,
 } from "@/ui";
 
 const base = "/admin/prompt-audit";
@@ -57,11 +57,25 @@ function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
   const [allGroups, setAllGroups] = useState(value.all_groups);
   const [groups, setGroups] = useState(value.group_ids);
   const [dirty, setDirty] = useState(false);
+  const [formKey, setFormKey] = useState(0);
   const action = useAction();
   const mark = <T,>(set: (v: T) => void) => (v: T) => { set(v); setDirty(true); };
+  const missingGroups = enabled && !allGroups && !groups.length;
+  const reset = () => {
+    setEnabled(value.enabled);
+    setBlocking(value.blocking_enabled);
+    setLatestOnly(value.blocking_latest_turn_only);
+    setStorePass(value.store_pass_events);
+    setAllGroups(value.all_groups);
+    setGroups(value.group_ids);
+    setDirty(false);
+    setFormKey(k => k + 1);
+    action.clearError();
+  };
 
   return (
     <Form
+      key={formKey}
       busy={action.busy}
       errors={action.fieldErrors}
       onChange={() => setDirty(true)}
@@ -112,7 +126,8 @@ function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
           {value.endpoints.length ? value.endpoints.map(e => `${e.name}（${e.enabled ? "启用" : "停用"}，令牌${e.has_token ? "已配置" : "未配置"}）`).join("；") : "无"}
         </InsetRow>
       </InsetGroup>
-      <SaveBar dirty={dirty && !(enabled && !allGroups && !groups.length)} busy={action.busy} error={action.error} submitLabel="保存审计配置" />
+      {missingGroups && <Feedback>请至少选择一个适用调度分组，或开启「覆盖全部调度分组」后再保存。</Feedback>}
+      <SaveBar dirty={dirty && !missingGroups} busy={action.busy} error={action.error} submitLabel="保存审计配置" onReset={reset} />
     </Form>
   );
 }

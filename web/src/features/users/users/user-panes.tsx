@@ -66,6 +66,7 @@ export function UserChangeDialog({task, usr, onClose, onSaved}: {task: "balance"
   const op = useAction();
   const [enabled, setEnabled] = useState(usr.status === "active");
   const [role, setRole] = useState(usr.role || "user");
+  const [balanceOp, setBalanceOp] = useState("add");
   const [restrictPublic, setRestrictPublic] = useState(usr.restrict_public_groups);
   const [pendingRoleBody, setPendingRoleBody] = useState<Record<string, unknown>>();
   const path = `/admin/users/${usr.id}`;
@@ -114,8 +115,8 @@ export function UserChangeDialog({task, usr, onClose, onSaved}: {task: "balance"
         >
           {task === "balance" && (
             <>
-              <Field label="调整方式"><Select name="operation" defaultValue="add"><option value="add">增加</option><option value="subtract">扣减</option><option value="set">设为</option></Select></Field>
-              <Field label="金额"><Input name="balance" type="number" suffix="USD" min="0" step="0.01" required /></Field>
+              <Field label="调整方式"><Select name="operation" value={balanceOp} onChange={e => setBalanceOp(e.target.value)}><option value="add">增加</option><option value="subtract">扣减</option><option value="set">设为</option></Select></Field>
+              <Field label="金额" hint={balanceOp === "set" ? "设为 0 将清零余额" : "须大于 0"}><Input name="balance" type="number" suffix="USD" min={balanceOp === "set" ? "0" : "0.01"} step="0.01" required /></Field>
             </>
           )}
           {task === "limits" && (
@@ -254,7 +255,7 @@ export function UserKeysPane({userID, revision, onChanged}: {userID: number; rev
             render: r => (
               <div className="row-actions">
                 <Button size="icon-sm" variant="ghost" title="编辑密钥" aria-label="编辑密钥" onClick={() => setEditing(r)}><Pencil aria-hidden /></Button>
-                <Button size="icon-sm" variant="ghost" title="删除密钥" aria-label="删除密钥" onClick={() => setDeleting(r)}><Trash2 aria-hidden /></Button>
+                <Button size="icon-sm" variant="ghost" title="删除密钥" aria-label="删除密钥" onClick={() => { op.clearError(); setDeleting(r); }}><Trash2 aria-hidden /></Button>
               </div>
             ),
           },
@@ -276,7 +277,7 @@ export function UserKeysPane({userID, revision, onChanged}: {userID: number; rev
         confirm="删除"
         busy={op.busy}
         error={op.error}
-        onClose={() => setDeleting(undefined)}
+        onClose={() => { op.clearError(); setDeleting(undefined); }}
         onConfirm={() => deleting && void op.run(async () => {
           await api(`/admin/api-keys/${deleting.id}`, empty, "DELETE");
           setDeleting(undefined);
@@ -355,7 +356,7 @@ export function GrantEditor({user}: {user: number}) {
           busy={save.busy}
           error={save.error}
           fieldErrors={save.fieldErrors}
-          onClose={() => setPending(undefined)}
+          onClose={() => { setPending(undefined); save.clearError(); }}
           onConfirm={({totp}) => void save.run(async () => {
             await api(path, empty, "PUT", {...pending, totp});
             setPending(undefined);

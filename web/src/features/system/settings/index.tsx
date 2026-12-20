@@ -70,7 +70,14 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
             label="设置范围"
             value={scope}
             options={[["site", "站点设置"], ["personal", "账户设置"]] as const}
-            onChange={next => navigateTo(next === "site" ? "site-settings" : "settings")}
+            onChange={next => {
+              if (next === scope) return;
+              if (dirty && site) {
+                setLeaving("__personal__");
+                return;
+              }
+              navigateTo(next === "site" ? "site-settings" : "settings");
+            }}
           />
         )}
         {sections.length > 5 && (
@@ -135,7 +142,13 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
         </section>
       )}
       <ConfirmDialog open={leaving !== undefined} title="放弃未保存的改动" description="这个分区有改动还没保存，离开后会丢失。" confirm="放弃改动" busy={false} error=""
-        onClose={() => setLeaving(undefined)} onConfirm={() => { const next = leaving ?? ""; setLeaving(undefined); setDirty(false); onSection(next); }} />
+        onClose={() => setLeaving(undefined)} onConfirm={() => {
+          const next = leaving ?? "";
+          setLeaving(undefined);
+          setDirty(false);
+          if (next === "__personal__") navigateTo("settings");
+          else onSection(next);
+        }} />
     </div>
   );
 }

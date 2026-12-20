@@ -6,10 +6,8 @@ import {useModelCatalog} from "@/lib/model-catalog";
 import {
   Button,
   CollapsibleSection,
-  ErrorLine,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   GroupSelect,
@@ -18,10 +16,21 @@ import {
   InsetGroup,
   InsetRow,
   MultiModelSelect,
+  SaveBar,
   Segmented,
   Switch,
 } from "@/ui";
 import {type GroupRow} from "@/features/pool/shared";
+
+const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+function parseOptionalNonNeg(raw: string, label: string): number | null {
+  const trimmed = raw.trim();
+  if (trimmed === "") return null;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} 需为大于等于 0 的数字`);
+  return n;
+}
 
 export function GroupCoreForm({
   grp,
@@ -35,6 +44,15 @@ export function GroupCoreForm({
   onRequestDelete: () => void;
 }) {
   const save = useAction();
+  const initialFallback = grp.fallback_group_id ? String(grp.fallback_group_id) : "";
+  const initialInvalidFallback = grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "";
+  const initialDaily = grp.daily_limit_usd !== null ? String(grp.daily_limit_usd) : "";
+  const initialWeekly = grp.weekly_limit_usd !== null ? String(grp.weekly_limit_usd) : "";
+  const initialMonthly = grp.monthly_limit_usd !== null ? String(grp.monthly_limit_usd) : "";
+  const initialPeakStart = grp.peak_start || "09:00";
+  const initialPeakEnd = grp.peak_end || "23:00";
+  const initialPeakRate = String(grp.peak_rate_multiplier ?? 1);
+
   const [name, setName] = useState(grp.name);
   const [desc, setDesc] = useState(grp.description);
   const [rate, setRate] = useState(String(grp.rate_multiplier));
@@ -42,8 +60,8 @@ export function GroupCoreForm({
   const [subType, setSubType] = useState(grp.subscription_type);
   const [exclusive, setExclusive] = useState(grp.is_exclusive);
   const [active, setActive] = useState(grp.status === "active");
-  const [fallbackID, setFallbackID] = useState(grp.fallback_group_id ? String(grp.fallback_group_id) : "");
-  const [invalidFallbackID, setInvalidFallbackID] = useState(grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "");
+  const [fallbackID, setFallbackID] = useState(initialFallback);
+  const [invalidFallbackID, setInvalidFallbackID] = useState(initialInvalidFallback);
   const [claudeCodeOnly, setClaudeCodeOnly] = useState(grp.claude_code_only);
   const [requireOAuthOnly, setRequireOAuthOnly] = useState(grp.require_oauth_only);
   const [allowMessagesDispatch, setAllowMessagesDispatch] = useState(grp.allow_messages_dispatch);
@@ -53,28 +71,108 @@ export function GroupCoreForm({
   const [maxReasoningEffort, setMaxReasoningEffort] = useState(grp.max_reasoning_effort || "");
   const [allowlistOn, setAllowlistOn] = useState(grp.model_allowlist.enabled);
   const [models, setModels] = useState<string[]>(grp.model_allowlist.models);
-  const [dailyLimit, setDailyLimit] = useState(grp.daily_limit_usd !== null ? String(grp.daily_limit_usd) : "");
-  const [weeklyLimit, setWeeklyLimit] = useState(grp.weekly_limit_usd !== null ? String(grp.weekly_limit_usd) : "");
-  const [monthlyLimit, setMonthlyLimit] = useState(grp.monthly_limit_usd !== null ? String(grp.monthly_limit_usd) : "");
+  const [dailyLimit, setDailyLimit] = useState(initialDaily);
+  const [weeklyLimit, setWeeklyLimit] = useState(initialWeekly);
+  const [monthlyLimit, setMonthlyLimit] = useState(initialMonthly);
   const [peakOn, setPeakOn] = useState(grp.peak_rate_enabled);
-  const [peakStart, setPeakStart] = useState(grp.peak_start || "09:00");
-  const [peakEnd, setPeakEnd] = useState(grp.peak_end || "23:00");
-  const [peakRate, setPeakRate] = useState(String(grp.peak_rate_multiplier || 1));
+  const [peakStart, setPeakStart] = useState(initialPeakStart);
+  const [peakEnd, setPeakEnd] = useState(initialPeakEnd);
+  const [peakRate, setPeakRate] = useState(initialPeakRate);
 
   const candidates = useModelCatalog(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, revision, allowlistOn);
+
+  const isDirty =
+    name !== grp.name ||
+    desc !== grp.description ||
+    rate !== String(grp.rate_multiplier) ||
+    rpm !== String(grp.rpm_limit) ||
+    subType !== grp.subscription_type ||
+    exclusive !== grp.is_exclusive ||
+    active !== (grp.status === "active") ||
+    fallbackID !== initialFallback ||
+    invalidFallbackID !== initialInvalidFallback ||
+    claudeCodeOnly !== grp.claude_code_only ||
+    requireOAuthOnly !== grp.require_oauth_only ||
+    allowMessagesDispatch !== grp.allow_messages_dispatch ||
+    allowBatchImage !== grp.allow_batch_image_generation ||
+    longContext !== grp.long_context_pricing_enabled ||
+    defaultMappedModel !== (grp.default_mapped_model || "") ||
+    maxReasoningEffort !== (grp.max_reasoning_effort || "") ||
+    allowlistOn !== grp.model_allowlist.enabled ||
+    JSON.stringify(models) !== JSON.stringify(grp.model_allowlist.models) ||
+    dailyLimit !== initialDaily ||
+    weeklyLimit !== initialWeekly ||
+    monthlyLimit !== initialMonthly ||
+    peakOn !== grp.peak_rate_enabled ||
+    peakStart !== initialPeakStart ||
+    peakEnd !== initialPeakEnd ||
+    peakRate !== initialPeakRate;
+
+  function resetForm() {
+    setName(grp.name);
+    setDesc(grp.description);
+    setRate(String(grp.rate_multiplier));
+    setRpm(String(grp.rpm_limit));
+    setSubType(grp.subscription_type);
+    setExclusive(grp.is_exclusive);
+    setActive(grp.status === "active");
+    setFallbackID(initialFallback);
+    setInvalidFallbackID(initialInvalidFallback);
+    setClaudeCodeOnly(grp.claude_code_only);
+    setRequireOAuthOnly(grp.require_oauth_only);
+    setAllowMessagesDispatch(grp.allow_messages_dispatch);
+    setAllowBatchImage(grp.allow_batch_image_generation);
+    setLongContext(grp.long_context_pricing_enabled);
+    setDefaultMappedModel(grp.default_mapped_model || "");
+    setMaxReasoningEffort(grp.max_reasoning_effort || "");
+    setAllowlistOn(grp.model_allowlist.enabled);
+    setModels(grp.model_allowlist.models);
+    setDailyLimit(initialDaily);
+    setWeeklyLimit(initialWeekly);
+    setMonthlyLimit(initialMonthly);
+    setPeakOn(grp.peak_rate_enabled);
+    setPeakStart(initialPeakStart);
+    setPeakEnd(initialPeakEnd);
+    setPeakRate(initialPeakRate);
+    save.clearError();
+  }
 
   return (
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请填写分组名称");
+        if (trimmedName.length > 100) throw new Error("分组名称不能超过 100 个字符");
+        const rateNum = rate.trim() === "" ? 1 : Number(rate.trim());
+        if (!Number.isFinite(rateNum) || rateNum < 0) {
+          throw new Error("基础计费倍率需为大于等于 0 的数字");
+        }
+        const rpmNum = rpm.trim() === "" ? 0 : Number(rpm.trim());
+        if (!Number.isInteger(rpmNum) || rpmNum < 0) {
+          throw new Error("组级 RPM 限制需为大于等于 0 的整数");
+        }
+        const dailyVal = subType === "subscription" ? parseOptionalNonNeg(dailyLimit, "日限额") : null;
+        const weeklyVal = subType === "subscription" ? parseOptionalNonNeg(weeklyLimit, "周限额") : null;
+        const monthlyVal = subType === "subscription" ? parseOptionalNonNeg(monthlyLimit, "月限额") : null;
+        let peakRateNum = 1;
+        if (peakOn) {
+          if (!TIME_HHMM_RE.test(peakStart.trim()) || !TIME_HHMM_RE.test(peakEnd.trim())) {
+            throw new Error("高峰时段格式需为 HH:MM（如 09:00）");
+          }
+          peakRateNum = peakRate.trim() === "" ? 1 : Number(peakRate.trim());
+          if (!Number.isFinite(peakRateNum) || peakRateNum < 0) {
+            throw new Error("高峰倍率需为大于等于 0 的数字");
+          }
+        }
         await api(`/admin/groups/${grp.id}`, adminGroupRow, "PUT", {
-          name: name.trim(),
+          name: trimmedName,
           description: desc,
           status: active ? "active" : "inactive",
           is_exclusive: exclusive,
           subscription_type: subType,
-          rate_multiplier: Number(rate || 1),
-          rpm_limit: Number(rpm || 0),
+          rate_multiplier: rateNum,
+          rpm_limit: rpmNum,
           ...(fallbackID ? {fallback_group_id: Number(fallbackID)} : {clear_fallback_group: true}),
           ...(invalidFallbackID ? {fallback_group_id_on_invalid_request: Number(invalidFallbackID)} : {clear_invalid_fallback_group: true}),
           claude_code_only: claudeCodeOnly,
@@ -86,19 +184,19 @@ export function GroupCoreForm({
           max_reasoning_effort: maxReasoningEffort.trim(),
           model_allowlist: {enabled: allowlistOn, models},
           ...(subType === "subscription" ? {
-            ...(dailyLimit ? {daily_limit_usd: Number(dailyLimit)} : {clear_daily_limit: true}),
-            ...(weeklyLimit ? {weekly_limit_usd: Number(weeklyLimit)} : {clear_weekly_limit: true}),
-            ...(monthlyLimit ? {monthly_limit_usd: Number(monthlyLimit)} : {clear_monthly_limit: true}),
+            ...(dailyVal !== null ? {daily_limit_usd: dailyVal} : {clear_daily_limit: true}),
+            ...(weeklyVal !== null ? {weekly_limit_usd: weeklyVal} : {clear_weekly_limit: true}),
+            ...(monthlyVal !== null ? {monthly_limit_usd: monthlyVal} : {clear_monthly_limit: true}),
           } : {}),
           peak_rate_enabled: peakOn,
-          ...(peakOn ? {peak_start: peakStart, peak_end: peakEnd, peak_rate_multiplier: Number(peakRate || 1)} : {}),
+          ...(peakOn ? {peak_start: peakStart.trim(), peak_end: peakEnd.trim(), peak_rate_multiplier: peakRateNum} : {}),
         });
         onSaved();
       })}
     >
       <FormSection title="基础信息与计费">
         <FormGrid>
-          <Field label="分组名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
+          <Field label="分组名称"><Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></Field>
           <Field label="基础计费倍率"><Input type="number" min="0" step="0.01" value={rate} onChange={e => setRate(e.target.value)} /></Field>
         </FormGrid>
         <Field label="计费模式">
@@ -174,11 +272,19 @@ export function GroupCoreForm({
         <Field label="分组说明"><Input value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </CollapsibleSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除分组</Button>
-        <Button type="submit" size="sm" busy={save.busy}>保存分组</Button>
-      </FormActions>
+      <InsetGroup title="危险操作">
+        <InsetRow label="删除该调度分组" hint="删除前请确认没有线上密钥依赖此分组">
+          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除分组</Button>
+        </InsetRow>
+      </InsetGroup>
+
+      <SaveBar
+        dirty={isDirty}
+        busy={save.busy}
+        error={save.error}
+        submitLabel="保存分组"
+        onReset={resetForm}
+      />
     </Form>
   );
 }

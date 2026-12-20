@@ -2,6 +2,7 @@ package observe
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -123,6 +124,12 @@ type opsSettingsBundle struct {
 }
 
 func validOpsAlertRule(input opsAlertRule) bool {
+	if math.IsNaN(input.Threshold) || math.IsInf(input.Threshold, 0) || input.Threshold < 0 {
+		return false
+	}
+	if strings.HasSuffix(input.MetricType, "_rate") && input.Threshold > 100 {
+		return false
+	}
 	return strings.TrimSpace(input.Name) != "" && len(input.Name) <= 100 &&
 		input.MetricType != "" && len(input.MetricType) <= 64 &&
 		(input.Operator == ">" || input.Operator == ">=" || input.Operator == "<" || input.Operator == "<=" || input.Operator == "==" || input.Operator == "!=") &&

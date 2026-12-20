@@ -34,7 +34,7 @@ function exportUsageCSV(rows: UsageRow[], admin: boolean) {
       r.stream === true ? "流式" : r.stream === false ? "非流式" : "",
     ];
     if (admin) {
-      base.push(r.user_email || (r.user_id ? `#${r.user_id}` : ""), r.group_name || (r.group_id ? `#${r.group_id}` : ""), r.account_name || (r.account_id ? `#${r.account_id}` : ""));
+      base.push(r.user_email || (r.user_id ? `用户 ${r.user_id}` : ""), r.group_name || (r.group_id ? `渠道分组 ${r.group_id}` : ""), r.account_name || (r.account_id ? `上游账号 ${r.account_id}` : ""));
     }
     base.push(r.key_name, String(r.input_tokens), String(r.output_tokens), String(r.cache_read_tokens ?? ""), String(r.cache_creation_tokens ?? ""), String(r.actual_cost ?? ""));
     if (admin) base.push(String(r.duration_ms ?? ""));
@@ -101,7 +101,8 @@ export function UsageResults({
   onFilterUser: (id: number) => void;
 }) {
   const group = useId();
-  const [snapshot, setSnapshot] = useState<UsageData>();
+  const scopeKey = `${root}|${filter}`;
+  const [live, setLive] = useState<{scope: string; data: UsageData}>();
   const [status, setStatus] = useState<UsageStreamStatus>("connecting");
   const [updated, setUpdated] = useState<number>();
   const [revision, refresh] = useState(0);
@@ -116,7 +117,7 @@ export function UsageResults({
       root + "/stream?" + filter,
       (value, _, requestID) => {
         if (controller.signal.aborted) return;
-        setSnapshot(value);
+        setLive({scope: scopeKey, data: value});
         setUpdated(Date.now());
         refreshRecords(version => version + 1);
         if (requestID) {
@@ -128,8 +129,9 @@ export function UsageResults({
       controller.signal,
     );
     return () => controller.abort();
-  }, [root, filter, revision]);
+  }, [root, filter, revision, scopeKey]);
 
+  const snapshot = live?.scope === scopeKey ? live.data : undefined;
   const data = status === "denied" ? undefined : snapshot ?? summary?.value;
   const selected = data?.buckets.find(bucket => bucket.start === time);
   const recordQuery = new URLSearchParams(filter);

@@ -39,12 +39,20 @@ export function CreateGroupDialog({open, revision = 0, onClose, onCreated}: {ope
         onSubmit={e => {
           const fd = new FormData(e.currentTarget);
           void op.run(async () => {
+            const name = String(fd.get("name") ?? "").trim();
+            if (!name) throw new Error("请填写分组名称");
+            if (name.length > 100) throw new Error("分组名称不能超过 100 个字符");
+            const rateRaw = String(fd.get("rate_multiplier") ?? "").trim();
+            const rateNum = rateRaw === "" ? 1 : Number(rateRaw);
+            if (!Number.isFinite(rateNum) || rateNum < 0) {
+              throw new Error("基础计费倍率需为大于等于 0 的数字");
+            }
             const created = await api("/admin/groups", adminGroupRow, "POST", {
-              name: String(fd.get("name") ?? "").trim(),
+              name,
               description: String(fd.get("description") ?? "").trim(),
               platform,
               subscription_type: subType,
-              rate_multiplier: Number(fd.get("rate_multiplier") || 1),
+              rate_multiplier: rateNum,
               is_exclusive: exclusive,
               ...(copyFromGroupIDs.length > 0 ? {copy_accounts_from_group_ids: copyFromGroupIDs} : {}),
             });

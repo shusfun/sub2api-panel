@@ -13,21 +13,25 @@ import {
   ErrorLine,
   Field,
   Form,
-  FormActions,
   FormGrid,
   FormSection,
   InlineStack,
   Input,
+  InsetGroup,
   InsetRow,
   ModelSelect,
   MultiGroupSelect,
   Resource,
+  SaveBar,
   Select,
   Stack,
   Switch,
   platformLabel,
+  toast,
 } from "@/ui";
 import {type ChannelRow, type PricingRule} from "@/features/pool/shared";
+
+const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export function ChannelInspector({
   id,
@@ -48,7 +52,16 @@ export function ChannelInspector({
     <Resource state={detail}>
       {ch => (
         <>
-          <ChannelEditForm ch={ch} revision={revision} onSaved={onChanged} onRequestDelete={() => setConfirmDelete(true)} />
+          <ChannelEditForm
+            key={`${ch.id}-${ch.updated_at ?? revision}`}
+            ch={ch}
+            revision={revision}
+            onSaved={() => {
+              toast(`调价模板「${ch.name}」已保存`);
+              onChanged();
+            }}
+            onRequestDelete={() => { del.clearError(); setConfirmDelete(true); }}
+          />
           <ConfirmDialog
             open={confirmDelete}
             title="删除调价模板"
@@ -56,10 +69,11 @@ export function ChannelInspector({
             confirm="删除"
             busy={del.busy}
             error={del.error}
-            onClose={() => setConfirmDelete(false)}
+            onClose={() => { del.clearError(); setConfirmDelete(false); }}
             onConfirm={() => void del.run(async () => {
               await api(`/admin/channels/${ch.id}`, empty, "DELETE");
               setConfirmDelete(false);
+              toast(`已删除调价模板「${ch.name}」`);
               onDeleted();
             })}
           />
@@ -73,8 +87,28 @@ function toPerM(v?: number | null) {
   return v != null ? String(Number((v * 1_000_000).toFixed(6))) : "";
 }
 
-function fromPerM(s: string) {
-  return s.trim() !== "" ? Number(s) / 1_000_000 : undefined;
+function parseNonNegPerM(raw: string, label: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} 需为大于等于 0 的数字`);
+  return n / 1_000_000;
+}
+
+function parseNonNegPrice(raw: string, label: string): number | undefined {
+  const trimmed = raw.trim();
+  if (trimmed === "") return undefined;
+  const n = Number(trimmed);
+  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} 需为大于等于 0 的数字`);
+  return n;
+}
+
+function flattenMapping(map?: Record<string, Record<string, string>>) {
+  const out: Array<{platform: string; from: string; to: string}> = [];
+  for (const [plat, entries] of Object.entries(map ?? {})) {
+    for (const [from, to] of Object.entries(entries)) out.push({platform: plat, from, to});
+  }
+  return out;
 }
 
 function ChannelEditForm({
@@ -89,6 +123,7 @@ function ChannelEditForm({
   onRequestDelete: () => void;
 }) {
   const save = useAction();
+  const initialMappings = flattenMapping(ch.model_mapping);
   const [name, setName] = useState(ch.name);
   const [desc, setDesc] = useState(ch.description);
   const [active, setActive] = useState(ch.status === "active");
@@ -97,13 +132,7 @@ function ChannelEditForm({
   const [applyToStats, setApplyToStats] = useState(ch.apply_pricing_to_account_stats);
   const [groupIDs, setGroupIDs] = useState<number[]>(ch.group_ids);
   const [pricing, setPricing] = useState<PricingRule[]>(ch.model_pricing);
-  const [mappingRows, setMappingRows] = useState<Array<{platform: string; from: string; to: string}>>(() => {
-    const out: Array<{platform: string; from: string; to: string}> = [];
-    for (const [plat, map] of Object.entries(ch.model_mapping ?? {})) {
-      for (const [from, to] of Object.entries(map)) out.push({platform: plat, from, to});
-    }
-    return out;
-  });
+  const [mappingRows, setMappingRows] = useState<Array<{platform: string; from: string; to: string}>>(initialMappings);
 
   const [editIdx, setEditIdx] = useState<number | null>(null);
   const [draftPlatform, setDraftPlatform] = useState("openai");
@@ -123,12 +152,39 @@ function ChannelEditForm({
   const [draftPeriodStart, setDraftPeriodStart] = useState("");
   const [draftPeriodEnd, setDraftPeriodEnd] = useState("");
   const [draftPeriodMult, setDraftPeriodMult] = useState("");
+  const [draftError, setDraftError] = useState("");
 
   const pricingModels = useModelCatalog(`/admin/channels/sync-models?platform=${encodeURIComponent(draftPlatform)}`, revision);
   const referencePrice = useAction();
   const priceSelection = useRef(0);
 
+  const isDirty =
+    name !== ch.name ||
+    desc !== ch.description ||
+    active !== (ch.status === "active") ||
+    billingSource !== (ch.billing_model_source || "requested") ||
+    restrictModels !== ch.restrict_models ||
+    applyToStats !== ch.apply_pricing_to_account_stats ||
+    JSON.stringify(groupIDs) !== JSON.stringify(ch.group_ids) ||
+    JSON.stringify(pricing) !== JSON.stringify(ch.model_pricing) ||
+    JSON.stringify(mappingRows) !== JSON.stringify(initialMappings);
+
+  function resetForm() {
+    setName(ch.name);
+    setDesc(ch.description);
+    setActive(ch.status === "active");
+    setBillingSource(ch.billing_model_source || "requested");
+    setRestrictModels(ch.restrict_models);
+    setApplyToStats(ch.apply_pricing_to_account_stats);
+    setGroupIDs(ch.group_ids);
+    setPricing(ch.model_pricing);
+    setMappingRows(initialMappings);
+    resetDraft();
+    save.clearError();
+  }
+
   const resetDraft = () => {
+    priceSelection.current += 1;
     setEditIdx(null);
     setDraftModel("");
     setDraftMode("token");
@@ -146,9 +202,11 @@ function ChannelEditForm({
     setDraftPeriodStart("");
     setDraftPeriodEnd("");
     setDraftPeriodMult("");
+    setDraftError("");
   };
 
   const loadRuleIntoDraft = (idx: number) => {
+    priceSelection.current += 1;
     const r = pricing[idx];
     setEditIdx(idx);
     setDraftPlatform(r.platform);
@@ -170,6 +228,7 @@ function ChannelEditForm({
     setDraftPeriodStart(tp?.start_time ?? "");
     setDraftPeriodEnd(tp?.end_time ?? "");
     setDraftPeriodMult(tp ? String(tp.multiplier) : "");
+    setDraftError("");
   };
 
   async function fillDefaultPrice() {
@@ -186,46 +245,69 @@ function ChannelEditForm({
   }
 
   function commitRule() {
-    const models = draftModel.split(",").map(s => s.trim()).filter(Boolean);
-    if (!models.length) return;
-    const rule: PricingRule = {
-      platform: draftPlatform,
-      models,
-      billing_mode: draftMode,
-      input_price: fromPerM(draftIn),
-      output_price: fromPerM(draftOut),
-      cache_write_price: fromPerM(draftCacheW),
-      cache_read_price: fromPerM(draftCacheR),
-      image_input_price: fromPerM(draftImgIn),
-      image_output_price: fromPerM(draftImgOut),
-      per_request_price: draftPerReq.trim() !== "" ? Number(draftPerReq) : undefined,
-      ...(draftIntervalMin.trim() !== "" ? {
-        intervals: [{
-          min_tokens: Number(draftIntervalMin),
-          input_price: fromPerM(draftIntervalIn),
-          output_price: fromPerM(draftIntervalOut),
+    try {
+      const models = draftModel.split(",").map(s => s.trim()).filter(Boolean);
+      if (!models.length) throw new Error("请填写至少一个模型名称");
+      const rule: PricingRule = {
+        platform: draftPlatform,
+        models,
+        billing_mode: draftMode,
+        input_price: parseNonNegPerM(draftIn, "输入单价"),
+        output_price: parseNonNegPerM(draftOut, "输出单价"),
+        cache_write_price: parseNonNegPerM(draftCacheW, "缓存写单价"),
+        cache_read_price: parseNonNegPerM(draftCacheR, "缓存读单价"),
+        image_input_price: parseNonNegPerM(draftImgIn, "图像入单价"),
+        image_output_price: parseNonNegPerM(draftImgOut, "图像出单价"),
+        per_request_price: parseNonNegPrice(draftPerReq, "按次单价"),
+      };
+      if (draftIntervalMin.trim() !== "") {
+        const minTokens = Number(draftIntervalMin.trim());
+        if (!Number.isInteger(minTokens) || minTokens < 0) {
+          throw new Error("阶梯起始 Tokens 需为大于等于 0 的整数");
+        }
+        rule.intervals = [{
+          min_tokens: minTokens,
+          input_price: parseNonNegPerM(draftIntervalIn, "阶梯输入单价"),
+          output_price: parseNonNegPerM(draftIntervalOut, "阶梯输出单价"),
           sort_order: 0,
-        }],
-      } : {}),
-      ...(draftTz.trim() && draftPeriodStart.trim() && draftPeriodEnd.trim() ? {
-        time_pricing: {
+        }];
+      }
+      const hasAnyPeriod = Boolean(draftTz.trim() || draftPeriodStart.trim() || draftPeriodEnd.trim() || draftPeriodMult.trim());
+      if (hasAnyPeriod) {
+        if (!draftTz.trim() || !draftPeriodStart.trim() || !draftPeriodEnd.trim()) {
+          throw new Error("配置分时倍率需同时填写时区、开始时间与结束时间");
+        }
+        if (!TIME_HHMM_RE.test(draftPeriodStart.trim()) || !TIME_HHMM_RE.test(draftPeriodEnd.trim())) {
+          throw new Error("分时时段格式需为 HH:MM（如 00:00）");
+        }
+        const multRaw = draftPeriodMult.trim();
+        const mult = multRaw === "" ? 1 : Number(multRaw);
+        if (!Number.isFinite(mult) || mult <= 0) {
+          throw new Error("时段倍率需为大于 0 的数字");
+        }
+        rule.time_pricing = {
           timezone: draftTz.trim(),
-          periods: [{start_time: draftPeriodStart.trim(), end_time: draftPeriodEnd.trim(), multiplier: Number(draftPeriodMult || 1)}],
-        },
-      } : {}),
-    };
-    if (editIdx !== null) {
-      setPricing(pricing.map((item, i) => (i === editIdx ? rule : item)));
-    } else {
-      setPricing([...pricing, rule]);
+          periods: [{start_time: draftPeriodStart.trim(), end_time: draftPeriodEnd.trim(), multiplier: mult}],
+        };
+      }
+      if (editIdx !== null) {
+        setPricing(pricing.map((item, i) => (i === editIdx ? rule : item)));
+      } else {
+        setPricing([...pricing, rule]);
+      }
+      resetDraft();
+    } catch (err) {
+      setDraftError(err instanceof Error ? err.message : "价目规则格式有误");
     }
-    resetDraft();
   }
 
   return (
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请填写模板名称");
+        if (trimmedName.length > 100) throw new Error("模板名称不能超过 100 个字符");
         const modelMapping: Record<string, Record<string, string>> = {};
         for (const row of mappingRows) {
           if (row.platform.trim() && row.from.trim() && row.to.trim()) {
@@ -234,7 +316,7 @@ function ChannelEditForm({
           }
         }
         await api(`/admin/channels/${ch.id}`, channelRowSchema, "PUT", {
-          name: name.trim(),
+          name: trimmedName,
           description: desc,
           status: active ? "active" : "disabled",
           billing_model_source: billingSource,
@@ -249,7 +331,7 @@ function ChannelEditForm({
     >
       <FormSection title="调价模板范围与策略">
         <InsetRow label="启用模板"><Switch label="启用调价模板" checked={active} onChange={setActive} /></InsetRow>
-        <Field label="模板名称"><Input required value={name} onChange={e => setName(e.target.value)} /></Field>
+        <Field label="模板名称"><Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="计费模型名称基准">
           <Select value={billingSource} onChange={e => setBillingSource(e.target.value)}>
             <option value="requested">请求模型名</option>
@@ -260,7 +342,7 @@ function ChannelEditForm({
         <InsetRow label="限制仅允许已定价模型"><Switch label="限制模型" checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
         <InsetRow label="将调价同步至账号统计成本"><Switch label="应用到账号统计" checked={applyToStats} onChange={setApplyToStats} /></InsetRow>
         <Field label="作用分组"><MultiGroupSelect value={groupIDs} revision={revision} onChange={setGroupIDs} /></Field>
-        <Field label="说明"><Input value={desc} onChange={e => setDesc(e.target.value)} /></Field>
+        <Field label="说明"><Input maxLength={200} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </FormSection>
 
       <FormSection title="模型价目规则 ($ / 1M Token)">
@@ -279,9 +361,9 @@ function ChannelEditForm({
 
         <FormSection title={editIdx !== null ? "编辑模型价目规则" : "新增模型价目规则"}>
           <Stack>
-            <FormGrid cols={3}>
+            <FormGrid cols={2}>
               <Field label="平台">
-                <Select value={draftPlatform} onChange={e => { setDraftPlatform(e.target.value); setDraftModel(""); }}>
+                <Select value={draftPlatform} onChange={e => { priceSelection.current += 1; setDraftPlatform(e.target.value); setDraftModel(""); setDraftError(""); }}>
                   <option value="openai">OpenAI</option>
                   <option value="anthropic">Anthropic</option>
                   <option value="gemini">Gemini</option>
@@ -290,9 +372,6 @@ function ChannelEditForm({
                   <option value="deepseek">DeepSeek</option>
                 </Select>
               </Field>
-              <Field label="模型">
-                <ModelSelect label="定价模型" value={draftModel} onChange={setDraftModel} placeholder="选择或输入模型" catalog={pricingModels} allowCustom />
-              </Field>
               <Field label="计费模式">
                 <Select value={draftMode} onChange={e => setDraftMode(e.target.value)}>
                   <option value="token">按 Token</option>
@@ -300,35 +379,39 @@ function ChannelEditForm({
                 </Select>
               </Field>
             </FormGrid>
+            <Field label="模型">
+              <ModelSelect label="定价模型" value={draftModel} onChange={next => { priceSelection.current += 1; setDraftModel(next); setDraftError(""); }} placeholder="选择或输入模型" catalog={pricingModels} allowCustom />
+            </Field>
             <InlineStack>
-              <Button type="button" size="xs" variant="outline" disabled={!draftModel} busy={referencePrice.busy} onClick={() => void referencePrice.run(fillDefaultPrice)}>读取参考价</Button>
+              <Button type="button" size="xs" variant="outline" disabled={!draftModel.trim()} busy={referencePrice.busy} onClick={() => void referencePrice.run(fillDefaultPrice)}>读取参考价</Button>
               {editIdx !== null && <Button type="button" size="xs" variant="ghost" onClick={resetDraft}>取消编辑</Button>}
             </InlineStack>
             <ErrorLine value={referencePrice.error} />
-            <FormGrid cols={3}>
-              <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => setDraftIn(e.target.value)} /></Field>
-              <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => setDraftOut(e.target.value)} /></Field>
-              <Field label="按次单价 $"><Input type="number" min="0" step="0.001" value={draftPerReq} onChange={e => setDraftPerReq(e.target.value)} /></Field>
-              <Field label="缓存写 $/1M"><Input type="number" min="0" step="0.01" value={draftCacheW} onChange={e => setDraftCacheW(e.target.value)} /></Field>
-              <Field label="缓存读 $/1M"><Input type="number" min="0" step="0.01" value={draftCacheR} onChange={e => setDraftCacheR(e.target.value)} /></Field>
-              <Field label="图像入 $/1M"><Input type="number" min="0" step="0.01" value={draftImgIn} onChange={e => setDraftImgIn(e.target.value)} /></Field>
-              <Field label="图像出 $/1M"><Input type="number" min="0" step="0.01" value={draftImgOut} onChange={e => setDraftImgOut(e.target.value)} /></Field>
+            <FormGrid cols={2}>
+              <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => { setDraftIn(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => { setDraftOut(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="按次单价 $"><Input type="number" min="0" step="0.001" value={draftPerReq} onChange={e => { setDraftPerReq(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="缓存写 $/1M"><Input type="number" min="0" step="0.01" value={draftCacheW} onChange={e => { setDraftCacheW(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="缓存读 $/1M"><Input type="number" min="0" step="0.01" value={draftCacheR} onChange={e => { setDraftCacheR(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="图像入 $/1M"><Input type="number" min="0" step="0.01" value={draftImgIn} onChange={e => { setDraftImgIn(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="图像出 $/1M"><Input type="number" min="0" step="0.01" value={draftImgOut} onChange={e => { setDraftImgOut(e.target.value); setDraftError(""); }} /></Field>
             </FormGrid>
             <CollapsibleSection title="阶梯区间与分时倍率" summary="可选高级定价">
-              <FormGrid cols={3}>
-                <Field label="阶梯起始 Tokens"><Input type="number" min="0" value={draftIntervalMin} onChange={e => setDraftIntervalMin(e.target.value)} placeholder="如 128000" /></Field>
-                <Field label="阶梯输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIntervalIn} onChange={e => setDraftIntervalIn(e.target.value)} /></Field>
-                <Field label="阶梯输出 $/1M"><Input type="number" min="0" step="0.01" value={draftIntervalOut} onChange={e => setDraftIntervalOut(e.target.value)} /></Field>
-                <Field label="时区"><Input value={draftTz} onChange={e => setDraftTz(e.target.value)} placeholder="Asia/Shanghai" /></Field>
-                <Field label="时段 (HH:MM - HH:MM)">
-                  <InlineStack density="compact">
-                    <Input value={draftPeriodStart} onChange={e => setDraftPeriodStart(e.target.value)} placeholder="00:00" />
-                    <Input value={draftPeriodEnd} onChange={e => setDraftPeriodEnd(e.target.value)} placeholder="08:00" />
-                  </InlineStack>
-                </Field>
-                <Field label="时段倍率"><Input type="number" min="0" step="0.01" value={draftPeriodMult} onChange={e => setDraftPeriodMult(e.target.value)} placeholder="0.5" /></Field>
-              </FormGrid>
+              <Stack>
+                <FormGrid cols={2}>
+                  <Field label="阶梯起始 Tokens"><Input type="number" min="0" value={draftIntervalMin} onChange={e => { setDraftIntervalMin(e.target.value); setDraftError(""); }} placeholder="如 128000" /></Field>
+                  <Field label="阶梯输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIntervalIn} onChange={e => { setDraftIntervalIn(e.target.value); setDraftError(""); }} /></Field>
+                  <Field label="阶梯输出 $/1M"><Input type="number" min="0" step="0.01" value={draftIntervalOut} onChange={e => { setDraftIntervalOut(e.target.value); setDraftError(""); }} /></Field>
+                  <Field label="时区"><Input value={draftTz} onChange={e => { setDraftTz(e.target.value); setDraftError(""); }} placeholder="Asia/Shanghai" /></Field>
+                </FormGrid>
+                <FormGrid cols={2}>
+                  <Field label="开始时段 (HH:MM)"><Input value={draftPeriodStart} onChange={e => { setDraftPeriodStart(e.target.value); setDraftError(""); }} placeholder="00:00" /></Field>
+                  <Field label="结束时段 (HH:MM)"><Input value={draftPeriodEnd} onChange={e => { setDraftPeriodEnd(e.target.value); setDraftError(""); }} placeholder="08:00" /></Field>
+                </FormGrid>
+                <Field label="时段倍率"><Input type="number" min="0.01" step="0.01" value={draftPeriodMult} onChange={e => { setDraftPeriodMult(e.target.value); setDraftError(""); }} placeholder="0.5" /></Field>
+              </Stack>
             </CollapsibleSection>
+            <ErrorLine value={draftError} />
             <Button type="button" size="xs" variant="outline" disabled={!draftModel.trim()} onClick={commitRule}>
               {editIdx !== null ? "更新该规则" : "加入规则列表"}
             </Button>
@@ -339,13 +422,13 @@ function ChannelEditForm({
       <CollapsibleSection title="渠道级模型映射" summary={`${mappingRows.length} 条`}>
         <Stack>
           {mappingRows.map((row, idx) => (
-            <FormGrid key={idx} cols={3}>
+            <FormGrid key={idx} cols={2}>
               <Input value={row.platform} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, platform: e.target.value} : r))} placeholder="平台" />
               <Input value={row.from} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, from: e.target.value} : r))} placeholder="请求模型" />
-              <InlineStack density="compact">
+              <div className="field-action-row">
                 <Input value={row.to} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, to: e.target.value} : r))} placeholder="目标模型" />
                 <Button type="button" size="icon-xs" variant="ghost" aria-label="删除映射" onClick={() => setMappingRows(mappingRows.filter((_, i) => i !== idx))}><Trash2 /></Button>
-              </InlineStack>
+              </div>
             </FormGrid>
           ))}
           <Button type="button" size="xs" variant="outline" onClick={() => setMappingRows([...mappingRows, {platform: "openai", from: "", to: ""}])}>
@@ -354,11 +437,19 @@ function ChannelEditForm({
         </Stack>
       </CollapsibleSection>
 
-      <ErrorLine value={save.error} />
-      <FormActions>
-        <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除模板</Button>
-        <Button type="submit" size="sm" busy={save.busy}>保存调价模板</Button>
-      </FormActions>
+      <InsetGroup title="危险操作">
+        <InsetRow label="删除该调价模板">
+          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除模板</Button>
+        </InsetRow>
+      </InsetGroup>
+
+      <SaveBar
+        dirty={isDirty}
+        busy={save.busy}
+        error={save.error}
+        submitLabel="保存调价模板"
+        onReset={resetForm}
+      />
     </Form>
   );
 }

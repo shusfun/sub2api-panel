@@ -46,8 +46,10 @@ function QuotaEditor({path, quotas, onChanged}: {path: string; quotas: Quota[]; 
             <div className="row-field">
               <Input aria-label={platformLabel(row.platform) + label + "额度"} type="number" suffix="USD" min={0} step="any" value={row[key] ?? ""} placeholder="不限"
                 onChange={event => {
-                  const amount = event.target.value === "" ? null : Number(event.target.value);
-                  setDraft(items => items.map(item => item.platform === row.platform ? {...item, [key]: amount} : item));
+                  const raw = event.target.value.trim();
+                  const parsed = raw === "" ? null : Number(raw);
+                  if (parsed !== null && (!Number.isFinite(parsed) || parsed < 0)) return;
+                  setDraft(items => items.map(item => item.platform === row.platform ? {...item, [key]: parsed} : item));
                 }} />
             </div>
             {existing && <Button size="xs" variant="outline" disabled={draft !== quotas} onClick={() => {

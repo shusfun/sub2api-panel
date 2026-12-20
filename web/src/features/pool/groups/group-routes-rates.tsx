@@ -8,6 +8,7 @@ import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {
   Button,
+  ConfirmDialog,
   DataTable,
   EmptyState,
   EntityLink,
@@ -90,16 +91,22 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
             const fd = new FormData(e.currentTarget);
             const formEl = e.currentTarget;
             void op.run(async () => {
+              const publicModel = String(fd.get("public_model") ?? "").trim();
+              if (!publicModel) throw new Error("请填写匹配模型或前缀");
+              const prioRaw = String(fd.get("priority") ?? "").trim();
+              const priority = prioRaw === "" ? 10 : Number(prioRaw);
+              if (!Number.isInteger(priority)) throw new Error("优先级需为整数");
               await api(`/admin/groups/${groupID}/composite-routes`, compositeRouteSchema, "POST", {
-                public_model: String(fd.get("public_model") ?? "").trim(),
+                public_model: publicModel,
                 match_type: String(fd.get("match_type") ?? "prefix"),
                 target_platform: String(fd.get("target_platform") ?? "anthropic"),
                 upstream_model: String(fd.get("upstream_model") ?? "").trim(),
                 endpoint: String(fd.get("endpoint") ?? "any"),
-                priority: Number(fd.get("priority") || 10),
+                priority,
                 enabled: true,
               });
               formEl.reset();
+              toast("已添加复合路由规则");
               setLocalRev(v => v + 1);
               onChanged();
             });
@@ -234,6 +241,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
   const [targetUser, setTargetUser] = useState("");
   const [rateVal, setRateVal] = useState("1");
   const [rpmVal, setRpmVal] = useState("");
+  const [confirmClearAll, setConfirmClearAll] = useState(false);
   const rows = useResource(() => api(`/admin/groups/${groupID}/rate-multipliers`, z.array(groupRateRowSchema)), `grp-rates-${groupID}`, true, revision + localRev);
   const op = useAction();
 
@@ -264,19 +272,33 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
               busy={op.busy}
               onClick={() => void op.run(async () => {
                 const uid = Number(targetUser);
+                const rateRaw = rateVal.trim();
+                const rateNum = rateRaw === "" ? 1 : Number(rateRaw);
+                if (!Number.isFinite(rateNum) || rateNum < 0) {
+                  throw new Error("专属倍率需为大于等于 0 的数字");
+                }
+                let rpmOverride: number | undefined;
+                if (rpmVal.trim() !== "") {
+                  const rpmNum = Number(rpmVal.trim());
+                  if (!Number.isInteger(rpmNum) || rpmNum < 0) {
+                    throw new Error("RPM 覆写需为大于等于 0 的整数");
+                  }
+                  rpmOverride = rpmNum;
+                }
                 const existing = (rows?.value ?? []).filter(item => item.user_id !== uid).map(toRateEntry);
                 await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
                   entries: [
                     ...existing,
                     {
                       user_id: uid,
-                      rate_multiplier: Number(rateVal || 1),
-                      ...(rpmVal.trim() !== "" ? {rpm_override: Number(rpmVal)} : {}),
+                      rate_multiplier: rateNum,
+                      ...(rpmOverride !== undefined ? {rpm_override: rpmOverride} : {}),
                     },
                   ],
                 });
                 setTargetUser("");
                 setRpmVal("");
+                toast("已应用用户专属倍率");
                 setLocalRev(v => v + 1);
                 onChanged();
               })}
@@ -286,12 +308,8 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
             <Button
               size="sm"
               variant="outline"
-              busy={op.busy}
-              onClick={() => void op.run(async () => {
-                await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
-                setLocalRev(v => v + 1);
-                onChanged();
-              })}
+              disabled={(rows?.value?.length ?? 0) === 0 || op.busy}
+              onClick={() => { op.clearError(); setConfirmClearAll(true); }}
             >
               清空全部覆写
             </Button>
@@ -332,6 +350,23 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
         )}
       </Resource>
       <ErrorLine value={op.error} />
+      <ConfirmDialog
+        open={confirmClearAll}
+        critical
+        title="清空全部专属倍率"
+        description={`确定清空当前分组下全部 ${rows?.value?.length ?? 0} 条用户专属倍率与 RPM 覆写吗？`}
+        confirm="清空"
+        busy={op.busy}
+        error={op.error}
+        onClose={() => { op.clearError(); setConfirmClearAll(false); }}
+        onConfirm={() => void op.run(async () => {
+          await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
+          setConfirmClearAll(false);
+          toast("已清空全部用户专属倍率");
+          setLocalRev(v => v + 1);
+          onChanged();
+        })}
+      />
     </>
   );
 }

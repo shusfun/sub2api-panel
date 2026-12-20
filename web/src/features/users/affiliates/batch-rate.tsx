@@ -30,7 +30,15 @@ export function BatchRateBar({userIDs, onClear, onDone}: {userIDs: number[]; onC
           <Button type="submit" form={formID} busy={op.busy}>应用到 {userIDs.length} 位用户</Button>
         </>
       }>
-        <Form id={formID} busy={op.busy} onSubmit={() => submit({aff_rebate_rate_percent: Number(rate)})}>
+        <Form id={formID} busy={op.busy} onSubmit={() => {
+          const raw = rate.trim();
+          const parsed = Number(raw);
+          if (!raw || !Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+            void op.run(async () => { throw new Error("返利比例必须为 0–100 的数字"); });
+            return;
+          }
+          submit({aff_rebate_rate_percent: parsed});
+        }}>
           <Field label="返利比例（0-100 %）"><Input type="number" min="0" max="100" step="0.1" value={rate} required onChange={e => setRate(e.target.value)} /></Field>
           <ErrorLine value={op.error} />
         </Form>

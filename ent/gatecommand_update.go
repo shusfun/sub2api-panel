@@ -121,20 +121,30 @@ func (_u *GateCommandUpdate) AddVersion(v int) *GateCommandUpdate {
 }
 
 // SetPayload sets the "payload" field.
-func (_u *GateCommandUpdate) SetPayload(v json.RawMessage) *GateCommandUpdate {
+func (_u *GateCommandUpdate) SetPayload(v string) *GateCommandUpdate {
 	_u.mutation.SetPayload(v)
 	return _u
 }
 
-// AppendPayload appends value to the "payload" field.
-func (_u *GateCommandUpdate) AppendPayload(v json.RawMessage) *GateCommandUpdate {
-	_u.mutation.AppendPayload(v)
+// SetNillablePayload sets the "payload" field if the given value is not nil.
+func (_u *GateCommandUpdate) SetNillablePayload(v *string) *GateCommandUpdate {
+	if v != nil {
+		_u.SetPayload(*v)
+	}
 	return _u
 }
 
-// ClearPayload clears the value of the "payload" field.
-func (_u *GateCommandUpdate) ClearPayload() *GateCommandUpdate {
-	_u.mutation.ClearPayload()
+// SetPayloadSha256 sets the "payload_sha256" field.
+func (_u *GateCommandUpdate) SetPayloadSha256(v string) *GateCommandUpdate {
+	_u.mutation.SetPayloadSha256(v)
+	return _u
+}
+
+// SetNillablePayloadSha256 sets the "payload_sha256" field if the given value is not nil.
+func (_u *GateCommandUpdate) SetNillablePayloadSha256(v *string) *GateCommandUpdate {
+	if v != nil {
+		_u.SetPayloadSha256(*v)
+	}
 	return _u
 }
 
@@ -518,15 +528,10 @@ func (_u *GateCommandUpdate) sqlSave(ctx context.Context) (_node int, err error)
 		_spec.AddField(gatecommand.FieldVersion, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Payload(); ok {
-		_spec.SetField(gatecommand.FieldPayload, field.TypeJSON, value)
+		_spec.SetField(gatecommand.FieldPayload, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.AppendedPayload(); ok {
-		_spec.AddModifier(func(u *sql.UpdateBuilder) {
-			sqljson.Append(u, gatecommand.FieldPayload, value)
-		})
-	}
-	if _u.mutation.PayloadCleared() {
-		_spec.ClearField(gatecommand.FieldPayload, field.TypeJSON)
+	if value, ok := _u.mutation.PayloadSha256(); ok {
+		_spec.SetField(gatecommand.FieldPayloadSha256, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.KeyID(); ok {
 		_spec.SetField(gatecommand.FieldKeyID, field.TypeString, value)
@@ -711,20 +716,30 @@ func (_u *GateCommandUpdateOne) AddVersion(v int) *GateCommandUpdateOne {
 }
 
 // SetPayload sets the "payload" field.
-func (_u *GateCommandUpdateOne) SetPayload(v json.RawMessage) *GateCommandUpdateOne {
+func (_u *GateCommandUpdateOne) SetPayload(v string) *GateCommandUpdateOne {
 	_u.mutation.SetPayload(v)
 	return _u
 }
 
-// AppendPayload appends value to the "payload" field.
-func (_u *GateCommandUpdateOne) AppendPayload(v json.RawMessage) *GateCommandUpdateOne {
-	_u.mutation.AppendPayload(v)
+// SetNillablePayload sets the "payload" field if the given value is not nil.
+func (_u *GateCommandUpdateOne) SetNillablePayload(v *string) *GateCommandUpdateOne {
+	if v != nil {
+		_u.SetPayload(*v)
+	}
 	return _u
 }
 
-// ClearPayload clears the value of the "payload" field.
-func (_u *GateCommandUpdateOne) ClearPayload() *GateCommandUpdateOne {
-	_u.mutation.ClearPayload()
+// SetPayloadSha256 sets the "payload_sha256" field.
+func (_u *GateCommandUpdateOne) SetPayloadSha256(v string) *GateCommandUpdateOne {
+	_u.mutation.SetPayloadSha256(v)
+	return _u
+}
+
+// SetNillablePayloadSha256 sets the "payload_sha256" field if the given value is not nil.
+func (_u *GateCommandUpdateOne) SetNillablePayloadSha256(v *string) *GateCommandUpdateOne {
+	if v != nil {
+		_u.SetPayloadSha256(*v)
+	}
 	return _u
 }
 
@@ -1138,15 +1153,10 @@ func (_u *GateCommandUpdateOne) sqlSave(ctx context.Context) (_node *GateCommand
 		_spec.AddField(gatecommand.FieldVersion, field.TypeInt, value)
 	}
 	if value, ok := _u.mutation.Payload(); ok {
-		_spec.SetField(gatecommand.FieldPayload, field.TypeJSON, value)
+		_spec.SetField(gatecommand.FieldPayload, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.AppendedPayload(); ok {
-		_spec.AddModifier(func(u *sql.UpdateBuilder) {
-			sqljson.Append(u, gatecommand.FieldPayload, value)
-		})
-	}
-	if _u.mutation.PayloadCleared() {
-		_spec.ClearField(gatecommand.FieldPayload, field.TypeJSON)
+	if value, ok := _u.mutation.PayloadSha256(); ok {
+		_spec.SetField(gatecommand.FieldPayloadSha256, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.KeyID(); ok {
 		_spec.SetField(gatecommand.FieldKeyID, field.TypeString, value)

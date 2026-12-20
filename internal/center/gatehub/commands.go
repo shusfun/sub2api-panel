@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -68,21 +69,26 @@ func (h *Hub) EnqueueCommand(ctx context.Context, deviceID, opID string, kind fl
 	if err := fleetproto.SignCommand(&env, h.cmdPriv, h.cmdKeyID); err != nil {
 		return nil, false, err
 	}
+	payloadSHA, err := fleetproto.PayloadSHA256(env.Payload)
+	if err != nil {
+		return nil, false, err
+	}
 	rec := CommandRecord{
-		CommandID: env.CommandID,
-		OpID:      env.OpID,
-		DeviceID:  env.DeviceID,
-		SiteKey:   env.SiteKey,
-		Kind:      env.Kind,
-		Version:   env.Version,
-		Payload:   env.Payload,
-		KeyID:     env.KeyID,
-		Signature: env.Signature,
-		IssuedAt:  env.IssuedAt,
-		ExpiresAt: env.ExpiresAt,
-		Status:    fleetproto.CommandStatusPending,
-		CreatedAt: now,
-		UpdatedAt: now,
+		CommandID:     env.CommandID,
+		OpID:          env.OpID,
+		DeviceID:      env.DeviceID,
+		SiteKey:       env.SiteKey,
+		Kind:          env.Kind,
+		Version:       env.Version,
+		PayloadEnc:    h.sealCommandPayload(env.CommandID, env.OpID, env.Payload),
+		PayloadSHA256: payloadSHA,
+		KeyID:         env.KeyID,
+		Signature:     env.Signature,
+		IssuedAt:      env.IssuedAt,
+		ExpiresAt:     env.ExpiresAt,
+		Status:        fleetproto.CommandStatusPending,
+		CreatedAt:     now,
+		UpdatedAt:     now,
 	}
 	stored, created, err := h.store.CreateCommand(ctx, rec)
 	if err != nil {
@@ -178,6 +184,23 @@ func (h *Hub) leaseCommands(ctx context.Context, deviceID string, limit int) ([]
 	leaseTTL := int64(fleetproto.DefaultCommandLeaseTTL.Seconds())
 	out := make([]fleetproto.CommandEnvelope, 0, len(rows))
 	for _, row := range rows {
+		if row.PayloadEnc == "" {
+			h.expireUnreadableCommand(ctx, &row, now, "payload_missing")
+			continue
+		}
+		plainPayload, decErr := h.openCommandPayload(row.CommandID, row.OpID, row.PayloadEnc)
+		if decErr != nil {
+			slog.Warn("gatehub failed to decrypt command payload", "command_id", row.CommandID, "op_id", row.OpID)
+			h.expireUnreadableCommand(ctx, &row, now, "payload_decrypt_failed")
+			continue
+		}
+		if row.PayloadSHA256 != "" {
+			if gotSHA, shaErr := fleetproto.PayloadSHA256(plainPayload); shaErr != nil || gotSHA != row.PayloadSHA256 {
+				slog.Warn("gatehub command payload hash mismatch", "command_id", row.CommandID, "op_id", row.OpID)
+				h.expireUnreadableCommand(ctx, &row, now, "payload_hash_mismatch")
+				continue
+			}
+		}
 		token := randomHexToken(24)
 		row.Attempt++
 		row.Status = fleetproto.CommandStatusLeased
@@ -197,7 +220,7 @@ func (h *Hub) leaseCommands(ctx context.Context, deviceID string, limit int) ([]
 			SiteKey:    row.SiteKey,
 			Kind:       row.Kind,
 			Version:    row.Version,
-			Payload:    row.Payload,
+			Payload:    plainPayload,
 			IssuedAt:   row.IssuedAt,
 			ExpiresAt:  row.ExpiresAt,
 			KeyID:      row.KeyID,
@@ -231,6 +254,11 @@ func (h *Hub) HandleCommandRenew(w http.ResponseWriter, r *http.Request) {
 	now := h.nowFn().Unix()
 	if now >= cmd.ExpiresAt {
 		cmd.Status = fleetproto.CommandStatusExpired
+		cmd.PayloadEnc = ""
+		cmd.LeaseTokenHash = ""
+		cmd.LeaseUntil = 0
+		cmd.ErrorCode = fleetproto.ErrCodeCommandExpired
+		cmd.CompletedAt = now
 		cmd.UpdatedAt = now
 		_ = h.store.UpdateCommand(r.Context(), *cmd)
 		platform.WriteError(w, r, platform.Fail(http.StatusConflict, fleetproto.ErrCodeCommandExpired))
@@ -295,17 +323,29 @@ func (h *Hub) HandleCommandResult(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	now := h.nowFn().Unix()
+	var payloadPlain json.RawMessage
+	if req.OK && cmd.PayloadEnc != "" {
+		if plain, decErr := h.openCommandPayload(cmd.CommandID, cmd.OpID, cmd.PayloadEnc); decErr == nil {
+			payloadPlain = plain
+		}
+	}
 	cmd.UpdatedAt = now
 	cmd.CompletedAt = now
 	cmd.LeaseTokenHash = ""
 	cmd.LeaseUntil = 0
+	cmd.PayloadEnc = ""
 	if req.OK {
 		cmd.Status = fleetproto.CommandStatusSucceeded
-		cmd.Result = req.Result
+		sanitized, useTransient := h.sanitizePersistedResult(cmd.Kind, payloadPlain, req.Result)
+		cmd.Result = sanitized
+		if useTransient && len(req.Result) > 0 {
+			h.stashTransientResult(r.Context(), cmd, req.Result)
+		}
 		cmd.ErrorCode = ""
 		cmd.ErrorMessage = ""
 	} else {
 		cmd.Status = fleetproto.CommandStatusFailed
+		cmd.Result = nil
 		if req.Error != nil {
 			cmd.ErrorCode = trimStr(req.Error.Code, 80)
 			cmd.ErrorMessage = trimStr(req.Error.Message, 512)

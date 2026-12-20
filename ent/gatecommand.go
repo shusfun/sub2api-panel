@@ -30,7 +30,9 @@ type GateCommand struct {
 	// Version holds the value of the "version" field.
 	Version int `json:"version,omitempty"`
 	// Payload holds the value of the "payload" field.
-	Payload json.RawMessage `json:"payload,omitempty"`
+	Payload string `json:"payload,omitempty"`
+	// PayloadSha256 holds the value of the "payload_sha256" field.
+	PayloadSha256 string `json:"payload_sha256,omitempty"`
 	// KeyID holds the value of the "key_id" field.
 	KeyID string `json:"key_id,omitempty"`
 	// Signature holds the value of the "signature" field.
@@ -67,11 +69,11 @@ func (*GateCommand) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case gatecommand.FieldPayload, gatecommand.FieldResult:
+		case gatecommand.FieldResult:
 			values[i] = new([]byte)
 		case gatecommand.FieldID, gatecommand.FieldVersion, gatecommand.FieldIssuedAt, gatecommand.FieldExpiresAt, gatecommand.FieldAttempt, gatecommand.FieldLeaseUntil, gatecommand.FieldCreatedAt, gatecommand.FieldUpdatedAt, gatecommand.FieldCompletedAt:
 			values[i] = new(sql.NullInt64)
-		case gatecommand.FieldCommandID, gatecommand.FieldOpID, gatecommand.FieldDeviceID, gatecommand.FieldSiteKey, gatecommand.FieldKind, gatecommand.FieldKeyID, gatecommand.FieldSignature, gatecommand.FieldStatus, gatecommand.FieldLeaseTokenHash, gatecommand.FieldErrorCode, gatecommand.FieldErrorMessage:
+		case gatecommand.FieldCommandID, gatecommand.FieldOpID, gatecommand.FieldDeviceID, gatecommand.FieldSiteKey, gatecommand.FieldKind, gatecommand.FieldPayload, gatecommand.FieldPayloadSha256, gatecommand.FieldKeyID, gatecommand.FieldSignature, gatecommand.FieldStatus, gatecommand.FieldLeaseTokenHash, gatecommand.FieldErrorCode, gatecommand.FieldErrorMessage:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -131,12 +133,16 @@ func (_m *GateCommand) assignValues(columns []string, values []any) error {
 				_m.Version = int(value.Int64)
 			}
 		case gatecommand.FieldPayload:
-			if value, ok := values[i].(*[]byte); !ok {
+			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field payload", values[i])
-			} else if value != nil && len(*value) > 0 {
-				if err := json.Unmarshal(*value, &_m.Payload); err != nil {
-					return fmt.Errorf("unmarshal field payload: %w", err)
-				}
+			} else if value.Valid {
+				_m.Payload = value.String
+			}
+		case gatecommand.FieldPayloadSha256:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field payload_sha256", values[i])
+			} else if value.Valid {
+				_m.PayloadSha256 = value.String
 			}
 		case gatecommand.FieldKeyID:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -279,7 +285,10 @@ func (_m *GateCommand) String() string {
 	builder.WriteString(fmt.Sprintf("%v", _m.Version))
 	builder.WriteString(", ")
 	builder.WriteString("payload=")
-	builder.WriteString(fmt.Sprintf("%v", _m.Payload))
+	builder.WriteString(_m.Payload)
+	builder.WriteString(", ")
+	builder.WriteString("payload_sha256=")
+	builder.WriteString(_m.PayloadSha256)
 	builder.WriteString(", ")
 	builder.WriteString("key_id=")
 	builder.WriteString(_m.KeyID)

@@ -132,6 +132,24 @@ func (r *Registry) Lookup(id string) (Endpoint, bool) {
 	return ce.ep, true
 }
 
+// List returns a snapshot of all registered Endpoint definitions.
+func (r *Registry) List() []Endpoint {
+	r.mu.RLock()
+	out := make([]Endpoint, 0, len(r.endpoints))
+	for _, ce := range r.endpoints {
+		ep := ce.ep
+		if len(ep.AllowedQuery) > 0 {
+			ep.AllowedQuery = append([]string(nil), ep.AllowedQuery...)
+		}
+		if len(ep.AllowedBody) > 0 {
+			ep.AllowedBody = append([]string(nil), ep.AllowedBody...)
+		}
+		out = append(out, ep)
+	}
+	r.mu.RUnlock()
+	return out
+}
+
 func (r *Registry) lookupCompiled(id string) (compiledEndpoint, bool) {
 	r.mu.RLock()
 	ce, ok := r.endpoints[id]

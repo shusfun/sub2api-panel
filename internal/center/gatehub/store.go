@@ -63,6 +63,9 @@ type DeviceRecord struct {
 }
 
 // CommandRecord is gatehub's internal persistence view of a signed command row.
+// PayloadEnc holds the AES-256-GCM ciphertext while the command is non-terminal
+// and is cleared to "" upon reaching any terminal status. PayloadSHA256 preserves
+// the canonical plaintext SHA-256 digest permanently for idempotency and audit.
 type CommandRecord struct {
 	CommandID      string
 	OpID           string
@@ -70,7 +73,8 @@ type CommandRecord struct {
 	SiteKey        string
 	Kind           fleetproto.CommandKind
 	Version        int
-	Payload        json.RawMessage
+	PayloadEnc     string
+	PayloadSHA256  string
 	KeyID          string
 	Signature      string
 	IssuedAt       int64
@@ -353,7 +357,8 @@ func (s *entStore) CreateCommand(ctx context.Context, cmd CommandRecord) (*Comma
 		SetSiteKey(cmd.SiteKey).
 		SetKind(string(cmd.Kind)).
 		SetVersion(cmd.Version).
-		SetPayload(cmd.Payload).
+		SetPayload(cmd.PayloadEnc).
+		SetPayloadSha256(cmd.PayloadSHA256).
 		SetKeyID(cmd.KeyID).
 		SetSignature(cmd.Signature).
 		SetIssuedAt(cmd.IssuedAt).
@@ -432,6 +437,9 @@ func (s *entStore) UpdateCommand(ctx context.Context, cmd CommandRecord) error {
 	if len(cmd.Result) > 0 {
 		upd.SetResult(cmd.Result)
 	}
+	if isTerminalCommandStatus(cmd.Status) {
+		upd.SetPayload("")
+	}
 	n, err := upd.Save(ctx)
 	if err != nil {
 		return err
@@ -475,7 +483,8 @@ func toCommandRecord(row *ent.GateCommand) *CommandRecord {
 		SiteKey:        row.SiteKey,
 		Kind:           fleetproto.CommandKind(row.Kind),
 		Version:        row.Version,
-		Payload:        row.Payload,
+		PayloadEnc:     row.Payload,
+		PayloadSHA256:  row.PayloadSha256,
 		KeyID:          row.KeyID,
 		Signature:      row.Signature,
 		IssuedAt:       row.IssuedAt,

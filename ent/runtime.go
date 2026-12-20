@@ -295,52 +295,60 @@ func init() {
 	gatecommandDescVersion := gatecommandFields[5].Descriptor()
 	// gatecommand.DefaultVersion holds the default value on creation for the version field.
 	gatecommand.DefaultVersion = gatecommandDescVersion.Default.(int)
+	// gatecommandDescPayload is the schema descriptor for payload field.
+	gatecommandDescPayload := gatecommandFields[6].Descriptor()
+	// gatecommand.DefaultPayload holds the default value on creation for the payload field.
+	gatecommand.DefaultPayload = gatecommandDescPayload.Default.(string)
+	// gatecommandDescPayloadSha256 is the schema descriptor for payload_sha256 field.
+	gatecommandDescPayloadSha256 := gatecommandFields[7].Descriptor()
+	// gatecommand.DefaultPayloadSha256 holds the default value on creation for the payload_sha256 field.
+	gatecommand.DefaultPayloadSha256 = gatecommandDescPayloadSha256.Default.(string)
 	// gatecommandDescKeyID is the schema descriptor for key_id field.
-	gatecommandDescKeyID := gatecommandFields[7].Descriptor()
+	gatecommandDescKeyID := gatecommandFields[8].Descriptor()
 	// gatecommand.KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
 	gatecommand.KeyIDValidator = gatecommandDescKeyID.Validators[0].(func(string) error)
 	// gatecommandDescSignature is the schema descriptor for signature field.
-	gatecommandDescSignature := gatecommandFields[8].Descriptor()
+	gatecommandDescSignature := gatecommandFields[9].Descriptor()
 	// gatecommand.SignatureValidator is a validator for the "signature" field. It is called by the builders before save.
 	gatecommand.SignatureValidator = gatecommandDescSignature.Validators[0].(func(string) error)
 	// gatecommandDescIssuedAt is the schema descriptor for issued_at field.
-	gatecommandDescIssuedAt := gatecommandFields[9].Descriptor()
+	gatecommandDescIssuedAt := gatecommandFields[10].Descriptor()
 	// gatecommand.IssuedAtValidator is a validator for the "issued_at" field. It is called by the builders before save.
 	gatecommand.IssuedAtValidator = gatecommandDescIssuedAt.Validators[0].(func(int64) error)
 	// gatecommandDescExpiresAt is the schema descriptor for expires_at field.
-	gatecommandDescExpiresAt := gatecommandFields[10].Descriptor()
+	gatecommandDescExpiresAt := gatecommandFields[11].Descriptor()
 	// gatecommand.ExpiresAtValidator is a validator for the "expires_at" field. It is called by the builders before save.
 	gatecommand.ExpiresAtValidator = gatecommandDescExpiresAt.Validators[0].(func(int64) error)
 	// gatecommandDescAttempt is the schema descriptor for attempt field.
-	gatecommandDescAttempt := gatecommandFields[12].Descriptor()
+	gatecommandDescAttempt := gatecommandFields[13].Descriptor()
 	// gatecommand.DefaultAttempt holds the default value on creation for the attempt field.
 	gatecommand.DefaultAttempt = gatecommandDescAttempt.Default.(int)
 	// gatecommandDescLeaseTokenHash is the schema descriptor for lease_token_hash field.
-	gatecommandDescLeaseTokenHash := gatecommandFields[13].Descriptor()
+	gatecommandDescLeaseTokenHash := gatecommandFields[14].Descriptor()
 	// gatecommand.DefaultLeaseTokenHash holds the default value on creation for the lease_token_hash field.
 	gatecommand.DefaultLeaseTokenHash = gatecommandDescLeaseTokenHash.Default.(string)
 	// gatecommandDescLeaseUntil is the schema descriptor for lease_until field.
-	gatecommandDescLeaseUntil := gatecommandFields[14].Descriptor()
+	gatecommandDescLeaseUntil := gatecommandFields[15].Descriptor()
 	// gatecommand.DefaultLeaseUntil holds the default value on creation for the lease_until field.
 	gatecommand.DefaultLeaseUntil = gatecommandDescLeaseUntil.Default.(int64)
 	// gatecommandDescErrorCode is the schema descriptor for error_code field.
-	gatecommandDescErrorCode := gatecommandFields[16].Descriptor()
+	gatecommandDescErrorCode := gatecommandFields[17].Descriptor()
 	// gatecommand.DefaultErrorCode holds the default value on creation for the error_code field.
 	gatecommand.DefaultErrorCode = gatecommandDescErrorCode.Default.(string)
 	// gatecommandDescErrorMessage is the schema descriptor for error_message field.
-	gatecommandDescErrorMessage := gatecommandFields[17].Descriptor()
+	gatecommandDescErrorMessage := gatecommandFields[18].Descriptor()
 	// gatecommand.DefaultErrorMessage holds the default value on creation for the error_message field.
 	gatecommand.DefaultErrorMessage = gatecommandDescErrorMessage.Default.(string)
 	// gatecommandDescCreatedAt is the schema descriptor for created_at field.
-	gatecommandDescCreatedAt := gatecommandFields[18].Descriptor()
+	gatecommandDescCreatedAt := gatecommandFields[19].Descriptor()
 	// gatecommand.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	gatecommand.CreatedAtValidator = gatecommandDescCreatedAt.Validators[0].(func(int64) error)
 	// gatecommandDescUpdatedAt is the schema descriptor for updated_at field.
-	gatecommandDescUpdatedAt := gatecommandFields[19].Descriptor()
+	gatecommandDescUpdatedAt := gatecommandFields[20].Descriptor()
 	// gatecommand.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	gatecommand.UpdatedAtValidator = gatecommandDescUpdatedAt.Validators[0].(func(int64) error)
 	// gatecommandDescCompletedAt is the schema descriptor for completed_at field.
-	gatecommandDescCompletedAt := gatecommandFields[20].Descriptor()
+	gatecommandDescCompletedAt := gatecommandFields[21].Descriptor()
 	// gatecommand.DefaultCompletedAt holds the default value on creation for the completed_at field.
 	gatecommand.DefaultCompletedAt = gatecommandDescCompletedAt.Default.(int64)
 	gatedeviceFields := schema.GateDevice{}.Fields()

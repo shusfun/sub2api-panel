@@ -341,13 +341,14 @@ func (d *fakeDispatcher) EnqueueCommand(_ context.Context, deviceID, opID string
 	d.seq++
 	d.enqueued++
 	raw, _ := json.Marshal(payload)
+	sha, _ := fleetproto.PayloadSHA256(raw)
 	rec := &gatehub.CommandRecord{
-		CommandID: fmt.Sprintf("cmd_%08d", d.seq),
-		OpID:      opID,
-		DeviceID:  deviceID,
-		Kind:      kind,
-		Payload:   raw,
-		Status:    fleetproto.CommandStatusPending,
+		CommandID:     fmt.Sprintf("cmd_%08d", d.seq),
+		OpID:          opID,
+		DeviceID:      deviceID,
+		Kind:          kind,
+		PayloadSHA256: sha,
+		Status:        fleetproto.CommandStatusPending,
 	}
 	d.byOpID[opID] = rec
 	d.byCmdID[rec.CommandID] = rec

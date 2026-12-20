@@ -27,6 +27,8 @@ const (
 	FieldVersion = "version"
 	// FieldPayload holds the string denoting the payload field in the database.
 	FieldPayload = "payload"
+	// FieldPayloadSha256 holds the string denoting the payload_sha256 field in the database.
+	FieldPayloadSha256 = "payload_sha256"
 	// FieldKeyID holds the string denoting the key_id field in the database.
 	FieldKeyID = "key_id"
 	// FieldSignature holds the string denoting the signature field in the database.
@@ -69,6 +71,7 @@ var Columns = []string{
 	FieldKind,
 	FieldVersion,
 	FieldPayload,
+	FieldPayloadSha256,
 	FieldKeyID,
 	FieldSignature,
 	FieldIssuedAt,
@@ -108,6 +111,10 @@ var (
 	KindValidator func(string) error
 	// DefaultVersion holds the default value on creation for the "version" field.
 	DefaultVersion int
+	// DefaultPayload holds the default value on creation for the "payload" field.
+	DefaultPayload string
+	// DefaultPayloadSha256 holds the default value on creation for the "payload_sha256" field.
+	DefaultPayloadSha256 string
 	// KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
 	KeyIDValidator func(string) error
 	// SignatureValidator is a validator for the "signature" field. It is called by the builders before save.
@@ -201,6 +208,16 @@ func ByKind(opts ...sql.OrderTermOption) OrderOption {
 // ByVersion orders the results by the version field.
 func ByVersion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldVersion, opts...).ToFunc()
+}
+
+// ByPayload orders the results by the payload field.
+func ByPayload(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPayload, opts...).ToFunc()
+}
+
+// ByPayloadSha256 orders the results by the payload_sha256 field.
+func ByPayloadSha256(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPayloadSha256, opts...).ToFunc()
 }
 
 // ByKeyID orders the results by the key_id field.

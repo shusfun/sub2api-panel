@@ -18,11 +18,12 @@ func RegisterCore(r *Registry) {
 		return
 	}
 	r.MustRegister(Endpoint{
-		ID:               "settings.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/settings",
-		MaxResponseBytes: 512 << 10,
+		ID:                "settings.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/settings",
+		RedactResponseLog: true,
+		MaxResponseBytes:  512 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "health.get",

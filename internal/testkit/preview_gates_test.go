@@ -217,7 +217,7 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 		res := adminReq(http.MethodGet, target, "")
 		if res.Code != http.StatusOK {
 			lastCmd, _ := f.panel.Database.GateCommand.Query().Order(ent.Desc(gatecommand.FieldID)).First(ctx)
-			t.Errorf("GET %s returned %d: %s (cmd=%s ep=%s status=%s err=%s/%s)", target, res.Code, res.Body.String(), lastCmd.CommandID, string(lastCmd.Payload), lastCmd.Status, lastCmd.ErrorCode, lastCmd.ErrorMessage)
+			t.Errorf("GET %s returned %d: %s (cmd=%s hash=%s status=%s err=%s/%s)", target, res.Code, res.Body.String(), lastCmd.CommandID, lastCmd.PayloadSha256, lastCmd.Status, lastCmd.ErrorCode, lastCmd.ErrorMessage)
 		}
 	}
 
@@ -225,7 +225,7 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 	putRes := adminReq(http.MethodPut, "/admin/settings/site?site_key=site-caowo", `{"values":{"site_name":"Sub2API Preview Updated"}}`)
 	if putRes.Code != http.StatusOK {
 		lastCmd, _ := f.panel.Database.GateCommand.Query().Order(ent.Desc(gatecommand.FieldID)).First(ctx)
-		t.Fatalf("PUT /admin/settings/site returned %d: %s (cmd=%s ep=%s status=%s err=%s/%s)", putRes.Code, putRes.Body.String(), lastCmd.CommandID, string(lastCmd.Payload), lastCmd.Status, lastCmd.ErrorCode, lastCmd.ErrorMessage)
+		t.Fatalf("PUT /admin/settings/site returned %d: %s (cmd=%s hash=%s status=%s err=%s/%s)", putRes.Code, putRes.Body.String(), lastCmd.CommandID, lastCmd.PayloadSha256, lastCmd.Status, lastCmd.ErrorCode, lastCmd.ErrorMessage)
 	}
 	afterRes := adminReq(http.MethodGet, "/admin/settings/site?site_key=site-caowo", "")
 	if afterRes.Code != http.StatusOK || !strings.Contains(afterRes.Body.String(), "Sub2API Preview Updated") {

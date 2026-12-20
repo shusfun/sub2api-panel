@@ -9,11 +9,12 @@ import (
 func registerObserveEndpoints(r *Registry) {
 	// Risk control.
 	r.MustRegister(Endpoint{
-		ID:               "system.risk.config.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/risk-control/config",
-		MaxResponseBytes: 128 << 10,
+		ID:                "system.risk.config.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/risk-control/config",
+		RedactResponseLog: true,
+		MaxResponseBytes:  128 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:     "system.risk.config.update",
@@ -26,7 +27,8 @@ func registerObserveEndpoints(r *Registry) {
 			"timeout_ms", "record_non_hits", "block_status", "block_message",
 			"hit_retention_days", "non_hit_retention_days",
 		},
-		MaxResponseBytes: 128 << 10,
+		RedactResponseLog: true,
+		MaxResponseBytes:  128 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.risk.logs.list",
@@ -52,12 +54,13 @@ func registerObserveEndpoints(r *Registry) {
 		MaxResponseBytes: 128 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.risk.api_keys.test",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/risk-control/api-keys/test",
-		AllowedBody:      []string{"engine", "api_keys", "base_url", "model", "timeout_ms", "prompt"},
-		MaxResponseBytes: 128 << 10,
+		ID:                "system.risk.api_keys.test",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/risk-control/api-keys/test",
+		AllowedBody:       []string{"engine", "api_keys", "base_url", "model", "timeout_ms", "prompt"},
+		RedactResponseLog: true,
+		MaxResponseBytes:  128 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.risk.hashes.delete",
@@ -77,11 +80,12 @@ func registerObserveEndpoints(r *Registry) {
 
 	// Prompt audit.
 	r.MustRegister(Endpoint{
-		ID:               "system.prompt_audit.config.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/prompt-audit/config",
-		MaxResponseBytes: 256 << 10,
+		ID:                "system.prompt_audit.config.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/prompt-audit/config",
+		RedactResponseLog: true,
+		MaxResponseBytes:  256 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "system.prompt_audit.config.update",
@@ -93,7 +97,8 @@ func registerObserveEndpoints(r *Registry) {
 			"store_pass_events", "strategy", "worker_count", "queue_capacity",
 			"scanners", "all_groups", "group_ids", "endpoints",
 		},
-		MaxResponseBytes: 256 << 10,
+		RedactResponseLog: true,
+		MaxResponseBytes:  256 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.prompt_audit.endpoints.probe",
@@ -151,12 +156,13 @@ func registerObserveEndpoints(r *Registry) {
 		MaxResponseBytes: 64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.prompt_audit.events.delete_by_filter",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/prompt-audit/events/delete-by-filter",
-		AllowedBody:      []string{"filter", "snapshot_max_id", "filter_hash", "confirmation_token", "confirm"},
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.prompt_audit.events.delete_by_filter",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/prompt-audit/events/delete-by-filter",
+		AllowedBody:       []string{"filter", "snapshot_max_id", "filter_hash", "confirmation_token", "confirm"},
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 
 	// Usage cleanup tasks.

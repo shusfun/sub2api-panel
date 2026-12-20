@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -151,6 +152,64 @@ func TestCanEquivalenceWithWriteAccessCheck(t *testing.T) {
 				}
 			}
 		}
+	}
+}
+
+func TestPublicConfigReturnsExactFourFieldsWithoutOTP(t *testing.T) {
+	cases := []struct {
+		name     string
+		accounts []core.DevLoginAccount
+		wantLen  int
+	}{
+		{name: "production without dev accounts", accounts: nil, wantLen: 0},
+		{
+			name: "preview with dev accounts",
+			accounts: []core.DevLoginAccount{
+				{Label: "站长", Email: "admin@example.test", Password: "fixture-password"},
+			},
+			wantLen: 1,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			h := &handler{s: &core.Server{DataDir: t.TempDir(), DevAccounts: tc.accounts}}
+			rec := httptest.NewRecorder()
+			req := httptest.NewRequest(http.MethodGet, "/api/config", nil)
+			if err := h.publicConfig(rec, req); err != nil {
+				t.Fatalf("publicConfig failed: %v", err)
+			}
+			var payload map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+				t.Fatalf("decode config json: %v", err)
+			}
+			if len(payload) != 4 {
+				t.Fatalf("expected exactly 4 keys in /api/config response, got %d: %v", len(payload), payload)
+			}
+			for _, key := range []string{"site_name", "setup_required", "platforms", "dev_accounts"} {
+				if _, ok := payload[key]; !ok {
+					t.Fatalf("missing required key %q in /api/config response", key)
+				}
+			}
+			rawAccounts, ok := payload["dev_accounts"].([]any)
+			if !ok {
+				t.Fatalf("expected dev_accounts array, got %T", payload["dev_accounts"])
+			}
+			if len(rawAccounts) != tc.wantLen {
+				t.Fatalf("expected %d dev_accounts, got %d", tc.wantLen, len(rawAccounts))
+			}
+			for _, item := range rawAccounts {
+				acc, ok := item.(map[string]any)
+				if !ok {
+					t.Fatalf("unexpected dev account type %T", item)
+				}
+				if _, hasOTP := acc["otp"]; hasOTP {
+					t.Fatalf("dev_accounts must not expose otp field: %v", acc)
+				}
+				if _, hasSecret := acc["totp_secret"]; hasSecret {
+					t.Fatalf("dev_accounts must not expose totp_secret field: %v", acc)
+				}
+			}
+		})
 	}
 }
 

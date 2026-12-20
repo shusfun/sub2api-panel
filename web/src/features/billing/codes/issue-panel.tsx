@@ -4,7 +4,7 @@ import {z} from "zod";
 import {ApiError, api} from "@/lib/http";
 import {cents, date, enumLabel, money} from "@/lib/format";
 import {useAction} from "@/lib/requests";
-import {empty, issue as issueSchema, type Config} from "@/schemas";
+import {empty, issue as issueSchema} from "@/schemas";
 import {
   Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, EntityLink, ErrorLine, Field, Form,
   Input, Overlay, Panel, RemoteTable, Select, Status, Toolbar, type Column,
@@ -13,16 +13,13 @@ import {
 type IssueRow = z.infer<typeof issueSchema>;
 
 export function IssuerAuditSection({
-  config,
   revision,
   onChanged,
 }: {
-  config: Config;
   revision: number;
   onChanged: () => void;
 }) {
   const formID = useId();
-  const [kind, setKind] = useState<"invitation" | "balance">(config.invitation ? "invitation" : "balance");
   const [value, setValue] = useState("10.00");
   const [secret, setSecret] = useState("");
   const [resolving, setResolving] = useState<IssueRow>();
@@ -64,12 +61,12 @@ export function IssuerAuditSection({
           busy={op.busy}
           onSubmit={() => void op.run(async () => {
             setSecret("");
-            const amount = kind === "invitation" ? 0 : cents(value);
-            const fp = `${kind}/${amount}`;
+            const amount = cents(value);
+            const fp = `balance/${amount}`;
             const opID = pending.current?.input === fp ? pending.current.id : crypto.randomUUID();
             pending.current = {id: opID, input: fp};
             try {
-              const res = await api("/issues", z.object({code: z.string()}), "POST", {operation_id: opID, kind, amount_cents: amount});
+              const res = await api("/issues", z.object({code: z.string()}), "POST", {operation_id: opID, kind: "balance", amount_cents: amount});
               setSecret(res.code);
               pending.current = null;
             } catch (err) {
@@ -84,16 +81,13 @@ export function IssuerAuditSection({
         >
           <Toolbar>
             <Field label="码种">
-              <Select value={kind} onChange={e => setKind(e.target.value as "invitation" | "balance")}>
-                {config.invitation && <option value="invitation">注册邀请码</option>}
+              <Select value="balance" disabled>
                 <option value="balance">余额兑换码</option>
               </Select>
             </Field>
-            {kind === "balance" && (
-              <Field label="面额 (USD)">
-                <Input inputMode="decimal" required value={value} onChange={e => setValue(e.target.value)} />
-              </Field>
-            )}
+            <Field label="面额 (USD)">
+              <Input inputMode="decimal" required value={value} onChange={e => setValue(e.target.value)} />
+            </Field>
             <Button type="submit" busy={op.busy}><Ticket aria-hidden />签发一张</Button>
           </Toolbar>
           <ErrorLine value={op.error} />

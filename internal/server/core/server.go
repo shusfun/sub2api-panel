@@ -72,11 +72,9 @@ type AuditTarget struct {
 }
 
 type DevLoginAccount struct {
-	Label      string `json:"label"`
-	Email      string `json:"email"`
-	Password   string `json:"password"`
-	OTP        string `json:"otp,omitempty"`
-	TOTPSecret string `json:"-"`
+	Label    string `json:"label"`
+	Email    string `json:"email"`
+	Password string `json:"password"`
 }
 
 func (s *Server) EnsureSecretBox() *platform.SecretBox {

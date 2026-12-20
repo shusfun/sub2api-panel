@@ -20,7 +20,7 @@ export function Login({
   onLogin: (session: SessionInfo) => void;
 }) {
   const siteName = config.site_name || "Sub2API 中控台";
-  const [pending, setPending] = useState<{id: string; devOTP?: string}>();
+  const [pending, setPending] = useState<string>();
   const [remember, setRemember] = useState(true);
   const [credentials, setCredentials] = useState({email: "", password: ""});
   const [showPwd, setShowPwd] = useState(false);
@@ -40,7 +40,7 @@ export function Login({
       if (pending) {
         try {
           await api("/session/verify", empty, "POST", {
-            pending: pending.id,
+            pending,
             otp: String(data.get("otp") ?? "").trim(),
             remember,
           }, false);
@@ -55,7 +55,7 @@ export function Login({
           remember,
         }, false);
         if (result.pending) {
-          setPending({id: result.pending, devOTP: selectedAccount?.otp});
+          setPending(result.pending);
           return;
         }
       }
@@ -75,7 +75,7 @@ export function Login({
         <section className="auth-card">
           <div className="auth-form-head">
             <div className="auth-brand-link">
-              <Brand name={siteName} logo={config.site_logo || undefined} />
+              <Brand name={siteName} />
             </div>
             <div className="auth-form-titles">
               <h1>{pending ? "验证器动态码" : "登录中控台"}</h1>
@@ -87,7 +87,7 @@ export function Login({
             {pending ? (
               <Form className="login-form" busy={action.busy} errors={action.fieldErrors} onSubmit={submitLogin}>
                 <Field key="otp" label="6 位动态验证码">
-                  <OtpInput autoFocus name="otp" placeholder="" defaultValue={pending.devOTP} required />
+                  <OtpInput autoFocus name="otp" placeholder="" required />
                 </Field>
                 <ErrorLine value={action.error} />
                 <Button type="submit" size="lg" busy={action.busy}>验证并登录</Button>

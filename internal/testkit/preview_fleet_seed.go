@@ -18,9 +18,6 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-// Fixed RFC 6238 base32 demo secret for local browser preview operators only.
-const previewOperatorTOTPSecret = "JBSWY3DPEHPK3PXP"
-
 type previewSiteSpec struct {
 	siteKey, name, domain, region, deployMode, sub2apiVersion string
 	tags                                                      []string
@@ -59,19 +56,16 @@ func previewDevicePublicKey(deviceID string) string {
 	return base64.StdEncoding.EncodeToString(sum[:])
 }
 
-func seedFleetPreview(ctx context.Context, db *ent.Client, box *platform.SecretBox) error {
+func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox) error {
 	if db == nil {
 		return nil
 	}
 	now := time.Now().UTC()
 	nowUnix := now.Unix()
-	if box == nil {
-		box = platform.NewSecretBox("")
-	}
 	if err := platform.EnsureDefaultRoles(ctx, db, now); err != nil {
 		return fmt.Errorf("seed default roles: %w", err)
 	}
-	if err := seedPreviewOperators(ctx, db, box, nowUnix); err != nil {
+	if err := seedPreviewOperators(ctx, db, nowUnix); err != nil {
 		return err
 	}
 	existingSites, err := db.Site.Query().Count(ctx)
@@ -96,7 +90,7 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, box *platform.SecretB
 	return seedPreviewUsage(ctx, store, siteIDByKey, now)
 }
 
-func seedPreviewOperators(ctx context.Context, db *ent.Client, box *platform.SecretBox, nowUnix int64) error {
+func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) error {
 	specs := []struct {
 		email, displayName, roleCode string
 		grantAll                     bool
@@ -107,11 +101,20 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, box *platform.Sec
 	}
 	var passwordHash string
 	for _, spec := range specs {
-		exists, err := db.Operator.Query().Where(operator.EmailEQ(spec.email)).Exist(ctx)
-		if err != nil {
+		existing, err := db.Operator.Query().Where(operator.EmailEQ(spec.email)).Only(ctx)
+		if err != nil && !ent.IsNotFound(err) {
 			return fmt.Errorf("check operator %s: %w", spec.email, err)
 		}
-		if exists {
+		if err == nil {
+			if existing.TotpEnabled || existing.TotpSecretEnc != "" {
+				if err := db.Operator.UpdateOneID(existing.ID).
+					SetTotpEnabled(false).
+					SetTotpSecretEnc("").
+					SetUpdatedAt(nowUnix).
+					Exec(ctx); err != nil {
+					return fmt.Errorf("disable totp for operator %s: %w", spec.email, err)
+				}
+			}
 			continue
 		}
 		if passwordHash == "" {

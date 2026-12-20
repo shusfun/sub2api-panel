@@ -58,32 +58,10 @@ function App() {
     window.addEventListener("panel-site-settings-saved", refresh);
     return () => window.removeEventListener("panel-site-settings-saved", refresh);
   }, []);
-  const logo = config?.value?.site_logo;
   const platforms = config?.value?.platforms;
   useEffect(() => {
     syncPlatforms(platforms);
   }, [platforms]);
-  useEffect(() => {
-    const href = logo || "/favicon.svg";
-    const icons = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel~="icon"]'));
-    if (icons.length === 0) {
-      const link = document.createElement("link");
-      link.rel = "icon";
-      link.dataset.siteIcon = "";
-      link.href = href;
-      document.head.appendChild(link);
-    } else {
-      for (const link of icons) {
-        link.href = href;
-        if (href.startsWith("data:image/png")) link.type = "image/png";
-        else if (href.startsWith("data:image/jpeg")) link.type = "image/jpeg";
-        else if (href.startsWith("data:image/webp")) link.type = "image/webp";
-        else if (href.startsWith("data:image/x-icon") || href.endsWith(".ico")) link.type = "image/x-icon";
-        else if (href.endsWith(".svg")) link.type = "image/svg+xml";
-        else link.removeAttribute("type");
-      }
-    }
-  }, [logo]);
 
   useEffect(() => {
     const timers = new WeakMap<Element, number>();
@@ -144,7 +122,7 @@ function App() {
             if (pub.page === "ui-gallery") {
               return allowGallery ? (
                 <Suspense fallback={<PageSkeleton />}>
-                  <UIGallery siteName={value.site_name} siteLogo={value.site_logo} />
+                  <UIGallery siteName={value.site_name} />
                 </Suspense>
               ) : (
                 <NotFoundState />

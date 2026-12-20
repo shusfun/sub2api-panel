@@ -588,6 +588,19 @@ try {
     negativeCases++;
   }
 
+  // SSE usageStreamEvent unavailable reason contract checks.
+  const nowISO = "2026-12-21T00:00:00Z";
+  for (const reason of ["not_allowed", "sign_in_required", "upstream_error"]) {
+    const res = mods["observe"].usageStreamEvent.safeParse({type: "unavailable", reason, server_time: nowISO});
+    if (!res.success) {
+      failures.push(`usageStreamEvent rejected valid unavailable reason ${reason}`);
+    }
+  }
+  if (mods["observe"].usageStreamEvent.safeParse({type: "unavailable", reason: "unknown_reason", server_time: nowISO}).success) {
+    failures.push("usageStreamEvent unexpectedly accepted unknown unavailable reason");
+  }
+  negativeCases++;
+
   if (failures.length > 0) {
     console.error("Contract verification FAILED:\n" + failures.join("\n"));
     process.exitCode = 1;

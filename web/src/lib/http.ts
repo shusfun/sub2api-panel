@@ -46,6 +46,12 @@ export function clearSessionState() {
   csrf = "";
 }
 
+function notifySessionEnded(requireCSRF = true) {
+  if (requireCSRF && !csrf) return;
+  clearSessionState();
+  window.dispatchEvent(new Event("panel-session-ended"));
+}
+
 const traceHex = (size: number) => [...crypto.getRandomValues(new Uint8Array(size))].map(value => value.toString(16).padStart(2, "0")).join("");
 export const operationTrace = () => traceHex(16);
 
@@ -91,8 +97,8 @@ async function request(path: string, method: string, input?: object, signal?: Ab
       problem.data?.hint,
       problem.data?.fields ?? {},
     );
-    if (csrf && error.status === 401 && error.code === "sign_in_required") {
-      window.dispatchEvent(new Event("panel-session-ended"));
+    if (error.status === 401 && error.code === "sign_in_required") {
+      notifySessionEnded(true);
     }
     throw error;
   }
@@ -245,6 +251,10 @@ export async function streamUsage(
             renew();
             if (parsed.type === "unavailable") {
               available = false;
+              if (parsed.reason === "sign_in_required") {
+                notifySessionEnded(false);
+                return;
+              }
               if (parsed.reason === "not_allowed") { onStatus("denied"); return; }
               onStatus("reconnecting");
               continue;
@@ -274,6 +284,10 @@ export async function streamUsage(
     } catch (error) {
       if (lifetime.aborted) return;
       if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) {
+        if (error.status === 401 && error.code === "sign_in_required") {
+          notifySessionEnded(true);
+          return;
+        }
         onStatus("denied");
         return;
       }
@@ -304,7 +318,7 @@ export async function streamSnapshot<Schema extends z.ZodTypeAny>(
   const eventSchema = z.object({
     type: z.enum(["snapshot", "heartbeat", "unavailable"]),
     snapshot: snapshot.optional(),
-    reason: z.string().optional(),
+    reason: z.enum(["not_allowed", "sign_in_required", "upstream_error"]).optional(),
     server_time: instant,
   });
   const lifetime = signal ?? new AbortController().signal;
@@ -347,6 +361,10 @@ export async function streamSnapshot<Schema extends z.ZodTypeAny>(
             const parsed = eventSchema.parse(JSON.parse(data));
             renew();
             if (parsed.type === "unavailable") {
+              if (parsed.reason === "sign_in_required") {
+                notifySessionEnded(false);
+                return;
+              }
               if (parsed.reason === "not_allowed") { onStatus("denied"); return; }
               onStatus("reconnecting");
               continue;
@@ -363,6 +381,10 @@ export async function streamSnapshot<Schema extends z.ZodTypeAny>(
     } catch (error) {
       if (lifetime.aborted) return;
       if (error instanceof ApiError && [400, 401, 403, 404].includes(error.status)) {
+        if (error.status === 401 && error.code === "sign_in_required") {
+          notifySessionEnded(true);
+          return;
+        }
         onStatus("denied");
         return;
       }

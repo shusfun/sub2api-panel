@@ -196,13 +196,15 @@ func TestObserveAuthorizationAndBoundaries(t *testing.T) {
 		assertObserveProblem(t, adminMintGroupProbePass(s)(rec, req, opSite1), http.StatusNotImplemented, "not_implemented")
 	})
 
-	t.Run("stream snapshots reject invalid actor", func(t *testing.T) {
-		if _, err := BuildUsageStreamSnapshot(s)(context.Background(), "", "period=7d&actor=0"); err == nil {
-			t.Fatal("expected error for actor=0")
-		}
-		if _, err := BuildOpsStreamSnapshot(s)(context.Background(), "", "time_range=1h"); err == nil {
-			t.Fatal("expected error for missing actor")
-		}
+	t.Run("stream snapshots reject missing principal", func(t *testing.T) {
+		assertObserveProblem(t, func() error {
+			_, err := BuildUsageStreamSnapshot(s)(context.Background(), "period=7d&actor=0")
+			return err
+		}(), http.StatusUnauthorized, "sign_in_required")
+		assertObserveProblem(t, func() error {
+			_, err := BuildOpsStreamSnapshot(s)(context.Background(), "time_range=1h")
+			return err
+		}(), http.StatusUnauthorized, "sign_in_required")
 	})
 
 	t.Run("empty center DB returns zeroed overview without mock calls", func(t *testing.T) {

@@ -176,7 +176,7 @@ func TestStandaloneUsageAndOpsStreamSnapshotAndRevocation(t *testing.T) {
 				t.Fatalf("unexpected first snapshot payload: %s (%v)", first.Data, err)
 			}
 
-			// Revoke session and verify the open SSE stream emits unavailable/not_allowed and terminates.
+			// Revoke session and verify the open SSE stream emits unavailable/sign_in_required and terminates.
 			mgr.Revoke(context.Background(), sess)
 			second := readNextSSEEvent(t, scanner)
 			if second.Event != "unavailable" {
@@ -186,11 +186,11 @@ func TestStandaloneUsageAndOpsStreamSnapshotAndRevocation(t *testing.T) {
 				Type   string `json:"type"`
 				Reason string `json:"reason"`
 			}
-			if err := json.Unmarshal([]byte(second.Data), &errPayload); err != nil || errPayload.Reason != "not_allowed" {
-				t.Fatalf("expected reason=not_allowed after revoke, got %s (%v)", second.Data, err)
+			if err := json.Unmarshal([]byte(second.Data), &errPayload); err != nil || errPayload.Reason != "sign_in_required" {
+				t.Fatalf("expected reason=sign_in_required after revoke, got %s (%v)", second.Data, err)
 			}
 			if scanner.Scan() {
-				t.Fatalf("expected stream to close after unavailable/not_allowed, got extra line: %q", scanner.Text())
+				t.Fatalf("expected stream to close after unavailable/sign_in_required, got extra line: %q", scanner.Text())
 			}
 
 			// Reopening with the revoked cookie fails immediately with HTTP 401.

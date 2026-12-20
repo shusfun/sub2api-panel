@@ -14,8 +14,8 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {
-	return func(ctx context.Context, _ string, rawQuery string) ([]byte, error) {
+func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string) ([]byte, error) {
+	return func(ctx context.Context, rawQuery string) ([]byte, error) {
 		query, err := url.ParseQuery(rawQuery)
 		if err != nil {
 			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
@@ -23,21 +23,13 @@ func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, stri
 		if _, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), true); err != nil {
 			return nil, err
 		}
-		var op platform.OperatorPrincipal
-		if ref, ok := core.PrincipalRefFromContext(ctx); ok {
-			op, err = s.ResolvePrincipal(ctx, ref)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			actor, pErr := strconv.ParseInt(query.Get("actor"), 10, 64)
-			if pErr != nil || actor < 1 {
-				return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-			}
-			op, err = s.ResolvePrincipalFromContext(ctx, actor)
-			if err != nil {
-				return nil, err
-			}
+		ref, ok := core.PrincipalRefFromContext(ctx)
+		if !ok {
+			return nil, platform.Fail(http.StatusUnauthorized, "sign_in_required")
+		}
+		op, err := s.ResolvePrincipal(ctx, ref)
+		if err != nil {
+			return nil, err
 		}
 		if !platform.CanAny(op, platform.ActionSiteRead) {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
@@ -70,18 +62,14 @@ func openUsageStream(s *core.Server, w http.ResponseWriter, r *http.Request, a c
 	ref := s.PrincipalRefFromAuth(a)
 	cursor := query.Get("cursor")
 	query.Del("cursor")
-	if ref.Standalone {
-		query.Del("actor")
-	} else {
-		query.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
-	}
+	query.Del("actor")
 	query.Set("admin", strconv.FormatBool(admin))
 	scope := DashboardScopeForPrincipal(s, ref, query, admin)
 	previous, err := ResumeUsage(r.Context(), s, scope, cursor)
 	if err != nil {
 		return err
 	}
-	ch, unsubscribe := s.UsageHub.Subscribe(core.WithPrincipalRef(r.Context(), ref), scope, "", query.Encode(), a.Operator.ID, platform.Meta(r.Context()))
+	ch, unsubscribe := s.UsageHub.Subscribe(core.WithPrincipalRef(r.Context(), ref), scope, query.Encode(), platform.Meta(r.Context()))
 	defer unsubscribe()
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -132,7 +120,7 @@ func openUsageStream(s *core.Server, w http.ResponseWriter, r *http.Request, a c
 		}
 		flusher.Flush()
 		_ = response.SetWriteDeadline(time.Time{})
-		if event.Reason == "not_allowed" {
+		if core.IsTerminalStreamReason(event.Reason) {
 			return nil
 		}
 	}

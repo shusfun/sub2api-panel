@@ -83,9 +83,9 @@ func TestBuildAdminUsageSummaryReturnsEmptyWithoutCenterDB(t *testing.T) {
 
 func TestAdminUsageScopeSeparatesActorAndTarget(t *testing.T) {
 	query := url.Values{"user_id": {"42"}, "period": {"7d"}}
-	first := core.UsageScope(1, "42\x00"+query.Encode())
-	second := core.UsageScope(1, "43\x00"+query.Encode())
-	otherAdmin := core.UsageScope(2, "42\x00"+query.Encode())
+	first := core.PrincipalScope(core.CenterPrincipalRef(1), "42\x00"+query.Encode())
+	second := core.PrincipalScope(core.CenterPrincipalRef(1), "43\x00"+query.Encode())
+	otherAdmin := core.PrincipalScope(core.CenterPrincipalRef(2), "42\x00"+query.Encode())
 	if first == second || first == otherAdmin {
 		t.Fatal("admin usage scopes must separate target users and administrators")
 	}
@@ -94,11 +94,11 @@ func TestAdminUsageScopeSeparatesActorAndTarget(t *testing.T) {
 func TestUsageStreamPreservesTraceOnSharedSample(t *testing.T) {
 	trace := platform.CallMeta{Trace: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", Span: "bbbbbbbbbbbbbbbb"}
 	observed := make(chan platform.CallMeta, 1)
-	hub := core.NewUsageStreamHub(func(ctx context.Context, _, _ string) ([]byte, error) {
+	hub := core.NewUsageStreamHub(func(ctx context.Context, _ string) ([]byte, error) {
 		observed <- platform.Meta(ctx)
 		return []byte(`{"timezone":"Asia/Shanghai","start_date":"2026-01-01","end_date":"2026-01-01","totals":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_creation_tokens":0,"requests":0,"actual_cost":0},"days":[{"date":"2026-01-01","input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_creation_tokens":0,"requests":0,"actual_cost":0}],"models":{"items":[],"more":false}}`), nil
 	})
-	channel, unsubscribe := hub.Subscribe(context.Background(), "scope", "token", "period=today", 1, trace)
+	channel, unsubscribe := hub.Subscribe(context.Background(), "scope", "period=today", trace)
 	defer unsubscribe()
 	select {
 	case got := <-observed:

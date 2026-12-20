@@ -46,18 +46,15 @@ func dashboardScopeSuffix(s *core.Server, actor int64, query url.Values, admin b
 	return fmt.Sprintf("dashboard3|%s|%t|%d|%d|%s|%s|%s|%t%s", source, admin, target, filter.Key, filter.Timezone, filter.Granularity, dates, query.Get("analysis") == "models", extra)
 }
 
-func DashboardScope(s *core.Server, actor int64, query url.Values, admin bool) string {
-	return core.UsageScope(actor, dashboardScopeSuffix(s, actor, query, admin, "center"))
-}
-
 // DashboardScopeForPrincipal computes a mode- and session-isolated usage stream
 // scope key. Standalone sessions never share sampling entries with center operators
 // or with other standalone sessions of the same official user.
 func DashboardScopeForPrincipal(s *core.Server, ref core.PrincipalRef, query url.Values, admin bool) string {
+	source := "center"
 	if ref.Standalone {
-		return core.PrincipalScope(ref, dashboardScopeSuffix(s, ref.OperatorID, query, admin, "standalone"))
+		source = "standalone"
 	}
-	return DashboardScope(s, ref.OperatorID, query, admin)
+	return core.PrincipalScope(ref, dashboardScopeSuffix(s, ref.OperatorID, query, admin, source))
 }
 
 func observationScope(scope string, day time.Time) string {

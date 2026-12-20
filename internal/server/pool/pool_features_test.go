@@ -683,17 +683,17 @@ func TestAccountModelsDriftDetectionViaGateAndSecretStripping(t *testing.T) {
 
 func TestBuildAccountActivitySnapshotFailClosed(t *testing.T) {
 	fn := BuildAccountActivitySnapshot(&core.Server{})
-	// Empty/invalid actorKey -> 403.
-	_, err := fn(context.Background(), "", "site_id=1&actor=1")
-	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+	// Missing PrincipalRef -> 401 sign_in_required.
+	_, err := fn(context.Background(), "site_key=site-alpha&page=1")
+	assertProblemStatus(t, err, http.StatusUnauthorized, "sign_in_required")
 
-	// Mismatched actor -> 403.
-	_, err = fn(context.Background(), "1", "site_id=1&actor=2")
-	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+	// Invalid query -> 400 invalid_input.
+	_, err = fn(core.WithPrincipalRef(context.Background(), core.CenterPrincipalRef(1)), "%zz")
+	assertProblemStatus(t, err, http.StatusBadRequest, "invalid_input")
 
-	// Missing DB -> fail closed 403.
-	_, err = fn(context.Background(), "1", "site_id=1&actor=1")
-	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+	// Missing DB with center principal -> fail closed 401 sign_in_required.
+	_, err = fn(core.WithPrincipalRef(context.Background(), core.CenterPrincipalRef(1)), "site_key=site-alpha&page=1")
+	assertProblemStatus(t, err, http.StatusUnauthorized, "sign_in_required")
 }
 
 func TestPoolSiteCallMapperStripsSecrets(t *testing.T) {

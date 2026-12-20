@@ -289,44 +289,21 @@ func SortAccountsByActivity(rows []AccountAdminView) {
 }
 
 // BuildAccountActivitySnapshot returns a bounded center-DB-backed snapshot
-// builder compatible with core.NewOpsStreamHub. In standalone mode the principal
-// is replayed from core.PrincipalRef attached to ctx (returning 401 when revoked);
-// in center mode the second parameter carries the console operator ID (never an
-// upstream access token).
-func BuildAccountActivitySnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {
+// builder compatible with core.NewOpsStreamHub. The caller's identity is always
+// resolved from core.PrincipalRef attached to ctx via core.Server.ResolvePrincipal.
+func BuildAccountActivitySnapshot(s *core.Server) func(context.Context, string) ([]byte, error) {
 	h := &handler{s: s}
-	return func(ctx context.Context, actorKey, rawQuery string) ([]byte, error) {
-		query, err := url.ParseQuery(rawQuery)
-		if err != nil {
+	return func(ctx context.Context, rawQuery string) ([]byte, error) {
+		if _, err := url.ParseQuery(rawQuery); err != nil {
 			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		var op platform.OperatorPrincipal
-		if ref, ok := core.PrincipalRefFromContext(ctx); ok && ref.Standalone {
-			if actorKey != "" && actorKey != ref.ScopeKey() {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
-			if s == nil {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
-			op, err = s.ResolvePrincipal(ctx, ref)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			operatorID, parseErr := strconv.ParseInt(strings.TrimSpace(actorKey), 10, 64)
-			if parseErr != nil || operatorID <= 0 || strconv.FormatInt(operatorID, 10) != query.Get("actor") {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
-			if ok && ref.OperatorID != operatorID {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
-			if s == nil || s.Database == nil {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
-			op, err = s.ResolvePrincipalFromContext(ctx, operatorID)
-			if err != nil {
-				return nil, platform.Fail(http.StatusForbidden, "not_allowed")
-			}
+		ref, ok := core.PrincipalRefFromContext(ctx)
+		if !ok {
+			return nil, platform.Fail(http.StatusUnauthorized, "sign_in_required")
+		}
+		op, err := s.ResolvePrincipal(ctx, ref)
+		if err != nil {
+			return nil, err
 		}
 		req := (&http.Request{URL: &url.URL{RawQuery: rawQuery}}).WithContext(ctx)
 		siteID, err := s.ResolveSiteID(ctx, req, op)
@@ -386,14 +363,10 @@ func (h *handler) accountActivityStream(w http.ResponseWriter, r *http.Request, 
 		return platform.Fail(http.StatusNotFound, "not_found")
 	}
 	ref := h.s.PrincipalRefFromAuth(a)
-	actorKey := strconv.FormatInt(a.Operator.ID, 10)
-	if ref.Standalone {
-		actorKey = ref.ScopeKey()
-	}
 	query.Set("site_key", siteKey)
 	query.Set("page", strconv.Itoa(page))
-	query.Set("actor", actorKey)
+	query.Del("actor")
 	scope := core.PrincipalScope(ref, "accounts|site:"+siteKey+"|"+query.Encode())
 	r = r.WithContext(core.WithPrincipalRef(r.Context(), ref))
-	return core.ServeSnapshotStream(w, r, h.s.AccountHub, scope, actorKey, query.Encode())
+	return core.ServeSnapshotStream(w, r, h.s.AccountHub, scope, query.Encode())
 }

@@ -178,6 +178,41 @@ func TestArchGuard(t *testing.T) {
 				}
 			}
 
+			// 禁止已删除的旧主体作用域入口 UsageScope / DashboardScope 复活
+			if fnDecl, ok := n.(*ast.FuncDecl); ok {
+				switch fnDecl.Name.Name {
+				case "UsageScope", "DashboardScope":
+					pos := fset.Position(fnDecl.Pos())
+					t.Errorf("%s:%d forbidden legacy function %s declared; use core.PrincipalRef / core.PrincipalScope", rel, pos.Line, fnDecl.Name.Name)
+				case "NewUsageStreamHub", "NewOpsStreamHub":
+					if fnDecl.Type.Params != nil && len(fnDecl.Type.Params.List) == 1 {
+						if ft, ok := fnDecl.Type.Params.List[0].Type.(*ast.FuncType); ok && countFuncParams(ft) != 2 {
+							pos := fset.Position(ft.Pos())
+							t.Errorf("%s:%d %s builder must take (context.Context, string), not legacy 3-arg signature", rel, pos.Line, fnDecl.Name.Name)
+						}
+					}
+				case "BuildUsageStreamSnapshot", "BuildOpsStreamSnapshot", "BuildAccountActivitySnapshot":
+					if fnDecl.Type.Results != nil && len(fnDecl.Type.Results.List) == 1 {
+						if ft, ok := fnDecl.Type.Results.List[0].Type.(*ast.FuncType); ok && countFuncParams(ft) != 2 {
+							pos := fset.Position(ft.Pos())
+							t.Errorf("%s:%d %s must return func(context.Context, string) ([]byte, error), not legacy 3-arg signature", rel, pos.Line, fnDecl.Name.Name)
+						}
+					}
+				}
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if sel.Sel.Name == "UsageScope" || sel.Sel.Name == "DashboardScope" {
+					pos := fset.Position(sel.Sel.Pos())
+					t.Errorf("%s:%d forbidden legacy symbol %s referenced; use core.PrincipalRef / core.PrincipalScope", rel, pos.Line, sel.Sel.Name)
+				}
+			}
+			if id, ok := n.(*ast.Ident); ok {
+				if id.Name == "UsageScope" || id.Name == "DashboardScope" {
+					pos := fset.Position(id.Pos())
+					t.Errorf("%s:%d forbidden legacy symbol %s referenced; use core.PrincipalRef / core.PrincipalScope", rel, pos.Line, id.Name)
+				}
+			}
+
 			// 禁止业务代码绕过统一入口直接调用 .StepUp(...)、VerifyOperatorTOTP(...) 或 LoadOperatorPrincipal(...)
 			if call, ok := n.(*ast.CallExpr); ok {
 				switch fn := call.Fun.(type) {
@@ -253,6 +288,20 @@ func TestArchGuard(t *testing.T) {
 			}
 
 			// 禁止对外投影 View/Row/Summary/Response 结构体暴露裸 map[...]any
+			if ts, ok := n.(*ast.TypeSpec); ok {
+				if ts.Name.Name == "UsageStreamHub" || ts.Name.Name == "OpsStreamHub" {
+					if st, ok := ts.Type.(*ast.StructType); ok {
+						for _, field := range st.Fields.List {
+							if len(field.Names) == 1 && field.Names[0].Name == "Build" {
+								if ft, ok := field.Type.(*ast.FuncType); ok && countFuncParams(ft) != 2 {
+									pos := fset.Position(field.Pos())
+									t.Errorf("%s:%d %s.Build must take (context.Context, string), not legacy 3-arg signature", rel, pos.Line, ts.Name.Name)
+								}
+							}
+						}
+					}
+				}
+			}
 			if ts, ok := n.(*ast.TypeSpec); ok && viewTypeSuffix.MatchString(ts.Name.Name) {
 				if st, ok := ts.Type.(*ast.StructType); ok {
 					for _, field := range st.Fields.List {
@@ -316,6 +365,18 @@ func TestArchGuard(t *testing.T) {
 						pos := fset.Position(fn.Pos())
 						t.Errorf("%s:%d direct LoadOperatorPrincipal( call bypasses unified core.Server.ResolvePrincipal entry", rel, pos.Line)
 					}
+				}
+			}
+			if sel, ok := n.(*ast.SelectorExpr); ok {
+				if sel.Sel.Name == "UsageScope" || sel.Sel.Name == "DashboardScope" {
+					pos := fset.Position(sel.Sel.Pos())
+					t.Errorf("%s:%d forbidden legacy symbol %s referenced in test; use core.PrincipalRef / core.PrincipalScope", rel, pos.Line, sel.Sel.Name)
+				}
+			}
+			if id, ok := n.(*ast.Ident); ok {
+				if id.Name == "UsageScope" || id.Name == "DashboardScope" {
+					pos := fset.Position(id.Pos())
+					t.Errorf("%s:%d forbidden legacy symbol %s referenced in test; use core.PrincipalRef / core.PrincipalScope", rel, pos.Line, id.Name)
 				}
 			}
 			return true
@@ -473,6 +534,21 @@ func TestArchGuard(t *testing.T) {
 			t.Errorf("userproxy route %s %s targets forbidden admin path %q", spec.Method, spec.PanelPath, spec.OfficialPath)
 		}
 	}
+}
+
+func countFuncParams(ft *ast.FuncType) int {
+	if ft == nil || ft.Params == nil {
+		return 0
+	}
+	total := 0
+	for _, field := range ft.Params.List {
+		if len(field.Names) == 0 {
+			total++
+		} else {
+			total += len(field.Names)
+		}
+	}
+	return total
 }
 
 func isDecodeBodyFunc(expr ast.Expr) bool {

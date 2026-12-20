@@ -171,10 +171,12 @@ func TestStandaloneAccountsStreamSnapshotAndRevocation(t *testing.T) {
 		t.Fatal("account stream scope must separate standalone and center principals")
 	}
 
-	// Verify mismatched actorKey fails closed with 403.
+	// Verify missing or cross-mode PrincipalRef fails closed with 401 sign_in_required.
 	build := BuildAccountActivitySnapshot(s)
-	_, err = build(core.WithPrincipalRef(context.Background(), standaloneRef), "1", "site_key=site-local&page=1&actor=1")
-	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+	_, err = build(context.Background(), "site_key=site-local&page=1")
+	assertProblemStatus(t, err, http.StatusUnauthorized, "sign_in_required")
+	_, err = build(core.WithPrincipalRef(context.Background(), centerRef), "site_key=site-local&page=1")
+	assertProblemStatus(t, err, http.StatusUnauthorized, "sign_in_required")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
@@ -204,9 +206,9 @@ func TestStandaloneAccountsStreamSnapshotAndRevocation(t *testing.T) {
 		t.Fatalf("unexpected snapshot payload: %s (%v)", data, err)
 	}
 
-	// Revoke session: direct builder returns 401 and open SSE emits unavailable/not_allowed then closes.
+	// Revoke session: direct builder returns 401 and open SSE emits unavailable/sign_in_required then closes.
 	mgr.Revoke(context.Background(), sess)
-	_, err = build(core.WithPrincipalRef(context.Background(), standaloneRef), standaloneRef.ScopeKey(), "site_key=site-local&page=1&actor="+standaloneRef.ScopeKey())
+	_, err = build(core.WithPrincipalRef(context.Background(), standaloneRef), "site_key=site-local&page=1")
 	assertProblemStatus(t, err, http.StatusUnauthorized, "sign_in_required")
 
 	ev, data = readPoolSSEEvent(t, scanner)
@@ -216,11 +218,11 @@ func TestStandaloneAccountsStreamSnapshotAndRevocation(t *testing.T) {
 	var errPayload struct {
 		Reason string `json:"reason"`
 	}
-	if err := json.Unmarshal([]byte(data), &errPayload); err != nil || errPayload.Reason != "not_allowed" {
-		t.Fatalf("expected reason=not_allowed after revoke, got %s (%v)", data, err)
+	if err := json.Unmarshal([]byte(data), &errPayload); err != nil || errPayload.Reason != "sign_in_required" {
+		t.Fatalf("expected reason=sign_in_required after revoke, got %s (%v)", data, err)
 	}
 	if scanner.Scan() {
-		t.Fatalf("expected account stream to close after unavailable/not_allowed, got %q", scanner.Text())
+		t.Fatalf("expected account stream to close after unavailable/sign_in_required, got %q", scanner.Text())
 	}
 
 	reopenReq, _ := http.NewRequestWithContext(ctx, http.MethodGet, ts.URL+"/api/admin/accounts/stream?site_key=site-local", nil)

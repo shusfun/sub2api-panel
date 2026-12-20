@@ -51,16 +51,12 @@ func TestPrincipalScopeSeparatesModesAndSessions(t *testing.T) {
 	centerScope := PrincipalScope(centerRef, q)
 	scopeA := PrincipalScope(standaloneRefA, q)
 	scopeB := PrincipalScope(standaloneRefB, q)
-	legacyUsageScope := UsageScope(1, q)
 
 	if centerScope == scopeA || centerScope == scopeB {
 		t.Fatalf("standalone and center scopes must differ: center=%s a=%s b=%s", centerScope, scopeA, scopeB)
 	}
 	if scopeA == scopeB {
 		t.Fatalf("distinct standalone sessions must not share scope key: %s", scopeA)
-	}
-	if scopeA == legacyUsageScope || scopeB == legacyUsageScope {
-		t.Fatalf("standalone scope must not collide with legacy UsageScope: %s", legacyUsageScope)
 	}
 }
 

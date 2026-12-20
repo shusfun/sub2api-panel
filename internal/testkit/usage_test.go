@@ -70,11 +70,12 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 	}
 	admin.expect("GET", "/admin/usage/summary?"+filters+"&granularity=hour&period=14d", "", 400)
 	ctx := platform.WithMeta(context.Background(), platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)})
-	query, _ := url.ParseQuery(filters + "&user_id=all&actor=1")
+	ctx = core.WithPrincipalRef(ctx, core.CenterPrincipalRef(1))
+	query, _ := url.ParseQuery(filters + "&user_id=all")
 	query.Set("admin", "true")
-	scope := observe.DashboardScope(f.panel, 1, query, true)
+	scope := observe.DashboardScopeForPrincipal(f.panel, core.CenterPrincipalRef(1), query, true)
 	build := observe.BuildUsageStreamSnapshot(f.panel)
-	first, err := build(ctx, "", query.Encode())
+	first, err := build(ctx, query.Encode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,11 +105,11 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 	}
 	bucket := url.QueryEscape(summary.Buckets[0].Start.Format(time.RFC3339))
 	admin.expect("GET", "/admin/usage?"+filters+"&bucket_start="+bucket, "", 200)
-	selfQuery, _ := url.ParseQuery(filters + "&actor=1")
+	selfQuery, _ := url.ParseQuery(filters)
 	selfQuery.Set("admin", "true")
-	implicitSelf := observe.DashboardScope(f.panel, 1, selfQuery, true)
+	implicitSelf := observe.DashboardScopeForPrincipal(f.panel, core.CenterPrincipalRef(1), selfQuery, true)
 	selfQuery.Set("user_id", "1")
-	if explicitSelf := observe.DashboardScope(f.panel, 1, selfQuery, true); explicitSelf != implicitSelf {
+	if explicitSelf := observe.DashboardScopeForPrincipal(f.panel, core.CenterPrincipalRef(1), selfQuery, true); explicitSelf != implicitSelf {
 		t.Fatalf("implicit self scope %q did not match explicit scope %q", implicitSelf, explicitSelf)
 	}
 }

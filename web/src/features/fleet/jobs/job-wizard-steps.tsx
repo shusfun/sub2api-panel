@@ -40,6 +40,7 @@ export function SitesStep({
   selectedIds,
   loading,
   planning,
+  canPlan,
   onChangeSelected,
   onBack,
   onPlan,
@@ -48,6 +49,7 @@ export function SitesStep({
   selectedIds: readonly string[];
   loading: boolean;
   planning: boolean;
+  canPlan: boolean;
   onChangeSelected: (ids: string[]) => void;
   onBack: () => void;
   onPlan: () => void;
@@ -134,7 +136,10 @@ export function SitesStep({
 
       <div className="fleet-wizard-foot">
         <Button variant="outline" onClick={onBack}>上一步</Button>
-        <Button busy={planning} disabled={!selectedIds.length} onClick={onPlan}>
+        {selectedIds.length > 0 && !canPlan && (
+          <Badge variant="soft" tone="neutral">所选包含无批量执行权限的站点</Badge>
+        )}
+        <Button busy={planning} disabled={!selectedIds.length || !canPlan} onClick={onPlan}>
           下一步：预览差异
         </Button>
       </div>
@@ -214,14 +219,14 @@ export function ExecuteStep({
   detail,
   loading,
   retryingSiteId,
-  canExecute,
+  canRetrySite,
   onRetry,
   onNewJob,
 }: {
   detail?: FleetJobDetail;
   loading: boolean;
   retryingSiteId?: string;
-  canExecute: boolean;
+  canRetrySite: (siteKey: string) => boolean;
   onRetry: (siteId: string) => void;
   onNewJob: () => void;
 }) {
@@ -256,7 +261,7 @@ export function ExecuteStep({
       title: "操作",
       align: "end",
       render: row => (
-        row.status === "failed" && canExecute ? (
+        row.status === "failed" && canRetrySite(row.site_key) ? (
           <Button
             size="sm"
             variant="outline"
@@ -268,7 +273,7 @@ export function ExecuteStep({
         ) : null
       ),
     },
-  ], [canExecute, onRetry, retryingSiteId]);
+  ], [canRetrySite, onRetry, retryingSiteId]);
 
   return (
     <div className="fleet-wizard-panel">

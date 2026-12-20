@@ -22,7 +22,7 @@ import {
 import {api, describeError} from "@/lib/http";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useResource} from "@/lib/requests";
-import {canOperator, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {
   fleetAccountDetailSchema,
   fleetCommandDispatchSchema,
@@ -121,7 +121,7 @@ function AccountDetailBody({
   onRefresh: () => void;
 }) {
   const ov = detail.overview;
-  const canWrite = canOperator(session, "pool.write");
+  const canWrite = canOperatorAt(session, "pool.write", ov.site_key);
   const [formKey, setFormKey] = useState(0);
   const tracker = useMemo(() => createDirtyTracker(), []);
   const draftRef = useRef<Record<string, string | boolean>>({});

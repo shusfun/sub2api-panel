@@ -62,6 +62,56 @@ func (h *handler) needsSetup(ctx context.Context) (bool, error) {
 	return count == 0, nil
 }
 
+// SessionResponse defines the whitelisted authenticated payload for GET /api/session.
+type SessionResponse struct {
+	Authenticated     bool                        `json:"authenticated"`
+	SetupRequired     bool                        `json:"setup_required"`
+	OperatorID        int64                       `json:"operator_id"`
+	Email             string                      `json:"email"`
+	DisplayName       string                      `json:"display_name,omitempty"`
+	RoleCode          string                      `json:"role_code"`
+	Admin             bool                        `json:"admin"`
+	CSRF              string                      `json:"csrf"`
+	StepUpEnabled     bool                        `json:"step_up_enabled"`
+	TOTPEnabled       bool                        `json:"totp_enabled"`
+	Permissions       platform.PermissionSnapshot `json:"permissions"`
+	SessionID         int64                       `json:"session_id,omitempty"`
+	Remember          bool                        `json:"remember"`
+	ExpiresAt         string                      `json:"expires_at,omitempty"`
+	AbsoluteExpiresAt string                      `json:"absolute_expires_at,omitempty"`
+}
+
+// SessionResponseMeta carries session-token metadata embedded into SessionResponse.
+type SessionResponseMeta struct {
+	CSRF              string
+	SessionID         int64
+	Remember          bool
+	ExpiresAt         string
+	AbsoluteExpiresAt string
+}
+
+// BuildSessionResponse constructs the authenticated GET /api/session payload using
+// the canonical permission snapshot keyed by site_key.
+func BuildSessionResponse(op platform.OperatorPrincipal, siteKeys map[int64]string, meta SessionResponseMeta) SessionResponse {
+	return SessionResponse{
+		Authenticated:     true,
+		SetupRequired:     false,
+		OperatorID:        op.ID,
+		Email:             op.Email,
+		DisplayName:       op.DisplayName,
+		RoleCode:          op.RoleCode,
+		Admin:             op.RoleCode == platform.RoleOwner,
+		CSRF:              meta.CSRF,
+		StepUpEnabled:     op.TOTPEnabled,
+		TOTPEnabled:       op.TOTPEnabled,
+		Permissions:       platform.BuildPermissionSnapshot(op, siteKeys),
+		SessionID:         meta.SessionID,
+		Remember:          meta.Remember,
+		ExpiresAt:         meta.ExpiresAt,
+		AbsoluteExpiresAt: meta.AbsoluteExpiresAt,
+	}
+}
+
 func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 	setup, err := h.needsSetup(r.Context())
 	if err != nil {
@@ -98,39 +148,20 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	platform.WriteJSON(w, http.StatusOK, struct {
-		Authenticated     bool                        `json:"authenticated"`
-		SetupRequired     bool                        `json:"setup_required"`
-		OperatorID        int64                       `json:"operator_id"`
-		Email             string                      `json:"email"`
-		DisplayName       string                      `json:"display_name,omitempty"`
-		RoleCode          string                      `json:"role_code"`
-		Admin             bool                        `json:"admin"`
-		CSRF              string                      `json:"csrf"`
-		StepUpEnabled     bool                        `json:"step_up_enabled"`
-		TOTPEnabled       bool                        `json:"totp_enabled"`
-		Permissions       platform.PermissionSnapshot `json:"permissions"`
-		SessionID         int64                       `json:"session_id,omitempty"`
-		Remember          bool                        `json:"remember"`
-		ExpiresAt         string                      `json:"expires_at,omitempty"`
-		AbsoluteExpiresAt string                      `json:"absolute_expires_at,omitempty"`
-	}{
-		Authenticated:     true,
-		SetupRequired:     false,
-		OperatorID:        op.ID,
-		Email:             op.Email,
-		DisplayName:       op.DisplayName,
-		RoleCode:          op.RoleCode,
-		Admin:             op.RoleCode == platform.RoleOwner,
+	var siteKeys map[int64]string
+	if op.RoleCode != platform.RoleOwner {
+		siteKeys, err = platform.ResolveGrantSiteKeys(r.Context(), h.s.Database, op.Grants)
+		if err != nil {
+			return err
+		}
+	}
+	platform.WriteJSON(w, http.StatusOK, BuildSessionResponse(op, siteKeys, SessionResponseMeta{
 		CSRF:              active.CSRFToken(),
-		StepUpEnabled:     op.TOTPEnabled,
-		TOTPEnabled:       op.TOTPEnabled,
-		Permissions:       platform.BuildPermissionSnapshot(op),
 		SessionID:         active.DBID(),
 		Remember:          active.Remember(),
 		ExpiresAt:         active.ExpiresAt().UTC().Format(time.RFC3339),
 		AbsoluteExpiresAt: active.AbsExpiresAt().UTC().Format(time.RFC3339),
-	})
+	}))
 	return nil
 }
 

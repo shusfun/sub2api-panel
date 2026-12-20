@@ -2,6 +2,7 @@ package platform
 
 import (
 	"context"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -140,9 +141,11 @@ type OperatorPrincipal struct {
 
 // PermissionRule is exported to the frontend in GET /api/session so client canX
 // checks use the exact same rule table enforced by backend write handlers.
+// SiteKey == "" represents global/all-sites scope (equivalent to OperatorGrant.SiteID == 0);
+// a non-empty SiteKey represents a specific site (Site.site_key is unique and non-empty).
 type PermissionRule struct {
 	RoleCode string   `json:"role_code"`
-	SiteID   int64    `json:"site_id"`
+	SiteKey  string   `json:"site_key"`
 	Actions  []string `json:"actions"`
 }
 
@@ -230,17 +233,20 @@ func AllowedSiteIDs(op OperatorPrincipal, action string) (bool, []int64) {
 }
 
 // BuildPermissionSnapshot exports the canonical rule table and operator's effective grants.
-func BuildPermissionSnapshot(op OperatorPrincipal) PermissionSnapshot {
+// siteKeys maps site primary key IDs (> 0) to their unique non-empty site_key values.
+// Site-scoped grants whose site_key cannot be resolved or fails segment validation are omitted
+// (fail-closed) so they can never be misinterpreted as a global ("") grant.
+func BuildPermissionSnapshot(op OperatorPrincipal, siteKeys map[int64]string) PermissionSnapshot {
 	rules := make(map[string][]string, len(RoleRuleTable))
 	for role, actions := range RoleRuleTable {
 		rules[role] = slices.Clone(actions)
 	}
 	effective := make([]PermissionRule, 0, len(op.Grants)+1)
-	if op.Status == OperatorStatusActive {
+	if op.ID > 0 && op.Status == OperatorStatusActive {
 		if op.RoleCode == RoleOwner {
 			effective = append(effective, PermissionRule{
 				RoleCode: RoleOwner,
-				SiteID:   0,
+				SiteKey:  "",
 				Actions:  slices.Clone(RoleRuleTable[RoleOwner]),
 			})
 		} else {
@@ -249,9 +255,22 @@ func BuildPermissionSnapshot(op OperatorPrincipal) PermissionSnapshot {
 				if len(actions) == 0 || g.SiteID < 0 {
 					continue
 				}
+				siteKey := ""
+				if g.SiteID > 0 {
+					resolved, ok := siteKeys[g.SiteID]
+					if !ok || !IsFleetSegmentID(resolved) {
+						slog.Warn("omitting operator grant rule with unresolved site_key",
+							"operator_id", op.ID,
+							"role_code", g.RoleCode,
+							"site_id", g.SiteID,
+						)
+						continue
+					}
+					siteKey = resolved
+				}
 				effective = append(effective, PermissionRule{
 					RoleCode: g.RoleCode,
-					SiteID:   g.SiteID,
+					SiteKey:  siteKey,
 					Actions:  slices.Clone(actions),
 				})
 			}

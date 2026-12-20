@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperator, type SessionInfo} from "@/schemas";
+import {canOperatorAt, type SessionInfo} from "@/schemas";
 import {
   fleetSiteDetailSchema, fleetSiteItemSchema,
   type FleetSiteDetail,
@@ -324,9 +324,9 @@ export function SiteDetailDrawer({
   );
   const detail = detailRes?.value;
 
-  const canWrite = canOperator(session, "site.write");
-  const canBatch = canOperator(session, "batch.execute");
-  const canUpgrade = canOperator(session, "upgrade.execute");
+  const canWrite = Boolean(siteKey) && canOperatorAt(session, "site.write", siteKey!);
+  const canBatch = Boolean(siteKey) && canOperatorAt(session, "batch.execute", siteKey!);
+  const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
 
   const tabs = useMemo<TabItem<DetailTab>[]>(() => [
     {value: "overview", label: "概览"},

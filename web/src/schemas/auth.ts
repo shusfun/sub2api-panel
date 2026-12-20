@@ -1,19 +1,26 @@
 import {z} from "zod";
 import {page} from "./common";
+import {fleetSegmentID, siteKeySchema} from "./fleet-id";
 
 export const operatorRoleSchema = z.enum(["owner", "operator", "viewer", "issuer"]);
 
+/**
+ * site_key === "" represents global/all-sites scope (matching backend OperatorGrant.SiteID == 0);
+ * a non-empty site_key represents a specific site and matches siteKeySchema.
+ */
+export const permissionRuleScopeSchema = z.union([z.literal(""), siteKeySchema]);
+
 export const permissionRuleSchema = z.object({
   role_code: operatorRoleSchema,
-  site_id: z.number().int().nonnegative(),
+  site_key: permissionRuleScopeSchema,
   actions: z.array(z.string()),
-});
+}).strict();
 
 export const permissionSnapshotSchema = z.object({
   all_actions: z.array(z.string()),
   role_rules: z.record(z.string(), z.array(z.string())),
   effective: z.array(permissionRuleSchema),
-});
+}).strict();
 
 export const sessionSchema = z.object({
   authenticated: z.literal(true).optional().default(true),
@@ -85,16 +92,81 @@ export type SessionDevice = z.infer<typeof sessionDeviceSchema>;
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 
 /**
- * Evaluates operator permissions using the exact rule table exported by GET /api/session.
- * siteId = 0 represents global/console-level scope; siteId > 0 represents a specific site.
+ * Evaluates operator permissions using the exact rule snapshot exported by GET /api/session.
+ * siteKey === "" represents global/console-level scope (matching backend siteID == 0);
+ * a valid non-empty siteKey represents a specific site.
+ *
+ * Equivalent to backend platform.CheckAccess(op, action, siteID):
+ * - Missing session, empty/unknown action, or invalid siteKey are always denied.
+ * - Inactive/disabled operators and unknown roles have empty effective rules and are denied.
+ * - Active owner receives a global (site_key === "") rule covering all_actions.
+ * - Global rules (site_key === "") match global and any valid siteKey.
+ * - Site-scoped rules match only that exact siteKey (never global "").
  */
-export function canOperator(session: SessionInfo | null | undefined, action: string, siteId = 0): boolean {
-  if (!session || siteId < 0 || !action) return false;
-  if (session.role_code === "owner") {
-    return session.permissions.all_actions.includes(action);
+export function canOperatorAt(
+  session: SessionInfo | null | undefined,
+  action: string,
+  siteKey: string,
+): boolean {
+  if (!session || typeof action !== "string" || !action || typeof siteKey !== "string") {
+    return false;
   }
-  for (const rule of session.permissions.effective) {
-    if (rule.site_id !== 0 && (siteId === 0 || rule.site_id !== siteId)) {
+  if (siteKey !== "" && !fleetSegmentID.test(siteKey)) {
+    return false;
+  }
+  const perms = session.permissions;
+  if (!perms || !Array.isArray(perms.all_actions) || !perms.all_actions.includes(action)) {
+    return false;
+  }
+  if (!Array.isArray(perms.effective) || !perms.role_rules) {
+    return false;
+  }
+  for (const rule of perms.effective) {
+    if (!rule || typeof rule.site_key !== "string" || !Array.isArray(rule.actions)) {
+      continue;
+    }
+    if (rule.site_key !== "" && !fleetSegmentID.test(rule.site_key)) {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(perms.role_rules, rule.role_code)) {
+      continue;
+    }
+    if (rule.site_key !== "" && (siteKey === "" || rule.site_key !== siteKey)) {
+      continue;
+    }
+    if (rule.actions.includes(action)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Returns true iff the operator may perform action on at least one site (or globally).
+ * Equivalent to backend platform.CanAny(op, action).
+ */
+export function canOperatorAny(
+  session: SessionInfo | null | undefined,
+  action: string,
+): boolean {
+  if (!session || typeof action !== "string" || !action) {
+    return false;
+  }
+  const perms = session.permissions;
+  if (!perms || !Array.isArray(perms.all_actions) || !perms.all_actions.includes(action)) {
+    return false;
+  }
+  if (!Array.isArray(perms.effective) || !perms.role_rules) {
+    return false;
+  }
+  for (const rule of perms.effective) {
+    if (!rule || typeof rule.site_key !== "string" || !Array.isArray(rule.actions)) {
+      continue;
+    }
+    if (rule.site_key !== "" && !fleetSegmentID.test(rule.site_key)) {
+      continue;
+    }
+    if (!Object.prototype.hasOwnProperty.call(perms.role_rules, rule.role_code)) {
       continue;
     }
     if (rule.actions.includes(action)) {

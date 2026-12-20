@@ -21,6 +21,7 @@ import (
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/ghrelease"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/server/auth"
 	"sub2api-panel/internal/server/core"
 )
 
@@ -494,8 +495,44 @@ func TestFleetContractFixtures(t *testing.T) {
 		return raw
 	}
 
+	mustMarshalNoSiteID := func(name string, v any) []byte {
+		t.Helper()
+		raw, err := json.Marshal(v)
+		if err != nil {
+			t.Fatalf("marshal %s: %v", name, err)
+		}
+		if bytes.Contains(raw, []byte(`"site_id"`)) {
+			t.Fatalf("%s leaked forbidden site_id field: %s", name, string(raw))
+		}
+		return raw
+	}
+	meta := auth.SessionResponseMeta{
+		CSRF:              "csrf-fixture-token",
+		SessionID:         1,
+		Remember:          false,
+		ExpiresAt:         now.Add(24 * time.Hour).UTC().Format(time.RFC3339),
+		AbsoluteExpiresAt: now.Add(7 * 24 * time.Hour).UTC().Format(time.RFC3339),
+	}
+	opSiteAlpha := platform.OperatorPrincipal{
+		ID:       2,
+		Email:    "ops-alpha@panel.test",
+		RoleCode: platform.RoleOperator,
+		Status:   platform.OperatorStatusActive,
+		Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}},
+	}
+	opGlobal := platform.OperatorPrincipal{
+		ID:       3,
+		Email:    "ops-global@panel.test",
+		RoleCode: platform.RoleOperator,
+		Status:   platform.OperatorStatusActive,
+		Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 0}},
+	}
+
 	fixtures := map[string][]byte{
-		"overview.json":          doReq(http.MethodGet, "/api/fleet/overview?period=today", nil),
+		"session_owner.json":           mustMarshalNoSiteID("session_owner.json", auth.BuildSessionResponse(owner, nil, meta)),
+		"session_operator_site.json":   mustMarshalNoSiteID("session_operator_site.json", auth.BuildSessionResponse(opSiteAlpha, map[int64]string{1: "site-alpha"}, meta)),
+		"session_operator_global.json": mustMarshalNoSiteID("session_operator_global.json", auth.BuildSessionResponse(opGlobal, nil, meta)),
+		"overview.json":                doReq(http.MethodGet, "/api/fleet/overview?period=today", nil),
 		"todos.json":             doReq(http.MethodGet, "/api/fleet/todos", nil),
 		"sites.json":             doReq(http.MethodGet, "/api/fleet/sites?filter=all", nil),
 		"site_detail.json":       doReq(http.MethodGet, "/api/fleet/sites/site-alpha", nil),

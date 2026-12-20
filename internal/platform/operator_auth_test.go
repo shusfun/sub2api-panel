@@ -2,8 +2,12 @@ package platform
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -220,8 +224,157 @@ func TestCanPermissionTruthTable(t *testing.T) {
 		t.Fatal("expected issuer CanAny(audit.read)=false")
 	}
 
-	snap := BuildPermissionSnapshot(opSite1)
-	if len(snap.RoleRules[RoleOwner]) != len(AllActions) || len(snap.Effective) != 1 || snap.Effective[0].SiteID != 1 {
+	snap := BuildPermissionSnapshot(opSite1, map[int64]string{1: "site-alpha"})
+	if len(snap.RoleRules[RoleOwner]) != len(AllActions) || len(snap.Effective) != 1 || snap.Effective[0].SiteKey != "site-alpha" {
 		t.Fatalf("unexpected permission snapshot: %+v", snap)
+	}
+}
+
+func TestPermissionTruthTableAndSnapshotFailClosed(t *testing.T) {
+	type siteFixture struct {
+		ID      int64  `json:"id"`
+		SiteKey string `json:"site_key"`
+	}
+	type expectedRule struct {
+		RoleCode string `json:"role_code"`
+		SiteKey  string `json:"site_key"`
+	}
+	type opFixture struct {
+		ID                int64           `json:"id"`
+		RoleCode          string          `json:"role_code"`
+		Status            string          `json:"status"`
+		Grants            []OperatorGrant `json:"grants"`
+		ExpectedEffective []expectedRule  `json:"expected_effective"`
+	}
+	type permCase struct {
+		Op      string `json:"op"`
+		Action  string `json:"action"`
+		SiteID  int64  `json:"site_id"`
+		SiteKey string `json:"site_key"`
+		Want    bool   `json:"want"`
+	}
+	type canAnyCase struct {
+		Op     string `json:"op"`
+		Action string `json:"action"`
+		Want   bool   `json:"want"`
+	}
+	type truthTable struct {
+		Sites       []siteFixture        `json:"sites"`
+		AllActions  []string             `json:"all_actions"`
+		RoleRules   map[string][]string  `json:"role_rules"`
+		Operators   map[string]opFixture `json:"operators"`
+		Cases       []permCase           `json:"cases"`
+		CanAnyCases []canAnyCase         `json:"can_any_cases"`
+	}
+
+	raw, err := os.ReadFile(filepath.Join("testdata", "permission_truth_table.json"))
+	if err != nil {
+		t.Fatalf("read shared truth table: %v", err)
+	}
+	var tbl truthTable
+	if err := json.Unmarshal(raw, &tbl); err != nil {
+		t.Fatalf("unmarshal shared truth table: %v", err)
+	}
+
+	if !slices.Equal(tbl.AllActions, AllActions) {
+		t.Fatalf("truth table all_actions drifted from platform.AllActions: got %v want %v", tbl.AllActions, AllActions)
+	}
+	for role, actions := range RoleRuleTable {
+		if !slices.Equal(tbl.RoleRules[role], actions) {
+			t.Fatalf("truth table role_rules[%q] drifted: got %v want %v", role, tbl.RoleRules[role], actions)
+		}
+	}
+
+	siteKeys := make(map[int64]string, len(tbl.Sites))
+	for _, s := range tbl.Sites {
+		siteKeys[s.ID] = s.SiteKey
+	}
+
+	ops := make(map[string]OperatorPrincipal, len(tbl.Operators))
+	for name, f := range tbl.Operators {
+		op := OperatorPrincipal{
+			ID:       f.ID,
+			RoleCode: f.RoleCode,
+			Status:   f.Status,
+			Grants:   f.Grants,
+		}
+		ops[name] = op
+
+		snap := BuildPermissionSnapshot(op, siteKeys)
+		encoded, err := json.Marshal(snap)
+		if err != nil {
+			t.Fatalf("marshal snapshot for %s: %v", name, err)
+		}
+		if strings.Contains(string(encoded), `"site_id"`) {
+			t.Fatalf("snapshot for %s leaked legacy site_id: %s", name, string(encoded))
+		}
+		if len(snap.Effective) != len(f.ExpectedEffective) {
+			t.Fatalf("snapshot effective len for %s = %d, want %d (%+v)", name, len(snap.Effective), len(f.ExpectedEffective), snap.Effective)
+		}
+		for i, want := range f.ExpectedEffective {
+			got := snap.Effective[i]
+			if got.RoleCode != want.RoleCode || got.SiteKey != want.SiteKey {
+				t.Fatalf("snapshot effective[%d] for %s = %+v, want %+v", i, name, got, want)
+			}
+			if !slices.Equal(got.Actions, RoleRuleTable[want.RoleCode]) {
+				t.Fatalf("snapshot effective[%d].Actions for %s = %v, want %v", i, name, got.Actions, RoleRuleTable[want.RoleCode])
+			}
+		}
+	}
+
+	for _, tc := range tbl.Cases {
+		op := ops[tc.Op]
+		if got := Can(op, tc.Action, tc.SiteID); got != tc.Want {
+			t.Errorf("Can(%s, %q, %d) = %v, want %v", tc.Op, tc.Action, tc.SiteID, got, tc.Want)
+		}
+		checkErr := CheckAccess(op, tc.Action, tc.SiteID)
+		if tc.Want && checkErr != nil {
+			t.Errorf("CheckAccess(%s, %q, %d) returned unexpected error: %v", tc.Op, tc.Action, tc.SiteID, checkErr)
+		}
+		if !tc.Want {
+			var prob *Problem
+			if !errors.As(checkErr, &prob) || prob.Status != 403 || prob.Code != "not_allowed" {
+				t.Errorf("CheckAccess(%s, %q, %d) = %v, want 403 not_allowed", tc.Op, tc.Action, tc.SiteID, checkErr)
+			}
+		}
+	}
+
+	for _, tc := range tbl.CanAnyCases {
+		if got := CanAny(ops[tc.Op], tc.Action); got != tc.Want {
+			t.Errorf("CanAny(%s, %q) = %v, want %v", tc.Op, tc.Action, got, tc.Want)
+		}
+	}
+
+	// Unresolved, empty, or invalid site_key mappings must fail closed and never downgrade to global "".
+	failClosedOp := OperatorPrincipal{
+		ID:       90,
+		RoleCode: RoleOperator,
+		Status:   OperatorStatusActive,
+		Grants: []OperatorGrant{
+			{RoleCode: RoleOperator, SiteID: 404}, // missing
+			{RoleCode: RoleOperator, SiteID: 500}, // empty
+			{RoleCode: RoleOperator, SiteID: 501}, // invalid characters
+			{RoleCode: RoleViewer, SiteID: 1},     // valid control
+		},
+	}
+	snap := BuildPermissionSnapshot(failClosedOp, map[int64]string{
+		1:   "site-alpha",
+		500: "",
+		501: "bad key!",
+	})
+	if len(snap.Effective) != 1 || snap.Effective[0].RoleCode != RoleViewer || snap.Effective[0].SiteKey != "site-alpha" {
+		t.Fatalf("expected only valid site-alpha rule to survive fail-closed resolution, got %+v", snap.Effective)
+	}
+}
+
+func TestResolveGrantSiteKeysNilDBBehavior(t *testing.T) {
+	keys, err := ResolveGrantSiteKeys(context.Background(), nil, []OperatorGrant{{RoleCode: RoleOperator, SiteID: 0}})
+	if err != nil || keys != nil {
+		t.Fatalf("expected global-only grants to avoid DB lookup, got keys=%v err=%v", keys, err)
+	}
+	_, err = ResolveGrantSiteKeys(context.Background(), nil, []OperatorGrant{{RoleCode: RoleOperator, SiteID: 1}})
+	var prob *Problem
+	if !errors.As(err, &prob) || prob.Status != 503 || prob.Code != "service_unavailable" {
+		t.Fatalf("expected nil DB with positive site_id grant to fail closed 503, got %v", err)
 	}
 }

@@ -1,0 +1,236 @@
+{
+  "sites": [
+    {"id": 1, "site_key": "site-alpha"},
+    {"id": 2, "site_key": "site-beta"},
+    {"id": 99, "site_key": "site-gamma"}
+  ],
+  "all_actions": [
+    "site.read",
+    "site.write",
+    "site.create",
+    "site.delete",
+    "gate.pair",
+    "gate.revoke",
+    "user.read",
+    "user.write",
+    "pool.read",
+    "pool.write",
+    "batch.execute",
+    "upgrade.execute",
+    "grant.manage",
+    "code.issue",
+    "audit.read",
+    "operator.manage",
+    "system.settings"
+  ],
+  "role_rules": {
+    "owner": [
+      "site.read",
+      "site.write",
+      "site.create",
+      "site.delete",
+      "gate.pair",
+      "gate.revoke",
+      "user.read",
+      "user.write",
+      "pool.read",
+      "pool.write",
+      "batch.execute",
+      "upgrade.execute",
+      "grant.manage",
+      "code.issue",
+      "audit.read",
+      "operator.manage",
+      "system.settings"
+    ],
+    "operator": [
+      "site.read",
+      "site.write",
+      "user.read",
+      "user.write",
+      "pool.read",
+      "pool.write",
+      "batch.execute",
+      "audit.read"
+    ],
+    "viewer": [
+      "site.read",
+      "user.read",
+      "pool.read",
+      "audit.read"
+    ],
+    "issuer": [
+      "site.read",
+      "code.issue"
+    ]
+  },
+  "operators": {
+    "owner": {
+      "id": 1,
+      "role_code": "owner",
+      "status": "active",
+      "grants": [],
+      "expected_effective": [
+        {"role_code": "owner", "site_key": ""}
+      ]
+    },
+    "disabled_owner": {
+      "id": 2,
+      "role_code": "owner",
+      "status": "disabled",
+      "grants": [],
+      "expected_effective": []
+    },
+    "zero_id_owner": {
+      "id": 0,
+      "role_code": "owner",
+      "status": "active",
+      "grants": [],
+      "expected_effective": []
+    },
+    "op_site_alpha": {
+      "id": 3,
+      "role_code": "operator",
+      "status": "active",
+      "grants": [{"role_code": "operator", "site_id": 1}],
+      "expected_effective": [
+        {"role_code": "operator", "site_key": "site-alpha"}
+      ]
+    },
+    "op_all": {
+      "id": 4,
+      "role_code": "operator",
+      "status": "active",
+      "grants": [{"role_code": "operator", "site_id": 0}],
+      "expected_effective": [
+        {"role_code": "operator", "site_key": ""}
+      ]
+    },
+    "viewer_site_alpha": {
+      "id": 5,
+      "role_code": "viewer",
+      "status": "active",
+      "grants": [{"role_code": "viewer", "site_id": 1}],
+      "expected_effective": [
+        {"role_code": "viewer", "site_key": "site-alpha"}
+      ]
+    },
+    "issuer_site_beta": {
+      "id": 6,
+      "role_code": "issuer",
+      "status": "active",
+      "grants": [{"role_code": "issuer", "site_id": 2}],
+      "expected_effective": [
+        {"role_code": "issuer", "site_key": "site-beta"}
+      ]
+    },
+    "no_grant_op": {
+      "id": 7,
+      "role_code": "operator",
+      "status": "active",
+      "grants": [],
+      "expected_effective": []
+    },
+    "unknown_role": {
+      "id": 8,
+      "role_code": "superadmin",
+      "status": "active",
+      "grants": [{"role_code": "superadmin", "site_id": 0}],
+      "expected_effective": []
+    },
+    "disabled_operator": {
+      "id": 9,
+      "role_code": "operator",
+      "status": "disabled",
+      "grants": [{"role_code": "operator", "site_id": 1}],
+      "expected_effective": []
+    },
+    "op_negative_grant": {
+      "id": 10,
+      "role_code": "operator",
+      "status": "active",
+      "grants": [{"role_code": "operator", "site_id": -1}],
+      "expected_effective": []
+    },
+    "op_multi_site": {
+      "id": 11,
+      "role_code": "operator",
+      "status": "active",
+      "grants": [
+        {"role_code": "operator", "site_id": 1},
+        {"role_code": "viewer", "site_id": 2}
+      ],
+      "expected_effective": [
+        {"role_code": "operator", "site_key": "site-alpha"},
+        {"role_code": "viewer", "site_key": "site-beta"}
+      ]
+    }
+  },
+  "cases": [
+    {"op": "owner", "action": "system.settings", "site_id": 0, "site_key": "", "want": true},
+    {"op": "owner", "action": "code.issue", "site_id": 99, "site_key": "site-gamma", "want": true},
+    {"op": "owner", "action": "unknown.action", "site_id": 0, "site_key": "", "want": false},
+    {"op": "owner", "action": "", "site_id": 0, "site_key": "", "want": false},
+    {"op": "owner", "action": "site.read", "site_id": -1, "site_key": "bad key!", "want": false},
+
+    {"op": "disabled_owner", "action": "site.read", "site_id": 0, "site_key": "", "want": false},
+    {"op": "disabled_owner", "action": "site.write", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "zero_id_owner", "action": "site.read", "site_id": 0, "site_key": "", "want": false},
+
+    {"op": "op_site_alpha", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_site_alpha", "action": "site.write", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_site_alpha", "action": "pool.write", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_site_alpha", "action": "user.write", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_site_alpha", "action": "batch.execute", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_site_alpha", "action": "site.write", "site_id": 2, "site_key": "site-beta", "want": false},
+    {"op": "op_site_alpha", "action": "site.write", "site_id": 0, "site_key": "", "want": false},
+    {"op": "op_site_alpha", "action": "batch.execute", "site_id": 0, "site_key": "", "want": false},
+    {"op": "op_site_alpha", "action": "gate.pair", "site_id": 0, "site_key": "", "want": false},
+    {"op": "op_site_alpha", "action": "upgrade.execute", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "op_site_alpha", "action": "operator.manage", "site_id": 0, "site_key": "", "want": false},
+    {"op": "op_site_alpha", "action": "code.issue", "site_id": 1, "site_key": "site-alpha", "want": false},
+
+    {"op": "op_all", "action": "site.write", "site_id": 0, "site_key": "", "want": true},
+    {"op": "op_all", "action": "site.write", "site_id": 99, "site_key": "site-gamma", "want": true},
+    {"op": "op_all", "action": "batch.execute", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_all", "action": "system.settings", "site_id": 0, "site_key": "", "want": false},
+    {"op": "op_all", "action": "gate.pair", "site_id": 0, "site_key": "", "want": false},
+
+    {"op": "viewer_site_alpha", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "viewer_site_alpha", "action": "audit.read", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "viewer_site_alpha", "action": "site.write", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "viewer_site_alpha", "action": "user.read", "site_id": 2, "site_key": "site-beta", "want": false},
+    {"op": "viewer_site_alpha", "action": "audit.read", "site_id": 0, "site_key": "", "want": false},
+
+    {"op": "issuer_site_beta", "action": "site.read", "site_id": 2, "site_key": "site-beta", "want": true},
+    {"op": "issuer_site_beta", "action": "code.issue", "site_id": 2, "site_key": "site-beta", "want": true},
+    {"op": "issuer_site_beta", "action": "code.issue", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "issuer_site_beta", "action": "audit.read", "site_id": 2, "site_key": "site-beta", "want": false},
+    {"op": "issuer_site_beta", "action": "pool.read", "site_id": 2, "site_key": "site-beta", "want": false},
+
+    {"op": "no_grant_op", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "unknown_role", "action": "site.read", "site_id": 0, "site_key": "", "want": false},
+    {"op": "unknown_role", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "disabled_operator", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": false},
+    {"op": "op_negative_grant", "action": "site.read", "site_id": 1, "site_key": "site-alpha", "want": false},
+
+    {"op": "op_multi_site", "action": "pool.write", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_multi_site", "action": "pool.write", "site_id": 2, "site_key": "site-beta", "want": false},
+    {"op": "op_multi_site", "action": "site.read", "site_id": 2, "site_key": "site-beta", "want": true},
+    {"op": "op_multi_site", "action": "batch.execute", "site_id": 1, "site_key": "site-alpha", "want": true},
+    {"op": "op_multi_site", "action": "batch.execute", "site_id": 2, "site_key": "site-beta", "want": false},
+    {"op": "op_multi_site", "action": "batch.execute", "site_id": 0, "site_key": "", "want": false}
+  ],
+  "can_any_cases": [
+    {"op": "owner", "action": "audit.read", "want": true},
+    {"op": "disabled_owner", "action": "audit.read", "want": false},
+    {"op": "op_site_alpha", "action": "batch.execute", "want": true},
+    {"op": "op_site_alpha", "action": "upgrade.execute", "want": false},
+    {"op": "viewer_site_alpha", "action": "audit.read", "want": true},
+    {"op": "viewer_site_alpha", "action": "batch.execute", "want": false},
+    {"op": "issuer_site_beta", "action": "audit.read", "want": false},
+    {"op": "issuer_site_beta", "action": "code.issue", "want": true},
+    {"op": "unknown_role", "action": "site.read", "want": false},
+    {"op": "op_negative_grant", "action": "site.read", "want": false}
+  ]
+}

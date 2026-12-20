@@ -1,7 +1,7 @@
 import {Badge, BatchBar, Button, Checkbox, DataCard, DataCardGrid, DataTable, EmptyState, InlineStack, MeterBar, MiniBars, Resource, Status, Switch, type Column, type ListLayout} from "@/ui";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
-import {canOperator, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, type SessionInfo} from "@/schemas/auth";
 import type {FleetAccount} from "@/schemas/fleet-supply";
 import {formatCount, formatPct, hasRateMismatch, healthLabel, healthToStatusValue} from "./supply-helpers";
 
@@ -54,7 +54,7 @@ export function AccountsView({
   togglingKey: string;
   onBatchAction: (op: AccountBatchOperation, accounts: FleetAccount[]) => void;
 }) {
-  const canWriteAccount = (_row: FleetAccount) => canOperator(session, "pool.write");
+  const canWriteAccount = (row: FleetAccount) => canOperatorAt(session, "pool.write", row.site_key);
 
   const toggleOne = (key: string, checked: boolean) => {
     onSelectedKeysChange(
@@ -178,8 +178,8 @@ export function AccountsView({
         if (!data.items.length) return empty;
         const selectedSet = new Set(selectedKeys);
         const selectedAccounts = data.items.filter(item => selectedSet.has(accountRowKey(item)));
-        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(() =>
-          canOperator(session, "batch.execute"),
+        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(acc =>
+          canOperatorAt(session, "batch.execute", acc.site_key),
         );
         const batchBar = (
           <BatchBar count={selectedAccounts.length} onClear={() => onSelectedKeysChange([])}>

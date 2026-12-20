@@ -159,14 +159,16 @@ func (m *cliMemStore) UpdateCommand(_ context.Context, cmd gatehub.CommandRecord
 }
 
 func TestHandleSubcommandRoles(t *testing.T) {
-	for _, role := range []string{"center", "gate", "standalone", "issuer", "migrate"} {
+	for _, role := range []string{"center", "gate", "standalone", "migrate"} {
 		handled, code := handleSubcommand([]string{role}, "1.0.0", "abc")
 		if handled || code != 0 {
 			t.Errorf("role %q should pass through: handled=%v code=%d", role, handled, code)
 		}
 	}
-	if handled, code := handleSubcommand([]string{"serve"}, "1.0.0", "abc"); !handled || code != 2 {
-		t.Fatalf("legacy serve must be rejected: handled=%v code=%d", handled, code)
+	for _, legacy := range []string{"serve", "issuer"} {
+		if handled, code := handleSubcommand([]string{legacy}, "1.0.0", "abc"); !handled || code != 2 {
+			t.Fatalf("legacy %q must be rejected: handled=%v code=%d", legacy, handled, code)
+		}
 	}
 }
 

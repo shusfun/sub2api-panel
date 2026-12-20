@@ -64,10 +64,14 @@ func MigrateDatabase(ctx context.Context, raw string) error {
 	)
 }
 
-// migrateLegacyGateCommands clears plaintext JSON payloads from legacy gate_commands
-// tables (where payload was json/jsonb) in bounded cursor batches before converting
-// the column to encrypted text storage. Legacy non-terminal rows cannot be re-encrypted
-// during `panel migrate` (no app secret) so they are expired and cleared safely.
+// migrateLegacyGateCommands clears plaintext payloads from legacy gate_commands
+// rows in bounded cursor batches regardless of column type.
+//   - If payload is still json/jsonb, all non-NULL payloads are cleared (non-terminal
+//     rows expired) and the column is converted to text NOT NULL DEFAULT ''.
+//   - If payload is already text, any row with payload_sha256 = '' and non-empty
+//     payload is cleared (non-terminal rows expired). Rows with payload_sha256 <> ''
+//     are encrypted commands and remain untouched. Re-running on a clean table performs
+//     zero row updates.
 func migrateLegacyGateCommands(ctx context.Context, db *sql.DB) error {
 	var schemaName sql.NullString
 	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schemaName); err != nil {
@@ -76,24 +80,51 @@ func migrateLegacyGateCommands(ctx context.Context, db *sql.DB) error {
 	if !schemaName.Valid || schemaName.String == "" {
 		return nil
 	}
-	var legacy bool
+	var dataType string
 	err := db.QueryRowContext(ctx, `
+		SELECT data_type
+		FROM information_schema.columns
+		WHERE table_schema = $1
+		  AND table_name = 'gate_commands'
+		  AND column_name = 'payload'`, schemaName.String).Scan(&dataType)
+	if err == sql.ErrNoRows {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+
+	table := pgx.Identifier{schemaName.String, "gate_commands"}.Sanitize()
+	if dataType == "json" || dataType == "jsonb" {
+		if err := clearLegacyGateCommandPayloads(ctx, db, table, `payload IS NOT NULL`, `NULL`); err != nil {
+			return err
+		}
+		_, err = db.ExecContext(ctx, `
+			ALTER TABLE `+table+`
+			ALTER COLUMN "payload" TYPE text USING '',
+			ALTER COLUMN "payload" SET DEFAULT '',
+			ALTER COLUMN "payload" SET NOT NULL`)
+		return err
+	}
+
+	var hasSHA bool
+	if err := db.QueryRowContext(ctx, `
 		SELECT EXISTS (
 			SELECT 1
 			FROM information_schema.columns
 			WHERE table_schema = $1
 			  AND table_name = 'gate_commands'
-			  AND column_name = 'payload'
-			  AND data_type IN ('json', 'jsonb')
-		)`, schemaName.String).Scan(&legacy)
-	if err != nil {
+			  AND column_name = 'payload_sha256'
+		)`, schemaName.String).Scan(&hasSHA); err != nil {
 		return err
 	}
-	if !legacy {
+	if !hasSHA {
 		return nil
 	}
+	return clearLegacyGateCommandPayloads(ctx, db, table, `payload_sha256 = '' AND payload IS NOT NULL AND payload <> ''`, `''`)
+}
 
-	table := pgx.Identifier{schemaName.String, "gate_commands"}.Sanitize()
+func clearLegacyGateCommandPayloads(ctx context.Context, db *sql.DB, table, predicate, emptyPayloadExpr string) error {
 	const batchSize = 500
 	var lastID int64
 	for {
@@ -106,13 +137,13 @@ func migrateLegacyGateCommands(ctx context.Context, db *sql.DB) error {
 			WITH batch AS (
 				SELECT id
 				FROM `+table+`
-				WHERE id > $1 AND payload IS NOT NULL
+				WHERE id > $1 AND `+predicate+`
 				ORDER BY id ASC
 				LIMIT $2
 			),
 			upd AS (
 				UPDATE `+table+` t
-				SET payload = NULL,
+				SET payload = `+emptyPayloadExpr+`,
 				    status = CASE
 				        WHEN t.status IN ('pending', 'leased', 'running') THEN 'expired'
 				        ELSE t.status
@@ -149,13 +180,7 @@ func migrateLegacyGateCommands(ctx context.Context, db *sql.DB) error {
 			break
 		}
 	}
-
-	_, err = db.ExecContext(ctx, `
-		ALTER TABLE `+table+`
-		ALTER COLUMN "payload" TYPE text USING '',
-		ALTER COLUMN "payload" SET DEFAULT '',
-		ALTER COLUMN "payload" SET NOT NULL`)
-	return err
+	return nil
 }
 
 // truncateLegacyPanelSessions clears disposable login sessions before Atlas adds

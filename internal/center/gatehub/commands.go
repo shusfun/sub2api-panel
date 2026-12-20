@@ -133,25 +133,39 @@ func (h *Hub) HandlePoll(w http.ResponseWriter, r *http.Request) {
 	if limit <= 0 || limit > 8 {
 		limit = 4
 	}
+	inFlight := make(map[string]struct{}, len(req.InFlight))
+	for _, id := range req.InFlight {
+		if trimmed := strings.TrimSpace(id); trimmed != "" {
+			inFlight[trimmed] = struct{}{}
+		}
+	}
+	available := limit - len(inFlight)
+	if available < 0 {
+		available = 0
+	}
 	deadline := time.NewTimer(h.pollWait)
 	defer deadline.Stop()
 
 	for {
-		cmds, err := h.leaseCommands(r.Context(), dev.DeviceID, limit)
-		if err != nil {
-			platform.WriteError(w, r, platform.Fail(http.StatusInternalServerError, "poll_failed"))
-			return
-		}
-		if len(cmds) > 0 {
-			platform.WriteJSON(w, http.StatusOK, fleetproto.PollResponse{
-				Protocol:          fleetproto.ProtocolVersion,
-				HeartbeatProtocol: fleetproto.HeartbeatProtocol,
-				Commands:          cmds,
-				PayloadEncodings:  []string{"gzip"},
-			})
-			return
-		}
+		// Register wait channel before querying leaseable commands so a concurrent
+		// EnqueueCommand notification cannot be lost between check and wait.
 		waitCh := h.waiters.wait(dev.DeviceID)
+		if available > 0 {
+			cmds, err := h.leaseCommands(r.Context(), dev.DeviceID, available)
+			if err != nil {
+				platform.WriteError(w, r, platform.Fail(http.StatusInternalServerError, "poll_failed"))
+				return
+			}
+			if len(cmds) > 0 {
+				platform.WriteJSON(w, http.StatusOK, fleetproto.PollResponse{
+					Protocol:          fleetproto.ProtocolVersion,
+					HeartbeatProtocol: fleetproto.HeartbeatProtocol,
+					Commands:          cmds,
+					PayloadEncodings:  []string{"gzip"},
+				})
+				return
+			}
+		}
 		select {
 		case <-r.Context().Done():
 			return

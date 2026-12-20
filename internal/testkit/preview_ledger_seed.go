@@ -14,6 +14,8 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteaccount"
 )
 
 // 预览模式的账本历史样本。采样要求 https 公网地址，夹具上游提供不了，
@@ -110,9 +112,66 @@ func previewLedgerInt64(v any) (int64, bool) {
 	return 0, false
 }
 
-// previewLedgerCandidates 取夹具实际返回的 apikey 账号。
-func previewLedgerCandidates(t *testing.T, f *fixture) []previewLedgerCandidate {
+// previewLedgerCandidates 优先从中心库的 site_accounts 取真实 apikey 账号（在线站点轮询覆盖，
+// 确保每个在线站至少有一条账本账号且与 site_accounts 对得上）；无站点目录时回退到夹具账号。
+func previewLedgerCandidates(ctx context.Context, t *testing.T, f *fixture) []previewLedgerCandidate {
 	t.Helper()
+	if f != nil && f.panel != nil && f.panel.Database != nil {
+		db := f.panel.Database
+		saRows, err := db.SiteAccount.Query().
+			Where(siteaccount.AccountTypeEQ("apikey")).
+			Order(ent.Asc(siteaccount.FieldSiteID), ent.Asc(siteaccount.FieldAccountID)).
+			All(ctx)
+		if err == nil && len(saRows) > 0 {
+			onlineByKey := make(map[string]bool)
+			for _, spec := range previewSiteSpecs() {
+				onlineByKey[spec.siteKey] = spec.online
+			}
+			sites, sErr := db.Site.Query().Order(ent.Asc(site.FieldID)).All(ctx)
+			if sErr == nil && len(sites) > 0 {
+				var onlineOrder, otherOrder []int64
+				for _, s := range sites {
+					sid := int64(s.ID)
+					if onlineByKey[s.SiteKey] {
+						onlineOrder = append(onlineOrder, sid)
+					} else {
+						otherOrder = append(otherOrder, sid)
+					}
+				}
+				siteOrder := append(onlineOrder, otherOrder...)
+				bySite := make(map[int64][]previewLedgerCandidate)
+				for _, sa := range saRows {
+					if sa.AccountID < 1 {
+						continue
+					}
+					bySite[sa.SiteID] = append(bySite[sa.SiteID], previewLedgerCandidate{
+						id:       sa.AccountID,
+						name:     sa.Name,
+						platform: sa.Platform,
+					})
+				}
+				// Round-robin across sites (online sites first) so every online site
+				// receives ledger coverage before a second account is assigned to one site.
+				out := make([]previewLedgerCandidate, 0, len(saRows))
+				for round := 0; ; round++ {
+					added := false
+					for _, sid := range siteOrder {
+						list := bySite[sid]
+						if round < len(list) {
+							out = append(out, list[round])
+							added = true
+						}
+					}
+					if !added {
+						break
+					}
+				}
+				if len(out) > 0 {
+					return out
+				}
+			}
+		}
+	}
 	if f.preview == nil {
 		t.Logf("preview ledger: no catalog file; the default fixture only has account 5 and it is not type=apikey, skipping the ledger seed")
 		return nil
@@ -183,7 +242,7 @@ func seedPreviewLedger(t *testing.T, f *fixture) {
 		return
 	}
 	app, ctx, db := f.panel, context.Background(), f.panel.Database
-	candidates := previewLedgerCandidates(t, f)
+	candidates := previewLedgerCandidates(ctx, t, f)
 	if len(candidates) == 0 {
 		return
 	}

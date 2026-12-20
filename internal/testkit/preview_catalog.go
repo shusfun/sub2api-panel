@@ -216,6 +216,8 @@ func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, rol
 		officialSuccess(w, map[string]any{"ranking": f.previewRanking(r)})
 	case "/admin/groups/all":
 		officialSuccess(w, f.previewGroups())
+	case "/admin/groups/live-capability":
+		officialSuccess(w, map[string]any{"supported": true})
 	case "/admin/groups":
 		writePreviewPage(w, r, f.previewGroups())
 	case "/admin/accounts":

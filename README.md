@@ -82,7 +82,7 @@ panel.example.com {
 
 ## Windows 本地预览
 
-构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游、`PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL，以及可选的 `PANEL_TEST_REDIS_URL` 指定的 Redis（搭配 `deploy/test-redis.acl`，开发期常驻容器设为 `restart: no` 按需启停）。预览账号为 `admin@example.test`（站长）、`ops@example.test`（运营）和 `viewer@example.test`（只读），测试密码均为 `fixture-password`（定义见 `internal/testkit/preview_fleet_seed.go`），均默认未开启 TOTP（免验证码登录）。
+构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游、进程内真实 Gate（走 `internal/gate` 认证、心跳、长轮询与 `sitecall` 执行器路径，不新开端口）、`PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL，以及可选的 `PANEL_TEST_REDIS_URL` 指定的 Redis（搭配 `deploy/test-redis.acl`，开发期常驻容器设为 `restart: no` 按需启停）。预览站点中 `site-caowo`、`site-hk-01`、`site-sg-02` 自动在线，`site-jp-03`（`0.2.19`，最旧版本）故意不启动 Gate 以验证离线态。预览账号为 `admin@example.test`（站长）、`ops@example.test`（全站运营）、`ops-site@example.test`（单站运营，仅授权 `site-caowo`）和 `viewer@example.test`（全站只读），测试密码均为 `fixture-password`（定义见 `internal/testkit/preview_fleet_seed.go`），均默认未开启 TOTP（免验证码登录）。
 
 ```powershell
 $env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'

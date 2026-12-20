@@ -122,6 +122,8 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: operator.Columns, data: rows}}
 	case strings.Contains(query, `"operator_site_grants"`):
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: operatorsitegrant.Columns, data: nil}}
+	case strings.Contains(query, `"audit_events"`) && strings.HasPrefix(strings.TrimSpace(query), "INSERT"):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{auditevent.FieldID}, data: [][]any{{int64(102)}}}}
 	case strings.Contains(query, `"audit_events"`) && strings.Contains(query, `COUNT`):
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
 	case strings.Contains(query, `"audit_events"`):

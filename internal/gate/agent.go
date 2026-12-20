@@ -69,6 +69,12 @@ func NewAgent(paths Paths, version string) (*Agent, error) {
 	return newAgentWithClient(paths, cfg, version, cc), nil
 }
 
+// NewAgentWithClient constructs an Agent using a caller-supplied CenterClient
+// (for example, for in-process testing or preview fixtures without opening a port).
+func NewAgentWithClient(paths Paths, cfg Config, version string, cc *CenterClient) *Agent {
+	return newAgentWithClient(paths, cfg, version, cc)
+}
+
 func newAgentWithClient(paths Paths, cfg Config, version string, cc *CenterClient) *Agent {
 	if version == "" {
 		version = "dev"

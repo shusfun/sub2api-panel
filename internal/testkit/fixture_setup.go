@@ -89,6 +89,7 @@ func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origi
 	}
 	app.GateHub = hub
 	router.WireHubs(app)
+	f.upstreamURL = up.URL
 	f.panel = app
 	f.app = router.NewHandlerWithGateHub(app, static, hub)
 	return f

@@ -59,6 +59,7 @@ export function UserAttributeSchemaDialog({open, onClose}: {open: boolean; onClo
               {
                 id: "label",
                 title: "字段名 / Key",
+                width: "primary",
                 render: r => (
                   <div>
                     <strong>{r.label || r.name}</strong>
@@ -66,11 +67,12 @@ export function UserAttributeSchemaDialog({open, onClose}: {open: boolean; onClo
                   </div>
                 ),
               },
-              {id: "type", title: "类型", render: r => <Badge variant="soft" tone="neutral">{TYPE_LABELS[r.type] ?? r.type}</Badge>},
-              {id: "req", title: "必填", align: "center", render: r => r.required ? <Badge variant="soft" tone="warn">必填</Badge> : <span className="muted">—</span>},
+              {id: "type", title: "类型", width: "status", render: r => <Badge variant="soft" tone="neutral">{TYPE_LABELS[r.type] ?? r.type}</Badge>},
+              {id: "req", title: "必填", width: "short", align: "center", render: r => r.required ? <Badge variant="soft" tone="warn">必填</Badge> : <span className="muted">—</span>},
               {
                 id: "enabled",
                 title: "启用",
+                width: "short",
                 align: "center",
                 render: r => (
                   <Switch
@@ -94,6 +96,7 @@ export function UserAttributeSchemaDialog({open, onClose}: {open: boolean; onClo
               {
                 id: "act",
                 title: "操作",
+                width: "action",
                 align: "end",
                 render: r => {
                   const idx = items.findIndex(i => i.id === r.id);

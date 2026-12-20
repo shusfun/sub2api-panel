@@ -15,7 +15,7 @@ import {
   Input, InsetGroup, InsetRow, MeterBar, Overlay, SaveBar, Status, StatusDot,
   StepUpDialog, Tabs, TagInput, toast, type TabItem,
 } from "@/ui";
-import {formatCount, formatPct, formatTimeAgo, siteHealthMeta} from "../shared";
+import {formatCount, formatPct, formatTimeAgo, siteHealthMeta, siteIssueLabel} from "../shared";
 import {compareVersions} from "../version";
 
 type DetailTab = "overview" | "config" | "gate" | "upstreams";
@@ -83,13 +83,14 @@ function SiteOverviewTab({
   });
 
   const meta = siteHealthMeta(detail.health);
+  const issue = siteIssueLabel(detail.health, detail.issue);
 
   return (
     <div className="fleet-drawer-stack">
       <div className="fleet-status-line">
         <StatusDot tone={meta.dot} />
         <strong>{meta.label}</strong>
-        {detail.issue && detail.issue !== meta.label && <span className="muted">· {detail.issue}</span>}
+        {issue && <span className="muted">· {issue}</span>}
       </div>
 
       <div className="fleet-kv-grid weir-digits">

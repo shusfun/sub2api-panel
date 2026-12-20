@@ -99,10 +99,11 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
               rowID={row => row.id}
               empty={<EmptyState title="近期没有告警触发" description="所有监控指标均处于阈值安全范围内。" />}
               columns={[
-                {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.fired_at)}</span>},
+                {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.fired_at)}</span>},
                 {
                   id: "title",
                   title: "事件",
+                  width: "primary",
                   grow: true,
                   render: row => (
                     <div>
@@ -111,10 +112,11 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                     </div>
                   ),
                 },
-                {id: "state", title: "状态", align: "center", render: row => <Status value={row.status} />},
+                {id: "state", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
                 {
                   id: "act",
                   title: "",
+                  width: "action",
                   align: "end",
                   render: row =>
                     row.status === "firing" ? (
@@ -168,11 +170,13 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                 {
                   id: "name",
                   title: "规则名称",
+                  width: "text",
                   render: row => <strong>{row.name}</strong>,
                 },
                 {
                   id: "condition",
                   title: "触发条件与描述",
+                  width: "primary",
                   grow: true,
                   render: row => (
                     <div>
@@ -181,10 +185,11 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                     </div>
                   ),
                 },
-                {id: "sev", title: "级别", align: "center", render: row => <Badge variant="soft" tone={row.severity === "critical" ? "bad" : row.severity === "warning" ? "warn" : "info"}>{severityLabelMap[row.severity] ?? row.severity}</Badge>},
+                {id: "sev", title: "级别", width: "status", align: "center", render: row => <Badge variant="soft" tone={row.severity === "critical" ? "bad" : row.severity === "warning" ? "warn" : "info"}>{severityLabelMap[row.severity] ?? row.severity}</Badge>},
                 {
                   id: "on",
                   title: "启用",
+                  width: "short",
                   align: "center",
                   render: row => (
                     <Switch
@@ -203,6 +208,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                 {
                   id: "ops",
                   title: "操作",
+                  width: "action",
                   align: "end",
                   render: row => (
                     <div className="row-actions">

@@ -392,9 +392,9 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
               sort={tableSort}
               onSort={setTableSort}
               columns={[
-                {id: "name", title: "节点名称", sortable: true, render: row => <IdentityBadge name={row.name} />},
-                {id: "route", title: "路由链路", render: row => <RouteChain nodes={row.hops} />},
-                {id: "latency", title: "首字延迟 (ms)", align: "number", sortable: true, render: row => <span className="weir-digits">{row.latency} ms</span>},
+                {id: "name", title: "节点名称", width: "primary", sortable: true, render: row => <IdentityBadge name={row.name} />},
+                {id: "route", title: "路由链路", width: "text", render: row => <RouteChain nodes={row.hops} />},
+                {id: "latency", title: "首字延迟 (ms)", width: "number", align: "number", sortable: true, render: row => <span className="weir-digits">{row.latency} ms</span>},
               ]}
             />
             <InsetRow label="按钮层级与高危按住确认">

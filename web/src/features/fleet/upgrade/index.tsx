@@ -19,6 +19,7 @@ import {
   buildDefaultWaves, UpgradeWavesPlanner, UpgradeWavesStatus,
   type PlannedWave,
 } from "./upgrade-waves";
+import {buildVersionDistributionSegments} from "./version-distribution";
 
 const TERMINAL_UPGRADE_STATUSES = new Set(["completed", "succeeded", "failed", "rolled_back", "cancelled"]);
 type UpgradeOpKind = "start" | "pause" | "resume";
@@ -92,17 +93,10 @@ export function UpgradePage({
 
   const distribution = releasesData?.distribution ?? [];
   const totalDistributed = distribution.reduce((sum, item) => sum + item.count, 0);
-  const distSegments = useMemo<SegmentItem[]>(() => (
-    distribution.map((item, idx) => ({
-      label: item.supported ? item.version : `${item.version}（不支持）`,
-      value: item.count,
-      tone: !item.supported
-        ? "bad"
-        : remoteAvailable && item.version === releasesData?.latest
-          ? "ok"
-          : idx % 2 === 0 ? "accent" : "warn",
-    }))
-  ), [distribution, releasesData?.latest, remoteAvailable]);
+  const distSegments = useMemo<SegmentItem[]>(
+    () => buildVersionDistributionSegments(distribution, remoteAvailable, releasesData?.latest),
+    [distribution, releasesData?.latest, remoteAvailable],
+  );
 
   const unsupportedSitesCount = distribution.filter(d => !d.supported).reduce((sum, d) => sum + d.count, 0);
   const upgradableCount = remoteAvailable && targetVersion

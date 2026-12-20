@@ -201,6 +201,7 @@ try {
     ["up_groups.json", mods["user"].userGroupsListSchema],
     ["up_announcements.json", mods["user"].userAnnouncementsListSchema],
     ["up_totp_status.json", mods["user"].userTOTPStatusSchema],
+    ["up_totp_verification_method.json", mods["user"].userTOTPVerificationMethodSchema],
     ["up_totp_setup.json", mods["user"].userTOTPSetupSchema],
     ["up_totp_success.json", mods["user"].userSuccessSchema],
     ["up_channels.json", mods["user"].userChannelsListSchema],
@@ -560,12 +561,16 @@ try {
 
   const userRejectChecks = [
     ["user_profile unknown field", mods["user"].userProfileSchema, {...userProfile, password_hash: "leak"}],
+    ["user_profile legacy threshold_type", mods["user"].userProfileSchema, {...userProfile, balance_notify_threshold_type: "fixed"}],
+    ["user_profile legacy extra_emails", mods["user"].userProfileSchema, {...userProfile, balance_notify_extra_emails: ["a@example.test"]}],
     ["user_profile numeric id", mods["user"].userProfileSchema, {...userProfile, id: 42}],
     ["user_profile numeric allowed_groups", mods["user"].userProfileSchema, {...userProfile, allowed_groups: [1]}],
+    ["user_keys legacy page_size", mods["user"].userKeyPageSchema, {...userKeys, page: 1, page_size: 20}],
     ["user_keys plaintext key leak", mods["user"].userKeySchema, {...userKeys.items[0], key: "sk-plaintext"}],
     ["user_key_detail plaintext key leak", mods["user"].userKeySchema, {...userKeyDetail, key: "sk-plaintext"}],
     ["user_key_detail numeric id", mods["user"].userKeySchema, {...userKeyDetail, id: 101}],
     ["user_key_created empty key", mods["user"].userKeyCreatedSchema, {...userKeyCreated, key: ""}],
+    ["user_usage legacy page_size", mods["user"].userUsagePageSchema, {...userUsage, page: 1, page_size: 20}],
     ["user_usage leaked account_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], account_id: "777"}],
     ["user_usage leaked upstream_endpoint", mods["user"].userUsageLogSchema, {...userUsage.items[0], upstream_endpoint: "https://x"}],
     ["user_usage numeric id", mods["user"].userUsageLogSchema, {...userUsage.items[0], id: 9001}],
@@ -574,6 +579,7 @@ try {
     ["user_groups unknown field", mods["user"].userGroupSchema, {...userGroups.items[0], internal: true}],
     ["user_channels leaked channel id", mods["user"].userChannelSchema, {...userChannels.items[0], id: "99"}],
     ["user_models numeric group id", mods["user"].userModelPlazaGroupSchema, {...userModels.groups[0], id: 2}],
+    ["user_totp_verification_method invalid", mods["user"].userTOTPVerificationMethodSchema, {method: "sms"}],
   ];
   for (const [label, schema, sample] of userRejectChecks) {
     if (schema.safeParse(sample).success) {

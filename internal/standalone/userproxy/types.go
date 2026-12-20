@@ -130,26 +130,26 @@ type SuccessView struct {
 }
 
 // UserProfileView is the strictly projected view for GET /api/user/profile and PUT /api/user/profile.
+// Read/write fields align with official PUT /api/v1/user (threshold_type and extra_emails are omitted
+// because PUT /api/v1/user does not accept them).
 type UserProfileView struct {
-	ID                        string   `json:"id"`
-	Email                     string   `json:"email"`
-	Username                  string   `json:"username"`
-	Role                      string   `json:"role"`
-	AvatarURL                 string   `json:"avatar_url,omitempty"`
-	Balance                   float64  `json:"balance"`
-	FrozenBalance             float64  `json:"frozen_balance"`
-	Concurrency               int      `json:"concurrency"`
-	RPMLimit                  int      `json:"rpm_limit"`
-	Status                    string   `json:"status"`
-	AllowedGroups             []string `json:"allowed_groups"`
-	BalanceNotifyEnabled      bool     `json:"balance_notify_enabled"`
-	BalanceNotifyThresholdType string  `json:"balance_notify_threshold_type,omitempty"`
-	BalanceNotifyThreshold    *float64 `json:"balance_notify_threshold"`
-	BalanceNotifyExtraEmails  []string `json:"balance_notify_extra_emails"`
-	TotalRecharged            float64  `json:"total_recharged"`
-	LastActiveAt              *string  `json:"last_active_at,omitempty"`
-	CreatedAt                 string   `json:"created_at"`
-	UpdatedAt                 string   `json:"updated_at"`
+	ID                     string   `json:"id"`
+	Email                  string   `json:"email"`
+	Username               string   `json:"username"`
+	Role                   string   `json:"role"`
+	AvatarURL              string   `json:"avatar_url,omitempty"`
+	Balance                float64  `json:"balance"`
+	FrozenBalance          float64  `json:"frozen_balance"`
+	Concurrency            int      `json:"concurrency"`
+	RPMLimit               int      `json:"rpm_limit"`
+	Status                 string   `json:"status"`
+	AllowedGroups          []string `json:"allowed_groups"`
+	BalanceNotifyEnabled   bool     `json:"balance_notify_enabled"`
+	BalanceNotifyThreshold *float64 `json:"balance_notify_threshold"`
+	TotalRecharged         float64  `json:"total_recharged"`
+	LastActiveAt           *string  `json:"last_active_at,omitempty"`
+	CreatedAt              string   `json:"created_at"`
+	UpdatedAt              string   `json:"updated_at"`
 }
 
 // APIKeyGroupView is the allowlisted group summary nested on API keys and usage items.
@@ -201,15 +201,6 @@ type APIKeyCreatedView struct {
 	Key string `json:"key"`
 }
 
-// APIKeyPageView wraps paginated API keys.
-type APIKeyPageView struct {
-	Items    []APIKeyView `json:"items"`
-	Total    int64        `json:"total"`
-	Page     int          `json:"page"`
-	PageSize int          `json:"page_size"`
-	Pages    int          `json:"pages"`
-}
-
 // UsageKeyRefView is the safe masked API key reference nested inside a usage log item.
 type UsageKeyRefView struct {
 	ID        string `json:"id"`
@@ -254,15 +245,6 @@ type UsageLogView struct {
 	CreatedAt                 string           `json:"created_at"`
 	APIKey                    *UsageKeyRefView `json:"api_key,omitempty"`
 	Group                     *APIKeyGroupView `json:"group,omitempty"`
-}
-
-// UsagePageView wraps paginated user usage logs.
-type UsagePageView struct {
-	Items    []UsageLogView `json:"items"`
-	Total    int64          `json:"total"`
-	Page     int            `json:"page"`
-	PageSize int            `json:"page_size"`
-	Pages    int            `json:"pages"`
 }
 
 // UsageStatsView is the strictly projected view for GET /api/user/usage/stats.
@@ -439,6 +421,11 @@ type TOTPStatusView struct {
 	Enabled        bool   `json:"enabled"`
 	EnabledAt      string `json:"enabled_at,omitempty"`
 	FeatureEnabled bool   `json:"feature_enabled"`
+}
+
+// TOTPVerificationMethodView models GET /api/user/totp/verification-method.
+type TOTPVerificationMethodView struct {
+	Method string `json:"method"`
 }
 
 // TOTPSetupView models POST /api/user/totp/setup.

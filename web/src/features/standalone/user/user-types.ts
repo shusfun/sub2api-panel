@@ -18,6 +18,7 @@ export {
   userSuccessSchema,
   userTOTPSetupSchema,
   userTOTPStatusSchema,
+  userTOTPVerificationMethodSchema,
   userUsageLogSchema,
   userUsagePageSchema,
   userUsageStatsSchema,
@@ -28,6 +29,7 @@ export {
   type UserProfile,
   type UserRedeemCode,
   type UserTOTPSetup,
+  type UserTOTPVerificationMethod,
   type UserUsageLog,
 } from "@/schemas/user";
 

@@ -393,8 +393,8 @@ function StandaloneEntry({
   if (matched.page === "legal") {
     return <StandaloneLegalPage config={config} documentId={matched.slug ?? ""} session={standaloneSession} />;
   }
-  if (matched.page === "model-plaza") {
-    return <StandaloneModelPlazaPage config={config} session={standaloneSession} />;
+  if (matched.page === "model-plaza" && !standaloneSession) {
+    return <StandaloneModelPlazaPage config={config} session={null} />;
   }
 
   if (!standaloneSession) {

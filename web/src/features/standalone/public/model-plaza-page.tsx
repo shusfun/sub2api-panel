@@ -26,16 +26,15 @@ function formatPricePerMillion(value: number | null | undefined): string {
   return money(value);
 }
 
-export function StandaloneModelPlazaPage({
+export function ModelPlazaContent({
   config,
   session,
+  embedded = false,
 }: {
   config: StandaloneConfig;
   session: StandaloneSessionInfo | null;
+  embedded?: boolean;
 }) {
-  const siteName = config.site_name || "Sub2API";
-  const logo = safeLogoUrl(config.site_logo);
-  const docUrl = sanitizeLinkHref(config.doc_url);
   const access = canViewPublicRoute("model-plaza", config, Boolean(session), session?.official_role);
   const backHref = config.backend_mode_enabled ? "/login" : "/home";
   const endpoint = session ? "/user/models" : "/public/model-plaza";
@@ -43,10 +42,6 @@ export function StandaloneModelPlazaPage({
   const [data, setData] = useState<UserModelPlaza>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    document.title = `模型广场 · ${siteName}`;
-  }, [siteName]);
 
   useEffect(() => {
     if (!access.allowed) {
@@ -58,7 +53,7 @@ export function StandaloneModelPlazaPage({
     let cancelled = false;
     setLoading(true);
     setError("");
-    api(endpoint, userModelPlazaSchema, "GET", undefined, false)
+    api(endpoint, userModelPlazaSchema, "GET", undefined, Boolean(session))
       .then(result => {
         if (!cancelled) {
           setData(result);
@@ -76,7 +71,103 @@ export function StandaloneModelPlazaPage({
     return () => {
       cancelled = true;
     };
-  }, [access.allowed, endpoint]);
+  }, [access.allowed, endpoint, session]);
+
+  const body = !access.allowed && access.reason === "feature_disabled" ? (
+    <EmptyState
+      title="模型广场未开启"
+      description="当前站点未启用模型广场功能。"
+      action={!embedded ? <Button variant="outline" onClick={() => navigatePath(backHref)}>返回</Button> : undefined}
+    />
+  ) : !access.allowed && access.reason === "auth_required" ? (
+    <EmptyState
+      title="需要登录后查看"
+      description="当前站点已设置模型广场仅限登录用户访问。"
+      action={
+        <Button onClick={() => navigatePath("/login?redirect=%2Fmodel-plaza")}>
+          前往登录
+        </Button>
+      }
+    />
+  ) : loading ? (
+    <PageSkeleton />
+  ) : error ? (
+    <Stack>
+      <ErrorLine value={error} />
+      <Button variant="outline" onClick={() => location.reload()}>重新加载</Button>
+    </Stack>
+  ) : !data || data.groups.length === 0 ? (
+    <EmptyState title="暂无可展示模型" description="当前站点尚未配置公开模型分组。" />
+  ) : (
+    <Stack>
+      {data.description && <p className={embedded ? "fleet-sec-hint" : "standalone-home-sub"}>{data.description}</p>}
+      {data.groups.map(group => (
+        <InsetGroup
+          inset
+          key={group.id}
+          title={
+            <InlineStack density="compact" wrap>
+              <PlatformBadge platform={group.platform} />
+              <span>{group.name}</span>
+              <Badge variant="soft" tone="neutral">{group.rate_multiplier}x</Badge>
+              {group.peak_rate_enabled && (
+                <Badge variant="soft" tone="info">高峰 {group.peak_rate_multiplier}x</Badge>
+              )}
+            </InlineStack>
+          }
+        >
+          {group.description && (
+            <InsetRow label="分组说明">{group.description}</InsetRow>
+          )}
+          {group.models.length === 0 ? (
+            <InsetRow label="模型">—</InsetRow>
+          ) : (
+            group.models.map(model => (
+              <InsetRow key={`${group.id}:${model.name}`} label={model.name}>
+                {model.pricing
+                  ? model.pricing.per_request_price !== null
+                    ? `${formatPricePerMillion(model.pricing.per_request_price)} / 次`
+                    : `输入 ${formatPricePerMillion(model.pricing.input_price)} · 输出 ${formatPricePerMillion(model.pricing.output_price)}`
+                  : "按分组费率计费"}
+              </InsetRow>
+            ))
+          )}
+        </InsetGroup>
+      ))}
+    </Stack>
+  );
+
+  if (embedded) {
+    return (
+      <div className="fleet-page">
+        <header className="fleet-page-head">
+          <div className="fleet-page-titles">
+            <h1>模型广场</h1>
+            <p className="fleet-page-summary">查看本站开放的模型分组、费率倍率与参考价格。</p>
+          </div>
+        </header>
+        {body}
+      </div>
+    );
+  }
+  return body;
+}
+
+export function StandaloneModelPlazaPage({
+  config,
+  session,
+}: {
+  config: StandaloneConfig;
+  session: StandaloneSessionInfo | null;
+}) {
+  const siteName = config.site_name || "Sub2API";
+  const logo = safeLogoUrl(config.site_logo);
+  const docUrl = sanitizeLinkHref(config.doc_url);
+  const backHref = config.backend_mode_enabled ? "/login" : "/home";
+
+  useEffect(() => {
+    document.title = `模型广场 · ${siteName}`;
+  }, [siteName]);
 
   const actions = (
     <InlineStack density="compact">
@@ -108,69 +199,7 @@ export function StandaloneModelPlazaPage({
       docUrl={docUrl}
       actions={actions}
     >
-      {!access.allowed && access.reason === "feature_disabled" ? (
-        <EmptyState
-          title="模型广场未开启"
-          description="当前站点未启用模型广场功能。"
-          action={<Button variant="outline" onClick={() => navigatePath(backHref)}>返回</Button>}
-        />
-      ) : !access.allowed && access.reason === "auth_required" ? (
-        <EmptyState
-          title="需要登录后查看"
-          description="当前站点已设置模型广场仅限登录用户访问。"
-          action={
-            <Button onClick={() => navigatePath("/login?redirect=%2Fmodel-plaza")}>
-              前往登录
-            </Button>
-          }
-        />
-      ) : loading ? (
-        <PageSkeleton />
-      ) : error ? (
-        <Stack>
-          <ErrorLine value={error} />
-          <Button variant="outline" onClick={() => location.reload()}>重新加载</Button>
-        </Stack>
-      ) : !data || data.groups.length === 0 ? (
-        <EmptyState title="暂无可展示模型" description="当前站点尚未配置公开模型分组。" />
-      ) : (
-        <Stack>
-          {data.description && <p className="standalone-home-sub">{data.description}</p>}
-          {data.groups.map(group => (
-            <InsetGroup
-              inset
-              key={group.id}
-              title={
-                <InlineStack density="compact" wrap>
-                  <PlatformBadge platform={group.platform} />
-                  <span>{group.name}</span>
-                  <Badge variant="soft" tone="neutral">{group.rate_multiplier}x</Badge>
-                  {group.peak_rate_enabled && (
-                    <Badge variant="soft" tone="info">高峰 {group.peak_rate_multiplier}x</Badge>
-                  )}
-                </InlineStack>
-              }
-            >
-              {group.description && (
-                <InsetRow label="分组说明">{group.description}</InsetRow>
-              )}
-              {group.models.length === 0 ? (
-                <InsetRow label="模型">—</InsetRow>
-              ) : (
-                group.models.map(model => (
-                  <InsetRow key={`${group.id}:${model.name}`} label={model.name}>
-                    {model.pricing
-                      ? model.pricing.per_request_price !== null
-                        ? `${formatPricePerMillion(model.pricing.per_request_price)} / 次`
-                        : `输入 ${formatPricePerMillion(model.pricing.input_price)} · 输出 ${formatPricePerMillion(model.pricing.output_price)}`
-                      : "按分组费率计费"}
-                  </InsetRow>
-                ))
-              )}
-            </InsetGroup>
-          ))}
-        </Stack>
-      )}
+      <ModelPlazaContent config={config} session={session} />
     </PublicLayout>
   );
 }

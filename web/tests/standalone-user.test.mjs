@@ -248,7 +248,7 @@ test("classifyTotpQrUrl accepts safe image URLs and otpauth URIs while rejecting
   }
 });
 
-test("key payload builders stay within allowlist and adaptUserPage computes 'more' accurately", () => {
+test("key payload builders stay within allowlist and countUnreadAnnouncements counts missing read_at", () => {
   const created = userLogicMod.buildCreateKeyPayload({
     name: "  My App  ",
     groupId: "12",
@@ -316,16 +316,55 @@ test("key payload builders stay within allowlist and adaptUserPage computes 'mor
     rateLimit7d: "",
   }));
 
-  const page1 = userLogicMod.adaptUserPage({items: [1, 2], total: 5, page: 1, page_size: 2, pages: 3});
-  assert.equal(page1.more, true);
-  assert.equal(page1.pages, 3);
-  assert.equal(page1.total, 5);
-
-  const page3 = userLogicMod.adaptUserPage({items: [5], total: 5, page: 3, page_size: 2, pages: 3});
-  assert.equal(page3.more, false);
-
-  const emptyPage = userLogicMod.adaptUserPage({items: [], total: 0, page: 1, page_size: 20, pages: 0});
-  assert.equal(emptyPage.more, false);
-
   assert.equal(userLogicMod.countUnreadAnnouncements([{read_at: null}, {read_at: "2026-01-01"}, {}]), 2);
+});
+
+test("buildUpdateProfilePayload keeps exact allowlist and buildTotpProofPayload handles email/password branches", () => {
+  const profilePayload = userLogicMod.buildUpdateProfilePayload({
+    username: "  alice  ",
+    avatarUrl: "https://cdn.example.test/a.png",
+    balanceNotifyEnabled: true,
+    balanceNotifyThreshold: "12.5",
+  });
+  assert.deepEqual(profilePayload, {
+    username: "alice",
+    avatar_url: "https://cdn.example.test/a.png",
+    balance_notify_enabled: true,
+    balance_notify_threshold: 12.5,
+  });
+  assert.ok(!("balance_notify_threshold_type" in profilePayload));
+  assert.ok(!("balance_notify_extra_emails" in profilePayload));
+
+  const clearedThreshold = userLogicMod.buildUpdateProfilePayload({
+    username: "bob",
+    avatarUrl: "",
+    balanceNotifyEnabled: false,
+    balanceNotifyThreshold: "",
+  });
+  assert.equal(clearedThreshold.balance_notify_threshold, null);
+
+  assert.throws(() => userLogicMod.buildUpdateProfilePayload({
+    username: "bad",
+    avatarUrl: "javascript:alert(1)",
+    balanceNotifyEnabled: false,
+    balanceNotifyThreshold: "",
+  }));
+  assert.throws(() => userLogicMod.buildUpdateProfilePayload({
+    username: "bad",
+    avatarUrl: "",
+    balanceNotifyEnabled: true,
+    balanceNotifyThreshold: "-1",
+  }));
+
+  assert.deepEqual(
+    userLogicMod.buildTotpProofPayload("email", {emailCode: " 123456 ", password: "ignored"}),
+    {email_code: "123456"},
+  );
+  assert.deepEqual(
+    userLogicMod.buildTotpProofPayload("password", {password: "secret", emailCode: "123456"}),
+    {password: "secret"},
+  );
+  assert.throws(() => userLogicMod.buildTotpProofPayload("email", {emailCode: "12345"}));
+  assert.throws(() => userLogicMod.buildTotpProofPayload("email", {emailCode: "abcdef"}));
+  assert.throws(() => userLogicMod.buildTotpProofPayload("password", {password: ""}));
 });

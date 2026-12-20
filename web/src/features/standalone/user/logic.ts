@@ -284,21 +284,22 @@ export function classifyTotpQrUrl(raw: string | null | undefined): TotpQrDisplay
   return {kind: "invalid"};
 }
 
-export function adaptUserPage<T>(res: {
-  items: T[];
-  total: number;
-  page: number;
-  page_size: number;
-  pages: number;
-}): {items: T[]; more: boolean; pages: number; total: number} {
-  const safePages = Number.isFinite(res.pages) && res.pages >= 0 ? res.pages : 0;
-  const safePage = Number.isFinite(res.page) && res.page >= 0 ? res.page : 1;
-  return {
-    items: res.items,
-    more: safePages > 0 ? safePage < safePages : false,
-    pages: safePages,
-    total: Number.isFinite(res.total) && res.total >= 0 ? res.total : res.items.length,
-  };
+export function buildTotpProofPayload(
+  method: "email" | "password",
+  proof: {password?: string; emailCode?: string},
+): {email_code: string} | {password: string} {
+  if (method === "email") {
+    const code = (proof.emailCode ?? "").trim();
+    if (!/^\d{6}$/.test(code)) {
+      throw new Error("请输入 6 位邮箱验证码。");
+    }
+    return {email_code: code};
+  }
+  const password = proof.password ?? "";
+  if (!password) {
+    throw new Error("请输入当前密码。");
+  }
+  return {password};
 }
 
 export function countUnreadAnnouncements(

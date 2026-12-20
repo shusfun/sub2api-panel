@@ -43,6 +43,7 @@ func TestUserProxyContractFixtures(t *testing.T) {
 		{"up_groups.json", http.MethodGet, "/api/user/groups", "", false},
 		{"up_announcements.json", http.MethodGet, "/api/user/announcements", "", false},
 		{"up_totp_status.json", http.MethodGet, "/api/user/totp/status", "", false},
+		{"up_totp_verification_method.json", http.MethodGet, "/api/user/totp/verification-method", "", false},
 		{"up_totp_setup.json", http.MethodPost, "/api/user/totp/setup", "", true},
 		{"up_totp_success.json", http.MethodPost, "/api/user/totp/enable", `{"totp_code":"123456","setup_token":"tok-setup"}`, true},
 		{"up_channels.json", http.MethodGet, "/api/user/channels", "", false},

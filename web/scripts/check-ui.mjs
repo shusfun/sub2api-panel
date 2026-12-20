@@ -148,6 +148,10 @@ for (const {file, text} of sources) {
           report(file, line, `src/ui/ 禁止反向导入 ${spec}`);
         }
       }
+      if (file === "src/ui/data/remote-table.tsx" && ts.isIdentifier(node) && node.text === "loadPage") {
+        const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+        report(file, line, "RemoteTable 禁止提供 loadPage 第二分页路径，请统一返回 platform.PageResult");
+      }
       if (isUiTsx && (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))) {
         const tag = node.tagName.getText(ast);
         if (tag.endsWith(".Positioner")) {
@@ -315,6 +319,13 @@ for (const {file, text} of sources) {
       }
       if (tag === "input") {
         fail(node, "页面禁止直接使用原生 <input>，请使用 Input / PasswordInput / FilePicker / Checkbox");
+      }
+      if (tag === "RemoteTable") {
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxAttribute(prop) && prop.name.getText(ast) === "loadPage") {
+            fail(prop, "RemoteTable 禁止传入 loadPage 属性，请统一使用 platform.PageResult 分页契约");
+          }
+        }
       }
       if (tag === "Input") {
         const inputType = getAttrString(node.attributes, "type");

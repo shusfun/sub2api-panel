@@ -200,15 +200,17 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 	}
 	payers := make([]PayerView, 0, len(payersMap))
 	for pk, agg := range payersMap {
-		var sid *int64
+		var sk *string
 		if pk.siteID > 0 {
-			v := pk.siteID
-			sid = &v
+			if row, ok := scope.siteByID[pk.siteID]; ok && row.SiteKey != "" {
+				v := row.SiteKey
+				sk = &v
+			}
 		}
 		payers = append(payers, PayerView{
 			Kind:         pk.kind,
 			Name:         pk.name,
-			SiteID:       sid,
+			SiteKey:      sk,
 			KeyCount:     len(agg.keys),
 			ActualMicros: agg.actual,
 			ProfitMicros: agg.actual - agg.cost,
@@ -308,19 +310,9 @@ func (h *Handler) getSites(w http.ResponseWriter, r *http.Request, a core.Sessio
 }
 
 func (h *Handler) getSiteDetail(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := platform.PathID(r, "id")
+	row, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionSiteRead, r.PathValue("site_key"))
 	if err != nil {
 		return err
-	}
-	if !platform.Can(a.Operator, platform.ActionSiteRead, siteID) {
-		return platform.Fail(http.StatusForbidden, "not_allowed")
-	}
-	row, err := h.repo.GetSite(r.Context(), siteID)
-	if err != nil {
-		if err == ErrNotFound {
-			return platform.Fail(http.StatusNotFound, "not_found")
-		}
-		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
 	view, err := h.buildSiteDetailView(r, *row)
 	if err != nil {
@@ -422,7 +414,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			tags = []string{}
 		}
 		out = append(out, SiteSummaryView{
-			ID:                 s.ID,
+			SiteKey:            s.SiteKey,
 			Name:               s.Name,
 			Domain:             s.Domain,
 			Region:             s.Region,
@@ -474,7 +466,8 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 	accSummary := make([]SiteAccountSummaryView, 0, len(accs))
 	for _, acc := range accs {
 		accSummary = append(accSummary, SiteAccountSummaryView{
-			AccountID:          acc.AccountID,
+			SiteKey:            row.SiteKey,
+			AccountID:          formatInt64(acc.AccountID),
 			Name:               acc.Name,
 			Official:           acc.Official,
 			RateMicros:         acc.RateMicros,
@@ -482,7 +475,7 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 		})
 	}
 	return SiteDetailView{
-		ID:                 base.ID,
+		SiteKey:            base.SiteKey,
 		Name:               base.Name,
 		Domain:             base.Domain,
 		Region:             base.Region,
@@ -507,8 +500,8 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 }
 
 func (h *Handler) getCommand(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	id := strings.TrimSpace(r.PathValue("id"))
-	if len(id) < 8 || len(id) > 80 {
+	id, err := platform.PathFleetID(r, "id")
+	if err != nil || len(id) < 8 || len(id) > 80 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if h.repo == nil {
@@ -545,7 +538,7 @@ func (h *Handler) getCommand(w http.ResponseWriter, r *http.Request, a core.Sess
 	}
 	platform.WriteJSON(w, http.StatusOK, CommandStatusView{
 		ID:        cmd.CommandID,
-		SiteID:    siteRow.ID,
+		SiteKey:   siteRow.SiteKey,
 		Kind:      cmd.Kind,
 		Status:    cmd.Status,
 		Result:    result,

@@ -111,6 +111,62 @@ func PathID(r *http.Request, key string) (int64, error) {
 	return id, nil
 }
 
+// IsFleetSegmentID validates fleet URL/API identifier segments using the exact
+// pattern enforced by the frontend router (web/src/app/route.ts: fleetSegmentID).
+func IsFleetSegmentID(raw string) bool {
+	if len(raw) == 0 || len(raw) > 128 {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		isAlnum := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+		if i == 0 {
+			if !isAlnum {
+				return false
+			}
+			continue
+		}
+		if !isAlnum && c != '.' && c != '_' && c != ':' && c != '-' {
+			return false
+		}
+	}
+	return true
+}
+
+// ParseFleetID validates a fleet string identifier (site_key, object ID, or plan/command ID).
+func ParseFleetID(raw string) (string, error) {
+	if !IsFleetSegmentID(raw) {
+		return "", Fail(http.StatusBadRequest, "invalid_input")
+	}
+	return raw, nil
+}
+
+// PathFleetID validates a fleet path segment parameter.
+func PathFleetID(r *http.Request, key string) (string, error) {
+	if r == nil {
+		return "", Fail(http.StatusBadRequest, "invalid_input")
+	}
+	return ParseFleetID(r.PathValue(key))
+}
+
+// ParsePositiveIDString strictly parses a canonical positive decimal string ID
+// (non-empty, digits only, no leading zero, fits in positive int64).
+func ParsePositiveIDString(raw string) (int64, error) {
+	if !IsFleetSegmentID(raw) || raw[0] == '0' {
+		return 0, Fail(http.StatusBadRequest, "invalid_input")
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] < '0' || raw[i] > '9' {
+			return 0, Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return 0, Fail(http.StatusBadRequest, "invalid_input")
+	}
+	return id, nil
+}
+
 func RequiredID(id int64) error {
 	if id < 1 {
 		return Fail(502, "invalid_upstream")

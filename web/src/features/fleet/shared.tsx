@@ -99,6 +99,12 @@ export function scopeQueryEntries(scope: SiteScope): Record<string, string | und
   return {};
 }
 
+export function formatDiffValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
 export function buildFleetApiUrl(base: string, params: Record<string, string | number | boolean | null | undefined>): string {
   const sp = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) {

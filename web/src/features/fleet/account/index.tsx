@@ -28,7 +28,7 @@ import {
   fleetCommandDispatchSchema,
   type FleetAccountDetail,
 } from "@/schemas/fleet-supply";
-import {hasRateMismatch, healthLabel, healthToStatusValue, numericSiteId, parseDecimalToMicros, useUrlSearchParams} from "../supply/supply-helpers";
+import {hasRateMismatch, healthLabel, healthToStatusValue, parseDecimalToMicros, useUrlSearchParams} from "../supply/supply-helpers";
 import {AccountAccessTab} from "./account-access-tab";
 import {AccountDispatchTab} from "./account-dispatch-tab";
 import {AccountLedgerTab} from "./account-ledger-tab";
@@ -47,11 +47,11 @@ function parseTab(raw: string | null | undefined): AccountDetailTab {
   return "overview";
 }
 
-function matchPathIds(): {siteId: string; accountId: string} {
-  if (typeof window === "undefined") return {siteId: "", accountId: ""};
+function matchPathIds(): {siteKey: string; accountId: string} {
+  if (typeof window === "undefined") return {siteKey: "", accountId: ""};
   const m = /^\/supply\/accounts\/([^/]+)\/([^/]+)$/.exec(window.location.pathname);
-  if (!m) return {siteId: "", accountId: ""};
-  return {siteId: decodeURIComponent(m[1]), accountId: decodeURIComponent(m[2])};
+  if (!m) return {siteKey: "", accountId: ""};
+  return {siteKey: decodeURIComponent(m[1]), accountId: decodeURIComponent(m[2])};
 }
 
 function buildUpdatePatch(draft: Record<string, string | boolean>, dirtyKeys: string[]): Record<string, unknown> {
@@ -120,7 +120,8 @@ function AccountDetailBody({
   onNavigateSite: () => void;
   onRefresh: () => void;
 }) {
-  const canWrite = canOperator(session, "pool.write", numericSiteId(detail.site_id));
+  const ov = detail.overview;
+  const canWrite = canOperator(session, "pool.write");
   const [formKey, setFormKey] = useState(0);
   const tracker = useMemo(() => createDirtyTracker(), []);
   const draftRef = useRef<Record<string, string | boolean>>({});
@@ -132,9 +133,9 @@ function AccountDetailBody({
   const [deleteError, setDeleteError] = useState("");
   const [deleteBusy, setDeleteBusy] = useState(false);
 
-  const poller = useCommandPoller(detail.site_name, onRefresh);
+  const poller = useCommandPoller(ov.site_name, onRefresh);
 
-  const actionEndpoint = `/fleet/accounts/${encodeURIComponent(String(detail.site_id))}/${encodeURIComponent(String(detail.account_id))}/actions`;
+  const actionEndpoint = `/fleet/accounts/${encodeURIComponent(ov.site_key)}/${encodeURIComponent(ov.account_id)}/actions`;
 
   const resetDraft = useCallback(() => {
     draftRef.current = {};
@@ -211,7 +212,7 @@ function AccountDetailBody({
       const res = await api(actionEndpoint, fleetCommandDispatchSchema, "POST", {action: "delete", totp});
       setDeleteOpen(false);
       poller.track(res.command_id);
-      toast(`已提交删除指令，等待 ${detail.site_name} Gate 执行`);
+      toast(`已提交删除指令，等待 ${ov.site_name} Gate 执行`);
     } catch (err) {
       setDeleteError(describeError(err));
     } finally {
@@ -219,43 +220,42 @@ function AccountDetailBody({
     }
   };
 
-  const mismatch = hasRateMismatch(detail.dispatch.rate_micros, detail.dispatch.upstream_rate_micros, detail.official);
-  const officialDiff = detail.official && detail.dispatch.effective_rate_micros !== null && detail.dispatch.effective_rate_micros !== detail.dispatch.rate_micros;
-  const modelAlert = detail.models.items.some(m => m.status === "gone" || m.status === "new");
-  const ledgerAlert = !detail.official && ((detail.ledger.balance_micros !== null && detail.ledger.balance_micros < 0) || detail.ledger.reconciled === false);
+  const mismatch = detail.model_compare.mismatch;
+  const officialDiff = ov.official && detail.model_compare.effective_rate_micros !== null && detail.model_compare.effective_rate_micros !== detail.model_compare.rate_micros;
+  const ledgerAlert = !ov.official && detail.ledger.balance_micros !== null && detail.ledger.balance_micros < 0;
 
   const tabItems: TabItem<AccountDetailTab>[] = [
     {value: "overview", label: "概览"},
     {value: "access", label: "接入"},
-    {value: "models", label: "模型", badge: modelAlert ? <StatusDot tone="warn" /> : undefined},
+    {value: "models", label: "模型"},
     {value: "dispatch", label: "调度与防封", badge: mismatch || officialDiff ? <StatusDot tone="warn" /> : undefined},
     {value: "probe", label: "测活与巡检"},
     {value: "ledger", label: "账本", badge: ledgerAlert ? <StatusDot tone="warn" /> : undefined},
   ];
 
-  const statusValue = detail.status === "ok" && mismatch ? "warn" : healthToStatusValue(detail.status);
-  const statusText = detail.status === "ok" && mismatch ? "倍率不一致" : (detail.status_text || healthLabel(detail.status));
+  const statusValue = ov.status === "ok" && mismatch ? "warn" : healthToStatusValue(ov.status);
+  const statusText = ov.status === "ok" && mismatch ? "倍率不一致" : (ov.status_text || healthLabel(ov.status));
   const busy = saving || poller.polling;
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <StageHeader
-        title={detail.name}
+        title={ov.name}
         leading={
           <InlineStack density="compact">
             <Button size="xs" variant="ghost" onClick={onBack}>货源</Button>
             <span className="muted">/</span>
-            <Button size="xs" variant="ghost" onClick={onNavigateSite}>{detail.site_name}</Button>
+            <Button size="xs" variant="ghost" onClick={onNavigateSite}>{ov.site_name}</Button>
             <span className="muted">/</span>
           </InlineStack>
         }
         meta={
           <InlineStack density="compact">
-            {detail.official && <Badge variant="secondary">官号</Badge>}
+            {ov.official && <Badge variant="secondary">官号</Badge>}
             <Status value={statusValue} label={statusText} />
             <span>·</span>
-            <span>{detail.platform}</span>
-            {detail.group_name && <><span>·</span><span>{detail.group_name}</span></>}
+            <span>{ov.platform}</span>
+            {ov.group_name && <><span>·</span><span>{ov.group_name}</span></>}
           </InlineStack>
         }
         actions={
@@ -270,9 +270,9 @@ function AccountDetailBody({
                   size="sm"
                   variant="outline"
                   disabled={busy}
-                  onClick={() => void handleQuickAction(detail.schedulable ? "disable" : "enable")}
+                  onClick={() => void handleQuickAction(ov.schedulable ? "disable" : "enable")}
                 >
-                  {detail.schedulable ? "停用调度" : "启用调度"}
+                  {ov.schedulable ? "停用调度" : "启用调度"}
                 </Button>
                 <Button size="sm" variant="destructive" disabled={busy} onClick={() => setDeleteOpen(true)}>
                   删除
@@ -285,7 +285,7 @@ function AccountDetailBody({
 
       <WorkspaceStage>
         <CommandStatusBanner
-          siteName={detail.site_name}
+          siteName={ov.site_name}
           command={poller.command}
           polling={poller.polling}
           pollError={poller.pollError}
@@ -371,7 +371,7 @@ function AccountDetailBody({
       <StepUpDialog
         open={pendingPatch !== null}
         title="验证敏感变更"
-        description={`本次保存包含敏感配置，需要两步验证动态码，验证通过后将由 ${detail.site_name} 的 Gate 写入。`}
+        description={`本次保存包含敏感配置，需要两步验证动态码，验证通过后将由 ${ov.site_name} 的 Gate 写入。`}
         confirmLabel="验证并保存"
         requireTotp
         busy={saving}
@@ -389,7 +389,7 @@ function AccountDetailBody({
       <StepUpDialog
         open={deleteOpen}
         title="删除上游账号"
-        description={`删除后将由 ${detail.site_name} 的 Gate 调用官方接口移除「${detail.name}」，请按住确认。`}
+        description={`删除后将由 ${ov.site_name} 的 Gate 调用官方接口移除「${ov.name}」，请按住确认。`}
         confirmLabel="按住删除"
         requireTotp
         critical
@@ -407,31 +407,31 @@ function AccountDetailBody({
 
 export function AccountDetailPage({
   session: sessionProp,
-  siteId: siteIdProp,
+  siteKey: siteKeyProp,
   accountId: accountIdProp,
   tab: tabProp,
   onBack,
   onNavigateSite,
 }: {
   session?: SessionInfo | null;
-  siteId?: string | number;
-  accountId?: string | number;
+  siteKey?: string;
+  accountId?: string;
   tab?: AccountDetailTab;
   onBack?: () => void;
-  onNavigateSite?: (siteId: string | number) => void;
+  onNavigateSite?: (siteKey: string) => void;
 } = {}) {
   const urlParams = useUrlSearchParams();
   const pathIds = matchPathIds();
-  const siteId = siteIdProp !== undefined ? String(siteIdProp) : pathIds.siteId;
-  const accountId = accountIdProp !== undefined ? String(accountIdProp) : pathIds.accountId;
+  const siteKey = siteKeyProp ?? pathIds.siteKey;
+  const accountId = accountIdProp ?? pathIds.accountId;
   const activeTab = parseTab(tabProp ?? urlParams.get("tab"));
   const [revision, setRevision] = useState(0);
 
   const sessionState = useResource(() => api("/session", sessionSchema), "fleet-session", sessionProp === undefined);
   const session = sessionProp ?? sessionState?.value ?? null;
 
-  const ready = Boolean(siteId && accountId);
-  const detailPath = `/fleet/accounts/${encodeURIComponent(siteId)}/${encodeURIComponent(accountId)}`;
+  const ready = Boolean(siteKey && accountId);
+  const detailPath = `/fleet/accounts/${encodeURIComponent(siteKey)}/${encodeURIComponent(accountId)}`;
   const detailState = useResource(
     () => api(detailPath, fleetAccountDetailSchema),
     detailPath,
@@ -440,7 +440,7 @@ export function AccountDetailPage({
   );
 
   const handleTabChange = (next: AccountDetailTab) => {
-    navigatePath(withQuery(`/supply/accounts/${encodeURIComponent(siteId)}/${encodeURIComponent(accountId)}`, {tab: next}), true);
+    navigatePath(withQuery(`/supply/accounts/${encodeURIComponent(siteKey)}/${encodeURIComponent(accountId)}`, {tab: next}), true);
   };
 
   if (!ready) {
@@ -458,13 +458,13 @@ export function AccountDetailPage({
     >
       {data => (
         <AccountDetailBody
-          key={`${data.site_id}:${data.account_id}`}
+          key={`${data.overview.site_key}:${data.overview.account_id}`}
           detail={data}
           activeTab={activeTab}
           session={session}
           onChangeTab={handleTabChange}
           onBack={() => (onBack ? onBack() : navigatePath("/supply?view=accounts"))}
-          onNavigateSite={() => (onNavigateSite ? onNavigateSite(data.site_id) : navigatePath(withQuery("/supply", {site: String(data.site_id), view: "accounts"})))}
+          onNavigateSite={() => (onNavigateSite ? onNavigateSite(data.overview.site_key) : navigatePath(withQuery("/supply", {site: data.overview.site_key, view: "accounts"})))}
           onRefresh={() => setRevision(v => v + 1)}
         />
       )}

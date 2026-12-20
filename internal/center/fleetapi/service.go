@@ -59,16 +59,16 @@ func RegisterRoutes(mux *http.ServeMux, cfg Config) *Handler {
 	h.mount(mux, "GET /api/fleet/todos", h.getTodos)
 	h.mount(mux, "GET /api/fleet/sites", h.getSites)
 	h.mount(mux, "POST /api/fleet/sites/pairing", h.createPairing)
-	h.mount(mux, "GET /api/fleet/sites/{id}", h.getSiteDetail)
-	h.mount(mux, "PATCH /api/fleet/sites/{id}", h.patchSite)
+	h.mount(mux, "GET /api/fleet/sites/{site_key}", h.getSiteDetail)
+	h.mount(mux, "PATCH /api/fleet/sites/{site_key}", h.patchSite)
 	h.mount(mux, "GET /api/fleet/suppliers", h.getSuppliers)
 	h.mount(mux, "GET /api/fleet/accounts", h.getAccounts)
-	h.mount(mux, "GET /api/fleet/accounts/{site_id}/{account_id}", h.getAccountDetail)
-	h.mount(mux, "POST /api/fleet/accounts/{site_id}/{account_id}/actions", h.postAccountAction)
+	h.mount(mux, "GET /api/fleet/accounts/{site_key}/{account_id}", h.getAccountDetail)
+	h.mount(mux, "POST /api/fleet/accounts/{site_key}/{account_id}/actions", h.postAccountAction)
 	h.mount(mux, "GET /api/fleet/groups", h.getGroups)
 	h.mount(mux, "GET /api/fleet/users", h.getUsers)
 	h.mount(mux, "POST /api/fleet/users/actions", h.postUserActions)
-	h.mount(mux, "PUT /api/fleet/keys/{site_id}/{key_id}/purpose", h.putKeyPurpose)
+	h.mount(mux, "PUT /api/fleet/keys/{site_key}/{key_id}/purpose", h.putKeyPurpose)
 	h.mount(mux, "GET /api/fleet/commands/{id}", h.getCommand)
 	return h
 }
@@ -171,11 +171,43 @@ type siteScope struct {
 	allSites bool
 }
 
+// resolveSiteByKey validates site_key syntax (400), looks up the site record (404),
+// and checks operator permission for action (403).
+func (h *Handler) resolveSiteByKey(ctx context.Context, op platform.OperatorPrincipal, action, rawSiteKey string) (*SiteRow, error) {
+	siteKey, err := platform.ParseFleetID(rawSiteKey)
+	if err != nil {
+		return nil, err
+	}
+	if h.repo == nil {
+		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	row, err := h.repo.GetSiteByKey(ctx, siteKey)
+	if err != nil {
+		if err == ErrNotFound {
+			return nil, platform.Fail(http.StatusNotFound, "not_found")
+		}
+		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	if !platform.Can(op, action, row.ID) {
+		return nil, platform.Fail(http.StatusForbidden, "not_allowed")
+	}
+	return row, nil
+}
+
 // resolveScope enforces operator site permissions for action and applies optional
-// site=<id> or tag=<name> filters. Requesting an unauthorized site returns 403.
+// site=<site_key> or tag=<name> filters. Invalid site returns 400, unknown 404, unauthorized 403.
 func (h *Handler) resolveScope(r *http.Request, op platform.OperatorPrincipal, action string) (siteScope, error) {
 	if h.repo == nil {
 		return siteScope{}, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	q := r.URL.Query()
+	var filterSiteID int64
+	if q.Has("site") {
+		row, err := h.resolveSiteByKey(r.Context(), op, action, q.Get("site"))
+		if err != nil {
+			return siteScope{}, err
+		}
+		filterSiteID = row.ID
 	}
 	allSites, allowedIDs := platform.AllowedSiteIDs(op, action)
 	if !allSites && len(allowedIDs) == 0 {
@@ -185,19 +217,7 @@ func (h *Handler) resolveScope(r *http.Request, op platform.OperatorPrincipal, a
 	for _, id := range allowedIDs {
 		allowedSet[id] = true
 	}
-
-	var filterSiteID int64
-	if rawSite := strings.TrimSpace(r.URL.Query().Get("site")); rawSite != "" {
-		parsed, err := strconv.ParseInt(rawSite, 10, 64)
-		if err != nil || parsed <= 0 {
-			return siteScope{}, platform.Fail(http.StatusBadRequest, "invalid_input")
-		}
-		if !platform.Can(op, action, parsed) {
-			return siteScope{}, platform.Fail(http.StatusForbidden, "not_allowed")
-		}
-		filterSiteID = parsed
-	}
-	filterTag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	filterTag := strings.TrimSpace(q.Get("tag"))
 	if len(filterTag) > 64 {
 		return siteScope{}, platform.Fail(http.StatusBadRequest, "invalid_input")
 	}

@@ -61,15 +61,16 @@ func (h *Handler) createPairing(w http.ResponseWriter, r *http.Request, a core.S
 }
 
 func (h *Handler) patchSite(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := platform.PathID(r, "id")
+	siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionSiteWrite, r.PathValue("site_key"))
 	if err != nil {
+		if prob, ok := err.(*platform.Problem); ok && prob.Status == http.StatusForbidden {
+			target := core.AuditTarget{Action: platform.ActionSiteWrite, TargetType: "site", TargetKey: r.PathValue("site_key")}
+			h.audit(r, a.Operator, target, err)
+		}
 		return err
 	}
-	target := core.AuditTarget{Action: platform.ActionSiteWrite, SiteID: siteID, TargetType: "site", TargetKey: formatInt64(siteID)}
-	if err := platform.CheckAccess(a.Operator, platform.ActionSiteWrite, siteID); err != nil {
-		h.audit(r, a.Operator, target, err)
-		return err
-	}
+	siteID := siteRow.ID
+	target := core.AuditTarget{Action: platform.ActionSiteWrite, SiteID: siteID, TargetType: "site", TargetKey: siteRow.SiteKey}
 	input, err := platform.DecodeBody[struct {
 		Name   *string   `json:"name,omitempty"`
 		Region *string   `json:"region,omitempty"`
@@ -147,23 +148,24 @@ func (h *Handler) patchSite(w http.ResponseWriter, r *http.Request, a core.Sessi
 }
 
 func (h *Handler) postAccountAction(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := platform.PathID(r, "site_id")
+	siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionPoolWrite, r.PathValue("site_key"))
+	if err != nil {
+		if prob, ok := err.(*platform.Problem); ok && prob.Status == http.StatusForbidden {
+			target := core.AuditTarget{Action: platform.ActionPoolWrite, TargetType: "site_account", TargetKey: r.PathValue("site_key") + "/" + r.PathValue("account_id")}
+			h.audit(r, a.Operator, target, err)
+		}
+		return err
+	}
+	accountID, err := platform.ParsePositiveIDString(r.PathValue("account_id"))
 	if err != nil {
 		return err
 	}
-	accountID, err := platform.PathID(r, "account_id")
-	if err != nil {
-		return err
-	}
+	siteID := siteRow.ID
 	target := core.AuditTarget{
 		Action:     platform.ActionPoolWrite,
 		SiteID:     siteID,
 		TargetType: "site_account",
-		TargetKey:  fmt.Sprintf("%d/%d", siteID, accountID),
-	}
-	if err := platform.CheckAccess(a.Operator, platform.ActionPoolWrite, siteID); err != nil {
-		h.audit(r, a.Operator, target, err)
-		return err
+		TargetKey:  fmt.Sprintf("%s/%s", siteRow.SiteKey, formatInt64(accountID)),
 	}
 	input, err := platform.DecodeBody[struct {
 		Action string          `json:"action"`
@@ -237,8 +239,8 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 	target := core.AuditTarget{Action: "user.action", TargetType: "site_user"}
 	input, err := platform.DecodeBody[struct {
 		Targets []struct {
-			SiteID int64 `json:"site_id"`
-			UserID int64 `json:"user_id"`
+			SiteKey string `json:"site_key"`
+			UserID  string `json:"user_id"`
 		} `json:"targets"`
 		Action string          `json:"action"`
 		Params json.RawMessage `json:"params,omitempty"`
@@ -262,21 +264,28 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 		return err
 	}
 	target.Action = "user." + action
-	for _, tgt := range input.Targets {
-		if tgt.SiteID <= 0 || tgt.UserID <= 0 {
-			err := platform.Fail(http.StatusBadRequest, "invalid_input")
-			h.audit(r, a.Operator, target, err)
-			return err
-		}
-		if err := platform.CheckAccess(a.Operator, platform.ActionUserWrite, tgt.SiteID); err != nil {
-			target.SiteID = tgt.SiteID
-			h.audit(r, a.Operator, target, err)
-			return err
-		}
+	type resolvedTarget struct {
+		siteRow *SiteRow
+		userID  int64
+		userStr string
 	}
-	if len(input.Targets) == 1 {
-		target.SiteID = input.Targets[0].SiteID
-		target.TargetKey = fmt.Sprintf("%d/%d", input.Targets[0].SiteID, input.Targets[0].UserID)
+	resolvedTargets := make([]resolvedTarget, 0, len(input.Targets))
+	for _, tgt := range input.Targets {
+		uid, err := platform.ParsePositiveIDString(tgt.UserID)
+		if err != nil {
+			h.audit(r, a.Operator, target, err)
+			return err
+		}
+		siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionUserWrite, tgt.SiteKey)
+		if err != nil {
+			h.audit(r, a.Operator, target, err)
+			return err
+		}
+		resolvedTargets = append(resolvedTargets, resolvedTarget{siteRow: siteRow, userID: uid, userStr: formatInt64(uid)})
+	}
+	if len(resolvedTargets) == 1 {
+		target.SiteID = resolvedTargets[0].siteRow.ID
+		target.TargetKey = fmt.Sprintf("%s/%s", resolvedTargets[0].siteRow.SiteKey, resolvedTargets[0].userStr)
 	}
 	if err := h.requireTOTP(r, a.Operator, input.TOTP); err != nil {
 		h.audit(r, a.Operator, target, err)
@@ -295,22 +304,22 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 
 	// Resolve active Gate devices before enqueueing so unauthorized/missing sites fail fast.
 	siteDevices := make(map[int64]GateDeviceRow)
-	for _, tgt := range input.Targets {
-		if _, ok := siteDevices[tgt.SiteID]; ok {
+	for _, tgt := range resolvedTargets {
+		if _, ok := siteDevices[tgt.siteRow.ID]; ok {
 			continue
 		}
-		dev, err := h.activeDeviceForSite(r, tgt.SiteID)
+		dev, err := h.activeDeviceForSite(r, tgt.siteRow.ID)
 		if err != nil {
-			target.SiteID = tgt.SiteID
+			target.SiteID = tgt.siteRow.ID
 			h.audit(r, a.Operator, target, err)
 			return err
 		}
-		siteDevices[tgt.SiteID] = *dev
+		siteDevices[tgt.siteRow.ID] = *dev
 	}
 
 	jobID := randomID("job")
-	for idx, tgt := range input.Targets {
-		dev := siteDevices[tgt.SiteID]
+	for idx, tgt := range resolvedTargets {
+		dev := siteDevices[tgt.siteRow.ID]
 		payload := struct {
 			JobID  string          `json:"job_id"`
 			UserID int64           `json:"user_id"`
@@ -318,7 +327,7 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 			Params json.RawMessage `json:"params,omitempty"`
 		}{
 			JobID:  jobID,
-			UserID: tgt.UserID,
+			UserID: tgt.userID,
 			Action: action,
 			Params: input.Params,
 		}
@@ -335,23 +344,25 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 }
 
 func (h *Handler) putKeyPurpose(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := platform.PathID(r, "site_id")
+	siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionPoolWrite, r.PathValue("site_key"))
+	if err != nil {
+		if prob, ok := err.(*platform.Problem); ok && prob.Status == http.StatusForbidden {
+			target := core.AuditTarget{Action: "key.purpose", TargetType: "api_key", TargetKey: r.PathValue("site_key") + "/" + r.PathValue("key_id")}
+			h.audit(r, a.Operator, target, err)
+		}
+		return err
+	}
+	keyID, err := platform.ParsePositiveIDString(r.PathValue("key_id"))
 	if err != nil {
 		return err
 	}
-	keyID, err := platform.PathID(r, "key_id")
-	if err != nil {
-		return err
-	}
+	siteID := siteRow.ID
+	keyIDStr := formatInt64(keyID)
 	target := core.AuditTarget{
 		Action:     "key.purpose",
 		SiteID:     siteID,
 		TargetType: "api_key",
-		TargetKey:  fmt.Sprintf("%d/%d", siteID, keyID),
-	}
-	if err := platform.CheckAccess(a.Operator, platform.ActionPoolWrite, siteID); err != nil {
-		h.audit(r, a.Operator, target, err)
-		return err
+		TargetKey:  fmt.Sprintf("%s/%s", siteRow.SiteKey, keyIDStr),
 	}
 	input, err := platform.DecodeBody[struct {
 		Purpose        string `json:"purpose"`
@@ -396,8 +407,8 @@ func (h *Handler) putKeyPurpose(w http.ResponseWriter, r *http.Request, a core.S
 	}
 	h.audit(r, a.Operator, target, nil)
 	platform.WriteJSON(w, http.StatusOK, KeyPurposeView{
-		SiteID:         siteID,
-		KeyID:          keyID,
+		SiteKey:        siteRow.SiteKey,
+		KeyID:          keyIDStr,
 		Purpose:        purpose,
 		DownstreamName: downstream,
 	})

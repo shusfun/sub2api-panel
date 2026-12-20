@@ -1,6 +1,5 @@
 import {z} from "zod";
-
-const idStr = z.union([z.string(), z.number()]).transform(String);
+import {siteKeySchema} from "./fleet-id";
 
 export const fleetPeriodSchema = z.enum(["today", "7d", "30d", "month"]);
 export type FleetPeriod = z.infer<typeof fleetPeriodSchema>;
@@ -9,28 +8,28 @@ export const fleetRevenueBreakdownSchema = z.object({
   users_micros: z.number().int(),
   downstream_micros: z.number().int(),
   self_micros: z.number().int(),
-});
+}).strict();
 
 export const fleetSitesCounterSchema = z.object({
   total: z.number().int().nonnegative(),
   gate_online: z.number().int().nonnegative(),
   attention: z.number().int().nonnegative(),
-});
+}).strict();
 
 export const fleetTrendPointSchema = z.object({
   date: z.string(),
   revenue_micros: z.number().int(),
   cost_micros: z.number().int(),
-});
+}).strict();
 
 export const fleetPayerSchema = z.object({
   kind: z.enum(["user", "downstream"]),
   name: z.string(),
-  site_id: idStr.nullable(),
+  site_key: siteKeySchema.nullable(),
   key_count: z.number().int().nonnegative(),
   actual_micros: z.number().int(),
   profit_micros: z.number().int(),
-});
+}).strict();
 
 export const fleetOverviewSchema = z.object({
   period: fleetPeriodSchema,
@@ -47,20 +46,20 @@ export const fleetOverviewSchema = z.object({
   sites: fleetSitesCounterSchema,
   trend: z.array(fleetTrendPointSchema),
   payers: z.array(fleetPayerSchema),
-});
+}).strict();
 
 export type FleetOverview = z.infer<typeof fleetOverviewSchema>;
 
 export const fleetTodoSiteRefSchema = z.object({
-  id: idStr,
+  site_key: siteKeySchema,
   name: z.string(),
-});
+}).strict();
 
 export const fleetTodoActionSchema = z.object({
   label: z.string(),
   page: z.string(),
-  params: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional().default({}),
-});
+  params: z.record(z.string(), z.string()),
+}).strict();
 
 export const fleetTodoItemSchema = z.object({
   id: z.string(),
@@ -69,11 +68,11 @@ export const fleetTodoItemSchema = z.object({
   detail: z.string(),
   sites: z.array(fleetTodoSiteRefSchema),
   action: fleetTodoActionSchema,
-});
+}).strict();
 
 export const fleetTodosResponseSchema = z.object({
   items: z.array(fleetTodoItemSchema),
-});
+}).strict();
 
 export type FleetTodoItem = z.infer<typeof fleetTodoItemSchema>;
 export type FleetTodosResponse = z.infer<typeof fleetTodosResponseSchema>;

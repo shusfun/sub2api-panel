@@ -29,7 +29,7 @@ import {AccountsView, accountRowKey, type AccountBatchOperation} from "./account
 import {GroupsView} from "./groups-view";
 import {SuppliersView} from "./suppliers-view";
 import {SupplyBatchDialog} from "./supply-batch-dialog";
-import {buildScopeParams, hasRateMismatch, numericSiteId, useUrlSearchParams} from "./supply-helpers";
+import {buildScopeParams, hasRateMismatch, useUrlSearchParams} from "./supply-helpers";
 
 export type SupplyViewKey = "supplier" | "accounts" | "groups";
 
@@ -135,7 +135,7 @@ export function SupplyPage({
       onNavigateAccount(account);
       return;
     }
-    navigatePath(`/supply/accounts/${encodeURIComponent(String(account.site_id))}/${encodeURIComponent(String(account.account_id))}`);
+    navigatePath(`/supply/accounts/${encodeURIComponent(account.site_key)}/${encodeURIComponent(account.account_id)}`);
   };
 
   const handleToggleSchedulable = async (account: FleetAccount, next: boolean) => {
@@ -143,7 +143,7 @@ export function SupplyPage({
     setTogglingKey(key);
     try {
       await api(
-        `/fleet/accounts/${encodeURIComponent(String(account.site_id))}/${encodeURIComponent(String(account.account_id))}/actions`,
+        `/fleet/accounts/${encodeURIComponent(account.site_key)}/${encodeURIComponent(account.account_id)}/actions`,
         fleetCommandDispatchSchema,
         "POST",
         {action: next ? "enable" : "disable"},
@@ -157,7 +157,7 @@ export function SupplyPage({
     }
   };
 
-  const canBatchGlobal = canOperator(session, "batch.execute", singleSite ? numericSiteId(site) : 0);
+  const canBatchGlobal = canOperator(session, "batch.execute");
 
   const handleSyncSupplierRate = (supplier: FleetSupplier) => {
     const matched = (accounts?.value?.items ?? []).filter(

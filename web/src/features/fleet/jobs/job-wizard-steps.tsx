@@ -5,7 +5,7 @@ import {
   Badge, Button, ChoiceCards, DataTable, EmptyState, Feedback,
   Segmented, StatusDot, type Column,
 } from "@/ui";
-import {formatDurationMs, siteHealthMeta} from "../shared";
+import {formatDiffValue, formatDurationMs, siteHealthMeta} from "../shared";
 import {JOB_ITEM_STATUS_META, JOB_OPERATIONS} from "./job-constants";
 
 type SiteSelectionFilter = "suggested" | "all" | "attention";
@@ -125,7 +125,7 @@ export function SitesStep({
           label="选择目标站点"
           columns={columns}
           rows={visibleSites}
-          rowID={row => row.id}
+          rowID={row => row.site_key}
           stale={loading}
           selection={{selected: selectedIds, onChange: onChangeSelected}}
           empty={<EmptyState title="当前筛选没有站点" description="请切换为「全部站点」查看所有已纳管站点。" />}
@@ -162,7 +162,7 @@ export function PreviewStep({
       ) : (
         <div className="fleet-diff-grid">
           {plan.items.map(item => (
-            <div key={item.site_id} className="fleet-card fleet-card-pad">
+            <div key={item.site_key} className="fleet-card fleet-card-pad">
               <div className="fleet-sec-head">
                 <strong>{item.site_name}</strong>
                 <span className="fleet-spacer" />
@@ -181,8 +181,8 @@ export function PreviewStep({
                   {item.changes.map((chg, idx) => (
                     <div key={`${chg.field}-${idx}`} className="fleet-diff-entry">
                       <div className="fleet-diff-field">{chg.field}</div>
-                      <div className="fleet-diff-del">- {chg.from}</div>
-                      <div className="fleet-diff-add">+ {chg.to}</div>
+                      <div className="fleet-diff-del">- {formatDiffValue(chg.from)}</div>
+                      <div className="fleet-diff-add">+ {formatDiffValue(chg.to)}</div>
                     </div>
                   ))}
                 </div>
@@ -260,8 +260,8 @@ export function ExecuteStep({
           <Button
             size="sm"
             variant="outline"
-            busy={retryingSiteId === row.site_id}
-            onClick={() => onRetry(row.site_id)}
+            busy={retryingSiteId === row.site_key}
+            onClick={() => onRetry(row.site_key)}
           >
             重试
           </Button>
@@ -277,7 +277,7 @@ export function ExecuteStep({
           label="批量任务执行明细"
           columns={columns}
           rows={detail?.items ?? []}
-          rowID={row => row.site_id}
+          rowID={row => row.site_key}
           stale={loading}
           empty={<EmptyState title={loading ? "正在读取任务执行状态…" : "暂无执行明细"} />}
         />

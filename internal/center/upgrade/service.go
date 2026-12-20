@@ -123,15 +123,15 @@ func NewService(opts Options) (*Service, error) {
 
 // PlanRequest defines POST /api/fleet/upgrades/plan.
 type PlanRequest struct {
-	Version string    `json:"version"`
-	Waves   [][]int64 `json:"waves"`
+	Version string     `json:"version"`
+	Waves   [][]string `json:"waves"`
 }
 
 // WaveSiteView is returned in GET /api/fleet/upgrades/{id}.
 type WaveSiteView struct {
-	ID     int64  `json:"id"`
-	Name   string `json:"name"`
-	Status string `json:"status"`
+	SiteKey string `json:"site_key"`
+	Name    string `json:"name"`
+	Status  string `json:"status"`
 }
 
 // WaveView is returned in GET /api/fleet/upgrades/{id}.
@@ -176,21 +176,22 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 	if len(req.Waves[0]) != 1 {
 		return "", platform.FailField("waves", "首批灰度必须且只能包含 1 个站点")
 	}
-	seen := map[int64]struct{}{}
-	allIDs := make([]int64, 0)
+	seen := map[string]struct{}{}
+	allKeys := make([]string, 0)
 	for i, w := range req.Waves {
 		if len(w) == 0 {
 			return "", platform.FailField("waves", fmt.Sprintf("第 %d 批不能为空", i+1))
 		}
-		for _, sid := range w {
-			if sid <= 0 {
-				return "", platform.FailField("waves", "存在无效站点 ID")
+		for _, rawKey := range w {
+			sk, err := platform.ParseFleetID(rawKey)
+			if err != nil {
+				return "", platform.FailField("waves", "存在无效站点 site_key")
 			}
-			if _, dup := seen[sid]; dup {
+			if _, dup := seen[sk]; dup {
 				return "", platform.FailField("waves", "同一站点不能出现在多个批次中")
 			}
-			seen[sid] = struct{}{}
-			allIDs = append(allIDs, sid)
+			seen[sk] = struct{}{}
+			allKeys = append(allKeys, sk)
 		}
 	}
 	if s.releases == nil {
@@ -206,20 +207,20 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 	}
 
 	now := s.nowFn()
-	snaps, err := s.store.ListSitesByIDs(ctx, allIDs, now.Add(-s.onlineAfter).Unix())
+	snaps, err := s.store.ListSitesByKeys(ctx, allKeys, now.Add(-s.onlineAfter).Unix())
 	if err != nil {
 		return "", err
 	}
-	byID := make(map[int64]SiteSnapshot, len(snaps))
+	byKey := make(map[string]SiteSnapshot, len(snaps))
 	for _, sn := range snaps {
-		byID[sn.SiteID] = sn
+		byKey[sn.SiteKey] = sn
 	}
 	planID := "upg_" + randomHex(8)
 	waves := make([]WaveRecord, 0, len(req.Waves))
 	for i, w := range req.Waves {
 		sites := make([]WaveSiteState, 0, len(w))
-		for _, sid := range w {
-			sn, exists := byID[sid]
+		for _, sk := range w {
+			sn, exists := byKey[sk]
 			if !exists {
 				return "", platform.Fail(404, "not_found")
 			}
@@ -228,7 +229,7 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 				SiteKey:           sn.SiteKey,
 				SiteName:          sn.SiteName,
 				DeviceID:          sn.DeviceID,
-				OpID:              fmt.Sprintf("%s-w%d-s%d", planID, i, sid),
+				OpID:              fmt.Sprintf("%s-w%d-s%d", planID, i, sn.SiteID),
 				Status:            "pending",
 				BaselineErrorPPM:  sn.GatewayErrorRatePPM,
 				BaselineLatencyMS: sn.GatewayLatencyMS,
@@ -340,7 +341,7 @@ func (s *Service) GetPlan(ctx context.Context, op platform.OperatorPrincipal, pl
 	for _, w := range waves {
 		sv := make([]WaveSiteView, 0, len(w.Sites))
 		for _, st := range w.Sites {
-			sv = append(sv, WaveSiteView{ID: st.SiteID, Name: st.SiteName, Status: st.Status})
+			sv = append(sv, WaveSiteView{SiteKey: st.SiteKey, Name: st.SiteName, Status: st.Status})
 		}
 		waveViews = append(waveViews, WaveView{Index: w.WaveIndex, Sites: sv, Health: w.Health})
 	}

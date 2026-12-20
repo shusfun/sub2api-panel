@@ -5,7 +5,7 @@ import type {FleetGroup} from "@/schemas/fleet-supply";
 import {healthLabel, healthToStatusValue} from "./supply-helpers";
 
 function groupRowKey(row: FleetGroup): string {
-  return `${row.site_id}:${row.group_id}`;
+  return `${row.site_key}:${row.group_id}`;
 }
 
 function groupLoadPct(row: FleetGroup): number | null {

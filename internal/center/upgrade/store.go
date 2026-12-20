@@ -101,6 +101,7 @@ type Store interface {
 	UpdateWave(ctx context.Context, wave WaveRecord) error
 
 	ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteSnapshot, error)
+	ListSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteSnapshot, error)
 	ListAllSiteVersions(ctx context.Context) ([]string, error)
 }
 
@@ -287,15 +288,18 @@ func (s *entStore) UpdateWave(ctx context.Context, wave WaveRecord) error {
 	return nil
 }
 
-func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
-	ids := make([]int, 0, len(siteIDs))
-	for _, id := range siteIDs {
-		ids = append(ids, int(id))
+func (s *entStore) ListSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
+	if len(siteKeys) == 0 {
+		return nil, nil
 	}
-	rows, err := s.db.Site.Query().Where(site.IDIn(ids...)).All(ctx)
+	rows, err := s.db.Site.Query().Where(site.SiteKeyIn(siteKeys...)).All(ctx)
 	if err != nil {
 		return nil, err
 	}
+	return s.hydrateSiteSnapshots(ctx, rows, onlineCutoffUnix)
+}
+
+func (s *entStore) hydrateSiteSnapshots(ctx context.Context, rows []*ent.Site, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
 	keys := make([]string, 0, len(rows))
 	for _, r := range rows {
 		keys = append(keys, r.SiteKey)
@@ -332,6 +336,21 @@ func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCu
 		out = append(out, sn)
 	}
 	return out, nil
+}
+
+func (s *entStore) ListSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteSnapshot, error) {
+	if len(siteIDs) == 0 {
+		return nil, nil
+	}
+	ids := make([]int, 0, len(siteIDs))
+	for _, id := range siteIDs {
+		ids = append(ids, int(id))
+	}
+	rows, err := s.db.Site.Query().Where(site.IDIn(ids...)).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.hydrateSiteSnapshots(ctx, rows, onlineCutoffUnix)
 }
 
 func (s *entStore) ListAllSiteVersions(ctx context.Context) ([]string, error) {

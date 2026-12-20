@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"sub2api-panel/internal/fleetproto"
+	"sub2api-panel/internal/platform"
 )
 
 // Supported batch job operations.
@@ -164,7 +165,7 @@ func (s *Service) buildCommand(ctx context.Context, job JobRecord, item JobItemR
 	}
 	switch job.Operation {
 	case OpApplyTemplate:
-		tplID, ok := int64Param(params, "template_id")
+		tplID, ok := templateIDParam(params, "template_id")
 		if !ok || tplID <= 0 {
 			return "", nil, errInvalidParam("template_id", "缺少有效 template_id")
 		}
@@ -224,24 +225,14 @@ func strParam(m map[string]any, key string) string {
 	return ""
 }
 
-func int64Param(m map[string]any, key string) (int64, bool) {
-	if m == nil {
+func templateIDParam(m map[string]any, key string) (int64, bool) {
+	raw := strParam(m, key)
+	if raw == "" {
 		return 0, false
 	}
-	switch v := m[key].(type) {
-	case int64:
-		return v, true
-	case int:
-		return int64(v), true
-	case float64:
-		if v < 0 || v != float64(int64(v)) {
-			return 0, false
-		}
-		return int64(v), true
-	case json.Number:
-		n, err := v.Int64()
-		return n, err == nil
-	default:
+	id, err := platform.ParsePositiveIDString(raw)
+	if err != nil {
 		return 0, false
 	}
+	return id, true
 }

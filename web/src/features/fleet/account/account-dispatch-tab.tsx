@@ -1,11 +1,9 @@
 import {useRef, useState, type MutableRefObject} from "react";
-import {Badge, Button, FormGrid, FormSection, Input, InsetGroup, InsetRow, Select, Switch, type DirtyTracker} from "@/ui";
-import {formatMicros, formatRateMicros} from "@/lib/money";
+import {Badge, Button, FormGrid, FormSection, Input, InsetGroup, InsetRow, Switch, type DirtyTracker} from "@/ui";
+import {formatRateMicros} from "@/lib/money";
 import type {FleetAccountDetail} from "@/schemas/fleet-supply";
-import {hasRateMismatch, microsToEditableString} from "../supply/supply-helpers";
+import {microsToEditableString} from "../supply/supply-helpers";
 import {DirtyField} from "./command-status";
-
-const DEFAULT_RULES = ["标准站 v4", "严格（全部透传）", "宽松（只透传 4xx）"];
 
 export function AccountDispatchTab({
   detail,
@@ -21,28 +19,25 @@ export function AccountDispatchTab({
   busy: boolean;
 }) {
   const dp = detail.dispatch;
+  const mc = detail.model_compare;
   const ov = detail.overview;
   const rateInputRef = useRef<HTMLInputElement>(null);
 
-  const origRate = microsToEditableString(dp.rate_micros);
-  const origSync = Boolean(dp.rate_sync_enabled);
-  const origConc = dp.concurrency_limit === null ? "" : String(dp.concurrency_limit);
-  const origRpm = dp.rpm_limit === null ? "" : String(dp.rpm_limit);
-  const origCool = dp.cooldown_429_sec === null ? "" : String(dp.cooldown_429_sec);
-  const origRule = dp.error_passthrough_rule ?? DEFAULT_RULES[0];
-  const origWindowQuota = microsToEditableString(dp.window_5h_quota_micros, 2);
+  const origRate = microsToEditableString(mc.rate_micros);
+  const origSync = Boolean(mc.rate_sync_enabled);
+  const origConc = String(dp.concurrency);
 
   const [autoSync, setAutoSync] = useState(() =>
     typeof draftRef.current.rate_sync_enabled === "boolean" ? draftRef.current.rate_sync_enabled : origSync,
   );
 
-  const mismatch = hasRateMismatch(dp.rate_micros, dp.upstream_rate_micros, detail.official);
-  const officialDiff = detail.official && dp.effective_rate_micros !== null && dp.effective_rate_micros !== dp.rate_micros;
-  const syncSupported = dp.rate_sync_supported ?? (dp.upstream_rate_micros !== null);
+  const mismatch = mc.mismatch;
+  const officialDiff = ov.official && mc.effective_rate_micros !== null && mc.effective_rate_micros !== mc.rate_micros;
+  const syncSupported = mc.upstream_rate_micros !== null;
   const suggestedRateMicros = mismatch
-    ? dp.upstream_rate_micros
+    ? mc.upstream_rate_micros
     : officialDiff
-      ? dp.effective_rate_micros
+      ? mc.effective_rate_micros
       : null;
 
   const setField = (key: string, nextVal: string, origVal: string) => {
@@ -59,14 +54,12 @@ export function AccountDispatchTab({
   };
 
   const rateHint = mismatch
-    ? `上游实际 ${formatRateMicros(dp.upstream_rate_micros)}，当前成本偏差需修正`
-    : detail.official && dp.effective_rate_micros !== null
-      ? `按月费 ${formatMicros(ov.monthly_fee_micros)} ÷ 本月标准价 ${formatMicros(ov.monthly_std_micros)}，实际有效 ${formatRateMicros(dp.effective_rate_micros)}`
-      : dp.upstream_rate_micros !== null
+    ? `上游实际 ${formatRateMicros(mc.upstream_rate_micros)}，当前成本偏差需修正`
+    : ov.official && mc.effective_rate_micros !== null
+      ? `官号实际有效倍率 ${formatRateMicros(mc.effective_rate_micros)}`
+      : mc.upstream_rate_micros !== null
         ? "与上游探测值一致"
         : "上游不是 Sub2API，请按实际价格填写";
-
-  const ruleOptions = dp.error_passthrough_options.length ? dp.error_passthrough_options : DEFAULT_RULES;
 
   return (
     <div className="stack">
@@ -122,37 +115,21 @@ export function AccountDispatchTab({
         </FormGrid>
       </FormSection>
 
-      <FormSection title="分组与优先级" description="数字越小越优先；同优先级按权重轮询。">
+      <FormSection title="所属分组" description="数字越小越优先；同优先级按权重轮询。">
         {dp.groups.length === 0 ? (
           <Badge variant="soft" tone="warn">当前未绑定任何分组</Badge>
         ) : (
-          <InsetGroup title="所属分组">
-            {dp.groups.map(grp => {
-              const prioKey = `group_priority:${grp.group_id}`;
-              const origPrio = String(grp.priority);
-              return (
-                <InsetRow key={String(grp.group_id)} label={grp.name} hint="数字越小越优先">
-                  <div className="row-field">
-                    <Input
-                      name={prioKey}
-                      type="number"
-                      min={0}
-                      max={999}
-                      prefix="P"
-                      defaultValue={origPrio}
-                      disabled={!canWrite || busy}
-                      aria-label={`${grp.name} 优先级`}
-                      onChange={e => setField(prioKey, e.currentTarget.value, origPrio)}
-                    />
-                  </div>
-                </InsetRow>
-              );
-            })}
+          <InsetGroup title="已绑定分组">
+            {dp.groups.map(groupName => (
+              <InsetRow key={groupName} label={groupName}>
+                <Badge variant="tag" className="weir-digits">P{dp.priority}</Badge>
+              </InsetRow>
+            ))}
           </InsetGroup>
         )}
       </FormSection>
 
-      <FormSection title="限流与防封" description="控制打到这个上游的压力。">
+      <FormSection title="调度参数" description="控制打到这个上游的压力。">
         <FormGrid cols={2}>
           <DirtyField tracker={tracker} fieldKey="concurrency_limit" label="并发上限">
             <Input
@@ -161,69 +138,18 @@ export function AccountDispatchTab({
               min={0}
               suffix="个"
               defaultValue={origConc}
-              placeholder="未知"
               disabled={!canWrite || busy}
               onChange={e => setField("concurrency_limit", e.currentTarget.value, origConc)}
             />
           </DirtyField>
 
-          <DirtyField tracker={tracker} fieldKey="rpm_limit" label="每分钟请求上限">
-            <Input
-              name="rpm_limit"
-              type="number"
-              min={0}
-              suffix="次 / 分"
-              defaultValue={origRpm}
-              placeholder="未知"
-              disabled={!canWrite || busy}
-              onChange={e => setField("rpm_limit", e.currentTarget.value, origRpm)}
-            />
-          </DirtyField>
-
-          <DirtyField tracker={tracker} fieldKey="cooldown_429_sec" label="429 后冷却">
-            <Input
-              name="cooldown_429_sec"
-              type="number"
-              min={0}
-              suffix="秒"
-              defaultValue={origCool}
-              placeholder="未知"
-              disabled={!canWrite || busy}
-              onChange={e => setField("cooldown_429_sec", e.currentTarget.value, origCool)}
-            />
-          </DirtyField>
-
-          <DirtyField tracker={tracker} fieldKey="error_passthrough_rule" label="错误透传规则">
-            <Select
-              name="error_passthrough_rule"
-              defaultValue={origRule}
-              disabled={!canWrite || busy}
-              onChange={e => setField("error_passthrough_rule", e.target.value, origRule)}
-            >
-              {[...new Set([origRule, ...ruleOptions])].map(opt => (
-                <option key={opt} value={opt}>{opt}</option>
-              ))}
-            </Select>
-          </DirtyField>
-
-          {detail.official && (
-            <DirtyField
-              tracker={tracker}
-              fieldKey="window_5h_quota"
-              label="5 小时窗口额度"
-              hint="按标准价 × 账号倍率计入额度"
-            >
-              <Input
-                name="window_5h_quota"
-                prefix="$"
-                suffix="标准价"
-                defaultValue={origWindowQuota}
-                placeholder="未知"
-                disabled={!canWrite || busy}
-                onChange={e => setField("window_5h_quota", e.currentTarget.value, origWindowQuota)}
-              />
-            </DirtyField>
-          )}
+          <InsetGroup title="当前状态">
+            <InsetRow label="可调度">
+              <Badge variant="soft" tone={dp.schedulable ? "ok" : "neutral"}>
+                {dp.schedulable ? "启用" : "停用"}
+              </Badge>
+            </InsetRow>
+          </InsetGroup>
         </FormGrid>
       </FormSection>
     </div>

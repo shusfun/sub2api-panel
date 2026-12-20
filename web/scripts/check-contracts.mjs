@@ -1,0 +1,139 @@
+import {execFileSync} from "node:child_process";
+import {mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import {tmpdir} from "node:os";
+import {dirname, join, resolve} from "node:path";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import ts from "typescript";
+
+const scriptDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(scriptDir, "..");
+const repoDir = resolve(webDir, "..");
+const require = createRequire(import.meta.url);
+const zodUrl = pathToFileURL(require.resolve("zod")).href;
+
+const tmpRoot = mkdtempSync(join(tmpdir(), "sub2api-fleet-contracts-"));
+const fixturesDir = join(tmpRoot, "fixtures");
+const compiledDir = join(tmpRoot, "schemas");
+
+function transpileSchema(name) {
+  const srcPath = join(webDir, "src", "schemas", `${name}.ts`);
+  const src = readFileSync(srcPath, "utf8");
+  const {outputText, diagnostics} = ts.transpileModule(src, {
+    fileName: srcPath,
+    reportDiagnostics: true,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    },
+  });
+  if (diagnostics?.length) {
+    throw new Error(`Transpile failed for ${name}.ts: ${diagnostics.map(d => d.messageText).join("; ")}`);
+  }
+  const rewritten = outputText
+    .replaceAll('"zod"', JSON.stringify(zodUrl))
+    .replace(/from\s+"\.\/(fleet-[\w-]+)"/g, 'from "./$1.mjs"');
+  const outPath = join(compiledDir, `${name}.mjs`);
+  writeFileSync(outPath, rewritten, "utf8");
+  return outPath;
+}
+
+try {
+  execFileSync(
+    "go",
+    ["test", "-run", "^TestFleetContractFixtures$", "./internal/center"],
+    {
+      cwd: repoDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        GOMEMLIMIT: "8GiB",
+        CONTRACT_OUT_DIR: fixturesDir,
+      },
+    },
+  );
+
+  // Transpile the fleet schema graph into ESM modules under tmpdir.
+  const {mkdirSync} = await import("node:fs");
+  mkdirSync(compiledDir, {recursive: true});
+  const schemaNames = [
+    "fleet-id",
+    "fleet-overview",
+    "fleet-sites",
+    "fleet-jobs",
+    "fleet-upgrade",
+    "fleet-supply",
+    "fleet-users",
+  ];
+  const mods = {};
+  for (const name of schemaNames) {
+    const outPath = transpileSchema(name);
+    mods[name] = await import(pathToFileURL(outPath).href);
+  }
+
+  const cases = [
+    ["overview.json", mods["fleet-overview"].fleetOverviewSchema],
+    ["todos.json", mods["fleet-overview"].fleetTodosResponseSchema],
+    ["sites.json", mods["fleet-sites"].fleetSitesResponseSchema],
+    ["site_detail.json", mods["fleet-sites"].fleetSiteDetailSchema],
+    ["command_status.json", mods["fleet-sites"].fleetCommandStatusSchema],
+    ["suppliers.json", mods["fleet-supply"].fleetSuppliersResponseSchema],
+    ["accounts.json", mods["fleet-supply"].fleetAccountsResponseSchema],
+    ["account_detail.json", mods["fleet-supply"].fleetAccountDetailSchema],
+    ["groups.json", mods["fleet-supply"].fleetGroupsResponseSchema],
+    ["users.json", mods["fleet-users"].fleetUsersResponseSchema],
+    ["users_merged.json", mods["fleet-users"].fleetUsersResponseSchema],
+    ["jobs_list.json", mods["fleet-jobs"].fleetJobsResponseSchema],
+    ["job_plan.json", mods["fleet-jobs"].fleetJobPlanResponseSchema],
+    ["job_detail.json", mods["fleet-jobs"].fleetJobDetailSchema],
+    ["templates.json", mods["fleet-jobs"].fleetTemplatesResponseSchema],
+    ["drifts.json", mods["fleet-jobs"].fleetDriftsResponseSchema],
+    ["upgrades_releases.json", mods["fleet-upgrade"].fleetReleasesResponseSchema],
+    ["upgrades_list.json", mods["fleet-upgrade"].fleetUpgradeListResponseSchema],
+    ["upgrade_detail.json", mods["fleet-upgrade"].fleetUpgradeDetailSchema],
+  ];
+
+  const failures = [];
+  for (const [file, schema] of cases) {
+    const raw = readFileSync(join(fixturesDir, file), "utf8");
+    const parsed = JSON.parse(raw);
+    const res = schema.safeParse(parsed);
+    if (!res.success) {
+      failures.push(`${file}: ${JSON.stringify(res.error.issues, null, 2)}`);
+    }
+  }
+
+  // Also ensure unknown keys and numeric site IDs are strictly rejected.
+  const siteFixture = JSON.parse(readFileSync(join(fixturesDir, "sites.json"), "utf8"));
+  if (mods["fleet-sites"].fleetSitesResponseSchema.safeParse({...siteFixture, unexpected: 1}).success) {
+    failures.push("sites.json: strict schema unexpectedly accepted unknown top-level field");
+  }
+  const mutatedItem = {...siteFixture.items[0], site_key: 1};
+  if (mods["fleet-sites"].fleetSiteItemSchema.safeParse(mutatedItem).success) {
+    failures.push("sites.json: strict schema unexpectedly accepted numeric site_key");
+  }
+  const accountsFixture = JSON.parse(readFileSync(join(fixturesDir, "accounts.json"), "utf8"));
+  const mutatedAcc = {...accountsFixture.items[0], account_id: 10};
+  if (mods["fleet-supply"].fleetAccountSchema.safeParse(mutatedAcc).success) {
+    failures.push("accounts.json: strict schema unexpectedly accepted numeric account_id");
+  }
+  const templatesFixture = JSON.parse(readFileSync(join(fixturesDir, "templates.json"), "utf8"));
+  const mutatedTpl = {...templatesFixture.items[0], id: 1};
+  if (mods["fleet-jobs"].fleetTemplateSchema.safeParse(mutatedTpl).success) {
+    failures.push("templates.json: strict schema unexpectedly accepted numeric template id");
+  }
+
+  if (failures.length > 0) {
+    console.error("Contract verification FAILED:\n" + failures.join("\n"));
+    process.exitCode = 1;
+  } else {
+    console.log(`前后端契约测试通过：已严格校验 ${cases.length} 个真实后端 JSON 响应及 4 个反向拒绝用例。`);
+  }
+} finally {
+  try {
+    rmSync(tmpRoot, {recursive: true, force: true});
+  } catch {
+    // Cleanup errors must not mask original contract failures.
+  }
+}

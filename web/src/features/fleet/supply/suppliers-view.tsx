@@ -30,7 +30,7 @@ function renderBalanceCell(row: FleetSupplier) {
 function renderRunwayCell(row: FleetSupplier) {
   if (row.runway_days === null) {
     if (row.kind === "official") {
-      return <span className="muted">{row.window_5h_reset_at ? `${row.window_5h_reset_at} 重置` : "按窗口重置"}</span>;
+      return <span className="muted">按窗口重置</span>;
     }
     return <span className="muted">未知</span>;
   }
@@ -204,9 +204,6 @@ export function SuppliersView({
                     tags={
                       <>
                         <Badge variant="soft" tone={row.mismatch ? "warn" : "neutral"}>{row.rate_label || "未知"}</Badge>
-                        {row.kind === "official" && row.window_5h_reset_at && (
-                          <Badge variant="tag">{row.window_5h_reset_at} 重置</Badge>
-                        )}
                       </>
                     }
                     actions={canSyncRate && row.mismatch ? (

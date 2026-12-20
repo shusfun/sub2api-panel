@@ -33,7 +33,7 @@ func RegisterRoutes(mux *http.ServeMux, svc *Service, resolve OperatorResolver) 
 	mux.HandleFunc("POST /api/fleet/jobs/plan", withOp(svc.handlePlanJob))
 	mux.HandleFunc("POST /api/fleet/jobs/{plan_id}/execute", withOp(svc.handleExecuteJob))
 	mux.HandleFunc("GET /api/fleet/jobs/{id}", withOp(svc.handleGetJob))
-	mux.HandleFunc("POST /api/fleet/jobs/{id}/items/{site_id}/retry", withOp(svc.handleRetryItem))
+	mux.HandleFunc("POST /api/fleet/jobs/{id}/items/{site_key}/retry", withOp(svc.handleRetryItem))
 
 	mux.HandleFunc("GET /api/fleet/templates", withOp(svc.handleListTemplates))
 	mux.HandleFunc("POST /api/fleet/templates", withOp(svc.handleCreateTemplate))
@@ -70,13 +70,17 @@ func (s *Service) handlePlanJob(w http.ResponseWriter, r *http.Request, op platf
 }
 
 func (s *Service) handleExecuteJob(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
+	planID, err := platform.PathFleetID(r, "plan_id")
+	if err != nil {
+		return err
+	}
 	var body struct {
 		TOTP string `json:"totp"`
 	}
 	if err := platform.DecodeBodyInto(r, &body); err != nil {
 		return err
 	}
-	jobID, err := s.ExecuteJob(r.Context(), op, r.PathValue("plan_id"), body.TOTP)
+	jobID, err := s.ExecuteJob(r.Context(), op, planID, body.TOTP)
 	if err != nil {
 		return err
 	}
@@ -85,7 +89,11 @@ func (s *Service) handleExecuteJob(w http.ResponseWriter, r *http.Request, op pl
 }
 
 func (s *Service) handleGetJob(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
-	view, err := s.GetJob(r.Context(), op, r.PathValue("id"))
+	jobID, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
+	}
+	view, err := s.GetJob(r.Context(), op, jobID)
 	if err != nil {
 		return err
 	}
@@ -94,11 +102,15 @@ func (s *Service) handleGetJob(w http.ResponseWriter, r *http.Request, op platfo
 }
 
 func (s *Service) handleRetryItem(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
-	siteID, err := strconv.ParseInt(r.PathValue("site_id"), 10, 64)
-	if err != nil || siteID <= 0 {
-		return platform.Fail(400, "invalid_input")
+	jobID, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
 	}
-	if err := s.RetryItem(r.Context(), op, r.PathValue("id"), siteID); err != nil {
+	siteKey, err := platform.PathFleetID(r, "site_key")
+	if err != nil {
+		return err
+	}
+	if err := s.RetryItem(r.Context(), op, jobID, siteKey); err != nil {
 		return err
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -128,9 +140,9 @@ func (s *Service) handleCreateTemplate(w http.ResponseWriter, r *http.Request, o
 }
 
 func (s *Service) handleUpdateTemplate(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil || id <= 0 {
-		return platform.Fail(400, "invalid_input")
+	id, err := platform.ParsePositiveIDString(r.PathValue("id"))
+	if err != nil {
+		return err
 	}
 	req, err := platform.DecodeBody[UpdateTemplateInput](r)
 	if err != nil {
@@ -145,26 +157,37 @@ func (s *Service) handleUpdateTemplate(w http.ResponseWriter, r *http.Request, o
 }
 
 func (s *Service) handleListDrifts(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
-	if !platform.CanAny(op, platform.ActionSiteRead) {
-		return platform.Fail(403, "not_allowed")
-	}
-	allSites, allowedIDs := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
+	q := r.URL.Query()
 	var siteIDs []int64
-	if rawSite := r.URL.Query().Get("site"); rawSite != "" {
-		sid, err := strconv.ParseInt(rawSite, 10, 64)
-		if err != nil || sid <= 0 {
-			return platform.Fail(400, "invalid_input")
+	if q.Has("site") {
+		siteKey, err := platform.ParseFleetID(q.Get("site"))
+		if err != nil {
+			return err
 		}
+		targets, err := s.store.GetSitesByKeys(r.Context(), []string{siteKey}, s.nowFn().Add(-s.onlineAfter).Unix())
+		if err != nil {
+			return err
+		}
+		if len(targets) == 0 {
+			return platform.Fail(404, "not_found")
+		}
+		sid := targets[0].SiteID
 		if err := platform.CheckAccess(op, platform.ActionSiteRead, sid); err != nil {
 			return err
 		}
 		siteIDs = []int64{sid}
-	} else if !allSites {
-		if len(allowedIDs) == 0 {
-			platform.WriteJSON(w, http.StatusOK, map[string]any{"items": []DriftView{}})
-			return nil
+	} else {
+		if !platform.CanAny(op, platform.ActionSiteRead) {
+			return platform.Fail(403, "not_allowed")
 		}
-		siteIDs = allowedIDs
+		allSites, allowedIDs := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
+		if !allSites {
+			if len(allowedIDs) == 0 {
+				platform.WriteJSON(w, http.StatusOK, map[string]any{"items": []DriftView{}})
+				return nil
+			}
+			siteIDs = allowedIDs
+		}
 	}
 	rows, err := s.store.ListDrifts(r.Context(), siteIDs, true)
 	if err != nil {
@@ -176,9 +199,8 @@ func (s *Service) handleListDrifts(w http.ResponseWriter, r *http.Request, op pl
 		_ = json.Unmarshal(d.TemplateValue, &tplVal)
 		_ = json.Unmarshal(d.ActualValue, &actVal)
 		items = append(items, DriftView{
-			SiteID:        d.SiteID,
 			SiteKey:       d.SiteKey,
-			TemplateID:    d.TemplateID,
+			TemplateID:    strconv.FormatInt(d.TemplateID, 10),
 			Field:         d.Field,
 			TemplateValue: tplVal,
 			ActualValue:   actVal,

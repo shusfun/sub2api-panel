@@ -106,13 +106,13 @@ export function FleetCommandPalette({
       .map(s => {
         const meta = siteHealthMeta(s.health);
         return {
-          id: `site-${s.id}`,
+          id: `site-${s.site_key}`,
           section: "站点",
           label: s.name,
           meta: `${s.domain} · ${s.version}`,
           icon: Server,
           dotTone: meta.dot,
-          run: () => go(buildScopedHref("sites", params, undefined, {siteId: s.id})),
+          run: () => go(buildScopedHref("sites", params, undefined, {siteKey: s.site_key})),
         };
       });
 

@@ -69,15 +69,15 @@ export function UpgradeWavesPlanner({
           </div>
           <div className="fleet-wave-pills">
             {wave.sites.map(site => (
-              <span key={site.id} className="fleet-wave-pill-item">
+              <span key={site.site_key} className="fleet-wave-pill-item">
                 <Badge variant="soft" tone="neutral">{site.name}</Badge>
                 {canUpgrade && idx > 0 && (
-                  <Button size="xs" variant="ghost" onClick={() => onMoveSiteToGray(site.id)}>
+                  <Button size="xs" variant="ghost" onClick={() => onMoveSiteToGray(site.site_key)}>
                     设为灰度
                   </Button>
                 )}
                 {canUpgrade && (
-                  <Button size="xs" variant="ghost" onClick={() => onRemoveSite(site.id)}>
+                  <Button size="xs" variant="ghost" onClick={() => onRemoveSite(site.site_key)}>
                     移出
                   </Button>
                 )}
@@ -116,7 +116,7 @@ export function UpgradeWavesStatus({detail}: {detail: FleetUpgradeDetail}) {
             <div className="fleet-wave-pills">
               {wave.sites.slice(0, 8).map(site => (
                 <Badge
-                  key={site.id}
+                  key={site.site_key}
                   variant="soft"
                   tone={site.status === "failed" ? "bad" : site.status === "succeeded" || site.status === "completed" ? "ok" : site.status === "running" ? "info" : "neutral"}
                 >

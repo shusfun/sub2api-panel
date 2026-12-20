@@ -1,30 +1,26 @@
 import {useState} from "react";
-import {z} from "zod";
 import {api} from "@/lib/http";
-import {date, durationText, enumLabel} from "@/lib/format";
-import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
-import {permissionRuleScopeSchema} from "@/schemas/auth";
+import {date, enumLabel} from "@/lib/format";
+import {useDebouncedValue, useResource} from "@/lib/requests";
+import {adminAuditEntrySchema, type AdminAuditEntry} from "@/schemas";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
+import {roleDisplayName} from "@/features/fleet/shared";
 import {
-  Badge, Button, EllipsisText, EmptyState, EntityLink, FilterBar, FilterSlot, Input, InsetGroup, InsetRow,
-  Overlay, RefreshButton, Resource, SearchInput, Select, StepUpDialog, Switch, TraceId, WorkspaceStage, toast, type Column,
+  Badge, Button, EllipsisText, EmptyState, FilterBar, FilterSlot, Input, InsetGroup, InsetRow,
+  Overlay, RefreshButton, RemoteTable, Resource, Select, TraceId, WorkspaceStage, type Column,
 } from "@/ui";
-import {RemoteTable} from "@/ui";
 
 const base = "/admin/audit-logs";
-const entry = z.object({
-  id: z.number(), created_at: z.string(), actor_user_id: z.number().optional(), actor_email: z.string(), actor_role: z.string(),
-  site_key: permissionRuleScopeSchema.optional().default(""),
-  auth_method: z.string(), action: z.string(), method: z.string(), path: z.string(), request_id: z.string(),
-  client_ip: z.string(), status_code: z.number(), latency_ms: z.number(),
-});
-type Entry = z.infer<typeof entry>;
 
 const exactActionLabels: Record<string, string> = {
   "today_stats.batch.create": "批量读取今日统计",
   "auth.login": "登录系统",
   "auth.logout": "退出登录",
   "auth.register": "注册账号",
+  "session.login": "登录中控台",
+  "session.logout": "退出中控台",
+  "key.purpose": "修改 Key 用途",
+  "gate.pair": "配对站点 Gate",
 };
 
 const resourceLabels: Record<string, string> = {
@@ -55,6 +51,11 @@ const resourceLabels: Record<string, string> = {
   passkeys: "通行密钥", passkey: "通行密钥",
   access_keys: "管理访问密钥", access_key: "管理访问密钥",
   ops: "运维监控",
+  site: "站点", sites: "站点",
+  gate: "站点 Gate",
+  upgrade: "升级",
+  batch: "批量任务",
+  ledger: "账本",
 };
 
 const verbLabels: Record<string, string> = {
@@ -70,6 +71,7 @@ const verbLabels: Record<string, string> = {
   login: "登录", logout: "退出", reset: "重置",
   ban: "封禁", unban: "解封",
   refund: "退款", cancel: "取消", retry: "重试",
+  pair: "配对", execute: "执行",
 };
 
 const methodLabels: Record<string, string> = {
@@ -80,13 +82,10 @@ const methodLabels: Record<string, string> = {
   DELETE: "删除记录",
 };
 
-const authLabels: Record<string, string> = {
-  session: "登录会话",
-  admin_key: "管理访问密钥",
-  api_key: "API Key",
-  totp: "两步验证",
-  oauth: "第三方登录",
-  passkey: "通行密钥",
+const resultMeta: Record<AdminAuditEntry["result"], {label: string; tone: "ok" | "warn" | "bad"}> = {
+  success: {label: "成功", tone: "ok"},
+  denied: {label: "已拒绝", tone: "warn"},
+  error: {label: "失败", tone: "bad"},
 };
 
 function formatAuditAction(action: string, method: string): string {
@@ -106,21 +105,14 @@ function formatAuditAction(action: string, method: string): string {
 
 export function AuditLogs() {
   const [revision, revise] = useState(0);
-  const [search, setSearch] = useState("");
   const [siteKeyFilter, setSiteKeyFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
-  const [result, setResult] = useState("");
-  const [method, setMethod] = useState("");
-  const [excludeReadonly, setExcludeReadonly] = useState(true);
-  const [clearing, clear] = useState(false);
   const [selected, select] = useState<number>();
-  const keyword = useDebouncedValue(search.trim());
   const debouncedAction = useDebouncedValue(actionFilter.trim());
-  const action = useAction();
   const sitesState = useResource(() => api("/fleet/sites", fleetSitesResponseSchema), "audit-sites");
-  const detail = useResource(() => api(base + "/" + selected, entry), selected ?? "", selected !== undefined);
+  const detail = useResource(() => api(base + "/" + selected, adminAuditEntrySchema), selected ?? "", selected !== undefined);
 
-  const columns: Column<Entry>[] = [
+  const columns: Column<AdminAuditEntry>[] = [
     {
       id: "action",
       title: "操作",
@@ -136,36 +128,32 @@ export function AuditLogs() {
       id: "actor",
       title: "操作者",
       hideWhenCompact: true,
-      render: row =>
-        row.actor_user_id ? (
-          <EntityLink kind="user" id={row.actor_user_id} label={row.actor_email || `用户 #${row.actor_user_id}`} />
-        ) : (
-          row.actor_email || "—"
-        ),
+      render: row => row.actor_email ? <EllipsisText text={row.actor_email} /> : "—",
     },
     {id: "path", title: "请求路径", hideWhenCompact: true, render: row => <EllipsisText text={row.path} mono />},
-    {id: "status", title: "状态码", align: "center", render: row => <Badge variant="soft" tone={row.status_code >= 400 ? "bad" : "ok"}>{row.status_code}</Badge>},
-    {id: "duration", title: "耗时", align: "number", hideWhenNarrow: true, render: row => durationText(row.latency_ms)},
+    {
+      id: "result",
+      title: "结果",
+      align: "center",
+      render: row => {
+        const meta = resultMeta[row.result];
+        return <Badge variant="soft" tone={meta.tone}>{meta.label}</Badge>;
+      },
+    },
+    {id: "status", title: "状态码", align: "center", hideWhenNarrow: true, render: row => <Badge variant="soft" tone={row.status_code >= 400 ? "bad" : "ok"}>{row.status_code}</Badge>},
     {id: "time", title: "时间", hideWhenNarrow: true, render: row => date(row.created_at)},
     {id: "detail", title: "详情", align: "end", render: row => <Button variant="ghost" size="sm" onClick={() => select(row.id)}>查看</Button>},
   ];
 
-  const query = new URLSearchParams({
-    q: keyword,
-    action: debouncedAction,
-    method,
-    success: result,
-    exclude_readonly: excludeReadonly ? "true" : "false",
-  });
-  if (siteKeyFilter) {
-    query.set("site_key", siteKeyFilter);
-  }
+  const query = new URLSearchParams();
+  if (siteKeyFilter) query.set("site_key", siteKeyFilter);
+  if (debouncedAction) query.set("action", debouncedAction);
+  const queryString = query.toString();
 
   return (
     <WorkspaceStage flush>
       <FilterBar sticky>
         <div className="obs-filter-row">
-          <SearchInput value={search} onChange={setSearch} placeholder="搜索路径、操作或操作者" />
           <FilterSlot>
             <Select aria-label="站点筛选" value={siteKeyFilter} onChange={event => setSiteKeyFilter(event.target.value)}>
               <option value="">全部站点</option>
@@ -178,34 +166,19 @@ export function AuditLogs() {
             <Input
               aria-label="操作类型筛选"
               value={actionFilter}
-              placeholder="筛选 action（如 users.update）"
+              placeholder="按操作名筛选"
               onChange={event => setActionFilter(event.target.value)}
             />
           </FilterSlot>
-          <FilterSlot>
-            <Select aria-label="请求方法" value={method} onChange={event => setMethod(event.target.value)}>
-              <option value="">全部方法</option>
-              {["GET", "POST", "PUT", "PATCH", "DELETE"].map(value => <option key={value}>{value}</option>)}
-            </Select>
-          </FilterSlot>
-          <FilterSlot>
-            <Select aria-label="请求结果" value={result} onChange={event => setResult(event.target.value)}>
-              <option value="">全部结果</option>
-              <option value="true">成功</option>
-              <option value="false">失败</option>
-            </Select>
-          </FilterSlot>
-          <Switch checked={excludeReadonly} label="隐藏高频只读查询" onChange={setExcludeReadonly} />
           <div className="obs-filter-spacer">
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新审计" onClick={() => revise(v => v + 1)} />
-            <Button variant="destructive" onClick={() => { action.clearError(); clear(true); }}>清空日志</Button>
           </div>
         </div>
       </FilterBar>
       <div className="swift-pane-table">
         <RemoteTable
-          path={base + "?" + query}
-          schema={entry}
+          path={queryString ? `${base}?${queryString}` : base}
+          schema={adminAuditEntrySchema}
           columns={columns}
           rowID={row => row.id}
           onRowClick={row => select(row.id)}
@@ -226,37 +199,23 @@ export function AuditLogs() {
               <InsetRow label="时间" hint={date(item.created_at)} />
               <InsetRow label="站点">{item.site_key ? <span className="code-mono">{item.site_key}</span> : "全局"}</InsetRow>
               <InsetRow label="请求"><span className="code-mono">{item.method} {item.path}</span></InsetRow>
-              <InsetRow label="操作账号">
-                {item.actor_user_id ? <EntityLink kind="user" id={item.actor_user_id} label={item.actor_email || `用户 #${item.actor_user_id}`} /> : (item.actor_email || "—")}
+              <InsetRow label="操作账号">{item.actor_email || "—"}</InsetRow>
+              <InsetRow label="角色">{roleDisplayName(item.actor_role)}</InsetRow>
+              {(item.target_type || item.target_key) && (
+                <InsetRow label="目标">
+                  <span className="code-mono">{[item.target_type, item.target_key].filter(Boolean).join(" / ")}</span>
+                </InsetRow>
+              )}
+              <InsetRow label="结果">
+                <Badge variant="soft" tone={resultMeta[item.result].tone}>{resultMeta[item.result].label}</Badge>
               </InsetRow>
-              <InsetRow label="认证方式" hint={authLabels[item.auth_method] ?? enumLabel(item.auth_method)} />
+              <InsetRow label="状态码" hint={String(item.status_code)} />
+              {item.reason && <InsetRow label="原因">{item.reason}</InsetRow>}
               <InsetRow label="来源 IP"><span className="code-mono">{item.client_ip || "—"}</span></InsetRow>
-              <InsetRow label="状态码 / 耗时" hint={item.status_code + " / " + durationText(item.latency_ms)} />
               {item.request_id && <InsetRow label="请求追踪号"><TraceId value={item.request_id} linkToOps /></InsetRow>}
             </InsetGroup>
           )}</Resource>
         </Overlay>
-      )}
-
-      {clearing && (
-        <StepUpDialog
-          title="清空全站审计日志"
-          description="清空操作会永久移除现有历史审计日志，官方将单独记录本次清空事件。"
-          critical
-          confirmLabel="确认清空"
-          busy={action.busy}
-          error={action.error}
-          fieldErrors={action.fieldErrors}
-          onClose={() => clear(false)}
-          onConfirm={({totp}) =>
-            void action.run(async () => {
-              const response = await api(base + "/clear", z.object({deleted: z.number()}), "POST", {totp});
-              clear(false);
-              revise(value => value + 1);
-              toast(`已清空 ${response.deleted} 条审计记录`);
-            })
-          }
-        />
       )}
     </WorkspaceStage>
   );

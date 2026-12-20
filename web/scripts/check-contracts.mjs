@@ -42,7 +42,7 @@ function transpileSchema(name) {
 try {
   execFileSync(
     "go",
-    ["test", "-run", "^TestFleetContractFixtures$", "./internal/center"],
+    ["test", "-run", "^(TestFleetContractFixtures|TestSystemContractFixtures)$", "./internal/center"],
     {
       cwd: repoDir,
       stdio: "inherit",
@@ -54,8 +54,8 @@ try {
     },
   );
 
-  // Transpile the fleet schema graph into ESM modules under tmpdir.
-  const {mkdirSync} = await import("node:fs");
+  // Transpile the fleet and system schema graphs into ESM modules under tmpdir.
+  const {mkdirSync, readdirSync} = await import("node:fs");
   mkdirSync(compiledDir, {recursive: true});
   const schemaNames = [
     "common",
@@ -67,6 +67,8 @@ try {
     "fleet-upgrade",
     "fleet-supply",
     "fleet-users",
+    "system",
+    "ledger",
   ];
   const mods = {};
   for (const name of schemaNames) {
@@ -79,6 +81,7 @@ try {
     ["session_owner.json", mods["auth"].sessionProbeSchema],
     ["session_operator_site.json", mods["auth"].sessionSchema],
     ["session_operator_global.json", mods["auth"].sessionSchema],
+    ["session_devices.json", mods["auth"].sessionDevicesSchema],
     ["audit.json", mods["auth"].auditPageSchema],
     ["overview.json", mods["fleet-overview"].fleetOverviewSchema],
     ["todos.json", mods["fleet-overview"].fleetTodosResponseSchema],
@@ -104,7 +107,35 @@ try {
     ["upgrades_releases_unavailable.json", mods["fleet-upgrade"].fleetReleasesResponseSchema],
     ["upgrades_list.json", mods["fleet-upgrade"].fleetUpgradeListResponseSchema],
     ["upgrade_detail.json", mods["fleet-upgrade"].fleetUpgradeDetailSchema],
+    ["settings_profile.json", mods["system"].operatorProfileSchema],
+    ["settings_totp.json", mods["system"].totpStatusSchema],
+    ["settings_totp_method.json", mods["system"].totpMethodSchema],
+    ["settings_totp_setup.json", mods["system"].totpSetupSchema],
+    ["admin_audit_logs.json", mods["system"].adminAuditPageSchema],
+    ["admin_audit_log_detail.json", mods["system"].adminAuditEntrySchema],
+    ["admin_plugins.json", mods["system"].adminPluginsBundleSchema],
+    ["admin_ledger_settings.json", mods["ledger"].ledgerSettings],
+    ["admin_settings_sections.json", mods["system"].adminSettingSectionsSchema],
+    ["admin_connection.json", mods["system"].adminConnectionInfoSchema],
+    ["admin_system_version.json", mods["system"].adminSystemVersionSchema],
+    ["admin_mail_templates.json", mods["system"].adminMailTemplatesSchema],
+    ["admin_mail_template.json", mods["system"].adminMailTemplateSchema],
+    ["admin_legacy_key.json", mods["system"].adminLegacyKeyStatusSchema],
+    ["admin_access_keys.json", mods["system"].adminAccessKeysSchema],
+    ["admin_backups.json", mods["system"].adminBackupRowSchema.array()],
+    ["admin_backups_s3.json", mods["system"].adminBackupStorageSchema],
+    ["admin_backups_schedule.json", mods["system"].adminBackupScheduleSchema],
+    ["admin_image_storage.json", mods["system"].adminImageStorageStateSchema],
+    ["admin_announcements.json", mods["common"].page(mods["system"].adminAnnouncementSummarySchema)],
+    ["admin_risk_config.json", mods["system"].adminRiskConfigSchema],
+    ["admin_risk_logs.json", mods["common"].page(mods["system"].adminRiskLogSchema)],
+    ["admin_payment_orders.json", mods["common"].page(mods["system"].adminPaymentOrderSchema)],
   ];
+  for (const file of readdirSync(fixturesDir)) {
+    if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {
+      cases.push([file, mods["system"].adminSettingSectionSchema]);
+    }
+  }
 
   const failures = [];
   for (const [file, schema] of cases) {
@@ -240,6 +271,40 @@ try {
   negativeCases++;
   if (mods["fleet-sites"].fleetSiteDetailSchema.safeParse({...siteDetailUnknownFixture, upgrade_available: 0}).success) {
     failures.push("site_detail_upgrade_unknown.json: strict schema unexpectedly accepted numeric upgrade_available");
+  }
+  negativeCases++;
+
+  // Strict rejection checks for system, settings, and admin audit contracts.
+  const profileFixture = JSON.parse(readFileSync(join(fixturesDir, "settings_profile.json"), "utf8"));
+  if (mods["system"].operatorProfileSchema.safeParse({...profileFixture, balance: 100}).success) {
+    failures.push("settings_profile.json: strict schema unexpectedly accepted legacy terminal-user balance field");
+  }
+  negativeCases++;
+  if (mods["system"].operatorProfileSchema.safeParse({...profileFixture, username: "dup"}).success) {
+    failures.push("settings_profile.json: strict schema unexpectedly accepted duplicate username field");
+  }
+  negativeCases++;
+  const adminAuditFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_audit_logs.json"), "utf8"));
+  if (mods["system"].adminAuditEntrySchema.safeParse({...adminAuditFixture.items[0], auth_method: "session"}).success) {
+    failures.push("admin_audit_logs.json: strict schema unexpectedly accepted legacy auth_method field");
+  }
+  negativeCases++;
+  if (mods["system"].adminAuditEntrySchema.safeParse({...adminAuditFixture.items[0], site_id: 1}).success) {
+    failures.push("admin_audit_logs.json: strict schema unexpectedly accepted legacy site_id field");
+  }
+  negativeCases++;
+  const pluginsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_plugins.json"), "utf8"));
+  if (mods["system"].adminPluginsBundleSchema.safeParse({...pluginsFixture, upstream_enabled: true}).success) {
+    failures.push("admin_plugins.json: strict schema unexpectedly accepted removed upstream_enabled field");
+  }
+  negativeCases++;
+  const connFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_connection.json"), "utf8"));
+  if (mods["system"].adminConnectionInfoSchema.safeParse({...connFixture, upstream: "http://legacy"}).success) {
+    failures.push("admin_connection.json: strict schema unexpectedly accepted legacy upstream field");
+  }
+  negativeCases++;
+  if (mods["system"].totpMethodSchema.safeParse({method: "email"}).success) {
+    failures.push("settings_totp_method.json: strict schema unexpectedly accepted unsupported email method");
   }
   negativeCases++;
 

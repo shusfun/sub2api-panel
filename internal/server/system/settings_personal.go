@@ -18,14 +18,9 @@ func (h *handler) personalSettingsRoutes(mux *http.ServeMux) {
 }
 
 type profileView struct {
-	ID          int64  `json:"id"`
 	Email       string `json:"email"`
 	DisplayName string `json:"display_name"`
-	Username    string `json:"username"`
-	Role        string `json:"role"`
 	RoleCode    string `json:"role_code"`
-	Status      string `json:"status"`
-	TOTPEnabled bool   `json:"totp_enabled"`
 	LastLoginAt string `json:"last_login_at,omitempty"`
 }
 
@@ -46,14 +41,9 @@ func (h *handler) profile(w http.ResponseWriter, r *http.Request, a core.Session
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	platform.WriteJSON(w, http.StatusOK, profileView{
-		ID:          int64(op.ID),
 		Email:       op.Email,
 		DisplayName: op.DisplayName,
-		Username:    op.DisplayName,
-		Role:        string(op.RoleCode),
 		RoleCode:    string(op.RoleCode),
-		Status:      string(op.Status),
-		TOTPEnabled: op.TotpEnabled,
 		LastLoginAt: lastLogin,
 	})
 	return nil
@@ -64,25 +54,17 @@ func (h *handler) updateProfile(w http.ResponseWriter, r *http.Request, a core.S
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
 	input, err := platform.DecodeBody[struct {
-		DisplayName *string `json:"display_name,omitempty"`
-		Username    *string `json:"username,omitempty"`
+		DisplayName *string `json:"display_name"`
 	}](r)
-	if err != nil {
-		return err
+	if err != nil || input.DisplayName == nil {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	var nextName *string
-	if input.DisplayName != nil {
-		v := strings.TrimSpace(*input.DisplayName)
-		nextName = &v
-	} else if input.Username != nil {
-		v := strings.TrimSpace(*input.Username)
-		nextName = &v
-	}
-	if nextName == nil || len([]rune(*nextName)) > 100 {
+	nextName := strings.TrimSpace(*input.DisplayName)
+	if len([]rune(nextName)) > 100 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	_, err = h.s.Database.Operator.UpdateOneID(int(a.Operator.ID)).
-		SetDisplayName(*nextName).
+		SetDisplayName(nextName).
 		SetUpdatedAt(time.Now().Unix()).
 		Save(r.Context())
 	if ent.IsNotFound(err) {

@@ -11,7 +11,6 @@ import {
   RefreshButton, Resource, RowActions, Select, Stack, Status, Switch,
   WorkspaceContent, WorkspaceStage, toast, type Column,
 } from "@/ui";
-import {OfficialPlugins} from "./official-plugins";
 
 type BuiltinPlugin = z.infer<typeof builtinPluginStateSchema>;
 
@@ -106,8 +105,6 @@ export function PluginsWorkspace() {
         <Resource state={bundle}>
           {data => (
             <Stack>
-              {data.upstream_enabled && <OfficialPlugins />}
-
               <InsetGroup title="编译期内置模块">
                 {data.builtin.length === 0 ? (
                   <EmptyState title="暂无内置模块" />

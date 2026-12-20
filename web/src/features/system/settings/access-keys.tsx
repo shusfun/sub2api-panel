@@ -1,7 +1,9 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {
+  adminAccessKeysSchema, adminLegacyKeyStatusSchema, empty, type adminAccessKeyItemSchema,
+} from "@/schemas";
 import {dateTimeInputValue} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
@@ -12,23 +14,22 @@ import {
 
 const path = "/admin/settings-tools/access-keys";
 const legacyPath = "/admin/settings-tools/admin-key";
-const legacyStatus = z.object({legacy_exists: z.boolean(), legacy_masked: z.string()});
-const rule = z.object({permissions: z.array(z.string()).nullish(), group_ids: z.array(z.number()).nullish(), all_groups: z.boolean().optional(), include_ungrouped: z.boolean().optional(), account_types: z.array(z.string()).nullish(), platforms: z.array(z.string()).nullish()});
-const policy = z.object({full_access: z.boolean().optional(), rules: z.array(rule).nullish(), global_permissions: z.array(z.string()).nullish()});
-const item = z.object({id: z.string(), name: z.string(), description: z.string(), enabled: z.boolean(), expires_at: z.string().nullable(), revoked_at: z.string().nullable(), allowed_ips: z.array(z.string()).nullish(), key_prefix: z.string(), policy});
-const accessKeys = z.object({items: z.array(item), permissions: z.array(z.object({id: z.string(), label: z.string(), category: z.string(), scope: z.string()})).nullish()});
 const secretResult = z.object({key: z.string().min(1)});
-type Item = z.infer<typeof item>;
+type Item = z.infer<typeof adminAccessKeyItemSchema>;
 type Mutation = {label: string; path: string; method: string; config?: Record<string, unknown>; returnsSecret?: boolean; critical?: boolean};
 
-export function AdminAccessKeys() {
+function withSite(endpoint: string, siteKey: string): string {
+  return siteKey ? `${endpoint}?site_key=${encodeURIComponent(siteKey)}` : endpoint;
+}
+
+export function AdminAccessKeys({siteKey = ""}: {siteKey?: string}) {
   const [revision, revise] = useState(0);
   const [editor, edit] = useState<Item | "new">();
   const [pending, setPending] = useState<Mutation>();
   const [secret, setSecret] = useState("");
   const action = useAction();
-  const list = useResource(() => api(path, accessKeys), path, true, revision);
-  const legacy = useResource(() => api(legacyPath, legacyStatus), legacyPath, true, revision);
+  const list = useResource(() => api(withSite(path, siteKey), adminAccessKeysSchema), `${path}:${siteKey}`, Boolean(siteKey), revision);
+  const legacy = useResource(() => api(withSite(legacyPath, siteKey), adminLegacyKeyStatusSchema), `${legacyPath}:${siteKey}`, Boolean(siteKey), revision);
   const request = (operation: Mutation) => { action.clearError(); setPending(operation); };
 
   return (
@@ -101,7 +102,7 @@ export function AdminAccessKeys() {
           onClose={() => setPending(undefined)}
           onConfirm={({totp}) =>
             void action.run(async () => {
-              const result = await api(pending.path, pending.returnsSecret ? secretResult : empty, pending.method, {
+              const result = await api(withSite(pending.path, siteKey), pending.returnsSecret ? secretResult : empty, pending.method, {
                 totp,
                 ...(pending.config ? {config: pending.config} : {}),
               });

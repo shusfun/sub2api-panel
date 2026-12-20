@@ -1,26 +1,13 @@
 import {useEffect, useMemo, useState} from "react";
-import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {adminSettingSectionSchema, empty, type AdminSettingField} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Badge, Button, ErrorLine, Field, FilePicker, Form, FormGrid, FormSection, FormSkeleton, InlineStack, Input, InsetGroup, InsetRow, ListInput, Resource, RowsEditor,
   SaveBar, SecretInput, Select, StepUpDialog, Switch, Textarea, toast, type RowColumn,
 } from "@/ui";
 
-const option = z.object({value: z.string(), label: z.string()});
-const column = z.object({key: z.string(), kind: z.string(), label: z.string(), options: z.array(option).optional()});
-const fieldSchema = z.object({
-  key: z.string(), kind: z.string(), label: z.string(), hint: z.string().optional(),
-  min: z.number().optional(), max: z.number().optional(), options: z.array(option).optional(),
-  when: z.string().optional(), read_only: z.boolean().optional(), columns: z.array(column).optional(),
-  value: z.unknown().optional(), configured: z.boolean().optional(),
-});
-const sectionSchema = z.object({
-  id: z.string(), title: z.string(), hint: z.string().optional(), step_up: z.boolean(),
-  groups: z.array(z.object({title: z.string().optional(), hint: z.string().optional(), when: z.string().optional(), fields: z.array(fieldSchema)})).optional(),
-});
-type SettingField = z.infer<typeof fieldSchema>;
+type SettingField = AdminSettingField;
 type Row = Record<string, unknown>;
 
 const quotaColumns: RowColumn[] = [
@@ -133,9 +120,10 @@ function FieldControl({field, value, onChange}: {field: SettingField; value: unk
   }
 }
 
-export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirty: (dirty: boolean) => void; onDraftChange?: (draft: Record<string, unknown>) => void}) {
+export function SettingSection({id, siteKey = "", onDirty, onDraftChange}: {id: string; siteKey?: string; onDirty: (dirty: boolean) => void; onDraftChange?: (draft: Record<string, unknown>) => void}) {
   const [revision, revise] = useState(0);
-  const section = useResource(() => api(`/admin/settings/${id}`, sectionSchema), `setting-section:${id}`, true, revision);
+  const endpoint = siteKey ? `/admin/settings/${id}?site_key=${encodeURIComponent(siteKey)}` : `/admin/settings/${id}`;
+  const section = useResource(() => api(endpoint, adminSettingSectionSchema), `setting-section:${siteKey}:${id}`, Boolean(siteKey), revision);
   const [draft, setDraft] = useState<Record<string, unknown>>({});
   const [confirming, setConfirming] = useState(false);
   const save = useAction();
@@ -155,7 +143,7 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
     });
   };
   const submit = (totp?: string) => save.run(async () => {
-    await api(`/admin/settings/${id}`, empty, "PUT", {values: draft, ...(totp ? {totp} : {})});
+    await api(endpoint, empty, "PUT", {values: draft, ...(totp ? {totp} : {})});
     setDraft({});
     setConfirming(false);
     toast("站点设置已保存");

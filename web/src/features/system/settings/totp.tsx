@@ -1,12 +1,9 @@
 import {useEffect, useId, useState} from "react";
-import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {empty, totpMethodSchema, totpSetupSchema} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
-import {Badge, Button, CopyValue, ErrorLine, Feedback, Field, Form, InsetRow, OtpInput, Overlay, PasswordInput, QrCode, Resource, toast, useTotpStatus} from "@/ui";
+import {Badge, Button, CopyValue, ErrorLine, Field, Form, InsetRow, OtpInput, Overlay, PasswordInput, QrCode, Resource, toast, useTotpStatus} from "@/ui";
 
-const methodSchema = z.object({method: z.enum(["email", "password"])});
-const setupSchema = z.object({qr_code_url: z.string().startsWith("otpauth://totp/"), setup_token: z.string().min(1), countdown: z.number().int().positive()});
 const path = "/settings/totp";
 
 export {useTotpStatus};
@@ -51,12 +48,11 @@ export function TotpRow() {
 
 function TotpDialog({mode, onClose, onSaved}: {mode: "enable" | "disable"; onClose: () => void; onSaved: () => void}) {
   const [revision, revise] = useState(0);
-  const method = useResource(() => api(path + "/verification-method", methodSchema), "totp-proof", true, revision);
+  const method = useResource(() => api(path + "/verification-method", totpMethodSchema), "totp-proof", true, revision);
   const [setup, setSetup] = useState<{token: string; uri: string; secret: string; expires: number}>();
   const formID = useId();
   const [expired, setExpired] = useState(false);
   const save = useAction();
-  const send = useAction();
 
   useEffect(() => {
     if (!setup) return;
@@ -69,15 +65,15 @@ function TotpDialog({mode, onClose, onSaved}: {mode: "enable" | "disable"; onClo
       open
       title={mode === "enable" ? "绑定验证器" : "停用验证器"}
       onClose={onClose}
-      busy={save.busy || send.busy}
+      busy={save.busy}
       footer={
         <>
-          <Button variant="ghost" disabled={save.busy || send.busy} onClick={onClose}>取消</Button>
+          <Button variant="ghost" disabled={save.busy} onClick={onClose}>取消</Button>
           {setup && expired ? (
             <Button onClick={() => { setSetup(undefined); setExpired(false); }}>重新开始</Button>
           ) : (
             (setup || method?.value) && (
-              <Button type="submit" form={formID} busy={save.busy} disabled={send.busy}>
+              <Button type="submit" form={formID} busy={save.busy}>
                 {setup ? "确认绑定" : mode === "enable" ? "生成绑定二维码" : "确认停用"}
               </Button>
             )
@@ -122,21 +118,22 @@ function TotpDialog({mode, onClose, onSaved}: {mode: "enable" | "disable"; onClo
       ) : (
         <>
           <Resource state={method}>
-            {proof => (
+            {() => (
               <Form
                 id={formID}
                 busy={save.busy}
                 errors={save.fieldErrors}
                 onSubmit={event => {
                   const fields = new FormData(event.currentTarget);
-                  const input = proof.method === "email" ? {email_code: fields.get("proof")} : {password: fields.get("proof")};
+                  const password = String(fields.get("password") ?? "");
+                  const totp = String(fields.get("totp") ?? "").trim();
                   void save.run(async () => {
                     if (mode === "disable") {
-                      await api(path + "/disable", empty, "POST", input);
+                      await api(path + "/disable", empty, "POST", {password, totp});
                       onSaved();
                       return;
                     }
-                    const result = await api(path + "/setup", setupSchema, "POST", input);
+                    const result = await api(path + "/setup", totpSetupSchema, "POST", {password});
                     const expires = Date.now() + result.countdown * 1000;
                     setExpired(false);
                     setSetup({
@@ -148,26 +145,12 @@ function TotpDialog({mode, onClose, onSaved}: {mode: "enable" | "disable"; onClo
                   });
                 }}
               >
-                {proof.method === "email" ? (
-                  <>
-                    <Field label="邮箱验证码" name="proof">
-                      <OtpInput
-                        name="proof"
-                        sendBusy={send.busy}
-                        onSendCode={async () => {
-                          await send.run(async () => {
-                            await api(path + "/send-code", empty, "POST");
-                            toast("邮箱验证码已发送");
-                          });
-                        }}
-                        required
-                      />
-                    </Field>
-                    <ErrorLine value={send.error} />
-                  </>
-                ) : (
-                  <Field label="当前密码" name="proof">
-                    <PasswordInput name="proof" autoComplete="current-password" required />
+                <Field label="当前密码" name="password">
+                  <PasswordInput name="password" autoComplete="current-password" required />
+                </Field>
+                {mode === "disable" && (
+                  <Field label="验证器 6 位验证码" name="totp">
+                    <OtpInput name="totp" required />
                   </Field>
                 )}
                 <ErrorLine value={save.error} />

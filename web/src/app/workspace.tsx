@@ -405,6 +405,7 @@ export function Workspace({
                   {(route.page === "settings" || route.page === "site-settings") && (
                     <SettingsWorkspace
                       scope={route.page === "site-settings" ? "site" : "personal"}
+                      siteScope={scope}
                       admin={session.admin}
                       stepUpEnabled={session.step_up_enabled}
                       section={route.params.get("section") ?? ""}

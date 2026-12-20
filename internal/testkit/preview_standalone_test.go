@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"sub2api-panel/internal/standalone"
 )
@@ -67,6 +68,22 @@ func TestStandalonePreviewFixture(t *testing.T) {
 	}
 	if _, hasDev := cfg["dev_accounts"]; hasDev {
 		t.Fatalf("standalone /api/config must not expose dev_accounts")
+	}
+	if cfg["totp_enabled"] != true {
+		t.Fatalf("expected totp_enabled=true, got %#v", cfg["totp_enabled"])
+	}
+	features, _ := cfg["features"].(map[string]any)
+	if features["subscription"] != true {
+		t.Fatalf("expected features.subscription=true, got %#v", features)
+	}
+	agreement, _ := cfg["agreement"].(map[string]any)
+	docs, _ := agreement["docs"].([]any)
+	if agreement["enabled"] != true || len(docs) == 0 {
+		t.Fatalf("expected agreement.enabled=true with at least one doc, got %#v", agreement)
+	}
+	firstDoc, _ := docs[0].(map[string]any)
+	if firstDoc["id"] != "terms" {
+		t.Fatalf("expected first agreement doc id=terms, got %#v", firstDoc)
 	}
 
 	// 2. Public model plaza & public key usage (both unrestricted and quota-limited).
@@ -205,6 +222,53 @@ func TestStandalonePreviewFixture(t *testing.T) {
 	}
 	if rr := doReq(http.MethodPut, "/api/user/profile/password", map[string]any{"old_password": fixturePassword, "new_password": "new-password-123"}, userCookie, userCSRF, nil); rr.Code != http.StatusOK {
 		t.Fatalf("PUT /api/user/profile/password: got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	// Admin payment dashboard & plans routes return 200 through the standalone Gate.
+	for _, p := range []string{
+		"/api/admin/payment/dashboard?days=30&site_key=site-caowo",
+		"/api/admin/payment/plans?site_key=site-caowo",
+	} {
+		rr := doReq(http.MethodGet, p, nil, adminCookie, "", nil)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("GET %s: got %d (%s)", p, rr.Code, rr.Body.String())
+		}
+	}
+
+	// Normal user usage endpoint respects model, group_id, api_key_id, and date filters.
+	rrUsageModel := doReq(http.MethodGet, "/api/user/usage?model=gpt-5.4", nil, userCookie, "", nil)
+	if rrUsageModel.Code != http.StatusOK {
+		t.Fatalf("GET /api/user/usage?model=gpt-5.4: got %d (%s)", rrUsageModel.Code, rrUsageModel.Body.String())
+	}
+	if !strings.Contains(rrUsageModel.Body.String(), `"gpt-5.4"`) || strings.Contains(rrUsageModel.Body.String(), `"claude-sonnet-4-6"`) {
+		t.Fatalf("model filter failed: %s", rrUsageModel.Body.String())
+	}
+	rrUsageGroup := doReq(http.MethodGet, "/api/user/usage?group_id=9", nil, userCookie, "", nil)
+	if rrUsageGroup.Code != http.StatusOK {
+		t.Fatalf("GET /api/user/usage?group_id=9: got %d (%s)", rrUsageGroup.Code, rrUsageGroup.Body.String())
+	}
+	if !strings.Contains(rrUsageGroup.Body.String(), `"claude-sonnet-4-6"`) || strings.Contains(rrUsageGroup.Body.String(), `"gpt-5.4"`) {
+		t.Fatalf("group_id filter failed: %s", rrUsageGroup.Body.String())
+	}
+	rrUsageKeyMiss := doReq(http.MethodGet, "/api/user/usage?api_key_id=102", nil, userCookie, "", nil)
+	if rrUsageKeyMiss.Code != http.StatusOK || !strings.Contains(rrUsageKeyMiss.Body.String(), `"items":[]`) {
+		t.Fatalf("api_key_id filter expected empty items, got %d (%s)", rrUsageKeyMiss.Code, rrUsageKeyMiss.Body.String())
+	}
+	futureDay := time.Now().UTC().AddDate(0, 0, 2).Format("2006-01-02")
+	rrUsageFuture := doReq(http.MethodGet, "/api/user/usage?start_date="+futureDay, nil, userCookie, "", nil)
+	if rrUsageFuture.Code != http.StatusOK || !strings.Contains(rrUsageFuture.Body.String(), `"items":[]`) {
+		t.Fatalf("start_date filter expected empty items, got %d (%s)", rrUsageFuture.Code, rrUsageFuture.Body.String())
+	}
+	pastDay := time.Now().UTC().AddDate(0, 0, -2).Format("2006-01-02")
+	rrUsagePast := doReq(http.MethodGet, "/api/user/usage?end_date="+pastDay, nil, userCookie, "", nil)
+	if rrUsagePast.Code != http.StatusOK || !strings.Contains(rrUsagePast.Body.String(), `"items":[]`) {
+		t.Fatalf("end_date filter expected empty items, got %d (%s)", rrUsagePast.Code, rrUsagePast.Body.String())
+	}
+
+	// Redeem history normalizes zero group_id cleanly instead of emitting "0".
+	rrRedeemHist := doReq(http.MethodGet, "/api/user/redeem/history", nil, userCookie, "", nil)
+	if rrRedeemHist.Code != http.StatusOK || strings.Contains(rrRedeemHist.Body.String(), `"group_id":"0"`) {
+		t.Fatalf("GET /api/user/redeem/history invalid: %d (%s)", rrRedeemHist.Code, rrRedeemHist.Body.String())
 	}
 
 	// Normal user must receive 403 on admin endpoint.

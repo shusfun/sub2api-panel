@@ -278,6 +278,8 @@ type fixture struct {
 	previewPayment      map[int64]mockPaymentOrder
 	previewOrderRefunds map[int64]float64
 	previewOrders       int64
+	previewPaymentPlans []map[string]any
+	previewPlanSeq      int64
 	previewBackups      []system.BackupRow
 	previewBackupSeq    int64
 	previewBackupS3     *mockBackupStorage

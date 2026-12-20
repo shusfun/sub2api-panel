@@ -55,7 +55,7 @@ func (id *FlexID) UnmarshalJSON(data []byte) error {
 func (id FlexID) String() string { return string(id) }
 
 func flexIDPtr(id FlexID) *string {
-	if id == "" {
+	if id == "" || id == "0" {
 		return nil
 	}
 	s := string(id)
@@ -65,7 +65,7 @@ func flexIDPtr(id FlexID) *string {
 func flexIDSliceToStrings(ids []FlexID) []string {
 	out := make([]string, 0, len(ids))
 	for _, id := range ids {
-		if id != "" {
+		if id != "" && id != "0" {
 			out = append(out, string(id))
 		}
 	}

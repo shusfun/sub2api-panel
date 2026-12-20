@@ -559,14 +559,17 @@ try {
   const userChannels = JSON.parse(readFileSync(join(fixturesDir, "up_channels.json"), "utf8"));
   const userModels = JSON.parse(readFileSync(join(fixturesDir, "up_models.json"), "utf8"));
 
+  const userRedeemHistory = JSON.parse(readFileSync(join(fixturesDir, "up_redeem_history.json"), "utf8"));
   const userRejectChecks = [
     ["user_profile unknown field", mods["user"].userProfileSchema, {...userProfile, password_hash: "leak"}],
     ["user_profile legacy threshold_type", mods["user"].userProfileSchema, {...userProfile, balance_notify_threshold_type: "fixed"}],
     ["user_profile legacy extra_emails", mods["user"].userProfileSchema, {...userProfile, balance_notify_extra_emails: ["a@example.test"]}],
     ["user_profile numeric id", mods["user"].userProfileSchema, {...userProfile, id: 42}],
     ["user_profile numeric allowed_groups", mods["user"].userProfileSchema, {...userProfile, allowed_groups: [1]}],
+    ["user_profile zero allowed_groups", mods["user"].userProfileSchema, {...userProfile, allowed_groups: ["0"]}],
     ["user_keys legacy page_size", mods["user"].userKeyPageSchema, {...userKeys, page: 1, page_size: 20}],
     ["user_keys plaintext key leak", mods["user"].userKeySchema, {...userKeys.items[0], key: "sk-plaintext"}],
+    ["user_keys zero group_id", mods["user"].userKeySchema, {...userKeys.items[0], group_id: "0"}],
     ["user_key_detail plaintext key leak", mods["user"].userKeySchema, {...userKeyDetail, key: "sk-plaintext"}],
     ["user_key_detail numeric id", mods["user"].userKeySchema, {...userKeyDetail, id: 101}],
     ["user_key_created empty key", mods["user"].userKeyCreatedSchema, {...userKeyCreated, key: ""}],
@@ -574,8 +577,13 @@ try {
     ["user_usage leaked account_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], account_id: "777"}],
     ["user_usage leaked upstream_endpoint", mods["user"].userUsageLogSchema, {...userUsage.items[0], upstream_endpoint: "https://x"}],
     ["user_usage numeric id", mods["user"].userUsageLogSchema, {...userUsage.items[0], id: 9001}],
+    ["user_usage zero group_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], group_id: "0"}],
+    ["user_usage zero api_key_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], api_key_id: "0"}],
+    ["user_usage zero subscription_id", mods["user"].userUsageLogSchema, {...userUsage.items[0], subscription_id: "0"}],
     ["user_usage_stats leaked total_account_cost", mods["user"].userUsageStatsSchema, {...userUsageStats, total_account_cost: 0.5}],
     ["user_redeem plaintext code leak", mods["user"].userRedeemCodeSchema, {...userRedeem, code: "RDM-PLAINTEXT"}],
+    ["user_redeem zero group_id", mods["user"].userRedeemCodeSchema, {...userRedeem, group_id: "0"}],
+    ["user_redeem_history zero group_id", mods["user"].userRedeemHistorySchema, {items: [{...userRedeemHistory.items[0], group_id: "0"}]}],
     ["user_groups unknown field", mods["user"].userGroupSchema, {...userGroups.items[0], internal: true}],
     ["user_channels leaked channel id", mods["user"].userChannelSchema, {...userChannels.items[0], id: "99"}],
     ["user_models numeric group id", mods["user"].userModelPlazaGroupSchema, {...userModels.groups[0], id: 2}],

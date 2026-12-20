@@ -168,18 +168,68 @@ func (m *standaloneOfficialMock) serveUserKeyByIDLocked(w http.ResponseWriter, r
 	}
 }
 
+func parseUsageDateBound(raw string, endOfDay bool) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, true
+	}
+	if d, err := time.Parse("2006-01-02", raw); err == nil {
+		if endOfDay {
+			return d.UTC().Add(24*time.Hour - time.Nanosecond), true
+		}
+		return d.UTC(), true
+	}
+	if ts, err := time.Parse(time.RFC3339, raw); err == nil {
+		return ts.UTC(), true
+	}
+	return time.Time{}, false
+}
+
 func (m *standaloneOfficialMock) serveUserUsageListLocked(w http.ResponseWriter, r *http.Request, userID int64) {
+	q := r.URL.Query()
+	startRaw := strings.TrimSpace(q.Get("start_date"))
+	endRaw := strings.TrimSpace(q.Get("end_date"))
+	startTime, ok := parseUsageDateBound(startRaw, false)
+	if !ok {
+		officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid start_date")
+		return
+	}
+	endTime, ok := parseUsageDateBound(endRaw, true)
+	if !ok {
+		officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid end_date")
+		return
+	}
+	var apiKeyFilter int64
+	if raw := strings.TrimSpace(q.Get("api_key_id")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v <= 0 {
+			officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid api_key_id")
+			return
+		}
+		apiKeyFilter = v
+	}
+	var groupFilter int64
+	if raw := strings.TrimSpace(q.Get("group_id")); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v <= 0 {
+			officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid group_id")
+			return
+		}
+		groupFilter = v
+	}
+	modelFilter := strings.ToLower(strings.TrimSpace(q.Get("model")))
+
 	now := time.Now().UTC()
 	var dur int64 = 620
 	var ttft int64 = 190
-	items := []map[string]any{
+	allItems := []map[string]any{
 		{
 			"id":                    5001,
-			"api_key_id":            101,
+			"api_key_id":            int64(101),
 			"request_id":            "req-preview-5001",
 			"model":                 "gpt-5.4",
 			"inbound_endpoint":      "/v1/responses",
-			"group_id":              8,
+			"group_id":              int64(8),
 			"input_tokens":          3200,
 			"output_tokens":         680,
 			"cache_creation_tokens": 0,
@@ -202,11 +252,11 @@ func (m *standaloneOfficialMock) serveUserUsageListLocked(w http.ResponseWriter,
 		},
 		{
 			"id":                    5002,
-			"api_key_id":            101,
+			"api_key_id":            int64(101),
 			"request_id":            "req-preview-5002",
 			"model":                 "claude-sonnet-4-6",
 			"inbound_endpoint":      "/v1/messages",
-			"group_id":              9,
+			"group_id":              int64(9),
 			"input_tokens":          4800,
 			"output_tokens":         1200,
 			"cache_creation_tokens": 1000,
@@ -230,8 +280,33 @@ func (m *standaloneOfficialMock) serveUserUsageListLocked(w http.ResponseWriter,
 		},
 	}
 	if userID == standalonePreviewAdminID {
-		items[0]["api_key_id"] = 102
-		items[0]["api_key"] = map[string]any{"id": 102, "name": "站长巡检密钥", "key": "sk-preview-admin-ops-0002"}
+		allItems[0]["api_key_id"] = int64(102)
+		allItems[0]["api_key"] = map[string]any{"id": 102, "name": "站长巡检密钥", "key": "sk-preview-admin-ops-0002"}
+	}
+	items := make([]map[string]any, 0, len(allItems))
+	for _, it := range allItems {
+		if apiKeyFilter > 0 && it["api_key_id"].(int64) != apiKeyFilter {
+			continue
+		}
+		if groupFilter > 0 && it["group_id"].(int64) != groupFilter {
+			continue
+		}
+		if modelFilter != "" && !strings.Contains(strings.ToLower(it["model"].(string)), modelFilter) {
+			continue
+		}
+		if startRaw != "" || endRaw != "" {
+			created, err := time.Parse(time.RFC3339, it["created_at"].(string))
+			if err != nil {
+				continue
+			}
+			if startRaw != "" && created.Before(startTime) {
+				continue
+			}
+			if endRaw != "" && created.After(endTime) {
+				continue
+			}
+		}
+		items = append(items, it)
 	}
 	officialSuccess(w, map[string]any{
 		"items":     items,

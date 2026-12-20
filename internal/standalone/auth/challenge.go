@@ -136,15 +136,13 @@ func (c *challengeStore) Update(ctx context.Context, id string, payload challeng
 	if c.kv != nil {
 		kvCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		_, ok, err := c.kv.Get(kvCtx, key)
+		// SetXX is atomic: a challenge consumed concurrently (GetDel) is never resurrected.
+		ok, err := c.kv.SetXX(kvCtx, key, sealed, rem)
 		if err != nil {
 			return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
 		}
 		if !ok {
 			return platform.Fail(http.StatusUnauthorized, "challenge_expired")
-		}
-		if err := c.kv.Set(kvCtx, key, sealed, rem); err != nil {
-			return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
 		}
 		return nil
 	}

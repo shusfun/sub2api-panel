@@ -51,6 +51,13 @@ func (k *recordingPrefixedKV) SetNX(ctx context.Context, key, value string, ttl 
 	return k.inner.SetNX(ctx, key, value, ttl)
 }
 
+func (k *recordingPrefixedKV) SetXX(ctx context.Context, key, value string, ttl time.Duration) (bool, error) {
+	k.mu.Lock()
+	k.keys = append(k.keys, platform.RedisPrefix+key)
+	k.mu.Unlock()
+	return k.inner.SetXX(ctx, key, value, ttl)
+}
+
 func (k *recordingPrefixedKV) GetDel(ctx context.Context, key string) (string, bool, error) {
 	k.mu.Lock()
 	k.keys = append(k.keys, platform.RedisPrefix+key)

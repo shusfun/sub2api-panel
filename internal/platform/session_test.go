@@ -55,6 +55,16 @@ func (f *fakeKV) SetNX(_ context.Context, key, value string, ttl time.Duration) 
 	return true, nil
 }
 
+func (f *fakeKV) SetXX(_ context.Context, key, value string, ttl time.Duration) (bool, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if e, ok := f.data[key]; !ok || !e.exp.After(time.Now()) {
+		return false, nil
+	}
+	f.data[key] = fakeEntry{val: value, exp: time.Now().Add(ttl)}
+	return true, nil
+}
+
 func (f *fakeKV) GetDel(_ context.Context, key string) (string, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

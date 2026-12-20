@@ -87,6 +87,21 @@ func (m *memKV) SetNX(_ context.Context, key, value string, ttl time.Duration) (
 	return true, nil
 }
 
+func (m *memKV) SetXX(_ context.Context, key, value string, ttl time.Duration) (bool, error) {
+	now := m.nowFn()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if e, ok := m.entries[key]; !ok || (!e.expires.IsZero() && !now.Before(e.expires)) {
+		return false, nil
+	}
+	var exp time.Time
+	if ttl > 0 {
+		exp = now.Add(ttl)
+	}
+	m.entries[key] = memEntry{value: value, expires: exp}
+	return true, nil
+}
+
 func (m *memKV) GetDel(_ context.Context, key string) (string, bool, error) {
 	now := m.nowFn()
 	m.mu.Lock()

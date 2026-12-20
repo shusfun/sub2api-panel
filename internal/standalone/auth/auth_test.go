@@ -61,6 +61,16 @@ func (k *fakeKV) SetNX(_ context.Context, key, val string, _ time.Duration) (boo
 	return true, nil
 }
 
+func (k *fakeKV) SetXX(_ context.Context, key, val string, _ time.Duration) (bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if _, exists := k.data[key]; !exists {
+		return false, nil
+	}
+	k.data[key] = val
+	return true, nil
+}
+
 func (k *fakeKV) GetDel(_ context.Context, key string) (string, bool, error) {
 	k.mu.Lock()
 	defer k.mu.Unlock()

@@ -21,6 +21,8 @@ type KV interface {
 	Get(ctx context.Context, key string) (string, bool, error)
 	Set(ctx context.Context, key, value string, ttl time.Duration) error
 	SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error)
+	// SetXX overwrites key only if it still exists, reporting whether it did.
+	SetXX(ctx context.Context, key, value string, ttl time.Duration) (bool, error)
 	GetDel(ctx context.Context, key string) (string, bool, error)
 	Del(ctx context.Context, keys ...string) error
 	Ping(ctx context.Context) error
@@ -79,6 +81,10 @@ func (r *redisKV) Set(ctx context.Context, key, value string, ttl time.Duration)
 
 func (r *redisKV) SetNX(ctx context.Context, key, value string, ttl time.Duration) (bool, error) {
 	return r.client.SetNX(ctx, RedisPrefix+key, value, ttl).Result()
+}
+
+func (r *redisKV) SetXX(ctx context.Context, key, value string, ttl time.Duration) (bool, error) {
+	return r.client.SetXX(ctx, RedisPrefix+key, value, ttl).Result()
 }
 
 func (r *redisKV) GetDel(ctx context.Context, key string) (string, bool, error) {

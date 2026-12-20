@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+const idStr = z.union([z.string(), z.number()]).transform(String);
+
 export const fleetReleaseItemSchema = z.object({
   version: z.string(),
   supported: z.boolean(),
@@ -23,17 +25,17 @@ export type FleetVersionDistItem = z.infer<typeof fleetVersionDistItemSchema>;
 export type FleetReleasesResponse = z.infer<typeof fleetReleasesResponseSchema>;
 
 export const fleetUpgradePlanResponseSchema = z.object({
-  plan_id: z.string(),
+  plan_id: idStr,
 });
 
 export const fleetUpgradeActionResponseSchema = z.object({
-  id: z.string().optional(),
+  id: idStr.optional(),
   status: z.string().optional(),
   ok: z.boolean().optional(),
 });
 
 export const fleetUpgradeWaveSiteSchema = z.object({
-  id: z.string(),
+  id: idStr,
   name: z.string(),
   status: z.string(),
 });
@@ -47,7 +49,7 @@ export const fleetUpgradeWaveSchema = z.object({
 });
 
 export const fleetUpgradeDetailSchema = z.object({
-  id: z.string(),
+  id: idStr,
   version: z.string(),
   status: z.string(),
   waves: z.array(fleetUpgradeWaveSchema),

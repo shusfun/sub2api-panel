@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+const idStr = z.union([z.string(), z.number()]).transform(String);
+
 export const fleetPeriodSchema = z.enum(["today", "7d", "30d", "month"]);
 export type FleetPeriod = z.infer<typeof fleetPeriodSchema>;
 
@@ -24,7 +26,7 @@ export const fleetTrendPointSchema = z.object({
 export const fleetPayerSchema = z.object({
   kind: z.enum(["user", "downstream"]),
   name: z.string(),
-  site_id: z.string().nullable(),
+  site_id: idStr.nullable(),
   key_count: z.number().int().nonnegative(),
   actual_micros: z.number().int(),
   profit_micros: z.number().int(),
@@ -50,7 +52,7 @@ export const fleetOverviewSchema = z.object({
 export type FleetOverview = z.infer<typeof fleetOverviewSchema>;
 
 export const fleetTodoSiteRefSchema = z.object({
-  id: z.string(),
+  id: idStr,
   name: z.string(),
 });
 

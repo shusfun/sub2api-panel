@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+const idStr = z.union([z.string(), z.number()]).transform(String);
+
 export const fleetSiteHealthSchema = z.enum(["ok", "warn", "bad", "offline"]);
 export type FleetSiteHealth = z.infer<typeof fleetSiteHealthSchema>;
 
@@ -17,7 +19,7 @@ export const fleetSiteGateSummarySchema = z.object({
 });
 
 export const fleetSiteItemSchema = z.object({
-  id: z.string(),
+  id: idStr,
   name: z.string(),
   domain: z.string(),
   region: z.string(),
@@ -65,7 +67,7 @@ export const fleetSiteDriftItemSchema = z.object({
 });
 
 export const fleetSiteAccountSummarySchema = z.object({
-  account_id: z.string(),
+  account_id: idStr,
   name: z.string(),
   official: z.boolean(),
   rate_micros: z.number().int(),
@@ -96,8 +98,8 @@ export const fleetSitePatchSchema = z.object({
 });
 
 export const fleetCommandStatusSchema = z.object({
-  id: z.string(),
-  site_id: z.string(),
+  id: idStr,
+  site_id: idStr,
   kind: z.string(),
   status: z.string(),
   result: z.unknown().nullable(),

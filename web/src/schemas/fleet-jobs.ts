@@ -1,5 +1,7 @@
 import {z} from "zod";
 
+const idStr = z.union([z.string(), z.number()]).transform(String);
+
 export const fleetJobItemStatusSchema = z.enum([
   "queued",
   "running",
@@ -10,7 +12,7 @@ export const fleetJobItemStatusSchema = z.enum([
 export type FleetJobItemStatus = z.infer<typeof fleetJobItemStatusSchema>;
 
 export const fleetJobSummarySchema = z.object({
-  id: z.string(),
+  id: idStr,
   operation: z.string(),
   status: z.string(),
   summary: z.string().nullable().optional(),
@@ -35,14 +37,14 @@ export const fleetJobChangeSchema = z.object({
 });
 
 export const fleetJobPlanItemSchema = z.object({
-  site_id: z.string(),
+  site_id: idStr,
   site_name: z.string(),
   changes: z.array(fleetJobChangeSchema),
   skip_reason: z.string().nullable(),
 });
 
 export const fleetJobPlanResponseSchema = z.object({
-  plan_id: z.string(),
+  plan_id: idStr,
   items: z.array(fleetJobPlanItemSchema),
 });
 
@@ -50,11 +52,11 @@ export type FleetJobPlanItem = z.infer<typeof fleetJobPlanItemSchema>;
 export type FleetJobPlanResponse = z.infer<typeof fleetJobPlanResponseSchema>;
 
 export const fleetJobExecuteResponseSchema = z.object({
-  job_id: z.string(),
+  job_id: idStr,
 });
 
 export const fleetJobDetailItemSchema = z.object({
-  site_id: z.string(),
+  site_id: idStr,
   site_name: z.string(),
   status: fleetJobItemStatusSchema,
   error: z.string().nullable(),
@@ -62,7 +64,7 @@ export const fleetJobDetailItemSchema = z.object({
 });
 
 export const fleetJobDetailSchema = z.object({
-  id: z.string(),
+  id: idStr,
   operation: z.string(),
   status: z.string(),
   items: z.array(fleetJobDetailItemSchema),

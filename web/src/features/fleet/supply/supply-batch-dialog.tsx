@@ -9,6 +9,7 @@ import {
   type FleetJobPlanResponse,
 } from "@/schemas/fleet-supply";
 import type {AccountBatchOperation} from "./accounts-view";
+import {formatDiffValue} from "../shared";
 
 const OP_META: Record<AccountBatchOperation, {title: string; description: string; confirmLabel: string}> = {
   account_test: {
@@ -50,15 +51,14 @@ export function SupplyBatchDialog({
 
   const uniqueSites = useMemo(() => {
     const seen = new Set<string>();
-    const ids: (string | number)[] = [];
+    const keys: string[] = [];
     for (const acc of accounts) {
-      const k = String(acc.site_id);
-      if (!seen.has(k)) {
-        seen.add(k);
-        ids.push(acc.site_id);
+      if (!seen.has(acc.site_key)) {
+        seen.add(acc.site_key);
+        keys.push(acc.site_key);
       }
     }
-    return ids;
+    return keys;
   }, [accounts]);
 
   if (!operation) return null;
@@ -75,7 +75,7 @@ export function SupplyBatchDialog({
   const generatePlan = () => {
     void action.run(async () => {
       const params: Record<string, unknown> = {
-        targets: accounts.map(acc => ({site_id: acc.site_id, account_id: acc.account_id})),
+        targets: accounts.map(acc => ({site_key: acc.site_key, account_id: acc.account_id})),
       };
       if (needsGroup) {
         const trimmed = groupName.trim();
@@ -130,7 +130,7 @@ export function SupplyBatchDialog({
         <InsetGroup title="逐站变更预览">
           {plan.items.map(item => (
             <InsetRow
-              key={String(item.site_id)}
+              key={item.site_key}
               label={item.site_name}
               hint={item.skip_reason ? `跳过：${item.skip_reason}` : item.changes.length ? undefined : "无变化"}
               vertical={item.changes.length > 0}
@@ -142,9 +142,9 @@ export function SupplyBatchDialog({
                   {item.changes.map((chg, idx) => (
                     <InlineStack key={`${chg.field}-${idx}`} density="compact" wrap>
                       <span className="font-medium">{chg.field}</span>
-                      <span className="muted code-mono">{chg.from || "—"}</span>
+                      <span className="muted code-mono">{formatDiffValue(chg.from)}</span>
                       <span className="muted">→</span>
-                      <span className="code-mono">{chg.to || "—"}</span>
+                      <span className="code-mono">{formatDiffValue(chg.to)}</span>
                     </InlineStack>
                   ))}
                 </div>

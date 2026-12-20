@@ -181,7 +181,7 @@ func TestExecuteJobOptionalStepUpMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatalf("new service: %v", err)
 			}
-			plan, err := svc.PlanJob(context.Background(), op, PlanRequest{Operation: OpSyncRate, Sites: []int64{1}})
+			plan, err := svc.PlanJob(context.Background(), op, PlanRequest{Operation: OpSyncRate, Sites: []string{"s1"}})
 			if err != nil {
 				t.Fatalf("plan job: %v", err)
 			}

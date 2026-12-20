@@ -74,9 +74,9 @@ export function UpgradePage({
 
   const plannedWaves = useMemo<PlannedWave[]>(() => {
     const excluded = new Set(excludedIds);
-    const candidates = (sitesRes?.value?.items ?? []).filter(s => !excluded.has(s.id));
+    const candidates = (sitesRes?.value?.items ?? []).filter(s => !excluded.has(s.site_key));
     if (!graySiteId) return buildDefaultWaves(candidates, batchSize);
-    const ordered = [...candidates].sort((a, b) => (a.id === graySiteId ? -1 : b.id === graySiteId ? 1 : 0));
+    const ordered = [...candidates].sort((a, b) => (a.site_key === graySiteId ? -1 : b.site_key === graySiteId ? 1 : 0));
     return buildDefaultWaves(ordered, batchSize);
   }, [batchSize, excludedIds, graySiteId, sitesRes?.value?.items]);
 
@@ -101,7 +101,7 @@ export function UpgradePage({
         if (!plannedWaves.length) throw new Error("当前没有可升级的站点");
         const plan = await api("/fleet/upgrades/plan", fleetUpgradePlanResponseSchema, "POST", {
           version: targetVersion,
-          waves: plannedWaves.map(w => w.sites.map(s => s.id)),
+          waves: plannedWaves.map(w => w.sites.map(s => s.site_key)),
         });
         await api(`/fleet/upgrades/${encodeURIComponent(plan.plan_id)}/start`, fleetUpgradeActionResponseSchema, "POST", {totp});
         setActiveUpgradeId(plan.plan_id);

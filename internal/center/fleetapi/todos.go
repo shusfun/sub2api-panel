@@ -68,7 +68,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 
 	var offlineSites, badSites, driftSites, upgradableSites []TodoSiteRefView
 	for _, s := range scope.sites {
-		ref := TodoSiteRefView{ID: s.ID, Name: s.Name}
+		ref := TodoSiteRefView{SiteKey: s.SiteKey, Name: s.Name}
 		var dev *GateDeviceRow
 		if d, ok := devByKey[s.SiteKey]; ok {
 			cp := d
@@ -100,7 +100,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 		}
 		ref := fleetstore.KeyRef{SiteID: acc.SiteID, KeyID: acc.AccountID}
 		accByRef[ref] = acc
-		siteRef := TodoSiteRefView{ID: acc.SiteID, Name: scope.siteByID[acc.SiteID].Name}
+		siteRef := TodoSiteRefView{SiteKey: scope.siteByID[acc.SiteID].SiteKey, Name: scope.siteByID[acc.SiteID].Name}
 		if isRateMismatch(acc) {
 			mismatchTotal++
 			mismatchSiteMap[acc.SiteID] = siteRef
@@ -133,7 +133,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 		}
 		if usableByGroup[fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}] == 0 {
 			emptyGroupTotal++
-			emptyGroupSiteMap[g.SiteID] = TodoSiteRefView{ID: g.SiteID, Name: scope.siteByID[g.SiteID].Name}
+			emptyGroupSiteMap[g.SiteID] = TodoSiteRefView{SiteKey: scope.siteByID[g.SiteID].SiteKey, Name: scope.siteByID[g.SiteID].Name}
 		}
 	}
 
@@ -145,7 +145,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 			Title:    fmt.Sprintf("%d 个站点 Gate 离线", len(offlineSites)),
 			Detail:   "超过 90 秒未收到心跳，无法下发指令或实时采集",
 			Sites:    offlineSites,
-			Action:   TodoActionView{Label: "查看站点", Page: "sites", Params: map[string]string{"filter": "offline"}},
+			Action:   TodoActionView{Label: "查看站点", Page: "sites", Params: todoParams(offlineSites, map[string]string{"filter": "offline"})},
 		})
 	}
 	if len(badSites) > 0 {
@@ -155,37 +155,40 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 			Title:    fmt.Sprintf("%d 个站点健康异常", len(badSites)),
 			Detail:   "站点报告为故障或不兼容状态，需立即排查",
 			Sites:    badSites,
-			Action:   TodoActionView{Label: "查看站点", Page: "sites", Params: map[string]string{"filter": "attention"}},
+			Action:   TodoActionView{Label: "查看站点", Page: "sites", Params: todoParams(badSites, map[string]string{"filter": "attention"})},
 		})
 	}
 	if emptyGroupTotal > 0 {
+		sites := sortedSiteRefs(emptyGroupSiteMap)
 		items = append(items, TodoItemView{
 			ID:       "group_no_usable_account",
 			Severity: "bad",
 			Title:    fmt.Sprintf("%d 个分组没有可用账号", emptyGroupTotal),
 			Detail:   "分组下缺少可调度且正常的账号，用户请求将失败",
-			Sites:    sortedSiteRefs(emptyGroupSiteMap),
-			Action:   TodoActionView{Label: "查看分组", Page: "groups", Params: map[string]string{}},
+			Sites:    sites,
+			Action:   TodoActionView{Label: "查看分组", Page: "groups", Params: todoParams(sites, map[string]string{})},
 		})
 	}
 	if mismatchTotal > 0 {
+		sites := sortedSiteRefs(mismatchSiteMap)
 		items = append(items, TodoItemView{
 			ID:       "account_rate_mismatch",
 			Severity: "warn",
 			Title:    fmt.Sprintf("%d 个账号倍率与上游不一致", mismatchTotal),
 			Detail:   "本地账号倍率与上游探测倍率不等，毛利统计可能失真",
-			Sites:    sortedSiteRefs(mismatchSiteMap),
-			Action:   TodoActionView{Label: "核对账号", Page: "accounts", Params: map[string]string{"status": "warn"}},
+			Sites:    sites,
+			Action:   TodoActionView{Label: "核对账号", Page: "accounts", Params: todoParams(sites, map[string]string{"status": "warn"})},
 		})
 	}
 	if officialDevTotal > 0 {
+		sites := sortedSiteRefs(officialDevSiteMap)
 		items = append(items, TodoItemView{
 			ID:       "official_effective_rate_deviation",
 			Severity: "warn",
 			Title:    fmt.Sprintf("%d 个官号有效倍率偏差超过 20%%", officialDevTotal),
 			Detail:   "按月费÷本月标准价计算的有效倍率与账号倍率差距过大",
-			Sites:    sortedSiteRefs(officialDevSiteMap),
-			Action:   TodoActionView{Label: "查看官号", Page: "accounts", Params: map[string]string{}},
+			Sites:    sites,
+			Action:   TodoActionView{Label: "查看官号", Page: "accounts", Params: todoParams(sites, map[string]string{})},
 		})
 	}
 	// Note: balance runway <= 7d triggers once ledger wallet balances are linked to supplier hosts.
@@ -196,7 +199,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 			Title:    fmt.Sprintf("%d 个供应商余额可撑不超过 7 天", len(lowRunwaySites)),
 			Detail:   "请及时充值或调整调度权重避免断流",
 			Sites:    lowRunwaySites,
-			Action:   TodoActionView{Label: "查看供应商", Page: "suppliers", Params: map[string]string{}},
+			Action:   TodoActionView{Label: "查看供应商", Page: "suppliers", Params: todoParams(lowRunwaySites, map[string]string{})},
 		})
 	}
 	if len(driftSites) > 0 {
@@ -206,7 +209,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 			Title:    fmt.Sprintf("%d 个站点配置与模板存在偏差", len(driftSites)),
 			Detail:   "站点实际配置偏离期望模板，建议核对并批量同步",
 			Sites:    driftSites,
-			Action:   TodoActionView{Label: "查看偏差", Page: "sites", Params: map[string]string{"filter": "drift"}},
+			Action:   TodoActionView{Label: "查看偏差", Page: "sites", Params: todoParams(driftSites, map[string]string{"filter": "drift"})},
 		})
 	}
 	if len(upgradableSites) > 0 {
@@ -216,7 +219,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 			Title:    fmt.Sprintf("%d 个站点可升级至 %s", len(upgradableSites), latest),
 			Detail:   "新版本已进入兼容支持范围，可按灰度波次推进升级",
 			Sites:    upgradableSites,
-			Action:   TodoActionView{Label: "查看版本", Page: "sites", Params: map[string]string{"filter": "upgradable"}},
+			Action:   TodoActionView{Label: "查看版本", Page: "sites", Params: todoParams(upgradableSites, map[string]string{"filter": "upgradable"})},
 		})
 	}
 
@@ -247,10 +250,17 @@ func (h *Handler) evaluateLowRunwaySuppliers(accounts []fleetstore.SiteAccountRe
 		}
 		host := strings.ToLower(strings.TrimSpace(*acc.UpstreamHost))
 		if days, exists := runway[host]; exists && days <= 7 {
-			impacted[acc.SiteID] = TodoSiteRefView{ID: acc.SiteID, Name: scope.siteByID[acc.SiteID].Name}
+			impacted[acc.SiteID] = TodoSiteRefView{SiteKey: scope.siteByID[acc.SiteID].SiteKey, Name: scope.siteByID[acc.SiteID].Name}
 		}
 	}
 	return sortedSiteRefs(impacted)
+}
+
+func todoParams(sites []TodoSiteRefView, base map[string]string) map[string]string {
+	if len(sites) == 1 && sites[0].SiteKey != "" {
+		base["site_key"] = sites[0].SiteKey
+	}
+	return base
 }
 
 func sortedSiteRefs(m map[int64]TodoSiteRefView) []TodoSiteRefView {
@@ -258,7 +268,7 @@ func sortedSiteRefs(m map[int64]TodoSiteRefView) []TodoSiteRefView {
 	for _, v := range m {
 		out = append(out, v)
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	sort.Slice(out, func(i, j int) bool { return out[i].SiteKey < out[j].SiteKey })
 	return out
 }
 

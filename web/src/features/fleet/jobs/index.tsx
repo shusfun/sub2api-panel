@@ -131,21 +131,24 @@ export function JobsPage({
       render: row => (
         <div className="fleet-cell-stack">
           <span className="fleet-cell-name">{operationLabel(row.operation)}</span>
-          {row.summary && <span className="fleet-cell-sub">{row.summary}</span>}
+          <span className="fleet-cell-sub code-mono">{row.id}</span>
         </div>
       ),
     },
     {
       id: "sites",
       title: "站点",
-      render: row => row.site_count !== undefined ? <span className="weir-digits">{row.site_count} 个站点</span> : <span className="muted">—</span>,
+      render: row => <span className="weir-digits">{row.total} 个站点</span>,
     },
     {
       id: "result",
       title: "结果",
       render: row => {
-        if (row.failed_count && row.failed_count > 0) {
-          return <Badge variant="soft" tone="warn">{row.succeeded_count ?? 0} 成功 · {row.failed_count} 失败</Badge>;
+        if (row.failed > 0) {
+          return <Badge variant="soft" tone="warn">{row.succeeded} 成功 · {row.failed} 失败</Badge>;
+        }
+        if (row.waiting > 0) {
+          return <Badge variant="soft" tone="info">{row.waiting} 等待中</Badge>;
         }
         if (row.status === "succeeded" || row.status === "completed") {
           return <Badge variant="soft" tone="ok">全部成功</Badge>;
@@ -157,15 +160,14 @@ export function JobsPage({
       },
     },
     {
-      id: "creator",
-      title: "发起人",
-      render: row => <span>{row.created_by || "—"}</span>,
-    },
-    {
       id: "time",
       title: "时间",
       align: "end",
-      render: row => <span className="muted">{row.created_at ? formatTimeAgo(row.created_at) : "—"}</span>,
+      render: row => (
+        <span className="muted">
+          {row.created_at > 0 ? formatTimeAgo(new Date(row.created_at * 1000).toISOString()) : "—"}
+        </span>
+      ),
     },
   ], []);
 

@@ -192,7 +192,7 @@ func TestStartUpgradeOptionalStepUpMatrix(t *testing.T) {
 			if err != nil {
 				t.Fatalf("new service: %v", err)
 			}
-			planID, err := svc.CreatePlan(context.Background(), op, PlanRequest{Version: "0.2.23", Waves: [][]int64{{1}}})
+			planID, err := svc.CreatePlan(context.Background(), op, PlanRequest{Version: "0.2.23", Waves: [][]string{{"s1"}}})
 			if err != nil {
 				t.Fatalf("create plan: %v", err)
 			}

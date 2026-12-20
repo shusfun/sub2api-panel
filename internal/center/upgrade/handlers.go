@@ -75,13 +75,17 @@ func (s *Service) handleCreatePlan(w http.ResponseWriter, r *http.Request, op pl
 }
 
 func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
+	id, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
+	}
 	var body struct {
 		TOTP string `json:"totp"`
 	}
 	if err := platform.DecodeBodyInto(r, &body); err != nil {
 		return err
 	}
-	if err := s.Start(r.Context(), op, r.PathValue("id"), body.TOTP); err != nil {
+	if err := s.Start(r.Context(), op, id, body.TOTP); err != nil {
 		return err
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -89,13 +93,17 @@ func (s *Service) handleStart(w http.ResponseWriter, r *http.Request, op platfor
 }
 
 func (s *Service) handlePause(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
+	id, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
+	}
 	var body struct {
 		TOTP string `json:"totp"`
 	}
 	if err := platform.DecodeBodyInto(r, &body); err != nil {
 		return err
 	}
-	if err := s.Pause(r.Context(), op, r.PathValue("id"), body.TOTP); err != nil {
+	if err := s.Pause(r.Context(), op, id, body.TOTP); err != nil {
 		return err
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -103,13 +111,17 @@ func (s *Service) handlePause(w http.ResponseWriter, r *http.Request, op platfor
 }
 
 func (s *Service) handleResume(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
+	id, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
+	}
 	var body struct {
 		TOTP string `json:"totp"`
 	}
 	if err := platform.DecodeBodyInto(r, &body); err != nil {
 		return err
 	}
-	if err := s.Resume(r.Context(), op, r.PathValue("id"), body.TOTP); err != nil {
+	if err := s.Resume(r.Context(), op, id, body.TOTP); err != nil {
 		return err
 	}
 	platform.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -117,7 +129,11 @@ func (s *Service) handleResume(w http.ResponseWriter, r *http.Request, op platfo
 }
 
 func (s *Service) handleGetPlan(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal) error {
-	view, err := s.GetPlan(r.Context(), op, r.PathValue("id"))
+	id, err := platform.PathFleetID(r, "id")
+	if err != nil {
+		return err
+	}
+	view, err := s.GetPlan(r.Context(), op, id)
 	if err != nil {
 		return err
 	}

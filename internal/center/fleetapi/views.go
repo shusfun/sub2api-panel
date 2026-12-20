@@ -43,12 +43,12 @@ type TrendPointView struct {
 
 // PayerView represents a top revenue-contributing user or downstream reseller.
 type PayerView struct {
-	Kind         string `json:"kind"`
-	Name         string `json:"name"`
-	SiteID       *int64 `json:"site_id"`
-	KeyCount     int    `json:"key_count"`
-	ActualMicros int64  `json:"actual_micros"`
-	ProfitMicros int64  `json:"profit_micros"`
+	Kind         string  `json:"kind"`
+	Name         string  `json:"name"`
+	SiteKey      *string `json:"site_key"`
+	KeyCount     int     `json:"key_count"`
+	ActualMicros int64   `json:"actual_micros"`
+	ProfitMicros int64   `json:"profit_micros"`
 }
 
 // TodosView is returned by GET /api/fleet/todos.
@@ -68,8 +68,8 @@ type TodoItemView struct {
 
 // TodoSiteRefView identifies an impacted site in a todo item.
 type TodoSiteRefView struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	SiteKey string `json:"site_key"`
+	Name    string `json:"name"`
 }
 
 // TodoActionView provides the frontend navigation target for a todo item.
@@ -86,7 +86,7 @@ type SitesListView struct {
 
 // SiteSummaryView represents one managed site in list and overview responses.
 type SiteSummaryView struct {
-	ID                 int64                `json:"id"`
+	SiteKey            string               `json:"site_key"`
 	Name               string               `json:"name"`
 	Domain             string               `json:"domain"`
 	Region             string               `json:"region"`
@@ -119,9 +119,9 @@ type SiteTrendPointView struct {
 	CostMicros    int64 `json:"cost_micros"`
 }
 
-// SiteDetailView is returned by GET /api/fleet/sites/{id} and PATCH /api/fleet/sites/{id}.
+// SiteDetailView is returned by GET /api/fleet/sites/{site_key} and PATCH /api/fleet/sites/{site_key}.
 type SiteDetailView struct {
-	ID                 int64                    `json:"id"`
+	SiteKey            string                   `json:"site_key"`
 	Name               string                   `json:"name"`
 	Domain             string                   `json:"domain"`
 	Region             string                   `json:"region"`
@@ -170,7 +170,8 @@ type SiteDriftItemView struct {
 
 // SiteAccountSummaryView lists sanitized account rate status on a site detail view.
 type SiteAccountSummaryView struct {
-	AccountID          int64  `json:"account_id"`
+	SiteKey            string `json:"site_key"`
+	AccountID          string `json:"account_id"`
 	Name               string `json:"name"`
 	Official           bool   `json:"official"`
 	RateMicros         int64  `json:"rate_micros"`
@@ -212,9 +213,9 @@ type AccountsListView struct {
 
 // AccountSummaryView represents one upstream account row without credentials.
 type AccountSummaryView struct {
-	SiteID                int64    `json:"site_id"`
+	SiteKey               string   `json:"site_key"`
 	SiteName              string   `json:"site_name"`
-	AccountID             int64    `json:"account_id"`
+	AccountID             string   `json:"account_id"`
 	Name                  string   `json:"name"`
 	Official              bool     `json:"official"`
 	Platform              string   `json:"platform"`
@@ -234,7 +235,7 @@ type AccountSummaryView struct {
 	Schedulable           bool     `json:"schedulable"`
 }
 
-// AccountDetailView is returned by GET /api/fleet/accounts/{site_id}/{account_id}.
+// AccountDetailView is returned by GET /api/fleet/accounts/{site_key}/{account_id}.
 type AccountDetailView struct {
 	Overview     AccountSummaryView      `json:"overview"`
 	Access       AccountAccessView       `json:"access"`
@@ -291,9 +292,9 @@ type GroupsListView struct {
 
 // GroupView represents a site group snapshot with capacity and revenue metrics.
 type GroupView struct {
-	SiteID             int64   `json:"site_id"`
+	SiteKey            string  `json:"site_key"`
 	SiteName           string  `json:"site_name"`
-	GroupID            int64   `json:"group_id"`
+	GroupID            string  `json:"group_id"`
 	Name               string  `json:"name"`
 	Platform           string  `json:"platform"`
 	RateMicros         int64   `json:"rate_micros"`
@@ -314,10 +315,10 @@ type UsersListView struct {
 
 // UserView represents either a single-site user or a cross-site merged email row.
 type UserView struct {
-	SiteID           *int64  `json:"site_id"`
+	SiteKey          *string `json:"site_key"`
 	SiteName         *string `json:"site_name"`
 	SiteCount        int     `json:"site_count"`
-	UserID           *int64  `json:"user_id"`
+	UserID           *string `json:"user_id"`
 	Email            string  `json:"email"`
 	Purpose          string  `json:"purpose"`
 	BalanceMicros    int64   `json:"balance_micros"`
@@ -339,10 +340,10 @@ type JobQueuedView struct {
 	JobID string `json:"job_id"`
 }
 
-// KeyPurposeView is returned by PUT /api/fleet/keys/{site_id}/{key_id}/purpose.
+// KeyPurposeView is returned by PUT /api/fleet/keys/{site_key}/{key_id}/purpose.
 type KeyPurposeView struct {
-	SiteID         int64  `json:"site_id"`
-	KeyID          int64  `json:"key_id"`
+	SiteKey        string `json:"site_key"`
+	KeyID          string `json:"key_id"`
 	Purpose        string `json:"purpose"`
 	DownstreamName string `json:"downstream_name"`
 }
@@ -350,7 +351,7 @@ type KeyPurposeView struct {
 // CommandStatusView is returned by GET /api/fleet/commands/{id}.
 type CommandStatusView struct {
 	ID        string          `json:"id"`
-	SiteID    int64           `json:"site_id"`
+	SiteKey   string          `json:"site_key"`
 	Kind      string          `json:"kind"`
 	Status    string          `json:"status"`
 	Result    json.RawMessage `json:"result"`

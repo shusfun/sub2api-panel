@@ -111,7 +111,20 @@ func (s *Service) FlushWaitingGate(ctx context.Context, siteKey, deviceID string
 }
 
 // RetryItem retries a failed or waiting_gate batch item using a fresh idempotency op_id.
-func (s *Service) RetryItem(ctx context.Context, op platform.OperatorPrincipal, jobID string, siteID int64) error {
+func (s *Service) RetryItem(ctx context.Context, op platform.OperatorPrincipal, jobID, rawSiteKey string) error {
+	siteKey, err := platform.ParseFleetID(rawSiteKey)
+	if err != nil {
+		return err
+	}
+	now := s.nowFn()
+	targets, err := s.store.GetSitesByKeys(ctx, []string{siteKey}, now.Add(-s.onlineAfter).Unix())
+	if err != nil {
+		return err
+	}
+	if len(targets) == 0 {
+		return platform.Fail(404, "not_found")
+	}
+	siteID := targets[0].SiteID
 	if err := platform.CheckAccess(op, platform.ActionBatchExecute, siteID); err != nil {
 		s.audit(ctx, op, "job.retry", siteID, "batch_job", jobID, platform.AuditResultDenied, 403, "not_allowed")
 		return err
@@ -135,11 +148,6 @@ func (s *Service) RetryItem(ctx context.Context, op platform.OperatorPrincipal, 
 	}
 	if s.dispatcher == nil {
 		return platform.Fail(503, "service_unavailable")
-	}
-	now := s.nowFn()
-	targets, err := s.store.GetSitesByIDs(ctx, []int64{siteID}, now.Add(-s.onlineAfter).Unix())
-	if err != nil || len(targets) == 0 {
-		return platform.Fail(404, "not_found")
 	}
 	item.OpID = fmt.Sprintf("%s-s%d-a%d", job.JobID, siteID, item.Attempts+1)
 	item.CommandID = ""

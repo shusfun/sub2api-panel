@@ -166,6 +166,20 @@ func (s *memUpgradeStore) ListSitesByIDs(_ context.Context, ids []int64, _ int64
 	}
 	return out, nil
 }
+func (s *memUpgradeStore) ListSitesByKeys(_ context.Context, keys []string, _ int64) ([]SiteSnapshot, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []SiteSnapshot
+	for _, key := range keys {
+		for _, sn := range s.sites {
+			if sn.SiteKey == key {
+				out = append(out, sn)
+				break
+			}
+		}
+	}
+	return out, nil
+}
 func (s *memUpgradeStore) ListAllSiteVersions(context.Context) ([]string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -240,10 +254,10 @@ func TestUpgradeRejectsUnsupportedAndMissingDigest(t *testing.T) {
 	}
 	owner := platform.OperatorPrincipal{ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive}
 
-	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.21", Waves: [][]int64{{1}}}); err == nil {
+	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.21", Waves: [][]string{{"s1"}}}); err == nil {
 		t.Fatal("expected unsupported version (< 0.2.22) to be rejected")
 	}
-	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]int64{{1}}}); err == nil {
+	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]string{{"s1"}}}); err == nil {
 		t.Fatal("expected missing sha256 digest asset to be rejected")
 	}
 }
@@ -290,11 +304,18 @@ func TestHealthGateAutoPauseAndLeaseLock(t *testing.T) {
 	owner := platform.OperatorPrincipal{ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive}
 
 	// Canary must have exactly 1 site.
-	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]int64{{1, 2}}}); err == nil {
+	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]string{{"s1", "s2"}}}); err == nil {
 		t.Fatal("expected canary wave with >1 site to be rejected")
 	}
 
-	planID, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]int64{{1}, {2}}})
+	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]string{{"bad!"}}}); err == nil {
+		t.Fatal("expected invalid site_key to be rejected")
+	}
+	if _, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]string{{"missing"}}}); err == nil {
+		t.Fatal("expected unknown site_key to be rejected with 404")
+	}
+
+	planID, err := svc.CreatePlan(context.Background(), owner, PlanRequest{Version: "0.2.23", Waves: [][]string{{"s1"}, {"s2"}}})
 	if err != nil {
 		t.Fatalf("create plan: %v", err)
 	}
@@ -332,8 +353,8 @@ func TestHealthGateAutoPauseAndLeaseLock(t *testing.T) {
 		t.Fatalf("tick 3: %v", err)
 	}
 	view, _ := svc.GetPlan(context.Background(), owner, planID)
-	if view.Status != "paused" || view.Waves[0].Health != "failed" {
-		t.Fatalf("expected auto-paused plan with failed canary health, got %+v", view)
+	if view.Status != "paused" || view.Waves[0].Health != "failed" || view.Waves[0].Sites[0].SiteKey != "s1" {
+		t.Fatalf("expected auto-paused plan with failed canary health and site_key=s1, got %+v", view)
 	}
 	foundRollback := false
 	for _, k := range disp.kinds {

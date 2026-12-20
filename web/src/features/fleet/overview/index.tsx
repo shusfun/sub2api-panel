@@ -106,13 +106,9 @@ export function OverviewPage({
   const handleTodoAction = (item: FleetTodoItem) => {
     const targetPage = item.action.page;
     const actionParams = item.action.params;
-    const siteId = typeof actionParams.site_id === "string"
-      ? actionParams.site_id
-      : typeof actionParams.id === "string"
-        ? actionParams.id
-        : undefined;
-    if (targetPage === "sites" && siteId) {
-      navigateSiteDetail(siteId, params);
+    const siteKey = typeof actionParams.site_key === "string" ? actionParams.site_key : undefined;
+    if (targetPage === "sites" && siteKey) {
+      navigateSiteDetail(siteKey, params);
       return;
     }
     if (ALLOWED_TODO_PAGES.has(targetPage)) {
@@ -205,14 +201,14 @@ export function OverviewPage({
           periodLabel={periodLabel}
           loading={Boolean(sitesRes?.loading && !sitesRes?.value)}
           error={sitesRes?.error}
-          onSelectSite={id => navigateSiteDetail(id, params)}
+          onSelectSite={siteKey => navigateSiteDetail(siteKey, params)}
           onViewAll={() => navigatePath(buildScopedHref("sites", params))}
         />
         <div className="fleet-side-stack">
           <HealthGridCard
             sites={sitesRes?.value?.items ?? []}
             loading={Boolean(sitesRes?.loading && !sitesRes?.value)}
-            onSelectSite={id => navigateSiteDetail(id, params)}
+            onSelectSite={siteKey => navigateSiteDetail(siteKey, params)}
           />
           <RevenueComposeCard
             overview={ov}

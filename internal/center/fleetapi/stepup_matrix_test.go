@@ -174,7 +174,7 @@ func TestWriteHandlersOptionalStepUpMatrix(t *testing.T) {
 	}{
 		{
 			name: "account_actions",
-			path: "/api/fleet/accounts/1/10/actions",
+			path: "/api/fleet/accounts/s1/10/actions",
 			body: func(code string) map[string]any {
 				return map[string]any{"action": "disable", "totp": code}
 			},
@@ -184,7 +184,7 @@ func TestWriteHandlersOptionalStepUpMatrix(t *testing.T) {
 			path: "/api/fleet/users/actions",
 			body: func(code string) map[string]any {
 				return map[string]any{
-					"targets": []map[string]int64{{"site_id": 1, "user_id": 10}},
+					"targets": []map[string]string{{"site_key": "s1", "user_id": "10"}},
 					"action":  "disable",
 					"totp":    code,
 				}

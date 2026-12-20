@@ -156,7 +156,7 @@ export function Workspace({
 
   const scopeSites = useMemo<ScopeSiteOption[]>(() => (
     allSites.map(s => ({
-      id: s.id,
+      id: s.site_key,
       name: s.name,
       domain: s.domain,
       health: toScopeHealth(s.health),
@@ -206,7 +206,7 @@ export function Workspace({
     document.title = `${stageTitle} · ${consoleName}`;
     openMobile(false);
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
-  }, [stageTitle, route.page, route.siteId, consoleName]);
+  }, [stageTitle, route.page, route.siteKey, consoleName]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -360,10 +360,10 @@ export function Workspace({
             {slug ? (
               <Feedback>此自定义页面暂不可用。</Feedback>
             ) : (
-              <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteId ?? ""}:${route.accountId ?? ""}:${route.queryString}`}>
+              <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteKey ?? ""}:${route.accountId ?? ""}:${route.queryString}`}>
                 <Suspense fallback={
                   route.page === "overview" ? <DashboardSkeleton /> :
-                  route.page === "sites" && !route.siteId ? <CardsPageSkeleton /> :
+                  route.page === "sites" && !route.siteKey ? <CardsPageSkeleton /> :
                   route.page === "account" || legacyAccountDetail ? <DetailSkeleton /> :
                   route.page === "settings" || route.page === "site-settings" ? <SettingsSkeleton /> :
                   <PageSkeleton />
@@ -376,7 +376,7 @@ export function Workspace({
                       session={session}
                       scope={scope}
                       params={route.params}
-                      detailSiteId={route.siteId}
+                      detailSiteKey={route.siteKey}
                     />
                   )}
                   {route.page === "users" && <UsersPage />}

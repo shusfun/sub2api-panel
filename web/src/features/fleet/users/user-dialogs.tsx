@@ -24,10 +24,17 @@ import {
   type FleetKeyPurpose,
   type FleetUser,
   type FleetUserActionType,
-  type FleetUserKey,
 } from "@/schemas/fleet-users";
-import type {FleetId} from "@/schemas/fleet-supply";
 import {parseDecimalToMicros} from "../supply/supply-helpers";
+
+export type FleetUserKeyRef = {
+  site_key: string;
+  key_id: string;
+  name?: string;
+  prefix?: string;
+  mask: string;
+  purpose: FleetKeyPurpose;
+};
 
 const ACTION_META: Record<FleetUserActionType, {title: string; description: string; confirmLabel: string}> = {
   adjust_balance: {
@@ -57,25 +64,15 @@ const ACTION_META: Record<FleetUserActionType, {title: string; description: stri
   },
 };
 
-export function collectUserTargets(users: readonly FleetUser[]): Array<{site_id: FleetId; user_id: FleetId}> {
+export function collectUserTargets(users: readonly FleetUser[]): Array<{site_key: string; user_id: string}> {
   const seen = new Set<string>();
-  const out: Array<{site_id: FleetId; user_id: FleetId}> = [];
+  const out: Array<{site_key: string; user_id: string}> = [];
   for (const user of users) {
-    if (user.targets && user.targets.length > 0) {
-      for (const target of user.targets) {
-        const key = `${target.site_id}:${target.user_id}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          out.push({site_id: target.site_id, user_id: target.user_id});
-        }
-      }
-      continue;
-    }
-    if (user.site_id !== null && user.user_id !== null) {
-      const key = `${user.site_id}:${user.user_id}`;
+    if (user.site_key !== null && user.user_id !== null) {
+      const key = `${user.site_key}:${user.user_id}`;
       if (!seen.has(key)) {
         seen.add(key);
-        out.push({site_id: user.site_id, user_id: user.user_id});
+        out.push({site_key: user.site_key, user_id: user.user_id});
       }
     }
   }
@@ -101,7 +98,7 @@ export function UserBatchDialog({
   if (!actionType) return null;
   const meta = ACTION_META[actionType];
   const targets = collectUserTargets(users);
-  const siteCount = new Set(targets.map(t => String(t.site_id))).size;
+  const siteCount = new Set(targets.map(t => t.site_key)).size;
 
   const closeAll = () => {
     setDeltaAmount("");
@@ -239,7 +236,7 @@ export function KeyPurposeDialog({
 }: {
   open: boolean;
   title: string;
-  keys: FleetUserKey[];
+  keys: FleetUserKeyRef[];
   defaultPurpose?: FleetKeyPurpose;
   onClose: () => void;
   onDone: () => void;
@@ -265,7 +262,7 @@ export function KeyPurposeDialog({
       }
       for (const key of keys) {
         await api(
-          `/fleet/keys/${encodeURIComponent(String(key.site_id))}/${encodeURIComponent(String(key.key_id))}/purpose`,
+          `/fleet/keys/${encodeURIComponent(key.site_key)}/${encodeURIComponent(key.key_id)}/purpose`,
           fleetKeyPurposeUpdateResponseSchema,
           "PUT",
           payload,
@@ -313,7 +310,7 @@ export function KeyPurposeDialog({
           <InsetGroup title={`涉及 ${keys.length} 个 Key`}>
             {keys.slice(0, 8).map(key => (
               <InsetRow
-                key={`${key.site_id}:${key.key_id}`}
+                key={`${key.site_key}:${key.key_id}`}
                 label={<MaskedSecret masked={key.mask || key.prefix || "已隐藏"} />}
                 hint={key.name || undefined}
               >

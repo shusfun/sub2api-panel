@@ -127,6 +127,7 @@ type Store interface {
 	UpdateJobItem(ctx context.Context, item JobItemRecord) error
 
 	GetSitesByIDs(ctx context.Context, siteIDs []int64, onlineCutoffUnix int64) ([]SiteTarget, error)
+	GetSitesByKeys(ctx context.Context, siteKeys []string, onlineCutoffUnix int64) ([]SiteTarget, error)
 	UpdateSiteDriftCount(ctx context.Context, siteKey string, count int, updatedAt int64) error
 }
 

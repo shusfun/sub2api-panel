@@ -3,10 +3,10 @@ import {formatMicros, formatRateMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
 import {canOperator, type SessionInfo} from "@/schemas/auth";
 import type {FleetAccount} from "@/schemas/fleet-supply";
-import {formatCount, formatPct, hasRateMismatch, healthLabel, healthToStatusValue, numericSiteId} from "./supply-helpers";
+import {formatCount, formatPct, hasRateMismatch, healthLabel, healthToStatusValue} from "./supply-helpers";
 
-export function accountRowKey(row: Pick<FleetAccount, "site_id" | "account_id">): string {
-  return `${row.site_id}:${row.account_id}`;
+export function accountRowKey(row: Pick<FleetAccount, "site_key" | "account_id">): string {
+  return `${row.site_key}:${row.account_id}`;
 }
 
 export type AccountBatchOperation = "account_test" | "account_sync_rate" | "account_move_group" | "account_disable";
@@ -54,7 +54,7 @@ export function AccountsView({
   togglingKey: string;
   onBatchAction: (op: AccountBatchOperation, accounts: FleetAccount[]) => void;
 }) {
-  const canWriteAccount = (row: FleetAccount) => canOperator(session, "pool.write", numericSiteId(row.site_id));
+  const canWriteAccount = (_row: FleetAccount) => canOperator(session, "pool.write");
 
   const toggleOne = (key: string, checked: boolean) => {
     onSelectedKeysChange(
@@ -178,8 +178,8 @@ export function AccountsView({
         if (!data.items.length) return empty;
         const selectedSet = new Set(selectedKeys);
         const selectedAccounts = data.items.filter(item => selectedSet.has(accountRowKey(item)));
-        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(item =>
-          canOperator(session, "batch.execute", numericSiteId(item.site_id)),
+        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(() =>
+          canOperator(session, "batch.execute"),
         );
         const batchBar = (
           <BatchBar count={selectedAccounts.length} onClear={() => onSelectedKeysChange([])}>

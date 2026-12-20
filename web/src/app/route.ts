@@ -1,5 +1,6 @@
 import {startTransition, useCallback, useEffect, useMemo, useState} from "react";
 import {entityHref, navigatePath, withQuery, type EntityKind, type RouteParams} from "@/lib/navigation";
+import {fleetSegmentID} from "@/schemas/fleet-id";
 import type {FleetPeriod} from "@/schemas/fleet-overview";
 import type {SiteScope} from "@/ui";
 
@@ -87,7 +88,6 @@ const workspacePaths: Record<WorkspaceID, string> = {
 
 const legacyEntityRoutes = new Set<WorkspaceID>(["accounts", "groups", "proxies"]);
 const legacyEntityID = /^[1-9][0-9]{0,15}$/;
-const fleetSegmentID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 
 function safeDecode(raw: string): string | undefined {
   try {
@@ -120,7 +120,7 @@ export function navigatePublic(page: PublicPageID, params?: RouteParams) {
 
 export type MatchedRoute = {
   page: WorkspaceID;
-  siteId?: string;
+  siteKey?: string;
   accountId?: string;
   legacyId?: string;
 };
@@ -132,8 +132,8 @@ function matchWorkspace(path: string): MatchedRoute | undefined {
   if (path.startsWith("/sites/")) {
     const raw = path.slice("/sites/".length);
     if (!raw.includes("/")) {
-      const siteId = safeDecode(raw);
-      if (siteId) return {page: "sites", siteId};
+      const siteKey = safeDecode(raw);
+      if (siteKey) return {page: "sites", siteKey};
     }
     return undefined;
   }
@@ -141,9 +141,9 @@ function matchWorkspace(path: string): MatchedRoute | undefined {
   if (path === "/supply/accounts" || path.startsWith("/supply/accounts/")) {
     const rest = path.slice("/supply/accounts/".length).split("/");
     if (rest.length === 2) {
-      const siteId = safeDecode(rest[0]);
+      const siteKey = safeDecode(rest[0]);
       const accountId = safeDecode(rest[1]);
-      if (siteId && accountId) return {page: "account", siteId, accountId};
+      if (siteKey && accountId) return {page: "account", siteKey, accountId};
     }
     return undefined;
   }
@@ -164,12 +164,12 @@ function readRoute(url: string) {
   const match = matchWorkspace(pathname);
   const page: WorkspaceID = match?.page ?? "overview";
   const params = new URLSearchParams(search);
-  const siteId = match?.siteId;
+  const siteKey = match?.siteKey;
   const accountId = match?.accountId;
   if (match?.legacyId) {
     params.set(page === "accounts" ? "detail" : "inspect", match.legacyId);
   }
-  return {page, siteId, accountId, params, queryString: params.toString(), forbidden: false};
+  return {page, siteKey, accountId, params, queryString: params.toString(), forbidden: false};
 }
 
 export function readSiteScope(params: URLSearchParams): SiteScope {
@@ -197,14 +197,14 @@ export function buildScopeParams(scope: SiteScope, period?: FleetPeriod): RouteP
 export function buildHref(
   page: WorkspaceID,
   params?: RouteParams,
-  options?: {siteId?: string; accountId?: string},
+  options?: {siteKey?: string; accountId?: string},
 ): string {
   const query = {...params};
-  if (page === "sites" && options?.siteId) {
-    return withQuery(`/sites/${encodeURIComponent(options.siteId)}`, query);
+  if (page === "sites" && options?.siteKey) {
+    return withQuery(`/sites/${encodeURIComponent(options.siteKey)}`, query);
   }
-  if (page === "account" && options?.siteId && options?.accountId) {
-    return withQuery(`/supply/accounts/${encodeURIComponent(options.siteId)}/${encodeURIComponent(options.accountId)}`, query);
+  if (page === "account" && options?.siteKey && options?.accountId) {
+    return withQuery(`/supply/accounts/${encodeURIComponent(options.siteKey)}/${encodeURIComponent(options.accountId)}`, query);
   }
   const entityParam = page === "accounts" ? "detail" : "inspect";
   const id = String(query[entityParam] ?? "");
@@ -216,7 +216,7 @@ export function buildHref(
   return withQuery(path, query);
 }
 
-export function buildScopedHref(page: WorkspaceID, currentParams: URLSearchParams, extra?: RouteParams, options?: {siteId?: string; accountId?: string}): string {
+export function buildScopedHref(page: WorkspaceID, currentParams: URLSearchParams, extra?: RouteParams, options?: {siteKey?: string; accountId?: string}): string {
   const merged: RouteParams = {};
   const scope = readSiteScope(currentParams);
   if (scope.kind === "site") merged.site = scope.id;
@@ -238,10 +238,10 @@ export function navigateTo(page: WorkspaceID, params?: RouteParams, replace = fa
   navigatePath(buildHref(page, params), replace);
 }
 
-export function navigateSiteDetail(siteId: string, currentParams: URLSearchParams, tab?: string, replace = false) {
+export function navigateSiteDetail(siteKey: string, currentParams: URLSearchParams, tab?: string, replace = false) {
   const extra: RouteParams = {};
   if (tab && tab !== "overview") extra.tab = tab;
-  navigatePath(buildScopedHref("sites", currentParams, extra, {siteId}), replace);
+  navigatePath(buildScopedHref("sites", currentParams, extra, {siteKey}), replace);
 }
 
 export function interceptWorkspaceLinks(event: MouseEvent) {
@@ -274,7 +274,7 @@ export function useRoute() {
         merged[k] = String(v);
       }
     }
-    navigatePath(buildHref(current.page, merged, {siteId: current.siteId, accountId: current.accountId}), replace);
+    navigatePath(buildHref(current.page, merged, {siteKey: current.siteKey, accountId: current.accountId}), replace);
   }, []);
 
   const setScope = useCallback((next: SiteScope) => {

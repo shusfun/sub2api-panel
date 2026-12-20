@@ -212,25 +212,17 @@ func (h *Handler) getAccounts(w http.ResponseWriter, r *http.Request, a core.Ses
 }
 
 func (h *Handler) getAccountDetail(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := platform.PathID(r, "site_id")
+	siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionPoolRead, r.PathValue("site_key"))
 	if err != nil {
 		return err
 	}
-	accountID, err := platform.PathID(r, "account_id")
+	accountID, err := platform.ParsePositiveIDString(r.PathValue("account_id"))
 	if err != nil {
 		return err
 	}
-	if !platform.Can(a.Operator, platform.ActionPoolRead, siteID) {
-		return platform.Fail(http.StatusForbidden, "not_allowed")
-	}
+	siteID := siteRow.ID
+	accountIDStr := formatInt64(accountID)
 	ctx := r.Context()
-	siteRow, err := h.repo.GetSite(ctx, siteID)
-	if err != nil {
-		if err == ErrNotFound {
-			return platform.Fail(http.StatusNotFound, "not_found")
-		}
-		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
-	}
 	acc, err := h.repo.GetAccount(ctx, siteID, accountID)
 	if err != nil {
 		if err == ErrNotFound {
@@ -251,7 +243,7 @@ func (h *Handler) getAccountDetail(w http.ResponseWriter, r *http.Request, a cor
 	var overview AccountSummaryView
 	found := false
 	for _, v := range views {
-		if v.AccountID == accountID {
+		if v.AccountID == accountIDStr {
 			overview = v
 			found = true
 			break
@@ -426,9 +418,9 @@ func (h *Handler) buildAccountViews(r *http.Request, scope siteScope) ([]Account
 			syncedCost = computeScaledCostMicros(todayCost, acc.RateMicros, *acc.UpstreamRateMicros)
 		}
 		out = append(out, AccountSummaryView{
-			SiteID:                acc.SiteID,
+			SiteKey:               scope.siteByID[acc.SiteID].SiteKey,
 			SiteName:              scope.siteByID[acc.SiteID].Name,
-			AccountID:             acc.AccountID,
+			AccountID:             formatInt64(acc.AccountID),
 			Name:                  acc.Name,
 			Official:              acc.Official,
 			Platform:              acc.Platform,

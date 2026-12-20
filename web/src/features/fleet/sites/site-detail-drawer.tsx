@@ -45,7 +45,7 @@ function SiteOverviewTab({
     setName(detail.name);
     setRegion(detail.region);
     setTags(detail.tags);
-  }, [detail.id, detail.name, detail.region, detail.tags]);
+  }, [detail.site_key, detail.name, detail.region, detail.tags]);
 
   const tagsChanged = tags.length !== detail.tags.length || tags.some((t, i) => t !== detail.tags[i]);
   const dirtyCount = (name !== detail.name ? 1 : 0) + (region !== detail.region ? 1 : 0) + (tagsChanged ? 1 : 0);
@@ -58,13 +58,13 @@ function SiteOverviewTab({
   };
 
   const save = () => void action.run(async () => {
-    await api(`/fleet/sites/${encodeURIComponent(detail.id)}`, fleetSiteItemSchema, "PATCH", {
+    await api(`/fleet/sites/${encodeURIComponent(detail.site_key)}`, fleetSiteItemSchema, "PATCH", {
       name: name.trim(),
       region: region.trim(),
       tags,
     });
     invalidateResourceCache("fleet-sites");
-    invalidateResourceCache(`fleet-site:${detail.id}`);
+    invalidateResourceCache(`fleet-site:${detail.site_key}`);
     toast("已更新站点信息");
     onSaved();
   });
@@ -166,7 +166,7 @@ function SiteConfigTab({
     const plan = await api("/fleet/jobs/plan", fleetJobPlanResponseSchema, "POST", {
       operation: "apply_template",
       params: {source: "site_drift_restore"},
-      sites: [detail.id],
+      sites: [detail.site_key],
     });
     await api(`/fleet/jobs/${encodeURIComponent(plan.plan_id)}/execute`, fleetJobExecuteResponseSchema, "POST", {totp});
     setStepUpOpen(false);
@@ -300,14 +300,14 @@ function SiteUpstreamsTab({
 }
 
 export function SiteDetailDrawer({
-  siteId,
+  siteKey,
   session,
   params,
   onTabChange,
   onClose,
   onRefreshList,
 }: {
-  siteId?: string;
+  siteKey?: string;
   session: SessionInfo;
   params: URLSearchParams;
   onTabChange: (tab: DetailTab) => void;
@@ -317,9 +317,9 @@ export function SiteDetailDrawer({
   const [revision, setRevision] = useState(0);
   const tab = parseTab(params.get("tab"));
   const detailRes = useResource(
-    () => api(`/fleet/sites/${encodeURIComponent(siteId!)}`, fleetSiteDetailSchema),
-    `fleet-site:${siteId ?? ""}`,
-    Boolean(siteId),
+    () => api(`/fleet/sites/${encodeURIComponent(siteKey!)}`, fleetSiteDetailSchema),
+    `fleet-site:${siteKey ?? ""}`,
+    Boolean(siteKey),
     revision,
   );
   const detail = detailRes?.value;
@@ -339,7 +339,7 @@ export function SiteDetailDrawer({
     {value: "upstreams", label: "本站上游"},
   ], [detail]);
 
-  if (!siteId) return null;
+  if (!siteKey) return null;
 
   return (
     <Overlay
@@ -364,21 +364,21 @@ export function SiteDetailDrawer({
               canWrite={canWrite}
               canUpgrade={canUpgrade}
               onSaved={() => { setRevision(r => r + 1); onRefreshList(); }}
-              onUpgrade={() => navigatePath(buildScopedHref("upgrade", params, {site: detail.id}))}
+              onUpgrade={() => navigatePath(buildScopedHref("upgrade", params, {site: detail.site_key}))}
             />
           )}
           {tab === "config" && (
             <SiteConfigTab
               detail={detail}
               canBatch={canBatch}
-              onGoJobs={() => navigatePath(buildScopedHref("jobs", params, {op: "apply_template", site: detail.id}))}
+              onGoJobs={() => navigatePath(buildScopedHref("jobs", params, {op: "apply_template", site: detail.site_key}))}
             />
           )}
           {tab === "gate" && <SiteGateTab detail={detail} />}
           {tab === "upstreams" && (
             <SiteUpstreamsTab
               detail={detail}
-              onManage={() => navigatePath(`/supply?view=accounts&site=${encodeURIComponent(detail.id)}`)}
+              onManage={() => navigatePath(`/supply?view=accounts&site=${encodeURIComponent(detail.site_key)}`)}
             />
           )}
         </div>

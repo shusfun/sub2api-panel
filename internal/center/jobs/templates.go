@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 
 	"sub2api-panel/internal/platform"
@@ -11,7 +12,7 @@ import (
 
 // TemplateView is the whitelisted JSON representation returned by GET /api/fleet/templates.
 type TemplateView struct {
-	ID          int64                      `json:"id"`
+	ID          string                     `json:"id"`
 	Name        string                     `json:"name"`
 	Description string                     `json:"description"`
 	Version     int                        `json:"version"`
@@ -31,14 +32,13 @@ func templateConfigView(cfg map[string]any) map[string]json.RawMessage {
 
 // DriftView is the whitelisted JSON representation returned by drift queries.
 type DriftView struct {
-	SiteID        int64           `json:"site_id"`
-	SiteKey       string          `json:"site_key"`
-	TemplateID    int64           `json:"template_id"`
-	Field         string          `json:"field"`
-	TemplateValue any             `json:"template_value"`
-	ActualValue   any             `json:"actual_value"`
-	Status        string          `json:"status"`
-	DetectedAt    int64           `json:"detected_at"`
+	SiteKey       string `json:"site_key"`
+	TemplateID    string `json:"template_id"`
+	Field         string `json:"field"`
+	TemplateValue any    `json:"template_value"`
+	ActualValue   any    `json:"actual_value"`
+	Status        string `json:"status"`
+	DetectedAt    int64  `json:"detected_at"`
 }
 
 // CreateTemplateInput defines the payload for creating a configuration template.
@@ -92,7 +92,7 @@ func (s *Service) ListTemplates(ctx context.Context, op platform.OperatorPrincip
 	out := make([]TemplateView, 0, len(tpls))
 	for _, t := range tpls {
 		out = append(out, TemplateView{
-			ID:          t.ID,
+			ID:          strconv.FormatInt(t.ID, 10),
 			Name:        t.Name,
 			Description: t.Description,
 			Version:     t.Version,
@@ -138,7 +138,7 @@ func (s *Service) CreateTemplate(ctx context.Context, op platform.OperatorPrinci
 	}
 	s.audit(ctx, op, "template.create", 0, "config_template", name, platform.AuditResultSuccess, 201, "")
 	return &TemplateView{
-		ID:          rec.ID,
+		ID:          strconv.FormatInt(rec.ID, 10),
 		Name:        rec.Name,
 		Description: rec.Description,
 		Version:     rec.Version,
@@ -183,7 +183,7 @@ func (s *Service) UpdateTemplate(ctx context.Context, op platform.OperatorPrinci
 	}
 	s.audit(ctx, op, "template.update", 0, "config_template", rec.Name, platform.AuditResultSuccess, 200, "")
 	return &TemplateView{
-		ID:          rec.ID,
+		ID:          strconv.FormatInt(rec.ID, 10),
 		Name:        rec.Name,
 		Description: rec.Description,
 		Version:     rec.Version,

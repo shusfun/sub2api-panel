@@ -383,14 +383,61 @@ func TestOverviewProfitSelfCostAndInflatedCost(t *testing.T) {
 	}
 
 	// Unauthorized site query must return 403
-	if r := env.do(http.MethodGet, "/api/fleet/overview?site=2", nil); r.Code != http.StatusForbidden {
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site=s2", nil); r.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for unauthorized site, got %d", r.Code)
 	}
-	if r := env.do(http.MethodGet, "/api/fleet/sites/2", nil); r.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for site 2 detail, got %d", r.Code)
+	if r := env.do(http.MethodGet, "/api/fleet/sites/s2", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for site s2 detail, got %d", r.Code)
 	}
-	if r := env.do(http.MethodGet, "/api/fleet/accounts/2/20", nil); r.Code != http.StatusForbidden {
-		t.Fatalf("expected 403 for site 2 account detail, got %d", r.Code)
+	if r := env.do(http.MethodGet, "/api/fleet/accounts/s2/20", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for site s2 account detail, got %d", r.Code)
+	}
+	// Unknown site returns 404; empty / invalid / too-long site_key return 400.
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site=missing-site", nil); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown site, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site=", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty site query, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site=bad%20key!", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for illegal site_key chars, got %d", r.Code)
+	}
+	longKey := string(bytes.Repeat([]byte("a"), 129))
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site="+longKey, nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for >128 char site_key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/sites/missing-site", nil); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown site detail, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/sites/bad!key", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for illegal site detail key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/sites/"+longKey, nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for too-long site detail key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/accounts/s1/abc", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-decimal account_id, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/accounts/s1/0", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for zero account_id, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/accounts/s1/999", nil); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for missing account_id, got %d", r.Code)
+	}
+	// Verify overview JSON exposes site_key string and never site_id.
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"site_id"`)) {
+		t.Fatalf("overview JSON must not expose site_id: %s", rec.Body.String())
+	}
+	if len(ov.Payers) == 0 {
+		t.Fatalf("expected payers in overview")
+	}
+	for _, p := range ov.Payers {
+		if p.Kind == "user" && (p.SiteKey == nil || *p.SiteKey != "s1") {
+			t.Fatalf("expected user payer site_key=s1, got %+v", p)
+		}
+		if p.Kind == "downstream" && p.SiteKey != nil {
+			t.Fatalf("expected downstream payer site_key=nil, got %+v", p)
+		}
 	}
 }
 
@@ -446,6 +493,15 @@ func TestTodosAllEightRulesAndCleanState(t *testing.T) {
 		if tv.Items[i].ID != id {
 			t.Fatalf("todo[%d] = %q, want %q", i, tv.Items[i].ID, id)
 		}
+		if len(tv.Items[i].Sites) != 1 || tv.Items[i].Sites[0].SiteKey != "s1" {
+			t.Fatalf("todo[%d] expected site_key=s1, got %+v", i, tv.Items[i].Sites)
+		}
+		if tv.Items[i].Action.Params["site_key"] != "s1" {
+			t.Fatalf("todo[%d] expected action.params.site_key=s1, got %+v", i, tv.Items[i].Action.Params)
+		}
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"site_id"`)) {
+		t.Fatalf("todos JSON must not expose site_id: %s", rec.Body.String())
 	}
 
 	// Clean healthy state triggers zero todos.
@@ -507,12 +563,27 @@ func TestUsersMergeAndNullVsZero(t *testing.T) {
 		t.Fatalf("expected 2 merged users, got %+v", uv)
 	}
 	alice := uv.Items[0]
-	if alice.SiteID != nil || alice.UserID != nil || alice.SiteCount != 2 || alice.BalanceMicros != 350 || alice.Spend7dMicros != 1300 || alice.Profit7dMicros == nil || *alice.Profit7dMicros != 800 || alice.Purpose != "downstream" {
+	if alice.SiteKey != nil || alice.UserID != nil || alice.SiteCount != 2 || alice.BalanceMicros != 350 || alice.Spend7dMicros != 1300 || alice.Profit7dMicros == nil || *alice.Profit7dMicros != 800 || alice.Purpose != "downstream" {
 		t.Fatalf("unexpected merged alice: %+v", alice)
 	}
 	idle := uv.Items[1]
 	if idle.Profit7dMicros != nil || idle.Spend7dMicros != 0 {
 		t.Fatalf("idle user must have profit_7d_micros=null and spend_7d_micros=0, got %+v", idle)
+	}
+	// Non-merged users return string site_key and string user_id.
+	rec = env.do(http.MethodGet, "/api/fleet/users", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"site_id"`)) {
+		t.Fatalf("users JSON must not expose site_id: %s", rec.Body.String())
+	}
+	var uvFlat UsersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &uvFlat); err != nil {
+		t.Fatal(err)
+	}
+	if len(uvFlat.Items) != 3 || uvFlat.Items[0].SiteKey == nil || uvFlat.Items[0].UserID == nil {
+		t.Fatalf("expected non-merged users with site_key & string user_id, got %+v", uvFlat.Items)
 	}
 }
 
@@ -526,24 +597,31 @@ func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
 	env := newTestEnv(repo)
 
 	// Missing TOTP on sensitive account action fails closed (403) with audit and zero enqueue.
-	rec := env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable"})
+	rec := env.do(http.MethodPost, "/api/fleet/accounts/s1/10/actions", map[string]any{"action": "disable"})
 	if rec.Code != http.StatusForbidden || len(env.cmds.enqueued) != 0 {
 		t.Fatalf("expected 403 and no enqueue without TOTP, got %d enqueued=%d", rec.Code, len(env.cmds.enqueued))
 	}
 	// Wrong TOTP fails closed.
-	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable", "totp": "000000"})
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/s1/10/actions", map[string]any{"action": "disable", "totp": "000000"})
 	if rec.Code != http.StatusForbidden || len(env.cmds.enqueued) != 0 {
 		t.Fatalf("expected 403 on wrong TOTP, got %d", rec.Code)
 	}
 	// Valid TOTP succeeds, enqueues command, and records audit.
-	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable", "totp": "123456"})
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/s1/10/actions", map[string]any{"action": "disable", "totp": "123456"})
 	if rec.Code != http.StatusAccepted || len(env.cmds.enqueued) != 1 || env.cmds.enqueued[0].kind != fleetproto.CommandAccountAction {
 		t.Fatalf("expected 202 and account.action enqueue, got %d body=%s", rec.Code, rec.Body.String())
 	}
 	// sync_rate maps to account.probe_sync without requiring TOTP.
-	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "sync_rate"})
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/s1/10/actions", map[string]any{"action": "sync_rate"})
 	if rec.Code != http.StatusAccepted || env.cmds.enqueued[1].kind != fleetproto.CommandAccountProbeSync {
 		t.Fatalf("expected 202 and account.probe_sync, got %d", rec.Code)
+	}
+	// Invalid/unknown site_key on account action -> 400 / 404.
+	if r := env.do(http.MethodPost, "/api/fleet/accounts/bad!key/10/actions", map[string]any{"action": "sync_rate"}); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid site_key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodPost, "/api/fleet/accounts/nope/10/actions", map[string]any{"action": "sync_rate"}); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 on unknown site_key, got %d", r.Code)
 	}
 
 	// User action requires TOTP and rejects unauthorized target site cleanly.
@@ -552,12 +630,26 @@ func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}},
 	}
 	rec = env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
-		"targets": []map[string]int64{{"site_id": 1, "user_id": 1}, {"site_id": 2, "user_id": 2}},
+		"targets": []map[string]string{{"site_key": "s1", "user_id": "1"}, {"site_key": "s2", "user_id": "2"}},
 		"action":  "disable",
 		"totp":    "123456",
 	})
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 when target includes unauthorized site, got %d", rec.Code)
+	}
+	if r := env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
+		"targets": []map[string]string{{"site_key": "missing", "user_id": "1"}},
+		"action":  "disable",
+		"totp":    "123456",
+	}); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown target site_key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
+		"targets": []map[string]string{{"site_key": "", "user_id": "1"}},
+		"action":  "disable",
+		"totp":    "123456",
+	}); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for empty target site_key, got %d", r.Code)
 	}
 	if r := env.do(http.MethodGet, "/api/fleet/commands/cmd_12345678", nil); r.Code != http.StatusForbidden {
 		t.Fatalf("expected 403 for unauthorized command site, got %d", r.Code)
@@ -569,7 +661,7 @@ func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
 	// Authorized user action succeeds and returns job_id.
 	beforeEnq := len(env.cmds.enqueued)
 	rec = env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
-		"targets": []map[string]int64{{"site_id": 1, "user_id": 1}},
+		"targets": []map[string]string{{"site_key": "s1", "user_id": "1"}},
 		"action":  "disable",
 		"totp":    "123456",
 	})
@@ -578,14 +670,29 @@ func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
 	}
 
 	// Key purpose upsert and site patch.
-	if r := env.do(http.MethodPut, "/api/fleet/keys/1/100/purpose", map[string]any{"purpose": "bogus"}); r.Code != http.StatusBadRequest {
+	if r := env.do(http.MethodPut, "/api/fleet/keys/s1/100/purpose", map[string]any{"purpose": "bogus"}); r.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400 on invalid purpose, got %d", r.Code)
 	}
-	if r := env.do(http.MethodPut, "/api/fleet/keys/1/100/purpose", map[string]any{"purpose": "downstream", "downstream_name": "PartnerX"}); r.Code != http.StatusOK {
-		t.Fatalf("expected 200 on valid purpose, got %d: %s", r.Code, r.Body.String())
+	if r := env.do(http.MethodPut, "/api/fleet/keys/s1/bad/purpose", map[string]any{"purpose": "self"}); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid key_id, got %d", r.Code)
 	}
-	if r := env.do(http.MethodPatch, "/api/fleet/sites/1", map[string]any{"name": "Alpha-2", "region": "sg"}); r.Code != http.StatusOK {
-		t.Fatalf("expected 200 on patch site, got %d: %s", r.Code, r.Body.String())
+	if r := env.do(http.MethodPut, "/api/fleet/keys/s2/100/purpose", map[string]any{"purpose": "self"}); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 on unauthorized site key purpose, got %d", r.Code)
+	}
+	rPurpose := env.do(http.MethodPut, "/api/fleet/keys/s1/100/purpose", map[string]any{"purpose": "downstream", "downstream_name": "PartnerX"})
+	if rPurpose.Code != http.StatusOK {
+		t.Fatalf("expected 200 on valid purpose, got %d: %s", rPurpose.Code, rPurpose.Body.String())
+	}
+	var kp KeyPurposeView
+	if err := json.Unmarshal(rPurpose.Body.Bytes(), &kp); err != nil || kp.SiteKey != "s1" || kp.KeyID != "100" {
+		t.Fatalf("unexpected key purpose view: %+v err=%v", kp, err)
+	}
+	rPatch := env.do(http.MethodPatch, "/api/fleet/sites/s1", map[string]any{"name": "Alpha-2", "region": "sg"})
+	if rPatch.Code != http.StatusOK {
+		t.Fatalf("expected 200 on patch site, got %d: %s", rPatch.Code, rPatch.Body.String())
+	}
+	if bytes.Contains(rPatch.Body.Bytes(), []byte(`"site_id"`)) {
+		t.Fatalf("patch site response must not expose site_id: %s", rPatch.Body.String())
 	}
 
 	// Owner can create pairing token.
@@ -664,7 +771,7 @@ func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &av); err != nil {
 		t.Fatal(err)
 	}
-	if len(av.Items) != 1 || av.Items[0].AccountID != 10 || av.Items[0].TodayCostSyncedMicros != 4_000_000 || av.Items[0].HourlyRequests[10] != 7 {
+	if len(av.Items) != 1 || av.Items[0].SiteKey != "s1" || av.Items[0].AccountID != "10" || av.Items[0].TodayCostSyncedMicros != 4_000_000 || av.Items[0].HourlyRequests[10] != 7 {
 		t.Fatalf("unexpected accounts view: %+v", av.Items)
 	}
 
@@ -677,15 +784,30 @@ func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &gv); err != nil {
 		t.Fatal(err)
 	}
-	if len(gv.Items) != 1 || gv.Items[0].Health != "ok" || gv.Items[0].ConcurrencyCap != 5 || gv.Items[0].TodayRevenueMicros != 8_000_000 {
+	if len(gv.Items) != 1 || gv.Items[0].SiteKey != "s1" || gv.Items[0].GroupID != "100" || gv.Items[0].Health != "ok" || gv.Items[0].ConcurrencyCap != 5 || gv.Items[0].TodayRevenueMicros != 8_000_000 {
 		t.Fatalf("unexpected groups view: %+v", gv.Items)
 	}
 
 	// Sites filters: drift and upgradable match site 1; offline returns empty.
 	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=upgradable", nil)
 	var sl SitesListView
-	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 1 || sl.Items[0].TodayRevenueMicros != nil {
-		t.Fatalf("expected site 1 upgradable with null today_revenue_micros, got %+v err=%v", sl.Items, err)
+	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 1 || sl.Items[0].SiteKey != "s1" || sl.Items[0].TodayRevenueMicros != nil {
+		t.Fatalf("expected site s1 upgradable with null today_revenue_micros, got %+v err=%v", sl.Items, err)
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"site_id"`)) || bytes.Contains(rec.Body.Bytes(), []byte(`"id":`)) {
+		t.Fatalf("sites JSON must expose site_key, not id/site_id: %s", rec.Body.String())
+	}
+	// Site detail nested accounts_summary carries paired site_key and string account_id.
+	rec = env.do(http.MethodGet, "/api/fleet/sites/s1", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("site detail status %d: %s", rec.Code, rec.Body.String())
+	}
+	var sd SiteDetailView
+	if err := json.Unmarshal(rec.Body.Bytes(), &sd); err != nil {
+		t.Fatal(err)
+	}
+	if sd.SiteKey != "s1" || len(sd.AccountsSummary) != 1 || sd.AccountsSummary[0].SiteKey != "s1" || sd.AccountsSummary[0].AccountID != "10" {
+		t.Fatalf("unexpected site detail view: %+v", sd)
 	}
 	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=offline", nil)
 	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 0 {

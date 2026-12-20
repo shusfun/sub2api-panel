@@ -102,13 +102,13 @@ func NewService(opts Options) (*Service, error) {
 type PlanRequest struct {
 	Operation   string         `json:"operation"`
 	Params      map[string]any `json:"params"`
-	Sites       []int64        `json:"sites"`
+	Sites       []string       `json:"sites"`
 	Concurrency int            `json:"concurrency,omitempty"`
 }
 
 // PlanItemView is the per-site preview returned by POST /api/fleet/jobs/plan.
 type PlanItemView struct {
-	SiteID     int64      `json:"site_id"`
+	SiteKey    string     `json:"site_key"`
 	SiteName   string     `json:"site_name"`
 	Changes    []DiffItem `json:"changes"`
 	SkipReason *string    `json:"skip_reason"`
@@ -135,7 +135,7 @@ type JobSummaryView struct {
 
 // JobItemDetailView is the per-site execution item in GET /api/fleet/jobs/{id}.
 type JobItemDetailView struct {
-	SiteID     int64   `json:"site_id"`
+	SiteKey    string  `json:"site_key"`
 	SiteName   string  `json:"site_name"`
 	Status     string  `json:"status"`
 	Error      *string `json:"error"`
@@ -156,19 +156,36 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 	if err := validateSupportedOperation(operation); err != nil {
 		return nil, platform.FailField("operation", err.Error())
 	}
-	siteIDs := uniquePositiveIDs(req.Sites)
-	if len(siteIDs) == 0 {
+	siteKeys, err := uniqueValidSiteKeys(req.Sites)
+	if err != nil {
+		return nil, err
+	}
+	if len(siteKeys) == 0 {
 		return nil, platform.FailField("sites", "至少选择一个站点")
 	}
-	for _, sid := range siteIDs {
-		if err := platform.CheckAccess(op, platform.ActionBatchExecute, sid); err != nil {
-			s.audit(ctx, op, "job.plan", sid, "batch_job", operation, platform.AuditResultDenied, 403, "not_allowed")
+	now := s.nowFn()
+	cutoff := now.Add(-s.onlineAfter).Unix()
+	targets, err := s.store.GetSitesByKeys(ctx, siteKeys, cutoff)
+	if err != nil {
+		return nil, err
+	}
+	byKey := make(map[string]SiteTarget, len(targets))
+	for _, t := range targets {
+		byKey[t.SiteKey] = t
+	}
+	for _, sk := range siteKeys {
+		target, ok := byKey[sk]
+		if !ok {
+			return nil, platform.Fail(404, "not_found")
+		}
+		if err := platform.CheckAccess(op, platform.ActionBatchExecute, target.SiteID); err != nil {
+			s.audit(ctx, op, "job.plan", target.SiteID, "batch_job", operation, platform.AuditResultDenied, 403, "not_allowed")
 			return nil, err
 		}
 	}
 	var tpl *TemplateRecord
 	if operation == OpApplyTemplate {
-		tplID, ok := int64Param(req.Params, "template_id")
+		tplID, ok := templateIDParam(req.Params, "template_id")
 		if !ok || tplID <= 0 {
 			return nil, platform.FailField("params.template_id", "必须指定有效 template_id")
 		}
@@ -188,19 +205,6 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 		return nil, platform.FailField("params.action", "必须指定 action")
 	}
 
-	now := s.nowFn()
-	cutoff := now.Add(-s.onlineAfter).Unix()
-	targets, err := s.store.GetSitesByIDs(ctx, siteIDs, cutoff)
-	if err != nil {
-		return nil, err
-	}
-	if len(targets) == 0 {
-		return nil, platform.Fail(404, "not_found")
-	}
-	byID := make(map[int64]SiteTarget, len(targets))
-	for _, t := range targets {
-		byID[t.SiteID] = t
-	}
 	conc := req.Concurrency
 	if conc <= 0 {
 		conc = defaultConcurrency
@@ -214,13 +218,10 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 		rawParams = json.RawMessage(`{}`)
 	}
 
-	items := make([]JobItemRecord, 0, len(siteIDs))
-	views := make([]PlanItemView, 0, len(siteIDs))
-	for _, sid := range siteIDs {
-		target, ok := byID[sid]
-		if !ok {
-			return nil, platform.Fail(404, "not_found")
-		}
+	items := make([]JobItemRecord, 0, len(siteKeys))
+	views := make([]PlanItemView, 0, len(siteKeys))
+	for _, sk := range siteKeys {
+		target := byKey[sk]
 		res, err := s.planForSite(ctx, operation, req.Params, target, tpl)
 		if err != nil {
 			return nil, err
@@ -235,7 +236,7 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 		}
 		items = append(items, JobItemRecord{
 			JobID:      jobID,
-			OpID:       fmt.Sprintf("%s-s%d-a1", jobID, sid),
+			OpID:       fmt.Sprintf("%s-s%d-a1", jobID, target.SiteID),
 			SiteID:     target.SiteID,
 			SiteKey:    target.SiteKey,
 			SiteName:   target.SiteName,
@@ -247,7 +248,7 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 			UpdatedAt:  now.Unix(),
 		})
 		views = append(views, PlanItemView{
-			SiteID:     target.SiteID,
+			SiteKey:    target.SiteKey,
 			SiteName:   target.SiteName,
 			Changes:    res.changes,
 			SkipReason: skipPtr,
@@ -360,7 +361,7 @@ func (s *Service) GetJob(ctx context.Context, op platform.OperatorPrincipal, job
 			errPtr = &e
 		}
 		out = append(out, JobItemDetailView{
-			SiteID:     it.SiteID,
+			SiteKey:    it.SiteKey,
 			SiteName:   it.SiteName,
 			Status:     it.Status,
 			Error:      errPtr,
@@ -445,21 +446,22 @@ func (s *Service) audit(ctx context.Context, op platform.OperatorPrincipal, acti
 	})
 }
 
-func uniquePositiveIDs(in []int64) []int64 {
-	seen := make(map[int64]struct{}, len(in))
-	out := make([]int64, 0, len(in))
-	for _, id := range in {
-		if id <= 0 {
+func uniqueValidSiteKeys(in []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, raw := range in {
+		key, err := platform.ParseFleetID(raw)
+		if err != nil {
+			return nil, err
+		}
+		if _, ok := seen[key]; ok {
 			continue
 		}
-		if _, ok := seen[id]; ok {
-			continue
-		}
-		seen[id] = struct{}{}
-		out = append(out, id)
+		seen[key] = struct{}{}
+		out = append(out, key)
 	}
 	slices.Sort(out)
-	return out
+	return out, nil
 }
 
 func randomHex(n int) string {

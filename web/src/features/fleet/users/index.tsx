@@ -36,14 +36,13 @@ import {
   type FleetKeyPurpose,
   type FleetUser,
   type FleetUserActionType,
-  type FleetUserKey,
 } from "@/schemas/fleet-users";
-import {buildScopeParams, numericSiteId, useUrlSearchParams} from "../supply/supply-helpers";
+import {buildScopeParams, useUrlSearchParams} from "../supply/supply-helpers";
 import {KeyPurposeDialog, UserBatchDialog} from "./user-dialogs";
 
 function userRowKey(row: FleetUser): string {
-  if (row.site_id !== null && row.user_id !== null) {
-    return `${row.site_id}:${row.user_id}`;
+  if (row.site_key !== null && row.user_id !== null) {
+    return `${row.site_key}:${row.user_id}`;
   }
   return `merged:${row.email}`;
 }
@@ -87,7 +86,7 @@ export function UsersPage({
   const [revision, setRevision] = useState(0);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [batchAction, setBatchAction] = useState<FleetUserActionType | null>(null);
-  const [purposeDialog, setPurposeDialog] = useState<{title: string; keys: FleetUserKey[]; defaultPurpose: FleetKeyPurpose} | null>(null);
+  const [purposeDialog, setPurposeDialog] = useState<{title: string; defaultPurpose: FleetKeyPurpose} | null>(null);
 
   const effectiveSite = baseSite || localSiteFilter;
   const scopeQuery = useMemo(() => buildScopeParams(effectiveSite, effectiveSite ? "" : baseTag), [baseTag, effectiveSite]);
@@ -104,19 +103,14 @@ export function UsersPage({
   const siteOptions = useMemo(() => {
     const map = new Map<string, string>();
     for (const item of usersState?.value?.items ?? []) {
-      if (item.site_id !== null && item.site_name) {
-        map.set(String(item.site_id), item.site_name);
+      if (item.site_key !== null && item.site_name) {
+        map.set(item.site_key, item.site_name);
       }
     }
     return [...map.entries()];
   }, [usersState?.value?.items]);
 
-  const canWriteUser = (row: FleetUser): boolean => {
-    if (row.targets && row.targets.length > 0) {
-      return row.targets.every(t => canOperator(session, "user.write", numericSiteId(t.site_id)));
-    }
-    return canOperator(session, "user.write", numericSiteId(row.site_id));
-  };
+  const canWriteUser = (_row: FleetUser): boolean => canOperator(session, "user.write");
 
   const columns: Column<FleetUser>[] = [
     {
@@ -126,7 +120,6 @@ export function UsersPage({
       render: row => (
         <div className="min-w-0">
           <div className="font-semibold truncate">{row.email}</div>
-          {row.username && <div className="muted text-xs truncate">{row.username}</div>}
         </div>
       ),
     },
@@ -195,7 +188,6 @@ export function UsersPage({
             disabled={!canWriteUser(row)}
             onClick={() => setPurposeDialog({
               title: `设置 Key 用途 · ${row.email}`,
-              keys: row.keys ?? [],
               defaultPurpose: row.purpose,
             })}
           >
@@ -299,7 +291,6 @@ export function UsersPage({
             const selectedSet = new Set(selectedKeys);
             const selectedUsers = data.items.filter(item => selectedSet.has(userRowKey(item)));
             const canWriteSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteUser);
-            const collectedKeys = selectedUsers.flatMap(u => u.keys ?? []);
 
             const batchBar = (
               <BatchBar count={selectedUsers.length} onClear={() => setSelectedKeys([])}>
@@ -318,7 +309,6 @@ export function UsersPage({
                   disabled={!canWriteSelected}
                   onClick={() => setPurposeDialog({
                     title: `标记为下游 · 已选 ${selectedUsers.length} 位`,
-                    keys: collectedKeys,
                     defaultPurpose: "downstream",
                   })}
                 >
@@ -389,7 +379,6 @@ export function UsersPage({
                               disabled={!canWriteUser(row)}
                               onClick={() => setPurposeDialog({
                                 title: `设置 Key 用途 · ${row.email}`,
-                                keys: row.keys ?? [],
                                 defaultPurpose: row.purpose,
                               })}
                             >
@@ -439,7 +428,7 @@ export function UsersPage({
       <KeyPurposeDialog
         open={purposeDialog !== null}
         title={purposeDialog?.title ?? "设置 Key 用途"}
-        keys={purposeDialog?.keys ?? []}
+        keys={[]}
         defaultPurpose={purposeDialog?.defaultPurpose ?? "downstream"}
         onClose={() => setPurposeDialog(null)}
         onDone={() => {

@@ -69,9 +69,9 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 		}
 		siteRow := scope.siteByID[g.SiteID]
 		items = append(items, GroupView{
-			SiteID:             g.SiteID,
+			SiteKey:            siteRow.SiteKey,
 			SiteName:           siteRow.Name,
-			GroupID:            g.GroupID,
+			GroupID:            formatInt64(g.GroupID),
 			Name:               g.Name,
 			Platform:           g.Platform,
 			RateMicros:         g.RateMicros,
@@ -186,14 +186,14 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 				profit = &p
 				copy(daily, uu.daily[:])
 			}
-			sid := u.SiteID
+			sKey := scope.siteByID[u.SiteID].SiteKey
 			sName := scope.siteByID[u.SiteID].Name
-			uid := u.UserID
+			uidStr := formatInt64(u.UserID)
 			rawItems = append(rawItems, UserView{
-				SiteID:           &sid,
+				SiteKey:          &sKey,
 				SiteName:         &sName,
 				SiteCount:        1,
-				UserID:           &uid,
+				UserID:           &uidStr,
 				Email:            u.Email,
 				Purpose:          purpose,
 				BalanceMicros:    u.BalanceMicros,
@@ -274,7 +274,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 				profit = &p
 			}
 			rawItems = append(rawItems, UserView{
-				SiteID:           nil,
+				SiteKey:          nil,
 				SiteName:         nil,
 				SiteCount:        len(agg.sites),
 				UserID:           nil,

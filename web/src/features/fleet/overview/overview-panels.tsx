@@ -24,7 +24,7 @@ export function RankingCard({
   periodLabel: string;
   loading: boolean;
   error?: string;
-  onSelectSite: (siteId: string) => void;
+  onSelectSite: (siteKey: string) => void;
   onViewAll: () => void;
 }) {
   const ranked = [...sites]
@@ -124,8 +124,8 @@ export function RankingCard({
             label="站点经营排行"
             columns={columns}
             rows={ranked}
-            rowID={row => row.id}
-            onRowClick={row => onSelectSite(row.id)}
+            rowID={row => row.site_key}
+            onRowClick={row => onSelectSite(row.site_key)}
             empty={<EmptyState title="当前范围内没有站点" description="请先配对站点或调整筛选范围。" />}
           />
         )}
@@ -141,7 +141,7 @@ export function HealthGridCard({
 }: {
   sites: readonly FleetSiteItem[];
   loading: boolean;
-  onSelectSite: (siteId: string) => void;
+  onSelectSite: (siteKey: string) => void;
 }) {
   const counts = {
     ok: sites.filter(s => s.health === "ok").length,
@@ -165,7 +165,7 @@ export function HealthGridCard({
                 const meta = siteHealthMeta(site.health);
                 return (
                   <Tooltip
-                    key={site.id}
+                    key={site.site_key}
                     content={`${site.name} · ${meta.label}${site.issue ? ` · ${site.issue}` : ""}`}
                   >
                     <Button
@@ -175,7 +175,7 @@ export function HealthGridCard({
                       className="fleet-health-tile"
                       data-health={site.health}
                       aria-label={`${site.name}：${meta.label}`}
-                      onClick={() => onSelectSite(site.id)}
+                      onClick={() => onSelectSite(site.site_key)}
                     />
                   </Tooltip>
                 );

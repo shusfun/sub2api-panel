@@ -5,9 +5,10 @@
   "scripts": {
     "dev": "vite",
     "check:ui": "node scripts/check-ui.mjs",
+    "check:contracts": "node --max-old-space-size=8192 scripts/check-contracts.mjs",
     "check:e2e": "node scripts/check-e2e.mjs",
     "e2e": "node e2e/run.mjs",
-    "check": "pnpm check:ui && pnpm check:e2e && tsc --noEmit",
+    "check": "pnpm check:ui && pnpm check:contracts && pnpm check:e2e && tsc --noEmit",
     "build": "tsc --noEmit && vite build"
   },
   "dependencies": {

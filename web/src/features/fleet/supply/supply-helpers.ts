@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {MICROS} from "@/lib/money";
-import type {FleetHealth, FleetId} from "@/schemas/fleet-supply";
+import type {FleetHealth} from "@/schemas/fleet-supply";
 
 export type FleetScopeQuery = {
   site: string;
@@ -20,14 +20,6 @@ export function useUrlSearchParams(): URLSearchParams {
     return () => window.removeEventListener("popstate", sync);
   }, []);
   return new URLSearchParams(search);
-}
-
-export function numericSiteId(siteId: FleetId | null | undefined): number {
-  if (siteId === null || siteId === undefined) return 0;
-  const raw = String(siteId).trim();
-  if (!/^\d+$/.test(raw)) return 0;
-  const parsed = Number(raw);
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : 0;
 }
 
 export function buildScopeParams(site?: string, tag?: string): Record<string, string | undefined> {

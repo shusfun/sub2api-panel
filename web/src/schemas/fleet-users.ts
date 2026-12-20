@@ -1,48 +1,30 @@
 import {z} from "zod";
-import {fleetIdSchema} from "./fleet-supply";
+import {fleetObjectIdSchema, fleetSegmentIdSchema, siteKeySchema} from "./fleet-id";
 
 export const fleetKeyPurposeSchema = z.enum(["user", "downstream", "self"]);
 export type FleetKeyPurpose = z.infer<typeof fleetKeyPurposeSchema>;
 
-export const fleetUserKeySchema = z.object({
-  site_id: fleetIdSchema,
-  key_id: fleetIdSchema,
-  name: z.string().optional().default(""),
-  prefix: z.string().optional().default(""),
-  mask: z.string(),
-  purpose: fleetKeyPurposeSchema.default("user"),
-  downstream_name: z.string().nullable().optional(),
-});
-export type FleetUserKey = z.infer<typeof fleetUserKeySchema>;
-
 export const fleetUserSchema = z.object({
-  site_id: fleetIdSchema.nullable(),
+  site_key: siteKeySchema.nullable(),
   site_name: z.string().nullable(),
   site_count: z.number().int().nonnegative(),
-  user_id: fleetIdSchema.nullable(),
+  user_id: fleetObjectIdSchema.nullable(),
   email: z.string(),
-  username: z.string().optional().default(""),
   purpose: fleetKeyPurposeSchema,
-  balance_micros: z.number().int().nullable(),
-  spend_7d_micros: z.number().int().nullable(),
+  balance_micros: z.number().int(),
+  spend_7d_micros: z.number().int(),
   profit_7d_micros: z.number().int().nullable(),
-  daily_spend_7d_micros: z.array(z.number().int()).default([]),
+  daily_spend_7d_micros: z.array(z.number().int()),
   last_used_at: z.string().nullable(),
   key_count: z.number().int().nonnegative(),
   status: z.string(),
-  targets: z.array(z.object({
-    site_id: fleetIdSchema,
-    user_id: fleetIdSchema,
-    site_name: z.string().optional(),
-  })).optional(),
-  keys: z.array(fleetUserKeySchema).optional(),
-});
+}).strict();
 export type FleetUser = z.infer<typeof fleetUserSchema>;
 
 export const fleetUsersResponseSchema = z.object({
   items: z.array(fleetUserSchema),
   total: z.number().int().nonnegative(),
-});
+}).strict();
 
 export const fleetUserActionTypeSchema = z.enum([
   "adjust_balance",
@@ -54,11 +36,12 @@ export const fleetUserActionTypeSchema = z.enum([
 export type FleetUserActionType = z.infer<typeof fleetUserActionTypeSchema>;
 
 export const fleetUserActionResponseSchema = z.object({
-  job_id: z.string().min(1),
-});
+  job_id: fleetSegmentIdSchema,
+}).strict();
 
 export const fleetKeyPurposeUpdateResponseSchema = z.object({
-  ok: z.boolean().optional(),
-  purpose: fleetKeyPurposeSchema.optional(),
-  downstream_name: z.string().nullable().optional(),
-}).passthrough();
+  site_key: siteKeySchema,
+  key_id: fleetObjectIdSchema,
+  purpose: fleetKeyPurposeSchema,
+  downstream_name: z.string(),
+}).strict();

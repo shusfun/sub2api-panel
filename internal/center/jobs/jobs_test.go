@@ -295,6 +295,21 @@ func (m *memStore) GetSitesByIDs(_ context.Context, siteIDs []int64, _ int64) ([
 	return out, nil
 }
 
+func (m *memStore) GetSitesByKeys(_ context.Context, siteKeys []string, _ int64) ([]SiteTarget, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []SiteTarget
+	for _, key := range siteKeys {
+		for _, s := range m.sites {
+			if s.SiteKey == key {
+				out = append(out, s)
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
 func (m *memStore) UpdateSiteDriftCount(_ context.Context, siteKey string, count int, _ int64) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -414,7 +429,7 @@ func TestBatchPlanTOTPFailClosedOfflineReplayAndRetry(t *testing.T) {
 	// Plan does not dispatch any command.
 	plan, err := svc.PlanJob(context.Background(), ownerPrincipal(), PlanRequest{
 		Operation:   OpSyncRate,
-		Sites:       []int64{1, 2},
+		Sites:       []string{"s1", "s2"},
 		Concurrency: 2,
 	})
 	if err != nil {
@@ -432,21 +447,21 @@ func TestBatchPlanTOTPFailClosedOfflineReplayAndRetry(t *testing.T) {
 		t.Fatal("expected 0 commands dispatched on TOTP failure")
 	}
 
-	// Execute with valid TOTP: site 1 queued, site 2 waiting_gate.
+	// Execute with valid TOTP: site s1 queued, site s2 waiting_gate.
 	jobID, err := svc.ExecuteJob(context.Background(), ownerPrincipal(), plan.PlanID, "123456")
 	if err != nil {
 		t.Fatalf("execute job: %v", err)
 	}
 	detail, _ := svc.GetJob(context.Background(), ownerPrincipal(), jobID)
-	statusBySite := map[int64]string{}
+	statusBySite := map[string]string{}
 	for _, it := range detail.Items {
-		statusBySite[it.SiteID] = it.Status
+		statusBySite[it.SiteKey] = it.Status
 	}
-	if statusBySite[1] != "queued" || statusBySite[2] != "waiting_gate" {
+	if statusBySite["s1"] != "queued" || statusBySite["s2"] != "waiting_gate" {
 		t.Fatalf("unexpected statuses: %+v", statusBySite)
 	}
 
-	// Simulate site 1 command failure -> SyncJobResults -> RetryItem gets new op_id.
+	// Simulate site s1 command failure -> SyncJobResults -> RetryItem gets new op_id.
 	it1, _ := store.GetJobItem(context.Background(), jobID, 1)
 	origOpID := it1.OpID
 	disp.byCmdID[it1.CommandID].Status = fleetproto.CommandStatusFailed
@@ -454,7 +469,7 @@ func TestBatchPlanTOTPFailClosedOfflineReplayAndRetry(t *testing.T) {
 	if n, err := svc.SyncJobResults(context.Background()); err != nil || n != 1 {
 		t.Fatalf("expected 1 synced result, got n=%d err=%v", n, err)
 	}
-	if err := svc.RetryItem(context.Background(), ownerPrincipal(), jobID, 1); err != nil {
+	if err := svc.RetryItem(context.Background(), ownerPrincipal(), jobID, "s1"); err != nil {
 		t.Fatalf("retry item: %v", err)
 	}
 	it1After, _ := store.GetJobItem(context.Background(), jobID, 1)
@@ -502,13 +517,16 @@ func TestTemplateOptimisticLock409AndDriftZeroWrite(t *testing.T) {
 		t.Fatalf("expected registration_enabled=false in template view, got %q", got)
 	}
 
+	if tpl.ID != "1" {
+		t.Fatalf("expected string template id \"1\", got %q", tpl.ID)
+	}
 	// Stale version via HTTP returns 409 conflict.
 	body, _ := json.Marshal(UpdateTemplateInput{
 		Name:    "default-prod",
 		Version: 99,
 		Config:  map[string]any{"registration_enabled": true},
 	})
-	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/fleet/templates/%d", tpl.ID), bytes.NewReader(body))
+	req := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/fleet/templates/%s", tpl.ID), bytes.NewReader(body))
 	req.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
@@ -516,9 +534,18 @@ func TestTemplateOptimisticLock409AndDriftZeroWrite(t *testing.T) {
 		t.Fatalf("expected 409 conflict on stale template version, got %d (%s)", rec.Code, rec.Body.String())
 	}
 
+	// Invalid template ID returns 400.
+	reqBad := httptest.NewRequest(http.MethodPut, "/api/fleet/templates/abc", bytes.NewReader(body))
+	reqBad.Header.Set("Content-Type", "application/json")
+	recBad := httptest.NewRecorder()
+	mux.ServeHTTP(recBad, reqBad)
+	if recBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid template id, got %d", recBad.Code)
+	}
+
 	// RBAC: viewer calling PUT returns exact 403.
 	current = viewer
-	req403 := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/fleet/templates/%d", tpl.ID), bytes.NewReader(body))
+	req403 := httptest.NewRequest(http.MethodPut, fmt.Sprintf("/api/fleet/templates/%s", tpl.ID), bytes.NewReader(body))
 	req403.Header.Set("Content-Type", "application/json")
 	rec403 := httptest.NewRecorder()
 	mux.ServeHTTP(rec403, req403)
@@ -532,14 +559,48 @@ func TestTemplateOptimisticLock409AndDriftZeroWrite(t *testing.T) {
 		TemplateValue: json.RawMessage(`false`),
 		ActualValue:   json.RawMessage(`true`),
 	}}
-	if err := svc.RecordDriftReport(context.Background(), 1, "s1", tpl.ID, drifts); err != nil {
+	if err := svc.RecordDriftReport(context.Background(), 1, "s1", 1, drifts); err != nil {
 		t.Fatalf("record drift 1: %v", err)
 	}
 	writesAfterFirst := store.driftWrites
-	if err := svc.RecordDriftReport(context.Background(), 1, "s1", tpl.ID, drifts); err != nil {
+	if err := svc.RecordDriftReport(context.Background(), 1, "s1", 1, drifts); err != nil {
 		t.Fatalf("record drift 2: %v", err)
 	}
 	if store.driftWrites != writesAfterFirst {
 		t.Fatalf("expected zero drift writes on identical report, got %d -> %d", writesAfterFirst, store.driftWrites)
+	}
+	// Drift HTTP query checks: empty/invalid -> 400, unknown -> 404, unauthorized -> 403.
+	store.sites[1] = SiteTarget{SiteID: 1, SiteKey: "s1", SiteName: "Site-1"}
+	store.sites[2] = SiteTarget{SiteID: 2, SiteKey: "s2", SiteName: "Site-2"}
+	for _, tc := range []struct {
+		url  string
+		want int
+	}{
+		{"/api/fleet/templates/drift?site=", http.StatusBadRequest},
+		{"/api/fleet/templates/drift?site=bad!", http.StatusBadRequest},
+		{"/api/fleet/templates/drift?site=missing", http.StatusNotFound},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.url, nil)
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Fatalf("%s: expected %d, got %d (%s)", tc.url, tc.want, w.Code, w.Body.String())
+		}
+	}
+	current = platform.OperatorPrincipal{
+		ID: 3, Email: "v2@example.com", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+	}
+	r403Drift := httptest.NewRequest(http.MethodGet, "/api/fleet/templates/drift?site=s2", nil)
+	w403Drift := httptest.NewRecorder()
+	mux.ServeHTTP(w403Drift, r403Drift)
+	if w403Drift.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unauthorized drift site, got %d", w403Drift.Code)
+	}
+	rOKDrift := httptest.NewRequest(http.MethodGet, "/api/fleet/templates/drift?site=s1", nil)
+	wOKDrift := httptest.NewRecorder()
+	mux.ServeHTTP(wOKDrift, rOKDrift)
+	if wOKDrift.Code != http.StatusOK || bytes.Contains(wOKDrift.Body.Bytes(), []byte(`"site_id"`)) {
+		t.Fatalf("expected 200 without site_id in drift JSON, got %d (%s)", wOKDrift.Code, wOKDrift.Body.String())
 	}
 }

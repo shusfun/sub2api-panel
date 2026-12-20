@@ -39,12 +39,12 @@ export function SitesPage({
   session,
   scope,
   params,
-  detailSiteId,
+  detailSiteKey,
 }: {
   session: SessionInfo;
   scope: SiteScope;
   params: URLSearchParams;
-  detailSiteId?: string;
+  detailSiteKey?: string;
 }) {
   const [filter, setFilter] = useState<FleetSiteFilter>("all");
   const [search, setSearch] = useState("");
@@ -232,7 +232,7 @@ export function SitesPage({
     </>
   ) : "管理已接入的全部 Sub2API 站点、配置偏差与 Gate 状态。";
 
-  const openDetail = (id: string) => navigateSiteDetail(id, params);
+  const openDetail = (siteKey: string) => navigateSiteDetail(siteKey, params);
   const closeDetail = () => navigatePath(buildScopedHref("sites", params));
 
   return (
@@ -289,11 +289,11 @@ export function SitesPage({
         >
           {items.map(row => (
             <MappedDataCard
-              key={row.id}
+              key={row.site_key}
               row={row}
               columns={columns}
               extras={{
-                onClick: () => openDetail(row.id),
+                onClick: () => openDetail(row.site_key),
                 chart: (
                   <AreaTrend
                     primary={row.trend_7d.map(pt => pt.revenue_micros)}
@@ -329,9 +329,9 @@ export function SitesPage({
             label="站点列表"
             columns={columns}
             rows={items}
-            rowID={row => row.id}
+            rowID={row => row.site_key}
             stale={Boolean(sitesRes?.stale)}
-            onRowClick={row => openDetail(row.id)}
+            onRowClick={row => openDetail(row.site_key)}
             empty={<EmptyState title="没有匹配的站点" />}
           />
           <div className="fleet-tbl-foot">
@@ -342,10 +342,10 @@ export function SitesPage({
       )}
 
       <SiteDetailDrawer
-        siteId={detailSiteId}
+        siteKey={detailSiteKey}
         session={session}
         params={params}
-        onTabChange={tab => navigateSiteDetail(detailSiteId!, params, tab, true)}
+        onTabChange={tab => navigateSiteDetail(detailSiteKey!, params, tab, true)}
         onClose={closeDetail}
         onRefreshList={() => setRevision(r => r + 1)}
       />

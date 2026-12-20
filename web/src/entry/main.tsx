@@ -18,10 +18,30 @@ import {Workspace} from "@/app/workspace";
 import {
   StandaloneAdminWorkspace,
   StandaloneForbiddenView,
-  StandaloneUnauthShell,
   StandaloneUserWorkspace,
 } from "@/app/standalone-workspace";
-import {Button, EmptyState, ErrorLine, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
+import {
+  StandaloneAuthShell,
+  StandaloneDingTalkEmailCompletionPage,
+  StandaloneEmailVerifyPage,
+  StandaloneForgotPasswordPage,
+  StandaloneLoginPage,
+  StandaloneOAuthCallbackPage,
+  StandaloneRegisterPage,
+  StandaloneResetPasswordPage,
+  canViewPublicRoute,
+  resolvePostAuthDestination,
+  sanitizeInternalRedirect,
+  type PendingOAuthEmailState,
+  type PendingRegistrationDraft,
+} from "@/features/standalone/auth";
+import {
+  StandaloneHomePage,
+  StandaloneKeyUsagePage,
+  StandaloneLegalPage,
+  StandaloneModelPlazaPage,
+} from "@/features/standalone/public";
+import {Button, EmptyState, ErrorLine, Feedback, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
 import {Login} from "@/features/public/login";
 import {OperatorSetup} from "@/features/public/login/setup";
 import "../styles.css";
@@ -169,6 +189,7 @@ function App() {
                 <StandaloneEntry
                   config={value}
                   active={active}
+                  onLogin={next => setChanged(next)}
                   logout={() => setChanged(null)}
                 />
               );
@@ -242,30 +263,95 @@ function App() {
 function StandaloneEntry({
   config,
   active,
+  onLogin,
   logout,
 }: {
   config: StandaloneConfig;
   active: SessionInfo | null | undefined;
+  onLogin: (session: SessionInfo) => void;
   logout: () => void;
 }) {
+  const [pendingReg, setPendingReg] = useState<PendingRegistrationDraft>();
+  const [pendingOAuthEmail, setPendingOAuthEmail] = useState<PendingOAuthEmailState>();
+
   const matched = matchStandaloneRoute(location.pathname);
+  const searchParams = new URLSearchParams(location.search);
+  const redirectParam = searchParams.get("redirect");
+  const standaloneSession = active && active.mode === "standalone" ? active : null;
+  const isAuthOnlyPage = Boolean(
+    matched && (
+      matched.page === "login" ||
+      matched.page === "register" ||
+      matched.page === "email-verify" ||
+      matched.page === "forgot-password" ||
+      matched.page === "reset-password" ||
+      matched.page === "setup" ||
+      matched.page === "auth-callback" ||
+      matched.page === "auth-oauth-callback" ||
+      matched.page === "auth-linuxdo-callback" ||
+      matched.page === "auth-wechat-callback" ||
+      matched.page === "auth-dingtalk-callback" ||
+      matched.page === "auth-dingtalk-email-completion" ||
+      matched.page === "auth-oidc-callback"
+    ),
+  );
+
   const redirectTarget = (() => {
-    if (!matched) return undefined;
-    if (active && active.mode === "standalone") {
-      if (matched.page === "login" || matched.page === "root") {
-        return active.official_role === "admin"
-          ? STANDALONE_ADMIN_PATHS["admin-dashboard"]
-          : (matched.page === "login" ? STANDALONE_USER_PATHS.dashboard : "/home");
+    if (!matched || active === undefined) return undefined;
+    if (matched.page === "root") {
+      if (standaloneSession) {
+        if (standaloneSession.official_role === "admin") {
+          return STANDALONE_ADMIN_PATHS["admin-dashboard"];
+        }
+        return config.backend_mode_enabled ? STANDALONE_USER_PATHS.dashboard : "/home";
+      }
+      if (active === null) {
+        return config.backend_mode_enabled ? "/login" : "/home";
       }
     }
-    return matched.redirectTo;
+    if (matched.redirectTo) {
+      return matched.redirectTo + location.search + location.hash;
+    }
+    if (standaloneSession) {
+      if (isAuthOnlyPage) {
+        return resolvePostAuthDestination(standaloneSession.official_role, redirectParam);
+      }
+      if (matched.page === "home") {
+        const homeAccess = canViewPublicRoute("home", config, true, standaloneSession.official_role);
+        if (!homeAccess.allowed && homeAccess.reason === "backend_mode_redirect") {
+          return STANDALONE_USER_PATHS.dashboard;
+        }
+      }
+      return undefined;
+    }
+    if (active === null) {
+      if (matched.page === "home") {
+        const homeAccess = canViewPublicRoute("home", config, false);
+        if (!homeAccess.allowed && homeAccess.reason === "backend_mode_redirect") {
+          return "/login";
+        }
+      }
+      if (matched.area === "user" || matched.area === "admin") {
+        const safeBack = sanitizeInternalRedirect(location.pathname + location.search);
+        return safeBack ? `/login?redirect=${encodeURIComponent(safeBack)}` : "/login";
+      }
+    }
+    return undefined;
   })();
 
   useEffect(() => {
-    if (redirectTarget && redirectTarget !== location.pathname) {
-      navigatePath(redirectTarget + location.search, true);
+    if (redirectTarget && redirectTarget !== location.pathname + location.search + location.hash) {
+      navigatePath(redirectTarget, true);
     }
   }, [redirectTarget]);
+
+  const finishAuth = (next: SessionInfo, overrideRedirect?: string) => {
+    if (next.mode !== "standalone") return;
+    setPendingReg(undefined);
+    setPendingOAuthEmail(undefined);
+    onLogin(next);
+    navigatePath(resolvePostAuthDestination(next.official_role, overrideRedirect ?? redirectParam), true);
+  };
 
   if (matched?.page === "ui-gallery") {
     return import.meta.env.DEV ? (
@@ -278,11 +364,10 @@ function StandaloneEntry({
   }
   if (active === undefined) return <PageSkeleton />;
   if (!matched) return <NotFoundState />;
-  if (redirectTarget && redirectTarget !== location.pathname) return <PageSkeleton />;
-  if (active === null) {
-    return <StandaloneUnauthShell config={config} route={matched} />;
+  if (redirectTarget && redirectTarget !== location.pathname + location.search + location.hash) {
+    return <PageSkeleton />;
   }
-  if (active.mode !== "standalone") {
+  if (active && active.mode !== "standalone") {
     return (
       <StageCard title="会话模式不匹配">
         <EmptyState
@@ -293,13 +378,101 @@ function StandaloneEntry({
       </StageCard>
     );
   }
+
+  if (matched.page === "home") {
+    return <StandaloneHomePage config={config} session={standaloneSession} />;
+  }
+  if (matched.page === "key-usage") {
+    return <StandaloneKeyUsagePage config={config} />;
+  }
+  if (matched.page === "legal") {
+    return <StandaloneLegalPage config={config} documentId={matched.slug ?? ""} session={standaloneSession} />;
+  }
+  if (matched.page === "model-plaza") {
+    return <StandaloneModelPlazaPage config={config} session={standaloneSession} />;
+  }
+
+  if (!standaloneSession) {
+    switch (matched.page) {
+      case "login":
+        return (
+          <StandaloneLoginPage
+            config={config}
+            redirectParam={redirectParam}
+            onAuthenticated={session => finishAuth(session)}
+          />
+        );
+      case "register":
+        return (
+          <StandaloneRegisterPage
+            config={config}
+            redirectParam={redirectParam}
+            onAuthenticated={session => finishAuth(session)}
+            onPendingVerify={setPendingReg}
+          />
+        );
+      case "email-verify":
+        return (
+          <StandaloneEmailVerifyPage
+            config={config}
+            redirectParam={redirectParam}
+            draft={pendingReg}
+            onClearDraft={() => setPendingReg(undefined)}
+            onAuthenticated={session => finishAuth(session)}
+          />
+        );
+      case "forgot-password":
+        return <StandaloneForgotPasswordPage config={config} redirectParam={redirectParam} />;
+      case "reset-password":
+        return <StandaloneResetPasswordPage config={config} redirectParam={redirectParam} />;
+      case "auth-callback":
+      case "auth-oauth-callback":
+      case "auth-linuxdo-callback":
+      case "auth-wechat-callback":
+      case "auth-dingtalk-callback":
+      case "auth-oidc-callback":
+        return (
+          <StandaloneOAuthCallbackPage
+            config={config}
+            pathname={matched.path}
+            onAuthenticated={(session, dest) => finishAuth(session, dest)}
+            onRequiresEmail={setPendingOAuthEmail}
+          />
+        );
+      case "auth-dingtalk-email-completion":
+        return (
+          <StandaloneDingTalkEmailCompletionPage
+            config={config}
+            pending={pendingOAuthEmail}
+            onClearPending={() => setPendingOAuthEmail(undefined)}
+          />
+        );
+      case "setup":
+        return (
+          <StandaloneAuthShell config={config} title="站点初始化" subtitle={config.site_name || "Sub2API"}>
+            <Feedback tone="neutral">单站面板接管已初始化的官方 Sub2API 站点；如需初始化官方数据库，请在官方站点服务完成。</Feedback>
+            <Button variant="outline" onClick={() => navigatePath("/login")}>前往登录</Button>
+          </StandaloneAuthShell>
+        );
+      case "auth-wechat-payment-callback":
+        return (
+          <StandaloneAuthShell config={config} title="微信支付回调" subtitle={config.site_name || "Sub2API"}>
+            <Feedback tone="neutral">支付回调结果将在用户端结算模块接入后展示。</Feedback>
+            <Button variant="outline" onClick={() => navigatePath("/login")}>返回登录</Button>
+          </StandaloneAuthShell>
+        );
+      default:
+        return <PageSkeleton />;
+    }
+  }
+
   if (matched.area === "admin") {
-    if (active.official_role !== "admin") {
+    if (standaloneSession.official_role !== "admin") {
       return <StandaloneForbiddenView siteName={config.site_name || "Sub2API"} />;
     }
-    return <StandaloneAdminWorkspace config={config} session={active} route={matched} logout={logout} />;
+    return <StandaloneAdminWorkspace config={config} session={standaloneSession} route={matched} logout={logout} />;
   }
-  return <StandaloneUserWorkspace config={config} session={active} route={matched} logout={logout} />;
+  return <StandaloneUserWorkspace config={config} session={standaloneSession} route={matched} logout={logout} />;
 }
 
 function NotFoundState() {

@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {page} from "./common";
 import {fleetObjectIdSchema} from "./fleet-id";
 
 export const userMessageSchema = z.object({
@@ -22,9 +23,7 @@ export const userProfileSchema = z.object({
   status: z.string(),
   allowed_groups: z.array(fleetObjectIdSchema),
   balance_notify_enabled: z.boolean(),
-  balance_notify_threshold_type: z.string().optional(),
   balance_notify_threshold: z.number().finite().nullable(),
-  balance_notify_extra_emails: z.array(z.string()),
   total_recharged: z.number().finite(),
   last_active_at: z.string().nullable().optional(),
   created_at: z.string(),
@@ -76,13 +75,7 @@ export const userKeyCreatedSchema = userKeySchema.extend({
   key: z.string().min(1),
 }).strict();
 
-export const userKeyPageSchema = z.object({
-  items: z.array(userKeySchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().nonnegative(),
-  page_size: z.number().int().nonnegative(),
-  pages: z.number().int().nonnegative(),
-}).strict();
+export const userKeyPageSchema = page(userKeySchema).strict();
 
 export const userUsageKeyRefSchema = z.object({
   id: fleetObjectIdSchema,
@@ -127,13 +120,7 @@ export const userUsageLogSchema = z.object({
   group: userGroupSummarySchema.nullable().optional(),
 }).strict();
 
-export const userUsagePageSchema = z.object({
-  items: z.array(userUsageLogSchema),
-  total: z.number().int().nonnegative(),
-  page: z.number().int().nonnegative(),
-  page_size: z.number().int().nonnegative(),
-  pages: z.number().int().nonnegative(),
-}).strict();
+export const userUsagePageSchema = page(userUsageLogSchema).strict();
 
 export const userUsageStatsSchema = z.object({
   total_requests: z.number().int().nonnegative(),
@@ -292,6 +279,10 @@ export const userTOTPStatusSchema = z.object({
   feature_enabled: z.boolean(),
 }).strict();
 
+export const userTOTPVerificationMethodSchema = z.object({
+  method: z.enum(["email", "password"]),
+}).strict();
+
 export const userTOTPSetupSchema = z.object({
   secret: z.string(),
   qr_code_url: z.string(),
@@ -432,6 +423,7 @@ export type UserSubscriptionProgressItem = z.infer<typeof userSubscriptionProgre
 export type UserGroup = z.infer<typeof userGroupSchema>;
 export type UserAnnouncement = z.infer<typeof userAnnouncementSchema>;
 export type UserTOTPStatus = z.infer<typeof userTOTPStatusSchema>;
+export type UserTOTPVerificationMethod = z.infer<typeof userTOTPVerificationMethodSchema>;
 export type UserTOTPSetup = z.infer<typeof userTOTPSetupSchema>;
 export type UserChannel = z.infer<typeof userChannelSchema>;
 export type UserModelPlaza = z.infer<typeof userModelPlazaSchema>;

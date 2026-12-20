@@ -80,6 +80,11 @@ type proxy struct {
 	limiter *standalone.RateLimiter
 }
 
+var (
+	rlTOTPSendCodeIP   = standalone.RateRule{Scope: "user:totp-sendcode:ip", Limit: 10, Window: time.Minute}
+	rlTOTPSendCodeUser = standalone.RateRule{Scope: "user:totp-sendcode:user", Limit: 3, Window: time.Minute}
+)
+
 func (p *proxy) clientIP(r *http.Request) string {
 	if p.deps.ClientIP != nil {
 		return p.deps.ClientIP(r)
@@ -119,6 +124,18 @@ func (p *proxy) handle(w http.ResponseWriter, r *http.Request, spec RouteSpec) {
 	if spec.FeatureFlag != "" {
 		if !p.featureEnabled(r.Context(), spec.FeatureFlag) {
 			platform.WriteError(w, r, platform.Fail(http.StatusForbidden, "not_allowed"))
+			return
+		}
+	}
+	if spec.Method == http.MethodPost && spec.PanelPath == "/api/user/totp/send-code" {
+		if err := p.limiter.CheckIPEmail(
+			r.Context(),
+			rlTOTPSendCodeIP,
+			rlTOTPSendCodeUser,
+			p.clientIP(r),
+			strconv.FormatInt(sess.OfficialUserID(), 10),
+		); err != nil {
+			platform.WriteError(w, r, err)
 			return
 		}
 	}

@@ -2,6 +2,7 @@ import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import type {UserAnnouncement} from "@/schemas/user";
 import {navigatePath, STANDALONE_USER_PATHS, type StandaloneRouteMatch} from "@/app/route";
 import {Button, EmptyState, WorkspaceContent} from "@/ui";
+import {ModelPlazaContent} from "@/features/standalone/public";
 import {StandaloneUserAvailableChannelsPage} from "./available-channels-page";
 import {StandaloneUserDashboardPage} from "./dashboard-page";
 import {StandaloneUserKeysPage} from "./keys-page";
@@ -66,6 +67,8 @@ export function StandaloneUserRouter({
       return <StandaloneUserProfilePage />;
     case "available-channels":
       return <StandaloneUserAvailableChannelsPage />;
+    case "model-plaza":
+      return <ModelPlazaContent config={config} session={session} embedded />;
     default:
       return (
         <WorkspaceContent>

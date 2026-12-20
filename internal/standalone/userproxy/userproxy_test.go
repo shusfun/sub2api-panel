@@ -357,6 +357,10 @@ func mockOfficialAll(t *testing.T, channelsEnabled, plazaEnabled bool, publicHit
 			writeOfficialOK(w, map[string]any{"message": "ok", "extra": "drop"})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/totp/status":
 			writeOfficialOK(w, map[string]any{"enabled": true, "enabled_at": 1700000000, "feature_enabled": true, "extra": "drop"})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/totp/verification-method":
+			writeOfficialOK(w, map[string]any{"method": "email", "extra": "drop"})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/totp/send-code":
+			writeOfficialOK(w, map[string]any{"success": true, "extra": "drop"})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/totp/setup":
 			writeOfficialOK(w, map[string]any{"secret": "JBSWY3DPEHPK3PXP", "qr_code_url": "otpauth://totp/test", "setup_token": "tok-setup", "countdown": 300, "extra": "drop"})
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/totp/enable":
@@ -554,10 +558,20 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			if !strings.Contains(s, `"id":"42"`) || strings.Contains(s, "secret_extra") {
 				t.Fatalf("unexpected profile projection: %s", s)
 			}
+			for _, dropped := range []string{"balance_notify_threshold_type", "balance_notify_extra_emails"} {
+				if strings.Contains(s, dropped) {
+					t.Fatalf("profile projection must omit unsupported %q: %s", dropped, s)
+				}
+			}
 		}},
-		{http.MethodPut, "/api/user/profile", `{"username":"alice-updated"}`, true, func(t *testing.T, s string) {
+		{http.MethodPut, "/api/user/profile", `{"username":"alice-updated","balance_notify_enabled":true,"balance_notify_threshold":10}`, true, func(t *testing.T, s string) {
 			if !strings.Contains(s, `"username":"alice-updated"`) || strings.Contains(s, "password_hash") {
 				t.Fatalf("unexpected profile update projection: %s", s)
+			}
+			for _, dropped := range []string{"balance_notify_threshold_type", "balance_notify_extra_emails"} {
+				if strings.Contains(s, dropped) {
+					t.Fatalf("profile update projection must omit unsupported %q: %s", dropped, s)
+				}
 			}
 		}},
 		{http.MethodPut, "/api/user/profile/password", `{"old_password":"old","new_password":"newpassword1"}`, true, func(t *testing.T, s string) {
@@ -571,6 +585,9 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			}
 			if !strings.Contains(s, `"id":"101"`) || strings.Contains(s, "extra_secret") {
 				t.Fatalf("list keys projection invalid: %s", s)
+			}
+			if !strings.Contains(s, `"more":false`) || !strings.Contains(s, `"total":1`) || !strings.Contains(s, `"pages":1`) || strings.Contains(s, `"page_size"`) {
+				t.Fatalf("list keys must use platform.PageResult shape: %s", s)
 			}
 		}},
 		{http.MethodGet, "/api/user/keys/101", "", false, func(t *testing.T, s string) {
@@ -601,6 +618,9 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			}
 			if !strings.Contains(s, `"id":"9001"`) || !strings.Contains(s, `"key_masked":"••••••••3456"`) {
 				t.Fatalf("usage projection missing expected fields: %s", s)
+			}
+			if !strings.Contains(s, `"more":false`) || !strings.Contains(s, `"total":1`) || !strings.Contains(s, `"pages":1`) || strings.Contains(s, `"page_size"`) {
+				t.Fatalf("usage must use platform.PageResult shape: %s", s)
 			}
 		}},
 		{http.MethodGet, "/api/user/usage/stats?period=week", "", false, func(t *testing.T, s string) {
@@ -653,6 +673,16 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 				t.Fatalf("totp status projection invalid: %s", s)
 			}
 		}},
+		{http.MethodGet, "/api/user/totp/verification-method", "", false, func(t *testing.T, s string) {
+			if strings.TrimSpace(s) != `{"method":"email"}` {
+				t.Fatalf("totp verification-method projection invalid: %s", s)
+			}
+		}},
+		{http.MethodPost, "/api/user/totp/send-code", "", true, func(t *testing.T, s string) {
+			if !strings.Contains(s, `"success":true`) || strings.Contains(s, "extra") {
+				t.Fatalf("totp send-code projection invalid: %s", s)
+			}
+		}},
 		{http.MethodPost, "/api/user/totp/setup", "", true, func(t *testing.T, s string) {
 			if !strings.Contains(s, `"setup_token":"tok-setup"`) || strings.Contains(s, "extra") {
 				t.Fatalf("totp setup projection invalid: %s", s)
@@ -699,6 +729,9 @@ func TestRequestBodyValidationAndOffTable404(t *testing.T) {
 		method, path, body string
 	}{
 		{http.MethodPut, "/api/user/profile", `{"username":"ok","role":"admin"}`},
+		{http.MethodPut, "/api/user/profile", `{"balance_notify_threshold_type":"percentage"}`},
+		{http.MethodPut, "/api/user/profile", `{"balance_notify_extra_emails":["a@example.test"]}`},
+		{http.MethodPost, "/api/user/totp/send-code", `{"email":"a@example.test"}`},
 		{http.MethodPost, "/api/user/keys", `{"name":"k1","user_id":1}`},
 		{http.MethodPut, "/api/user/keys/101", `{"name":"k1","unknown_field":true}`},
 		{http.MethodPost, "/api/user/redeem", `{"code":"ABC","value":999}`},
@@ -890,3 +923,123 @@ func TestCSRFAndCenterModeAndFeatureTogglesAndErrorMapping(t *testing.T) {
 		}
 	}
 }
+
+func TestUserPageMoreCalculation(t *testing.T) {
+	cases := []struct {
+		name      string
+		raw       string
+		wantMore  bool
+		wantPages int
+		wantTotal *int64
+		wantErr   bool
+	}{
+		{"first page has more", `{"items":[],"page":1,"page_size":20,"pages":3,"total":55}`, true, 3, int64Ptr(55), false},
+		{"middle page has more", `{"items":[],"page":2,"page_size":20,"pages":3,"total":55}`, true, 3, int64Ptr(55), false},
+		{"last page has no more", `{"items":[],"page":3,"page_size":20,"pages":3,"total":55}`, false, 3, int64Ptr(55), false},
+		{"empty list", `{"items":[],"page":1,"page_size":20,"pages":0,"total":0}`, false, 0, int64Ptr(0), false},
+		{"derive pages from total and page_size", `{"items":[],"page":1,"page_size":10,"total":21}`, true, 3, int64Ptr(21), false},
+		{"derive last page from total", `{"items":[],"page":3,"page_size":10,"total":21}`, false, 3, int64Ptr(21), false},
+		{"zero page clamps to 1", `{"items":[],"page":0,"page_size":20,"pages":2,"total":30}`, true, 2, int64Ptr(30), false},
+		{"zero page empty has no more", `{"items":[],"page":0,"page_size":20,"pages":0,"total":0}`, false, 0, int64Ptr(0), false},
+		{"negative total rejected", `{"items":[],"page":1,"page_size":20,"pages":1,"total":-1}`, false, 0, nil, true},
+		{"negative pages rejected", `{"items":[],"page":1,"page_size":20,"pages":-2,"total":0}`, false, 0, nil, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, proj := range []struct {
+				label string
+				fn    func(json.RawMessage) (any, error)
+			}{
+				{"keys", projectAPIKeyPage},
+				{"usage", projectUsagePage},
+			} {
+				got, err := proj.fn(json.RawMessage(tc.raw))
+				if tc.wantErr {
+					if err == nil {
+						t.Fatalf("%s expected error, got %#v", proj.label, got)
+					}
+					continue
+				}
+				if err != nil {
+					t.Fatalf("%s unexpected error: %v", proj.label, err)
+				}
+				blob, mErr := json.Marshal(got)
+				if mErr != nil {
+					t.Fatal(mErr)
+				}
+				var decoded map[string]any
+				if uErr := json.Unmarshal(blob, &decoded); uErr != nil {
+					t.Fatal(uErr)
+				}
+				if decoded["more"] != tc.wantMore {
+					t.Fatalf("%s more=%v want %v (%s)", proj.label, decoded["more"], tc.wantMore, string(blob))
+				}
+				if _, hasPage := decoded["page"]; hasPage {
+					t.Fatalf("%s must not include legacy page field: %s", proj.label, string(blob))
+				}
+				if _, hasSize := decoded["page_size"]; hasSize {
+					t.Fatalf("%s must not include legacy page_size field: %s", proj.label, string(blob))
+				}
+				if tc.wantPages == 0 {
+					if _, hasPages := decoded["pages"]; hasPages {
+						t.Fatalf("%s expected pages omitted when 0: %s", proj.label, string(blob))
+					}
+				} else if int(decoded["pages"].(float64)) != tc.wantPages {
+					t.Fatalf("%s pages=%v want %d", proj.label, decoded["pages"], tc.wantPages)
+				}
+				if tc.wantTotal != nil && int64(decoded["total"].(float64)) != *tc.wantTotal {
+					t.Fatalf("%s total=%v want %d", proj.label, decoded["total"], *tc.wantTotal)
+				}
+			}
+		})
+	}
+}
+
+func TestTOTPSendCodeCSRFAndRateLimitAndVerificationMethod(t *testing.T) {
+	var method atomic.Value
+	method.Store("email")
+	env := newTestEnv(t, true, func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/totp/verification-method":
+			writeOfficialOK(w, map[string]any{"method": method.Load().(string)})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/totp/send-code":
+			writeOfficialOK(w, map[string]any{"success": true})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	// Missing CSRF -> 403 csrf_rejected (exact status check).
+	rr := env.do(http.MethodPost, "/api/user/totp/send-code", "", false)
+	if rr.Code != http.StatusForbidden || !strings.Contains(rr.Body.String(), `"code":"csrf_rejected"`) {
+		t.Fatalf("send-code without CSRF expected 403 csrf_rejected, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	// Verification method allows only "email" or "password".
+	for _, m := range []string{"email", "password"} {
+		method.Store(m)
+		rr = env.do(http.MethodGet, "/api/user/totp/verification-method", "", false)
+		if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"method":"`+m+`"`) {
+			t.Fatalf("method %s expected 200, got %d (%s)", m, rr.Code, rr.Body.String())
+		}
+	}
+	method.Store("sms")
+	rr = env.do(http.MethodGet, "/api/user/totp/verification-method", "", false)
+	if rr.Code != http.StatusBadGateway || !strings.Contains(rr.Body.String(), `"code":"invalid_upstream"`) {
+		t.Fatalf("invalid method expected 502 invalid_upstream, got %d (%s)", rr.Code, rr.Body.String())
+	}
+
+	// First 3 send-code requests succeed; 4th is rate-limited with 429.
+	for i := 0; i < 3; i++ {
+		rr = env.do(http.MethodPost, "/api/user/totp/send-code", "", true)
+		if rr.Code != http.StatusOK || !strings.Contains(rr.Body.String(), `"success":true`) {
+			t.Fatalf("send-code #%d expected 200, got %d (%s)", i+1, rr.Code, rr.Body.String())
+		}
+	}
+	rr = env.do(http.MethodPost, "/api/user/totp/send-code", "", true)
+	if rr.Code != http.StatusTooManyRequests || !strings.Contains(rr.Body.String(), `"code":"rate_limited"`) {
+		t.Fatalf("send-code #4 expected 429 rate_limited, got %d (%s)", rr.Code, rr.Body.String())
+	}
+}
+
+func int64Ptr(v int64) *int64 { return &v }

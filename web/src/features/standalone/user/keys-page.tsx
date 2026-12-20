@@ -1,11 +1,10 @@
-import {useCallback, useMemo, useReducer, useState} from "react";
+import {useMemo, useReducer, useState} from "react";
 import {Plus} from "lucide-react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   userGroupsListSchema,
-  userKeyPageSchema,
   userKeySchema,
   userMessageSchema,
   type UserKey,
@@ -31,7 +30,6 @@ import {
 import {CreateKeyDialog, EditKeyDialog} from "./key-dialogs";
 import {
   INITIAL_KEY_REVEAL_STATE,
-  adaptUserPage,
   formatUserError,
   formatUserMoney,
   formatUserStatusLabel,
@@ -65,11 +63,6 @@ export function StandaloneUserKeysPage() {
     if (groupFilter) params.set("group_id", groupFilter);
     return `/user/keys?${params.toString()}`;
   }, [debouncedSearch, statusFilter, groupFilter]);
-
-  const loadKeysPage = useCallback(
-    (url: string) => api(url, userKeyPageSchema).then(adaptUserPage),
-    [],
-  );
 
   const columns = useMemo<Column<UserKey>[]>(() => [
     {
@@ -217,7 +210,6 @@ export function StandaloneUserKeysPage() {
         <RemoteTable
           path={listPath}
           schema={userKeySchema}
-          loadPage={loadKeysPage}
           columns={columns}
           rowID={row => row.id}
           label="密钥列表"

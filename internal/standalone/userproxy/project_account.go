@@ -3,7 +3,10 @@ package userproxy
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
 	"strconv"
+
+	"sub2api-panel/internal/platform"
 )
 
 type wireSubscription struct {
@@ -223,6 +226,20 @@ func projectTOTPStatus(raw json.RawMessage) (any, error) {
 		EnabledAt:      enabledAt,
 		FeatureEnabled: w.FeatureEnabled,
 	}, nil
+}
+
+func projectTOTPVerificationMethod(raw json.RawMessage) (any, error) {
+	type wire struct {
+		Method string `json:"method"`
+	}
+	w, err := decodeOfficial[wire](raw)
+	if err != nil {
+		return nil, err
+	}
+	if w.Method != "email" && w.Method != "password" {
+		return nil, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return TOTPVerificationMethodView{Method: w.Method}, nil
 }
 
 func projectTOTPSetup(raw json.RawMessage) (any, error) {

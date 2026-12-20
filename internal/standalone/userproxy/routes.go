@@ -274,6 +274,20 @@ func defaultRouteSpecs() []RouteSpec {
 			Project:      projectTOTPStatus,
 		},
 		{
+			Method:       http.MethodGet,
+			PanelPath:    "/api/user/totp/verification-method",
+			OfficialPath: "/api/v1/user/totp/verification-method",
+			Project:      projectTOTPVerificationMethod,
+		},
+		{
+			Method:         http.MethodPost,
+			PanelPath:      "/api/user/totp/send-code",
+			OfficialPath:   "/api/v1/user/totp/send-code",
+			RequireCSRF:    true,
+			AllowEmptyBody: true,
+			Project:        projectSuccess,
+		},
+		{
 			Method:         http.MethodPost,
 			PanelPath:      "/api/user/totp/setup",
 			OfficialPath:   "/api/v1/user/totp/setup",

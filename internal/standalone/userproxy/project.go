@@ -49,50 +49,46 @@ func projectSuccess(raw json.RawMessage) (any, error) {
 
 func projectProfile(raw json.RawMessage) (any, error) {
 	type wire struct {
-		ID                         FlexID   `json:"id"`
-		Email                      string   `json:"email"`
-		Username                   string   `json:"username"`
-		Role                       string   `json:"role"`
-		AvatarURL                  string   `json:"avatar_url"`
-		Balance                    float64  `json:"balance"`
-		FrozenBalance              float64  `json:"frozen_balance"`
-		Concurrency                int      `json:"concurrency"`
-		RPMLimit                   int      `json:"rpm_limit"`
-		Status                     string   `json:"status"`
-		AllowedGroups              []FlexID `json:"allowed_groups"`
-		BalanceNotifyEnabled       bool     `json:"balance_notify_enabled"`
-		BalanceNotifyThresholdType string   `json:"balance_notify_threshold_type"`
-		BalanceNotifyThreshold     *float64 `json:"balance_notify_threshold"`
-		BalanceNotifyExtraEmails   []string `json:"balance_notify_extra_emails"`
-		TotalRecharged             float64  `json:"total_recharged"`
-		LastActiveAt               *string  `json:"last_active_at"`
-		CreatedAt                  string   `json:"created_at"`
-		UpdatedAt                  string   `json:"updated_at"`
+		ID                     FlexID   `json:"id"`
+		Email                  string   `json:"email"`
+		Username               string   `json:"username"`
+		Role                   string   `json:"role"`
+		AvatarURL              string   `json:"avatar_url"`
+		Balance                float64  `json:"balance"`
+		FrozenBalance          float64  `json:"frozen_balance"`
+		Concurrency            int      `json:"concurrency"`
+		RPMLimit               int      `json:"rpm_limit"`
+		Status                 string   `json:"status"`
+		AllowedGroups          []FlexID `json:"allowed_groups"`
+		BalanceNotifyEnabled   bool     `json:"balance_notify_enabled"`
+		BalanceNotifyThreshold *float64 `json:"balance_notify_threshold"`
+		TotalRecharged         float64  `json:"total_recharged"`
+		LastActiveAt           *string  `json:"last_active_at"`
+		CreatedAt              string   `json:"created_at"`
+		UpdatedAt              string   `json:"updated_at"`
 	}
 	w, err := decodeOfficial[wire](raw)
 	if err != nil {
 		return nil, err
 	}
 	return UserProfileView{
-		ID:                         w.ID.String(),
-		Email:                      w.Email,
-		Username:                   w.Username,
-		Role:                       w.Role,
-		AvatarURL:                  w.AvatarURL,
-		Balance:                    w.Balance,
-		FrozenBalance:              w.FrozenBalance,
-		Concurrency:                w.Concurrency,
-		RPMLimit:                   w.RPMLimit,
-		Status:                     w.Status,
-		AllowedGroups:              flexIDSliceToStrings(w.AllowedGroups),
-		BalanceNotifyEnabled:       w.BalanceNotifyEnabled,
-		BalanceNotifyThresholdType: w.BalanceNotifyThresholdType,
-		BalanceNotifyThreshold:     w.BalanceNotifyThreshold,
-		BalanceNotifyExtraEmails:   nonNilSlice(w.BalanceNotifyExtraEmails),
-		TotalRecharged:             w.TotalRecharged,
-		LastActiveAt:               w.LastActiveAt,
-		CreatedAt:                  w.CreatedAt,
-		UpdatedAt:                  w.UpdatedAt,
+		ID:                     w.ID.String(),
+		Email:                  w.Email,
+		Username:               w.Username,
+		Role:                   w.Role,
+		AvatarURL:              w.AvatarURL,
+		Balance:                w.Balance,
+		FrozenBalance:          w.FrozenBalance,
+		Concurrency:            w.Concurrency,
+		RPMLimit:               w.RPMLimit,
+		Status:                 w.Status,
+		AllowedGroups:          flexIDSliceToStrings(w.AllowedGroups),
+		BalanceNotifyEnabled:   w.BalanceNotifyEnabled,
+		BalanceNotifyThreshold: w.BalanceNotifyThreshold,
+		TotalRecharged:         w.TotalRecharged,
+		LastActiveAt:           w.LastActiveAt,
+		CreatedAt:              w.CreatedAt,
+		UpdatedAt:              w.UpdatedAt,
 	}, nil
 }
 
@@ -204,13 +200,41 @@ func projectAPIKeyCreated(raw json.RawMessage) (any, error) {
 	}, nil
 }
 
+func buildUserPage[T any](items []T, page, pageSize int, pages *int, total *int64) (platform.PageResult[T], error) {
+	if total != nil && *total < 0 {
+		return platform.PageResult[T]{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	if pages != nil && *pages < 0 {
+		return platform.PageResult[T]{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	resolvedPages := 0
+	if pages != nil {
+		resolvedPages = *pages
+	} else if total != nil {
+		size := pageSize
+		if size <= 0 {
+			size = platform.PageSize
+		}
+		resolvedPages = int((*total + int64(size) - 1) / int64(size))
+	}
+	if page < 1 {
+		page = 1
+	}
+	return platform.PageResult[T]{
+		Items: nonNilSlice(items),
+		More:  page < resolvedPages,
+		Pages: resolvedPages,
+		Total: total,
+	}, nil
+}
+
 func projectAPIKeyPage(raw json.RawMessage) (any, error) {
 	type wire struct {
 		Items    []wireAPIKey `json:"items"`
-		Total    int64        `json:"total"`
+		Total    *int64       `json:"total"`
 		Page     int          `json:"page"`
 		PageSize int          `json:"page_size"`
-		Pages    int          `json:"pages"`
+		Pages    *int         `json:"pages"`
 	}
 	w, err := decodeOfficial[wire](raw)
 	if err != nil {
@@ -220,13 +244,7 @@ func projectAPIKeyPage(raw json.RawMessage) (any, error) {
 	for _, it := range w.Items {
 		items = append(items, mapAPIKeyView(it))
 	}
-	return APIKeyPageView{
-		Items:    items,
-		Total:    w.Total,
-		Page:     w.Page,
-		PageSize: w.PageSize,
-		Pages:    w.Pages,
-	}, nil
+	return buildUserPage(items, w.Page, w.PageSize, w.Pages, w.Total)
 }
 
 func projectUsagePage(raw json.RawMessage) (any, error) {
@@ -273,10 +291,10 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 	}
 	type wire struct {
 		Items    []wireLog `json:"items"`
-		Total    int64     `json:"total"`
+		Total    *int64    `json:"total"`
 		Page     int       `json:"page"`
 		PageSize int       `json:"page_size"`
-		Pages    int       `json:"pages"`
+		Pages    *int      `json:"pages"`
 	}
 	w, err := decodeOfficial[wire](raw)
 	if err != nil {
@@ -329,13 +347,7 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 			Group:                     mapGroupSummary(it.Group),
 		})
 	}
-	return UsagePageView{
-		Items:    items,
-		Total:    w.Total,
-		Page:     w.Page,
-		PageSize: w.PageSize,
-		Pages:    w.Pages,
-	}, nil
+	return buildUserPage(items, w.Page, w.PageSize, w.Pages, w.Total)
 }
 
 func projectUsageStats(raw json.RawMessage) (any, error) {

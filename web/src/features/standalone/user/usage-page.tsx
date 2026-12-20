@@ -1,4 +1,4 @@
-import {useCallback, useMemo, useState} from "react";
+import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
 import {useDebouncedValue, useResource} from "@/lib/requests";
@@ -6,7 +6,6 @@ import {
   userGroupsListSchema,
   userKeyPageSchema,
   userUsageLogSchema,
-  userUsagePageSchema,
   userUsageStatsSchema,
   userUsageTrendSchema,
   type UserUsageLog,
@@ -28,7 +27,6 @@ import {
   type KpiItem,
 } from "@/ui";
 import {
-  adaptUserPage,
   buildUsageQuery,
   formatUserCount,
   formatUserMoney,
@@ -96,11 +94,6 @@ export function StandaloneUserUsagePage() {
   const trendState = useResource(
     () => api(`/user/usage/trend${trendQuery}`, userUsageTrendSchema),
     `standalone-user-usage-trend:${trendQuery}`,
-  );
-
-  const loadUsagePage = useCallback(
-    (url: string) => api(url, userUsagePageSchema).then(adaptUserPage),
-    [],
   );
 
   const columns = useMemo<Column<UserUsageLog>[]>(() => [
@@ -269,7 +262,6 @@ export function StandaloneUserUsagePage() {
         <RemoteTable
           path={listPath}
           schema={userUsageLogSchema}
-          loadPage={loadUsagePage}
           columns={columns}
           rowID={row => row.id}
           label="用量明细"

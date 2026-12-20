@@ -8,6 +8,7 @@ import {
   userSuccessSchema,
   userTOTPSetupSchema,
   userTOTPStatusSchema,
+  userTOTPVerificationMethodSchema,
   type UserProfile,
   type UserTOTPSetup,
 } from "@/schemas/user";
@@ -34,6 +35,7 @@ import {
   toast,
 } from "@/ui";
 import {
+  buildTotpProofPayload,
   buildUpdateProfilePayload,
   classifyTotpQrUrl,
   formatUserError,
@@ -227,32 +229,74 @@ function TotpSection() {
   const [revision, setRevision] = useState(0);
   const [setup, setSetup] = useState<UserTOTPSetup | null>(null);
   const [setupPassword, setSetupPassword] = useState("");
+  const [setupEmailCode, setSetupEmailCode] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [disableOpen, setDisableOpen] = useState(false);
   const [disablePassword, setDisablePassword] = useState("");
+  const [disableEmailCode, setDisableEmailCode] = useState("");
+  const [sendBusy, setSendBusy] = useState(false);
+  const [sendError, setSendError] = useState("");
   const statusState = useResource(
     () => api("/user/totp/status", userTOTPStatusSchema),
     "standalone-user-totp-status",
     true,
     revision,
   );
+  const methodState = useResource(
+    () => api("/user/totp/verification-method", userTOTPVerificationMethodSchema),
+    "standalone-user-totp-method",
+    Boolean(statusState?.value?.feature_enabled),
+    revision,
+  );
+  const method = methodState?.value?.method;
   const action = useAction();
 
   const clearSetup = () => {
     setSetup(null);
     setTotpCode("");
     setSetupPassword("");
+    setSetupEmailCode("");
+    setSendError("");
     action.clearError();
   };
 
+  const clearDisable = () => {
+    setDisableOpen(false);
+    setDisablePassword("");
+    setDisableEmailCode("");
+    setSendError("");
+    action.clearError();
+  };
+
+  const sendEmailCode = async (): Promise<number | false> => {
+    setSendBusy(true);
+    setSendError("");
+    try {
+      await api("/user/totp/send-code", userSuccessSchema, "POST");
+      toast("验证码已发送至绑定邮箱", "success");
+      return 60;
+    } catch (err) {
+      setSendError(formatUserError(err));
+      return false;
+    } finally {
+      setSendBusy(false);
+    }
+  };
+
   const beginSetup = () => {
+    if (!method) return;
     void action.run(async () => {
       try {
-        const body = setupPassword ? {password: setupPassword} : undefined;
+        const body = buildTotpProofPayload(method, {
+          password: setupPassword,
+          emailCode: setupEmailCode,
+        });
         const result = await api("/user/totp/setup", userTOTPSetupSchema, "POST", body);
         setSetup(result);
         setTotpCode("");
         setSetupPassword("");
+        setSetupEmailCode("");
+        setSendError("");
       } catch (err) {
         throw new Error(formatUserError(err));
       }
@@ -278,13 +322,15 @@ function TotpSection() {
   };
 
   const confirmDisable = () => {
+    if (!method) return;
     void action.run(async () => {
       try {
-        await api("/user/totp/disable", userSuccessSchema, "POST", {
+        const body = buildTotpProofPayload(method, {
           password: disablePassword,
+          emailCode: disableEmailCode,
         });
-        setDisableOpen(false);
-        setDisablePassword("");
+        await api("/user/totp/disable", userSuccessSchema, "POST", body);
+        clearDisable();
         setRevision(v => v + 1);
         window.dispatchEvent(new Event("panel-session-updated"));
         toast("双因素验证已解绑", "success");
@@ -293,6 +339,34 @@ function TotpSection() {
       }
     });
   };
+
+  const proofReady = (password: string, emailCode: string) =>
+    method === "email" ? emailCode.trim().length === 6 : method === "password" && Boolean(password);
+  const renderProofField = (
+    password: string,
+    setPassword: (value: string) => void,
+    emailCode: string,
+    setEmailCode: (value: string) => void,
+  ) => method === "email" ? (
+    <Field label="邮箱 6 位验证码">
+      <OtpInput
+        value={emailCode}
+        onChange={e => setEmailCode(e.currentTarget.value)}
+        sendBusy={sendBusy}
+        onSendCode={sendEmailCode}
+        required
+      />
+    </Field>
+  ) : (
+    <Field label="当前密码">
+      <PasswordInput
+        value={password}
+        onChange={e => setPassword(e.currentTarget.value)}
+        autoComplete="current-password"
+        required
+      />
+    </Field>
+  );
 
   const qrDisplay = setup ? classifyTotpQrUrl(setup.qr_code_url) : null;
 
@@ -320,7 +394,9 @@ function TotpSection() {
                     variant="danger-outline"
                     onClick={() => {
                       action.clearError();
+                      setSendError("");
                       setDisablePassword("");
+                      setDisableEmailCode("");
                       setDisableOpen(true);
                     }}
                   >
@@ -333,19 +409,24 @@ function TotpSection() {
           return (
             <Stack>
               <Status value="inactive" label="未开启" />
-              <Form busy={action.busy} onSubmit={beginSetup}>
-                <Field label="当前密码（如站点要求验证身份时填写）">
-                  <PasswordInput
-                    value={setupPassword}
-                    onChange={e => setSetupPassword(e.currentTarget.value)}
-                    autoComplete="current-password"
-                  />
-                </Field>
-                <ErrorLine value={action.error} />
+              <Resource state={methodState}>
+                {() => (
+                  <Form busy={action.busy} onSubmit={beginSetup}>
+                    {renderProofField(setupPassword, setSetupPassword, setupEmailCode, setSetupEmailCode)}
+                    <ErrorLine value={sendError || action.error} />
+                    <FormActions>
+                      <Button type="submit" busy={action.busy} disabled={!proofReady(setupPassword, setupEmailCode)}>
+                        开始绑定 TOTP
+                      </Button>
+                    </FormActions>
+                  </Form>
+                )}
+              </Resource>
+              {methodState?.error && (
                 <FormActions>
-                  <Button type="submit" busy={action.busy}>开始绑定 TOTP</Button>
+                  <Button size="sm" variant="outline" onClick={() => setRevision(v => v + 1)}>重试</Button>
                 </FormActions>
-              </Form>
+              )}
             </Stack>
           );
         }}
@@ -397,49 +478,32 @@ function TotpSection() {
 
       <Overlay
         open={disableOpen}
-        onClose={() => {
-          setDisableOpen(false);
-          setDisablePassword("");
-          action.clearError();
-        }}
+        onClose={clearDisable}
         title="解绑双因素验证"
         busy={action.busy}
         footer={
           <>
-            <Button
-              variant="ghost"
-              disabled={action.busy}
-              onClick={() => {
-                setDisableOpen(false);
-                setDisablePassword("");
-                action.clearError();
-              }}
-            >
-              取消
-            </Button>
+            <Button variant="ghost" disabled={action.busy} onClick={clearDisable}>取消</Button>
             <Button
               type="submit"
               form="totp-disable-form"
               variant="danger-outline"
               busy={action.busy}
-              disabled={!disablePassword}
+              disabled={!proofReady(disablePassword, disableEmailCode)}
             >
               确认解绑
             </Button>
           </>
         }
       >
-        <Form id="totp-disable-form" busy={action.busy} onSubmit={confirmDisable}>
-          <Field label="当前密码">
-            <PasswordInput
-              value={disablePassword}
-              onChange={e => setDisablePassword(e.currentTarget.value)}
-              autoComplete="current-password"
-              required
-            />
-          </Field>
-          <ErrorLine value={action.error} />
-        </Form>
+        <Resource state={methodState}>
+          {() => (
+            <Form id="totp-disable-form" busy={action.busy} onSubmit={confirmDisable}>
+              {renderProofField(disablePassword, setDisablePassword, disableEmailCode, setDisableEmailCode)}
+              <ErrorLine value={sendError || action.error} />
+            </Form>
+          )}
+        </Resource>
       </Overlay>
     </section>
   );

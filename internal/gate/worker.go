@@ -23,8 +23,13 @@ type ExecutorRegistry struct {
 	handlers map[fleetproto.CommandKind]ExecutorFunc
 }
 
-func newExecutorRegistry() *ExecutorRegistry {
+// NewExecutorRegistry creates an empty ExecutorRegistry.
+func NewExecutorRegistry() *ExecutorRegistry {
 	return &ExecutorRegistry{handlers: map[fleetproto.CommandKind]ExecutorFunc{}}
+}
+
+func newExecutorRegistry() *ExecutorRegistry {
+	return NewExecutorRegistry()
 }
 
 // Register binds fn to kind. Passing nil removes the handler.
@@ -36,6 +41,11 @@ func (r *ExecutorRegistry) Register(kind fleetproto.CommandKind, fn ExecutorFunc
 		r.handlers[kind] = fn
 	}
 	r.mu.Unlock()
+}
+
+// Get returns the executor registered for kind, if any.
+func (r *ExecutorRegistry) Get(kind fleetproto.CommandKind) (ExecutorFunc, bool) {
+	return r.get(kind)
 }
 
 func (r *ExecutorRegistry) get(kind fleetproto.CommandKind) (ExecutorFunc, bool) {
@@ -298,14 +308,23 @@ func (a *Agent) executeCommand(ctx context.Context, cmd fleetproto.CommandEnvelo
 		raw, err := handler(execCtx, cmd)
 		resReq.FinishedAt = a.nowFn().Unix()
 		if err != nil {
-			code := "command_failed"
-			if errors.Is(execCtx.Err(), context.Canceled) {
-				code = "command_cancelled"
-			} else if errors.Is(execCtx.Err(), context.DeadlineExceeded) {
-				code = fleetproto.ErrCodeCommandExpired
-			}
 			resReq.OK = false
-			resReq.Error = &fleetproto.CommandError{Code: code, Message: trimErrMessage(err.Error())}
+			var cmdErr *fleetproto.CommandError
+			if errors.As(err, &cmdErr) && cmdErr != nil && cmdErr.Code != "" {
+				resReq.Error = &fleetproto.CommandError{
+					Code:      cmdErr.Code,
+					Message:   trimErrMessage(cmdErr.Message),
+					Retryable: cmdErr.Retryable,
+				}
+			} else {
+				code := "command_failed"
+				if errors.Is(execCtx.Err(), context.Canceled) {
+					code = "command_cancelled"
+				} else if errors.Is(execCtx.Err(), context.DeadlineExceeded) {
+					code = fleetproto.ErrCodeCommandExpired
+				}
+				resReq.Error = &fleetproto.CommandError{Code: code, Message: trimErrMessage(err.Error())}
+			}
 		} else {
 			resReq.OK = true
 			if len(raw) == 0 {

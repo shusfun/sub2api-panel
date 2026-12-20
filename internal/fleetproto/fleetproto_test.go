@@ -50,7 +50,23 @@ func TestHeartbeatDigestAndValidation(t *testing.T) {
 		Sub2APIVersion: "0.2.25",
 		Health:         &HealthSnapshot{Status: "healthy", ObservedAt: now, GatewayErrorRatePPM: 100, GatewayLatencyMS: 25},
 		Host:           &HostSample{ObservedAt: now, CPUPercentMilli: 12500, MemTotal: 1024, MemUsed: 512},
-		Report:         json.RawMessage(`{"placeholder":true}`),
+		Report: &Report{
+			SchemaVersion: ReportSchemaVersion,
+			GeneratedAt:   now,
+			UsageBuckets: []UsageAccountHourBucket{
+				{
+					HourStart:        now.Truncate(time.Hour),
+					GroupID:          1,
+					AccountID:        2,
+					Model:            "claude-sonnet-4",
+					Requests:         3,
+					InputTokens:      100,
+					OutputTokens:     50,
+					TotalCostMicros:  150000,
+					ActualCostMicros: 150000,
+				},
+			},
+		},
 	}
 	d1, err := HeartbeatDigest(hb)
 	if err != nil {
@@ -60,7 +76,7 @@ func TestHeartbeatDigestAndValidation(t *testing.T) {
 	hb2 := hb
 	hb2.Health = &HealthSnapshot{Status: "healthy", ObservedAt: now.Add(time.Minute), GatewayErrorRatePPM: 100, GatewayLatencyMS: 25}
 	hb2.Host = &HostSample{ObservedAt: now.Add(time.Minute), CPUPercentMilli: 90000}
-	hb2.Report = json.RawMessage(`{"placeholder":false}`)
+	hb2.Report = &Report{SchemaVersion: ReportSchemaVersion, GeneratedAt: now.Add(time.Minute), FullSync: true}
 	d2, err := HeartbeatDigest(hb2)
 	if err != nil {
 		t.Fatal(err)
@@ -71,6 +87,12 @@ func TestHeartbeatDigestAndValidation(t *testing.T) {
 	hb.Digest = d1
 	if err := ValidateHeartbeat(hb, now); err != nil {
 		t.Fatalf("expected valid full heartbeat: %v", err)
+	}
+	// Invalid report schema version must fail validation.
+	badRep := hb
+	badRep.Report = &Report{SchemaVersion: 99, GeneratedAt: now}
+	if err := ValidateHeartbeat(badRep, now); err == nil {
+		t.Fatal("expected invalid report schema_version rejected")
 	}
 	hb.Version = "1.0.1"
 	if err := ValidateHeartbeat(hb, now); err == nil {

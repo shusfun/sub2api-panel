@@ -97,6 +97,15 @@ func (h *Hub) HandleHeartbeat(w http.ResponseWriter, r *http.Request) {
 		obs.Digest = hb.Digest
 	}
 
+	if hb.Report != nil {
+		h.reportMetrics.received.Add(1)
+		if err := h.reportSink.HandleReport(r.Context(), dev.SiteKey, dev.DeviceID, *hb.Report); err != nil {
+			h.reportMetrics.errors.Add(1)
+			platform.WriteError(w, r, platform.Fail(http.StatusInternalServerError, "report_sink_failed"))
+			return
+		}
+	}
+
 	obs.SeenAt = now.Unix()
 	if hb.Host != nil {
 		obs.Host = hb.Host

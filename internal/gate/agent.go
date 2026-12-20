@@ -2,7 +2,6 @@ package gate
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -21,6 +20,15 @@ const switchCenterCooldown = 10 * time.Minute
 // SnapshotProvider supplies the current site/host state for heartbeats.
 // Later tasks plug in read-only Sub2API collectors and health checks here.
 type SnapshotProvider func(ctx context.Context) fleetproto.Heartbeat
+
+// ReportCollector produces incremental reports using two-phase prepare/commit so
+// Gate cursors advance only after the center acknowledges the heartbeat.
+// *collect.Service satisfies this interface directly.
+type ReportCollector interface {
+	Prepare(ctx context.Context) (fleetproto.Report, uint64, error)
+	Commit(token uint64) error
+	Abort(token uint64)
+}
 
 // Agent runs the site-side Gate transport lifecycle.
 type Agent struct {
@@ -41,6 +49,7 @@ type Agent struct {
 	HostSampleEvery    time.Duration
 	Concurrency        int
 	SnapshotFn         SnapshotProvider
+	Collector          ReportCollector
 	ReplaceFn          func(ctx context.Context, version, sha256, binPath string) error
 	ExternalHTTP       *http.Client
 	CenterClientFn     func(cfg Config) (*CenterClient, error)
@@ -88,6 +97,11 @@ func newAgentWithClient(paths Paths, cfg Config, version string, cc *CenterClien
 // Concrete business executors are registered by subsequent tasks.
 func (a *Agent) RegisterExecutor(kind fleetproto.CommandKind, fn ExecutorFunc) {
 	a.registry.Register(kind, fn)
+}
+
+// Registry returns the Agent's command executor registry.
+func (a *Agent) Registry() *ExecutorRegistry {
+	return a.registry
 }
 
 // CenterOrigin returns the currently configured center URL.
@@ -187,6 +201,8 @@ func (a *Agent) Run(ctx context.Context) error {
 }
 
 // HeartbeatOnce builds and sends one incremental or full calibration heartbeat.
+// When Collector is configured, any pending report is attached and committed only
+// after the center confirms receipt (matching digest and NeedFull == false).
 func (a *Agent) HeartbeatOnce(ctx context.Context) error {
 	if a.isRevoked() {
 		return ErrGateRevoked
@@ -194,6 +210,23 @@ func (a *Agent) HeartbeatOnce(ctx context.Context) error {
 	var snap fleetproto.Heartbeat
 	if a.SnapshotFn != nil {
 		snap = a.SnapshotFn(ctx)
+	}
+	var reportToken uint64
+	if a.Collector != nil {
+		report, tok, err := a.Collector.Prepare(ctx)
+		if err != nil {
+			slog.Warn("gate collector prepare failed", "error", err)
+			if report.Status != nil {
+				repCopy := report
+				snap.Report = &repCopy
+			}
+		} else if tok != 0 && report.HasChanges() {
+			repCopy := report
+			snap.Report = &repCopy
+			reportToken = tok
+		} else if tok != 0 {
+			a.Collector.Abort(tok)
+		}
 	}
 	if snap.Version == "" {
 		snap.Version = a.version
@@ -220,6 +253,11 @@ func (a *Agent) HeartbeatOnce(ctx context.Context) error {
 		return errors.New("unsupported heartbeat reply protocol")
 	}
 	a.hbState.Acknowledge(wire, reply, now)
+	if reportToken != 0 && !reply.NeedFull && reply.Digest == wire.Digest {
+		if err := a.Collector.Commit(reportToken); err != nil {
+			return fmt.Errorf("commit report cursor: %w", err)
+		}
+	}
 	if reply.CommandPublicKey != "" && reply.CommandKeyID != "" {
 		if a.center.UpdateCommandKey(reply.CommandPublicKey, reply.CommandKeyID) {
 			a.mu.Lock()
@@ -283,20 +321,6 @@ func (a *Agent) SwitchCenter(ctx context.Context, targetCenter string) error {
 		return err
 	}
 	a.hbState.Reset()
-	return nil
-}
-
-// SetReportPlaceholder is a small helper to attach raw report payloads for Task 2.
-func SetReportPlaceholder(hb *fleetproto.Heartbeat, report any) error {
-	if report == nil {
-		hb.Report = nil
-		return nil
-	}
-	raw, err := json.Marshal(report)
-	if err != nil {
-		return err
-	}
-	hb.Report = raw
 	return nil
 }
 

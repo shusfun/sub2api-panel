@@ -250,6 +250,17 @@ type CommandError struct {
 	Retryable bool   `json:"retryable,omitempty"`
 }
 
+// Error implements the error interface using the sanitized code and message.
+func (e *CommandError) Error() string {
+	if e == nil {
+		return ""
+	}
+	if e.Message != "" {
+		return e.Code + ": " + e.Message
+	}
+	return e.Code
+}
+
 // CommandResultRequest reports the terminal execution result for a leased command.
 type CommandResultRequest struct {
 	Attempt    int             `json:"attempt"`

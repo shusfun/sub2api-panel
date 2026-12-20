@@ -154,11 +154,11 @@
 .form-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--weir-space-2); }
 .field-hint { color: var(--weir-ink-3); }
 .field-error { color: var(--weir-bad-ink); font-weight: var(--weir-weight-medium); overflow-wrap: anywhere; }
-.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .obs-select, .weir-date-trigger) {
+.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .weir-date-trigger) {
   border-color: var(--weir-bad);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--weir-bad) 45%, transparent);
 }
-.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .obs-select, .weir-date-trigger):focus-visible {
+.field [aria-invalid="true"]:is(.weir-input, .weir-textarea, .weir-date-trigger):focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--weir-bad) 22%, transparent);
 }
 .weir-textarea.weir-field-control { min-height: var(--weir-textarea-min); resize: vertical; padding-block: var(--weir-gap-7); }

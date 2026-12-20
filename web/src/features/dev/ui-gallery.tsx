@@ -241,12 +241,12 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
       actions={
         <InlineStack>
           <ThemeControl />
-          <Button size="sm" variant="outline" onClick={() => navigatePublic("home")}>返回首页</Button>
+          <Button size="sm" variant="outline" onClick={() => navigatePublic("login")}>返回登录</Button>
         </InlineStack>
       }
     >
       <DetailHeader
-        backLabel="首页"
+        backLabel="登录"
         title="UI 公共组件验收台"
         badges={<Badge variant="soft" tone="info">方向 A · 三层变量 · 奇数刻度</Badge>}
         actions={
@@ -266,7 +266,7 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
             />
           </InlineStack>
         }
-        onBack={() => navigatePublic("home")}
+        onBack={() => navigatePublic("login")}
       />
 
       <Tabs

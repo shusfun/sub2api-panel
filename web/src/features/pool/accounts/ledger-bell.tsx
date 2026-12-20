@@ -137,7 +137,7 @@ export function LedgerAlertBell() {
       onOpenChange={setOpen}
       onSelect={id => {
         if (id.startsWith("ops:")) {
-          navigateTo("ops", {tab: "alerts"});
+          navigateTo("overview");
           return;
         }
         const rawID = id.replace(/^ledger:/, "");
@@ -151,7 +151,7 @@ export function LedgerAlertBell() {
       }}
       onDismiss={id => {
         if (id.startsWith("ledger:")) void mutate(`/admin/ledger/alerts/${id.replace(/^ledger:/, "")}/dismiss`);
-        else navigateTo("ops", {tab: "alerts"});
+        else navigateTo("overview");
       }}
       onReadAll={() => void mutate("/admin/ledger/alerts/read-all")}
     />

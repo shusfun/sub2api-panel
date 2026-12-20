@@ -7,7 +7,8 @@ import {
   adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsErrorDetailSchema,
   opsErrorRowSchema, opsLiveSchema, opsOverviewSchema, opsRequestRowSchema,
 } from "@/schemas";
-import {navigateTo} from "@/app/route";
+import {withQuery} from "@/lib/navigation";
+import {navigatePath, navigateTo} from "@/app/route";
 import {
   AccountSelect, Badge, Button, DashboardSkeleton, FilterBar, FilterSlot, GroupSelect, InlineStack,
   PlatformSelect, QuickPills, RefreshButton, RemoteTable, SearchInput, Segmented, StatusDot, Switch,
@@ -217,7 +218,7 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
               const nextParams = Object.fromEntries(new URLSearchParams(queryString));
               if (next === "live") delete nextParams.tab;
               else nextParams.tab = next;
-              navigateTo("ops", nextParams, true);
+              navigatePath(withQuery(location.pathname, nextParams), true);
             }}
           />
           {tab !== "alerts" && (

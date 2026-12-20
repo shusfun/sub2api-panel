@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"sub2api-panel/internal/platform"
@@ -14,85 +15,117 @@ import (
 )
 
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
-	h := &handler{s: s}
+	h := &handler{
+		s:            s,
+		pendingSetup: make(map[string]pendingBootstrap),
+	}
 	s.Public(mux, "GET /api/config", h.publicConfig)
 	s.Public(mux, "GET /api/setup", h.setupStatus)
-	s.Public(mux, "POST /api/setup/discover", h.setupDiscover)
+	s.Public(mux, "POST /api/setup/init", h.setupInit)
 	s.Public(mux, "POST /api/setup/confirm", h.setupConfirm)
 	s.Public(mux, "POST /api/session/login", h.login)
 	s.Public(mux, "POST /api/session/verify", h.verifyLogin)
 	s.Public(mux, "GET /api/session", h.sessionInfo)
+	s.Public(mux, "POST /api/session/logout", h.logout)
 	s.Route(mux, "GET /api/session/devices", false, h.listSessionDevices)
 	s.Route(mux, "DELETE /api/session/devices/{id}", false, h.revokeSessionDevice)
 	s.Route(mux, "DELETE /api/session/devices", false, h.revokeOtherSessionDevices)
-	// Local logout must work even after the upstream session was revoked.
-	s.Public(mux, "POST /api/session/logout", h.logout)
-	h.registerPublicAuthRoutes(mux)
+	s.Route(mux, "GET /api/audit", false, h.listAuditEvents)
+}
+
+type pendingBootstrap struct {
+	email         string
+	displayName   string
+	passwordHash  string
+	totpSecretEnc string
+	expiresAt     time.Time
+	attempts      int
 }
 
 type handler struct {
-	s *core.Server
+	s            *core.Server
+	setupMu      sync.Mutex
+	pendingSetup map[string]pendingBootstrap
+}
+
+func (h *handler) needsSetup(ctx context.Context) (bool, error) {
+	h.s.RuntimeMu.RLock()
+	forced := h.s.Setup
+	h.s.RuntimeMu.RUnlock()
+	if h.s.Database == nil {
+		return forced, nil
+	}
+	count, err := platform.CountOperators(ctx, h.s.Database)
+	if err != nil {
+		return false, err
+	}
+	return count == 0, nil
 }
 
 func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
-	h.s.RuntimeMu.RLock()
-	setup := h.s.Setup
-	h.s.RuntimeMu.RUnlock()
+	setup, err := h.needsSetup(r.Context())
+	if err != nil {
+		return err
+	}
 	if setup {
-		platform.WriteJSON(w, 200, struct {
+		platform.WriteJSON(w, http.StatusOK, struct {
 			Authenticated bool `json:"authenticated"`
-		}{false})
+			SetupRequired bool `json:"setup_required"`
+		}{Authenticated: false, SetupRequired: true})
 		return nil
 	}
 	active, err := h.s.Sessions.Authenticate(w, r, h.s.Origin, time.Now())
 	if err != nil {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
-			platform.WriteJSON(w, 200, struct {
+			platform.WriteJSON(w, http.StatusOK, struct {
 				Authenticated bool `json:"authenticated"`
-			}{false})
+				SetupRequired bool `json:"setup_required"`
+			}{Authenticated: false, SetupRequired: false})
 			return nil
 		}
 		return err
 	}
-	user, tokens, err := h.s.Sessions.Principal(r.Context(), h.s.Upstream, active)
+	op, err := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, active.OperatorID())
 	if err != nil {
 		var prob *platform.Problem
-		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
-			platform.WriteJSON(w, 200, struct {
+		if errors.As(err, &prob) && (prob.Status == http.StatusUnauthorized || prob.Status == http.StatusForbidden) {
+			platform.WriteJSON(w, http.StatusOK, struct {
 				Authenticated bool `json:"authenticated"`
-			}{false})
+				SetupRequired bool `json:"setup_required"`
+			}{Authenticated: false, SetupRequired: false})
 			return nil
 		}
 		return err
 	}
-	stepUp := user.Role == "admin" && h.s.StepUpEnabled(r.Context(), tokens.Access)
-	var totp bool
-	if status, err := platform.Upstream[struct {
-		Enabled *bool `json:"enabled"`
-	}](r.Context(), h.s.Upstream, "GET", "/user/totp/status", tokens.Access, "", "", nil); err == nil && status.Enabled != nil {
-		totp = *status.Enabled
-	}
-	platform.WriteJSON(w, 200, struct {
-		Authenticated     bool   `json:"authenticated"`
-		Admin             bool   `json:"admin"`
-		CSRF              string `json:"csrf"`
-		Email             string `json:"email,omitempty"`
-		Username          string `json:"username,omitempty"`
-		StepUpEnabled     bool   `json:"step_up_enabled"`
-		TOTPEnabled       bool   `json:"totp_enabled"`
-		SessionID         int64  `json:"session_id,omitempty"`
-		Remember          bool   `json:"remember"`
-		ExpiresAt         string `json:"expires_at,omitempty"`
-		AbsoluteExpiresAt string `json:"absolute_expires_at,omitempty"`
+	platform.WriteJSON(w, http.StatusOK, struct {
+		Authenticated     bool                        `json:"authenticated"`
+		SetupRequired     bool                        `json:"setup_required"`
+		OperatorID        int64                       `json:"operator_id"`
+		Email             string                      `json:"email"`
+		DisplayName       string                      `json:"display_name,omitempty"`
+		RoleCode          string                      `json:"role_code"`
+		Admin             bool                        `json:"admin"`
+		CSRF              string                      `json:"csrf"`
+		StepUpEnabled     bool                        `json:"step_up_enabled"`
+		TOTPEnabled       bool                        `json:"totp_enabled"`
+		Permissions       platform.PermissionSnapshot `json:"permissions"`
+		SessionID         int64                       `json:"session_id,omitempty"`
+		Remember          bool                        `json:"remember"`
+		ExpiresAt         string                      `json:"expires_at,omitempty"`
+		AbsoluteExpiresAt string                      `json:"absolute_expires_at,omitempty"`
 	}{
 		Authenticated:     true,
-		Admin:             user.Role == "admin",
-		CSRF:              active.CSRF,
-		Email:             user.Email,
-		Username:          user.Username,
-		StepUpEnabled:     stepUp,
-		TOTPEnabled:       totp,
+		SetupRequired:     false,
+		OperatorID:        op.ID,
+		Email:             op.Email,
+		DisplayName:       op.DisplayName,
+		RoleCode:          op.RoleCode,
+		Admin:             op.RoleCode == platform.RoleOwner,
+		CSRF:              active.CSRFToken(),
+		StepUpEnabled:     true,
+		TOTPEnabled:       op.TOTPEnabled,
+		Permissions:       platform.BuildPermissionSnapshot(op),
 		SessionID:         active.DBID(),
 		Remember:          active.Remember(),
 		ExpiresAt:         active.ExpiresAt().UTC().Format(time.RFC3339),
@@ -101,282 +134,83 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (h *handler) listSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	items, err := h.s.Sessions.ListUserSessions(r.Context(), a.User.ID, a.Local, time.Now())
-	if err != nil {
-		return err
-	}
-	platform.WriteJSON(w, 200, struct {
-		Items []platform.SessionDevice `json:"items"`
-	}{items})
-	return nil
-}
-
-func (h *handler) revokeSessionDevice(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
-	if err != nil || id < 1 {
-		return platform.Fail(400, "invalid_input")
-	}
-	if err := h.s.Sessions.RevokeUserSessionByID(r.Context(), a.User.ID, id, time.Now()); err != nil {
-		return err
-	}
-	if a.Local.DBID() == id {
-		platform.ClearSessionCookie(w, strings.HasPrefix(h.s.Origin, "https://"))
-	}
-	platform.WriteJSON(w, 200, struct{}{})
-	return nil
-}
-
-func (h *handler) revokeOtherSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	revoked, err := h.s.Sessions.RevokeOtherUserSessions(r.Context(), a.User.ID, a.Local, time.Now())
-	if err != nil {
-		return err
-	}
-	platform.WriteJSON(w, 200, struct {
-		Revoked int `json:"revoked"`
-	}{revoked})
-	return nil
-}
-
-func (h *handler) setupStatus(w http.ResponseWriter, _ *http.Request) error {
-	h.s.RuntimeMu.RLock()
-	required := h.s.Setup
-	h.s.RuntimeMu.RUnlock()
-	platform.WriteJSON(w, http.StatusOK, struct {
-		Required bool `json:"required"`
-	}{required})
-	return nil
-}
-
-func (h *handler) setupDiscover(w http.ResponseWriter, r *http.Request) error {
-	input, err := platform.DecodeBody[struct {
-		Address string `json:"address"`
-	}](r)
-	if err != nil {
-		return err
-	}
-	result := make([]platform.DiscoveredSub2API, 0, 2)
-	for _, candidate := range platform.LocalSub2APICandidates(input.Address) {
-		found, probeErr := platform.ProbeSub2API(r.Context(), candidate)
-		if probeErr == nil {
-			result = append(result, found)
-		}
-	}
-	platform.WriteJSON(w, http.StatusOK, struct {
-		Candidates []platform.DiscoveredSub2API `json:"candidates"`
-	}{result})
-	return nil
-}
-
-func (h *handler) setupConfirm(w http.ResponseWriter, r *http.Request) error {
-	input, err := platform.DecodeBody[struct {
-		URL string `json:"url"`
-	}](r)
-	if err != nil {
-		return err
-	}
-	if h.s.Database == nil {
-		return platform.Fail(503, "service_unavailable")
-	}
-	if _, err := platform.ProbeSub2API(r.Context(), input.URL); err != nil {
-		return platform.Fail(400, "invalid_upstream")
-	}
-	if err := platform.SetRuntimeUpstream(r.Context(), h.s.Database, input.URL); err != nil {
-		return err
-	}
-	h.s.RuntimeMu.Lock()
-	h.s.Upstream = platform.NewClient(strings.TrimRight(input.URL, "/"))
-	h.s.Setup = false
-	h.s.RuntimeMu.Unlock()
-	platform.WriteJSON(w, http.StatusOK, struct{}{})
-	return nil
-}
-
 func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
-	h.s.RuntimeMu.RLock()
-	setup := h.s.Setup
-	h.s.RuntimeMu.RUnlock()
-	if setup {
-		platform.WriteJSON(w, 200, struct {
-			Official  string `json:"official"`
-			Agreement bool   `json:"agreement"`
-			Affiliate bool   `json:"affiliate"`
-			Invite    bool   `json:"invitation"`
-		}{h.s.Official, false, false, false})
-		return nil
-	}
-	settings, err := h.s.Settings(r.Context())
+	setup, err := h.needsSetup(r.Context())
 	if err != nil {
-		return err
+		setup = true
 	}
-	_, patrolHome, patrolUser, guestProbe, _ := h.s.PatrolVisibility()
-	siteName := strings.TrimSpace(settings.SiteName)
-	if siteName == "" {
-		siteName = "Sub2API"
-	}
-	whitelist := settings.EmailWhitelist
-	if whitelist == nil {
-		whitelist = []string{}
-	}
-	docs := settings.AgreementDocs
-	if docs == nil {
-		docs = []core.AgreementDocView{}
-	}
-	var oauthProviders []string
-	if !settings.BackendMode {
-		if settings.GitHubOAuth {
-			oauthProviders = append(oauthProviders, "github")
-		}
-		if settings.GoogleOAuth {
-			oauthProviders = append(oauthProviders, "google")
-		}
-		if settings.LinuxDoOAuth {
-			oauthProviders = append(oauthProviders, "linuxdo")
-		}
-		if settings.WeChatOAuth {
-			oauthProviders = append(oauthProviders, "wechat")
-		}
-		if settings.DingTalkOAuth {
-			oauthProviders = append(oauthProviders, "dingtalk")
-		}
-		if settings.OIDCOAuth {
-			oauthProviders = append(oauthProviders, "oidc")
-		}
-	}
-	platform.WriteJSON(w, 200, struct {
-		HideCCSImport     bool                    `json:"hide_ccs_import_button"`
-		CustomEndpoints   []core.CustomEndpoint   `json:"custom_endpoints,omitempty"`
-		MenuItems         []core.CustomMenuItem   `json:"custom_menu_items,omitempty"`
-		Official          string                  `json:"official"`
-		SiteName          string                  `json:"site_name"`
-		SiteSubtitle      string                  `json:"site_subtitle,omitempty"`
-		SiteLogo          string                  `json:"site_logo,omitempty"`
-		DocURL            string                  `json:"doc_url,omitempty"`
-		ContactInfo       string                  `json:"contact_info,omitempty"`
-		HomeContent       string                  `json:"home_content,omitempty"`
-		CompactHome       bool                    `json:"compact_home"`
-		BackendMode       bool                    `json:"backend_mode"`
-		Registration      bool                    `json:"registration"`
-		EmailVerify       bool                    `json:"email_verify"`
-		PromoCode         bool                    `json:"promo_code"`
-		PasswordReset     bool                    `json:"password_reset"`
-		Passkey           bool                    `json:"passkey"`
-		EmailWhitelist    []string                `json:"email_whitelist,omitempty"`
-		APIBaseURL        string                  `json:"api_base_url,omitempty"`
-		Captcha           *core.CaptchaConfig     `json:"captcha,omitempty"`
-		Agreement         bool                    `json:"agreement"`
-		AgreementMode     string                  `json:"agreement_mode,omitempty"`
-		AgreementRevision string                  `json:"agreement_revision,omitempty"`
-		AgreementDocs     []core.AgreementDocView `json:"agreement_docs,omitempty"`
-		OAuthProviders    []string                `json:"oauth_providers,omitempty"`
-		OIDCProviderName  string                  `json:"oidc_provider_name,omitempty"`
-		Affiliate         bool                    `json:"affiliate"`
-		Invite            bool                    `json:"invitation"`
-		PurchaseEnabled   bool                    `json:"purchase_enabled"`
-		Channels          bool                    `json:"available_channels_enabled"`
-		ModelPlaza        bool                    `json:"model_plaza_enabled"`
-		PlazaRequireAuth  bool                    `json:"model_plaza_require_auth"`
-		MCPEnabled        bool                    `json:"mcp_enabled"`
-		ChannelMonitor    bool                    `json:"channel_monitor_enabled"`
-		PatrolHomeVisible bool                    `json:"patrol_home_visible"`
-		PatrolUserVisible bool                    `json:"patrol_user_visible"`
-		GuestProbeEnabled bool                    `json:"guest_probe_enabled"`
-		Platforms         []platformcfg.Spec      `json:"platforms,omitempty"`
-		DevAccounts       []core.DevLoginAccount  `json:"dev_accounts,omitempty"`
+	platform.WriteJSON(w, http.StatusOK, struct {
+		SiteName      string                 `json:"site_name"`
+		SetupRequired bool                   `json:"setup_required"`
+		Platforms     []platformcfg.Spec     `json:"platforms,omitempty"`
+		DevAccounts   []core.DevLoginAccount `json:"dev_accounts,omitempty"`
 	}{
-		Official:          h.s.Official,
-		HideCCSImport:     settings.HideCCSImport,
-		CustomEndpoints:   core.ProjectCustomEndpoints(settings.CustomEndpoints),
-		MenuItems:         core.ProjectCustomMenu(settings.MenuItems, "user"),
-		SiteName:          siteName,
-		SiteSubtitle:      strings.TrimSpace(settings.SiteSubtitle),
-		SiteLogo:          strings.TrimSpace(settings.SiteLogo),
-		DocURL:            strings.TrimSpace(settings.DocURL),
-		ContactInfo:       strings.TrimSpace(settings.ContactInfo),
-		HomeContent:       settings.HomeContent,
-		CompactHome:       settings.CompactHome,
-		BackendMode:       settings.BackendMode,
-		Registration:      settings.Registration,
-		EmailVerify:       settings.EmailVerify,
-		PromoCode:         settings.PromoCode,
-		PasswordReset:     settings.PasswordReset,
-		Passkey:           settings.Passkey,
-		EmailWhitelist:    whitelist,
-		APIBaseURL:        strings.TrimRight(settings.APIBaseURL, "/"),
-		Captcha:           core.CaptchaSettings(settings),
-		Agreement:         settings.Agreement,
-		AgreementMode:     settings.AgreementMode,
-		AgreementRevision: platform.FirstNonEmpty(settings.AgreementRev, settings.AgreementUpdated),
-		AgreementDocs:     docs,
-		OAuthProviders:    oauthProviders,
-		OIDCProviderName:  strings.TrimSpace(settings.OIDCProviderName),
-		Affiliate:         settings.Affiliate,
-		Invite:            settings.Invite,
-		PurchaseEnabled:   settings.Purchase || settings.Payment,
-		Channels:          settings.Channels,
-		ModelPlaza:        settings.ModelPlaza,
-		PlazaRequireAuth:  settings.PlazaRequireAuth,
-		MCPEnabled:        settings.MCPEnabled,
-		ChannelMonitor:    settings.ChannelMonitor,
-		PatrolHomeVisible: patrolHome,
-		PatrolUserVisible: patrolUser,
-		GuestProbeEnabled: guestProbe,
-		Platforms:         h.s.EnsurePlatforms().List(),
-		DevAccounts:       h.s.DevAccounts,
+		SiteName:      "Sub2API 中控台",
+		SetupRequired: setup,
+		Platforms:     h.s.EnsurePlatforms().List(),
+		DevAccounts:   h.s.DevAccounts,
 	})
 	return nil
 }
 
-type officialLogin struct {
-	Email    string `json:"email"`
-	Password string `json:"password"`
-	Captcha  string `json:"turnstile_token,omitempty"`
-	Ticket   string `json:"tencent_captcha_ticket,omitempty"`
-	Rand     string `json:"tencent_captcha_randstr,omitempty"`
-}
-
 func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
+	setup, err := h.needsSetup(r.Context())
+	if err != nil {
+		return err
+	}
+	if setup {
+		return platform.Fail(503, "setup_required")
+	}
 	input, err := platform.DecodeBody[struct {
-		officialLogin
-		Agreement bool `json:"agreement"`
-		Remember  bool `json:"remember"`
+		Email    string `json:"email"`
+		Password string `json:"password"`
+		TOTP     string `json:"totp,omitempty"`
+		Remember bool   `json:"remember"`
 	}](r)
 	if err != nil {
 		return err
 	}
-	input.Email = strings.TrimSpace(input.Email)
-	if input.Email == "" || input.Password == "" {
+	email := platform.NormalizeEmail(input.Email)
+	if !platform.ValidEmail(email) || input.Password == "" || len(input.Password) > 256 {
 		return platform.Fail(400, "invalid_input")
 	}
-	settings, err := h.s.Settings(r.Context())
+	auditTarget := core.AuditTarget{Action: "session.login", TargetType: "operator", TargetKey: email}
+	op, err := platform.FindOperatorByEmail(r.Context(), h.s.Database, email)
 	if err != nil {
+		h.s.AuditRequest(r, platform.OperatorPrincipal{Email: email}, auditTarget, err)
 		return err
 	}
-	if settings.Agreement && !input.Agreement {
-		return platform.Fail(400, "agreement_required")
+	opPrincipal := platform.OperatorPrincipal{ID: int64(op.ID), Email: op.Email, RoleCode: string(op.RoleCode), Status: string(op.Status)}
+	if string(op.Status) != platform.OperatorStatusActive || !platform.VerifyPassword(input.Password, op.PasswordHash) {
+		deny := platform.Fail(http.StatusUnauthorized, "login_rejected")
+		h.s.AuditRequest(r, opPrincipal, auditTarget, deny)
+		return deny
 	}
-	result, err := platform.Upstream[struct {
-		platform.Credentials
-		NeedsOTP bool   `json:"requires_2fa"`
-		Temp     string `json:"temp_token"`
-	}](r.Context(), h.s.Upstream, "POST", "/auth/login", "", "", "", input.officialLogin)
-	if err != nil {
-		return loginError(err)
+	if !op.TotpEnabled || op.TotpSecretEnc == "" {
+		deny := platform.Fail(http.StatusForbidden, "totp_setup_required")
+		h.s.AuditRequest(r, opPrincipal, auditTarget, deny)
+		return deny
 	}
-	if result.NeedsOTP {
-		if result.Temp == "" {
-			return platform.Fail(502, "invalid_upstream")
+	now := time.Now()
+	code := strings.TrimSpace(input.TOTP)
+	if code == "" {
+		pending, cErr := h.s.Sessions.Challenge(now, platform.ChallengePayload{
+			OperatorID: int64(op.ID),
+			Remember:   input.Remember,
+		})
+		if cErr != nil {
+			return cErr
 		}
-		pending, err := h.s.Sessions.Challenge(time.Now(), result.Temp)
-		if err != nil {
-			return err
-		}
-		platform.WriteJSON(w, 200, struct {
+		platform.WriteJSON(w, http.StatusOK, struct {
 			Pending string `json:"pending"`
-		}{pending})
+		}{Pending: pending})
 		return nil
 	}
-	return h.startSession(w, r, result.Credentials, input.Remember)
+	if err := platform.VerifyOperatorTOTP(r.Context(), h.s.Database, h.s.EnsureSecretBox(), int64(op.ID), code, now); err != nil {
+		h.s.AuditRequest(r, opPrincipal, auditTarget, err)
+		return err
+	}
+	return h.startSession(w, r, opPrincipal, input.Remember, now)
 }
 
 func (h *handler) verifyLogin(w http.ResponseWriter, r *http.Request) error {
@@ -388,42 +222,34 @@ func (h *handler) verifyLogin(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !platform.OTPPattern.MatchString(input.OTP) {
+	otp := strings.TrimSpace(input.OTP)
+	if !platform.OTPPattern.MatchString(otp) {
 		return platform.Fail(400, "invalid_input")
 	}
-	upstreamOTP, err := h.s.Sessions.TakeChallenge(input.Pending, time.Now())
-	if err != nil {
-		return err
-	}
-	result, err := platform.Upstream[platform.Credentials](r.Context(), h.s.Upstream, "POST", "/auth/login/2fa", "", "", "", struct {
-		Temp string `json:"temp_token"`
-		OTP  string `json:"totp_code"`
-	}{upstreamOTP, input.OTP})
-	if err != nil {
-		return loginError(err)
-	}
-	return h.startSession(w, r, result, input.Remember)
-}
-
-func loginError(err error) error {
-	var status platform.UpstreamStatus
-	if errors.As(err, &status) && status.Status == http.StatusUnauthorized {
-		return platform.Fail(http.StatusUnauthorized, "login_rejected")
-	}
-	return err
-}
-
-func (h *handler) startSession(w http.ResponseWriter, r *http.Request, tokens platform.Credentials, remember bool) error {
-	if tokens.Access == "" {
-		return platform.Fail(502, "invalid_upstream")
-	}
-	user, err := platform.CurrentUser(r.Context(), h.s.Upstream, tokens.Access)
-	if err != nil {
-		return err
-	}
 	now := time.Now()
-	id, sess, err := h.s.Sessions.Create(r.Context(), now, user, tokens, platform.SessionMeta{
-		IP:          platform.ClientIP(r),
+	payload, err := h.s.Sessions.TakeChallenge(input.Pending, now)
+	if err != nil {
+		return err
+	}
+	opPrincipal, loadErr := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, payload.OperatorID)
+	auditTarget := core.AuditTarget{Action: "session.login", TargetType: "operator", TargetKey: platform.FormatOperatorID(payload.OperatorID)}
+	if loadErr != nil {
+		h.s.AuditRequest(r, platform.OperatorPrincipal{ID: payload.OperatorID}, auditTarget, loadErr)
+		return loadErr
+	}
+	auditTarget.TargetKey = opPrincipal.Email
+	if err := platform.VerifyOperatorTOTP(r.Context(), h.s.Database, h.s.EnsureSecretBox(), payload.OperatorID, otp, now); err != nil {
+		h.s.AuditRequest(r, opPrincipal, auditTarget, err)
+		return err
+	}
+	remember := payload.Remember || input.Remember
+	return h.startSession(w, r, opPrincipal, remember, now)
+}
+
+func (h *handler) startSession(w http.ResponseWriter, r *http.Request, op platform.OperatorPrincipal, remember bool, now time.Time) error {
+	ip := h.s.ClientIP(r)
+	id, sess, err := h.s.Sessions.Create(r.Context(), now, op.ID, platform.SessionMeta{
+		IP:          ip,
 		UserAgent:   r.UserAgent(),
 		DeviceLabel: platform.SummarizeDevice(r.UserAgent()),
 		Remember:    remember,
@@ -431,9 +257,59 @@ func (h *handler) startSession(w http.ResponseWriter, r *http.Request, tokens pl
 	if err != nil {
 		return err
 	}
+	if h.s.Database != nil {
+		dbCtx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
+		_, _ = h.s.Database.Operator.UpdateOneID(int(op.ID)).SetLastLoginAt(now.Unix()).SetUpdatedAt(now.Unix()).Save(dbCtx)
+		cancel()
+	}
+	h.s.AuditRequest(r, op, core.AuditTarget{
+		Action:     "session.login",
+		TargetType: "operator",
+		TargetKey:  op.Email,
+	}, nil)
 	maxAge := int(sess.ExpiresAt().Sub(now).Seconds())
+	if maxAge < 60 {
+		maxAge = 60
+	}
 	platform.SetSessionCookie(w, id, sess.ExpiresAt(), maxAge, strings.HasPrefix(h.s.Origin, "https://"))
-	platform.WriteJSON(w, 200, struct{}{})
+	platform.WriteJSON(w, http.StatusOK, struct{}{})
+	return nil
+}
+
+func (h *handler) listSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	items, err := h.s.Sessions.ListOperatorSessions(r.Context(), a.Operator.ID, a.Local, time.Now())
+	if err != nil {
+		return err
+	}
+	platform.WriteJSON(w, http.StatusOK, struct {
+		Items []platform.SessionDevice `json:"items"`
+	}{Items: items})
+	return nil
+}
+
+func (h *handler) revokeSessionDevice(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
+	if err != nil || id < 1 {
+		return platform.Fail(400, "invalid_input")
+	}
+	if err := h.s.Sessions.RevokeOperatorSessionByID(r.Context(), a.Operator.ID, id, time.Now()); err != nil {
+		return err
+	}
+	if a.Local.DBID() == id {
+		platform.ClearSessionCookie(w, strings.HasPrefix(h.s.Origin, "https://"))
+	}
+	platform.WriteJSON(w, http.StatusOK, struct{}{})
+	return nil
+}
+
+func (h *handler) revokeOtherSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	revoked, err := h.s.Sessions.RevokeOtherOperatorSessions(r.Context(), a.Operator.ID, a.Local, time.Now())
+	if err != nil {
+		return err
+	}
+	platform.WriteJSON(w, http.StatusOK, struct {
+		Revoked int `json:"revoked"`
+	}{Revoked: revoked})
 	return nil
 }
 
@@ -444,20 +320,19 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) error {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
 			platform.ClearSessionCookie(w, secure)
-			platform.WriteJSON(w, 200, struct{}{})
+			platform.WriteJSON(w, http.StatusOK, struct{}{})
 			return nil
 		}
 		return err
 	}
-	tokens := h.s.Sessions.Revoke(r.Context(), active)
+	op, _ := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, active.OperatorID())
+	h.s.Sessions.Revoke(r.Context(), active)
 	platform.ClearSessionCookie(w, secure)
-	if tokens.Refresh != "" {
-		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
-		defer cancel()
-		_, _ = platform.Upstream[struct{}](ctx, h.s.Upstream, "POST", "/auth/logout", "", "", "", struct {
-			Token string `json:"refresh_token"`
-		}{tokens.Refresh})
-	}
-	platform.WriteJSON(w, 200, struct{}{})
+	h.s.AuditRequest(r, op, core.AuditTarget{
+		Action:     "session.logout",
+		TargetType: "operator",
+		TargetKey:  platform.FormatOperatorID(active.OperatorID()),
+	}, nil)
+	platform.WriteJSON(w, http.StatusOK, struct{}{})
 	return nil
 }

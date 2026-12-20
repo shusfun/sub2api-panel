@@ -1,9 +1,9 @@
 // 变更类型: 新事实
-// 权威来源: panel_sessions 表持久化保存浏览器登录会话、加密上游凭据、滑动过期与绝对过期时间及设备信息
-// 查询方式: 按 token_hash 唯一查询会话，按 (user_id, revoked_at, expires_at) 查询当前用户活跃设备列表
-// 保留期限: 撤销或过期后由后台/登录时清理超过 30 天的历史记录
-// 旧数据: RC 阶段新增表，升级后用户重新登录建立新会话
-// 关联决策: docs/decisions/0011-持久化滑动会话与控制台交互底座.md
+// 权威来源: panel_sessions 表持久化保存中控台操作者浏览器登录会话、滑动过期与绝对过期时间及设备信息，不再保存上游令牌
+// 查询方式: 按 token_hash 唯一查询会话，按 (operator_id, revoked_at, expires_at) 查询当前操作者活跃设备列表
+// 保留期限: 撤销或过期后由后台或创建会话时清理超过 30 天的历史记录
+// 旧数据: RC 阶段改为只绑定 operator_id，移除 user_id 与 creds_enc，升级后操作者重新登录
+// 关联决策: docs/decisions/0012-多站中控台与站点Gate架构.md
 package schema
 
 import (
@@ -17,9 +17,8 @@ type PanelSession struct{ ent.Schema }
 func (PanelSession) Fields() []ent.Field {
 	return []ent.Field{
 		field.String("token_hash").Unique().NotEmpty(),
-		field.Int64("user_id").Positive(),
+		field.Int64("operator_id").Positive(),
 		field.String("csrf_token").NotEmpty(),
-		field.String("creds_enc").NotEmpty(),
 		field.String("device_label").Default("Browser"),
 		field.String("ip").Default(""),
 		field.String("user_agent").Default(""),
@@ -35,7 +34,7 @@ func (PanelSession) Fields() []ent.Field {
 
 func (PanelSession) Indexes() []ent.Index {
 	return []ent.Index{
-		index.Fields("user_id", "revoked_at", "expires_at"),
+		index.Fields("operator_id", "revoked_at", "expires_at"),
 		index.Fields("expires_at"),
 	}
 }

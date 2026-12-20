@@ -35,11 +35,6 @@ export type WorkspaceID =
 export type PublicPageID =
   | "home"
   | "login"
-  | "register"
-  | "email-verify"
-  | "forgot-password"
-  | "reset-password"
-  | "oauth-callback"
   | "public-patrol"
   | "key-usage"
   | "model-plaza";
@@ -60,11 +55,6 @@ const userPages: readonly WorkspaceID[] = [
 const publicPaths: Record<PublicPageID, string> = {
   home: "/",
   login: "/login",
-  register: "/register",
-  "email-verify": "/email-verify",
-  "forgot-password": "/forgot-password",
-  "reset-password": "/reset-password",
-  "oauth-callback": "/auth/callback",
   "public-patrol": "/patrol",
   "key-usage": "/key-usage",
   "model-plaza": "/model-plaza",

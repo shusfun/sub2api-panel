@@ -3,7 +3,6 @@ package platform
 import (
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
 	"encoding/hex"
 	"sort"
 	"time"
@@ -13,12 +12,8 @@ import (
 )
 
 type persistedChallenge struct {
-	Expires int64  `json:"exp"`
-	OTP     string `json:"otp,omitempty"`
-}
-
-func sessionAAD(hashHex string) string {
-	return "sess:" + hashHex
+	Expires int64            `json:"exp"`
+	Payload ChallengePayload `json:"pl"`
 }
 
 func (s *Sessions) sealAAD(aad string, plain []byte) []byte {
@@ -34,6 +29,37 @@ func (s *Sessions) openAAD(aad string, data []byte) ([]byte, error) {
 	return s.vault.Open(nil, data[:size], data[size:], []byte(aad))
 }
 
+// cacheInsertLocked inserts sess into s.active while enforcing maxActiveSessions.
+// Caller must hold s.mu. Expired/revoked entries are purged first; if still full,
+// the least-recently-seen entry is evicted.
+func (s *Sessions) cacheInsertLocked(sess *Session, now time.Time) {
+	if existing := s.active[sess.hash]; existing != nil {
+		return
+	}
+	var oldestKey [32]byte
+	var oldestSeen time.Time
+	hasOldest := false
+	for sid, active := range s.active {
+		active.mu.Lock()
+		expired := !active.validLocked(now)
+		seen := active.last
+		active.mu.Unlock()
+		if expired {
+			delete(s.active, sid)
+			continue
+		}
+		if !hasOldest || seen.Before(oldestSeen) {
+			oldestKey = sid
+			oldestSeen = seen
+			hasOldest = true
+		}
+	}
+	if len(s.active) >= maxActiveSessions && hasOldest {
+		delete(s.active, oldestKey)
+	}
+	s.active[sess.hash] = sess
+}
+
 func (s *Sessions) insertSessionDB(ctx context.Context, sess *Session) error {
 	if s.db == nil {
 		return nil
@@ -42,9 +68,8 @@ func (s *Sessions) insertSessionDB(ctx context.Context, sess *Session) error {
 	defer cancel()
 	row, err := s.db.PanelSession.Create().
 		SetTokenHash(sess.hashHex).
-		SetUserID(sess.userID).
-		SetCsrfToken(sess.CSRF).
-		SetCredsEnc(base64.RawStdEncoding.EncodeToString(sess.encrypted)).
+		SetOperatorID(sess.operatorID).
+		SetCsrfToken(sess.csrf).
 		SetDeviceLabel(sess.deviceLabel).
 		SetIP(sess.ip).
 		SetUserAgent(sess.userAgent).
@@ -59,7 +84,9 @@ func (s *Sessions) insertSessionDB(ctx context.Context, sess *Session) error {
 	if err != nil {
 		return Fail(503, "service_unavailable")
 	}
+	sess.mu.Lock()
 	sess.dbID = int64(row.ID)
+	sess.mu.Unlock()
 	// Best-effort purge of records expired or revoked more than 30 days ago.
 	cutoff := sess.created.Add(-30 * 24 * time.Hour).Unix()
 	_, _ = s.db.PanelSession.Delete().
@@ -99,20 +126,12 @@ func (s *Sessions) lookup(ctx context.Context, rawToken string, now time.Time) (
 	if row.RevokedAt > 0 {
 		return nil, nil
 	}
-	enc, decErr := base64.RawStdEncoding.DecodeString(row.CredsEnc)
-	if decErr != nil {
-		return nil, nil
-	}
-	// Verify ciphertext AAD integrity on load.
-	if _, openErr := s.openCreds(hashHex, enc); openErr != nil {
-		return nil, nil
-	}
 	loaded := &Session{
 		dbID:         int64(row.ID),
 		hash:         hash,
 		hashHex:      hashHex,
-		userID:       row.UserID,
-		CSRF:         row.CsrfToken,
+		operatorID:   row.OperatorID,
+		csrf:         row.CsrfToken,
 		deviceLabel:  row.DeviceLabel,
 		ip:           row.IP,
 		userAgent:    row.UserAgent,
@@ -124,9 +143,8 @@ func (s *Sessions) lookup(ctx context.Context, rawToken string, now time.Time) (
 		absExpiresAt: time.Unix(row.AbsoluteExpiresAt, 0),
 		lastSaved:    time.Unix(row.LastSeenAt, 0),
 		lastChecked:  now,
-		encrypted:    enc,
 	}
-	if !loaded.valid(now) {
+	if !loaded.validLocked(now) {
 		return nil, nil
 	}
 	s.mu.Lock()
@@ -134,37 +152,33 @@ func (s *Sessions) lookup(ctx context.Context, rawToken string, now time.Time) (
 	if existing := s.active[hash]; existing != nil {
 		return existing, nil
 	}
-	s.active[hash] = loaded
+	s.cacheInsertLocked(loaded, now)
 	return loaded, nil
 }
 
-func (s *Sessions) syncSessionFromDBLocked(ctx context.Context, active *Session, now time.Time) (bool, error) {
+// fetchSessionStatusDB checks revocation and expiry without holding any mutex.
+func (s *Sessions) fetchSessionStatusDB(ctx context.Context, hashHex string) (bool, time.Time, error) {
 	if s.db == nil {
-		return true, nil
+		return true, time.Time{}, nil
 	}
 	dbCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	row, err := s.db.PanelSession.Query().
-		Where(panelsession.TokenHashEQ(active.hashHex)).
+		Where(panelsession.TokenHashEQ(hashHex)).
 		Only(dbCtx)
 	if ent.IsNotFound(err) {
-		return false, nil
+		return false, time.Time{}, nil
 	}
 	if err != nil {
-		return false, err
+		return false, time.Time{}, err
 	}
-	active.lastChecked = now
 	if row.RevokedAt > 0 {
-		return false, nil
+		return false, time.Time{}, nil
 	}
-	exp := time.Unix(row.ExpiresAt, 0)
-	if exp.After(active.expiresAt) {
-		active.expiresAt = exp
-	}
-	return true, nil
+	return true, time.Unix(row.ExpiresAt, 0), nil
 }
 
-func (s *Sessions) touchSessionDB(ctx context.Context, active *Session, now time.Time) error {
+func (s *Sessions) touchSessionDB(ctx context.Context, hashHex string, now, expiresAt time.Time) error {
 	if s.db == nil {
 		return nil
 	}
@@ -172,28 +186,11 @@ func (s *Sessions) touchSessionDB(ctx context.Context, active *Session, now time
 	defer cancel()
 	_, err := s.db.PanelSession.Update().
 		Where(
-			panelsession.TokenHashEQ(active.hashHex),
+			panelsession.TokenHashEQ(hashHex),
 			panelsession.RevokedAtEQ(0),
 		).
 		SetLastSeenAt(now.Unix()).
-		SetExpiresAt(active.expiresAt.Unix()).
-		Save(dbCtx)
-	return err
-}
-
-func (s *Sessions) updateCredsDB(ctx context.Context, active *Session, now time.Time) error {
-	if s.db == nil {
-		return nil
-	}
-	dbCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-	defer cancel()
-	_, err := s.db.PanelSession.Update().
-		Where(
-			panelsession.TokenHashEQ(active.hashHex),
-			panelsession.RevokedAtEQ(0),
-		).
-		SetCredsEnc(base64.RawStdEncoding.EncodeToString(active.encrypted)).
-		SetLastSeenAt(now.Unix()).
+		SetExpiresAt(expiresAt.Unix()).
 		Save(dbCtx)
 	return err
 }
@@ -214,13 +211,21 @@ func (s *Sessions) revokeSessionDB(ctx context.Context, hashHex string, now time
 	return err
 }
 
-func (s *Sessions) ListUserSessions(ctx context.Context, userID int64, current *Session, now time.Time) ([]SessionDevice, error) {
+func (s *Sessions) ListOperatorSessions(ctx context.Context, operatorID int64, current *Session, now time.Time) ([]SessionDevice, error) {
+	var currentHashHex string
+	var currentHash [32]byte
+	if current != nil {
+		current.mu.Lock()
+		currentHashHex = current.hashHex
+		currentHash = current.hash
+		current.mu.Unlock()
+	}
 	if s.db != nil {
 		dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		rows, err := s.db.PanelSession.Query().
 			Where(
-				panelsession.UserIDEQ(userID),
+				panelsession.OperatorIDEQ(operatorID),
 				panelsession.RevokedAtEQ(0),
 				panelsession.ExpiresAtGT(now.Unix()),
 				panelsession.AbsoluteExpiresAtGT(now.Unix()),
@@ -237,7 +242,7 @@ func (s *Sessions) ListUserSessions(ctx context.Context, userID int64, current *
 				DeviceLabel:       row.DeviceLabel,
 				IP:                row.IP,
 				Remember:          row.Remember,
-				Current:           current != nil && current.hashHex == row.TokenHash,
+				Current:           current != nil && currentHashHex == row.TokenHash,
 				CreatedAt:         time.Unix(row.CreatedAt, 0).UTC().Format(time.RFC3339),
 				LastSeenAt:        time.Unix(row.LastSeenAt, 0).UTC().Format(time.RFC3339),
 				ExpiresAt:         time.Unix(row.ExpiresAt, 0).UTC().Format(time.RFC3339),
@@ -252,7 +257,7 @@ func (s *Sessions) ListUserSessions(ctx context.Context, userID int64, current *
 	var seq int64 = 1
 	for _, sess := range s.active {
 		sess.mu.Lock()
-		if sess.userID == userID && sess.valid(now) {
+		if sess.operatorID == operatorID && sess.validLocked(now) {
 			id := sess.dbID
 			if id == 0 {
 				id = seq
@@ -263,7 +268,7 @@ func (s *Sessions) ListUserSessions(ctx context.Context, userID int64, current *
 				DeviceLabel:       sess.deviceLabel,
 				IP:                sess.ip,
 				Remember:          sess.remember,
-				Current:           current != nil && current.hash == sess.hash,
+				Current:           current != nil && currentHash == sess.hash,
 				CreatedAt:         sess.created.UTC().Format(time.RFC3339),
 				LastSeenAt:        sess.last.UTC().Format(time.RFC3339),
 				ExpiresAt:         sess.expiresAt.UTC().Format(time.RFC3339),
@@ -276,7 +281,7 @@ func (s *Sessions) ListUserSessions(ctx context.Context, userID int64, current *
 	return out, nil
 }
 
-func (s *Sessions) RevokeUserSessionByID(ctx context.Context, userID, targetID int64, now time.Time) error {
+func (s *Sessions) RevokeOperatorSessionByID(ctx context.Context, operatorID, targetID int64, now time.Time) error {
 	if targetID < 1 {
 		return Fail(400, "invalid_input")
 	}
@@ -290,7 +295,7 @@ func (s *Sessions) RevokeUserSessionByID(ctx context.Context, userID, targetID i
 		if err != nil {
 			return Fail(503, "service_unavailable")
 		}
-		if row.UserID != userID {
+		if row.OperatorID != operatorID {
 			return Fail(403, "not_allowed")
 		}
 		if row.RevokedAt == 0 {
@@ -305,7 +310,6 @@ func (s *Sessions) RevokeUserSessionByID(ctx context.Context, userID, targetID i
 			if active := s.active[hash]; active != nil {
 				active.mu.Lock()
 				active.revoked = true
-				active.encrypted = nil
 				active.mu.Unlock()
 				delete(s.active, hash)
 			}
@@ -316,32 +320,42 @@ func (s *Sessions) RevokeUserSessionByID(ctx context.Context, userID, targetID i
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for hash, sess := range s.active {
-		if sess.dbID == targetID {
-			if sess.userID != userID {
-				return Fail(403, "not_allowed")
-			}
-			sess.mu.Lock()
+		sess.mu.Lock()
+		match := sess.dbID == targetID
+		owner := sess.operatorID
+		if match && owner == operatorID {
 			sess.revoked = true
-			sess.encrypted = nil
 			sess.mu.Unlock()
 			delete(s.active, hash)
 			return nil
+		}
+		sess.mu.Unlock()
+		if match {
+			return Fail(403, "not_allowed")
 		}
 	}
 	return Fail(404, "not_found")
 }
 
-func (s *Sessions) RevokeOtherUserSessions(ctx context.Context, userID int64, keep *Session, now time.Time) (int, error) {
+func (s *Sessions) RevokeOtherOperatorSessions(ctx context.Context, operatorID int64, keep *Session, now time.Time) (int, error) {
+	var keepHashHex string
+	var keepHash [32]byte
+	if keep != nil {
+		keep.mu.Lock()
+		keepHashHex = keep.hashHex
+		keepHash = keep.hash
+		keep.mu.Unlock()
+	}
 	if s.db != nil {
 		dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
 		q := s.db.PanelSession.Update().
 			Where(
-				panelsession.UserIDEQ(userID),
+				panelsession.OperatorIDEQ(operatorID),
 				panelsession.RevokedAtEQ(0),
 			)
 		if keep != nil {
-			q = q.Where(panelsession.TokenHashNEQ(keep.hashHex))
+			q = q.Where(panelsession.TokenHashNEQ(keepHashHex))
 		}
 		n, err := q.SetRevokedAt(now.Unix()).Save(dbCtx)
 		if err != nil {
@@ -349,11 +363,13 @@ func (s *Sessions) RevokeOtherUserSessions(ctx context.Context, userID int64, ke
 		}
 		s.mu.Lock()
 		for hash, sess := range s.active {
-			if sess.userID == userID && (keep == nil || sess.hash != keep.hash) {
-				sess.mu.Lock()
+			sess.mu.Lock()
+			shouldEvict := sess.operatorID == operatorID && (keep == nil || sess.hash != keepHash)
+			if shouldEvict {
 				sess.revoked = true
-				sess.encrypted = nil
-				sess.mu.Unlock()
+			}
+			sess.mu.Unlock()
+			if shouldEvict {
 				delete(s.active, hash)
 			}
 		}
@@ -364,11 +380,13 @@ func (s *Sessions) RevokeOtherUserSessions(ctx context.Context, userID int64, ke
 	defer s.mu.Unlock()
 	count := 0
 	for hash, sess := range s.active {
-		if sess.userID == userID && (keep == nil || sess.hash != keep.hash) {
-			sess.mu.Lock()
+		sess.mu.Lock()
+		shouldEvict := sess.operatorID == operatorID && (keep == nil || sess.hash != keepHash)
+		if shouldEvict {
 			sess.revoked = true
-			sess.encrypted = nil
-			sess.mu.Unlock()
+		}
+		sess.mu.Unlock()
+		if shouldEvict {
 			delete(s.active, hash)
 			count++
 		}

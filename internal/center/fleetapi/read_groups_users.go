@@ -303,3 +303,56 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 	platform.WriteJSON(w, http.StatusOK, UsersListView{Items: rawItems, Total: len(rawItems)})
 	return nil
 }
+
+func (h *Handler) getUserKeys(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteRow, err := h.resolveSiteByKey(r.Context(), a.Operator, platform.ActionPoolWrite, r.PathValue("site_key"))
+	if err != nil {
+		return err
+	}
+	userID, err := platform.ParsePositiveIDString(r.PathValue("user_id"))
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	apiKeys, err := h.repo.ListUserAPIKeys(ctx, siteRow.ID, userID)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	if len(apiKeys) == 0 {
+		platform.WriteJSON(w, http.StatusOK, UserKeysListView{Items: []UserKeyView{}})
+		return nil
+	}
+	purposeRecords, err := h.repo.ListKeyPurposeRecords(ctx, []int64{siteRow.ID})
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	purposeByKey := make(map[int64]fleetstore.KeyPurposeRecord, len(purposeRecords))
+	for _, p := range purposeRecords {
+		if p.SiteID == siteRow.ID {
+			purposeByKey[p.KeyID] = p
+		}
+	}
+	sort.Slice(apiKeys, func(i, j int) bool { return apiKeys[i].KeyID < apiKeys[j].KeyID })
+	items := make([]UserKeyView, 0, len(apiKeys))
+	for _, k := range apiKeys {
+		pRec := purposeByKey[k.KeyID]
+		purpose := fleetstore.EffectivePurpose(pRec.Purpose)
+		downstream := ""
+		if purpose == fleetstore.PurposeDownstream {
+			downstream = pRec.DownstreamName
+		}
+		items = append(items, UserKeyView{
+			SiteKey:        siteRow.SiteKey,
+			KeyID:          formatInt64(k.KeyID),
+			Name:           k.Name,
+			Prefix:         k.Prefix,
+			Mask:           k.Mask,
+			Status:         k.Status,
+			Purpose:        purpose,
+			DownstreamName: downstream,
+			UpdatedAt:      formatUnixRFC3339Ptr(k.UpdatedAt),
+		})
+	}
+	platform.WriteJSON(w, http.StatusOK, UserKeysListView{Items: items})
+	return nil
+}

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -31,10 +32,21 @@ func (h *handler) listAuditEvents(w http.ResponseWriter, r *http.Request, a core
 	}
 	filter.AllowedAllSites, filter.AllowedSiteIDs = platform.AllowedSiteIDs(a.Operator, platform.ActionAuditRead)
 
-	if rawSite := strings.TrimSpace(r.URL.Query().Get("site_id")); rawSite != "" {
-		sid, parseErr := platform.ParseNonNegativeID(rawSite)
-		if parseErr != nil {
+	q := r.URL.Query()
+	if q.Has("site_key") {
+		rawSite := strings.TrimSpace(q.Get("site_key"))
+		if _, parseErr := platform.ParseFleetID(rawSite); parseErr != nil {
 			return parseErr
+		}
+		resolveFn := h.resolveSiteID
+		if resolveFn == nil {
+			resolveFn = func(ctx context.Context, key string) (int64, error) {
+				return platform.LookupSiteIDByKey(ctx, h.s.Database, key)
+			}
+		}
+		sid, resolveErr := resolveFn(r.Context(), rawSite)
+		if resolveErr != nil {
+			return resolveErr
 		}
 		if !platform.Can(a.Operator, platform.ActionAuditRead, sid) {
 			return platform.Fail(http.StatusForbidden, "not_allowed")

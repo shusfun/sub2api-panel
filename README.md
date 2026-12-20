@@ -82,7 +82,7 @@ panel.example.com {
 
 ## Windows 本地预览
 
-构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游、`PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL，以及可选的 `PANEL_TEST_REDIS_URL` 指定的 Redis（搭配 `deploy/test-redis.acl`，开发期常驻容器设为 `restart: no` 按需启停）。预览账号为 `admin@example.test`、`user@example.test` 和 `other@example.test`，测试密码均为 `fixture-password`，主管理员的验证码为 `123456`。
+构建前端后，从仓库根目录运行下列命令。预览固定监听 `127.0.0.1:28741`，不会自动切换端口。测试夹具使用模拟上游、`PANEL_TEST_DATABASE_URL` 指定的 PostgreSQL，以及可选的 `PANEL_TEST_REDIS_URL` 指定的 Redis（搭配 `deploy/test-redis.acl`，开发期常驻容器设为 `restart: no` 按需启停）。预览账号为 `admin@example.test`（站长）、`ops@example.test`（运营）和 `viewer@example.test`（只读），测试密码均为 `fixture-password`（定义见 `internal/testkit/preview_fleet_seed.go`），均默认未开启 TOTP（免验证码登录）。
 
 ```powershell
 $env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'

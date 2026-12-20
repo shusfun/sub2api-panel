@@ -3,6 +3,8 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {date, durationText, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {permissionRuleScopeSchema} from "@/schemas/auth";
+import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   Badge, Button, EllipsisText, EmptyState, EntityLink, FilterBar, FilterSlot, Input, InsetGroup, InsetRow,
   Overlay, RefreshButton, Resource, SearchInput, Select, StepUpDialog, Switch, TraceId, WorkspaceStage, toast, type Column,
@@ -12,6 +14,7 @@ import {RemoteTable} from "@/ui";
 const base = "/admin/audit-logs";
 const entry = z.object({
   id: z.number(), created_at: z.string(), actor_user_id: z.number().optional(), actor_email: z.string(), actor_role: z.string(),
+  site_key: permissionRuleScopeSchema.optional().default(""),
   auth_method: z.string(), action: z.string(), method: z.string(), path: z.string(), request_id: z.string(),
   client_ip: z.string(), status_code: z.number(), latency_ms: z.number(),
 });
@@ -104,6 +107,7 @@ function formatAuditAction(action: string, method: string): string {
 export function AuditLogs() {
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
+  const [siteKeyFilter, setSiteKeyFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   const [result, setResult] = useState("");
   const [method, setMethod] = useState("");
@@ -113,6 +117,7 @@ export function AuditLogs() {
   const keyword = useDebouncedValue(search.trim());
   const debouncedAction = useDebouncedValue(actionFilter.trim());
   const action = useAction();
+  const sitesState = useResource(() => api("/fleet/sites", fleetSitesResponseSchema), "audit-sites");
   const detail = useResource(() => api(base + "/" + selected, entry), selected ?? "", selected !== undefined);
 
   const columns: Column<Entry>[] = [
@@ -120,6 +125,12 @@ export function AuditLogs() {
       id: "action",
       title: "操作",
       render: row => <EllipsisText text={formatAuditAction(row.action, row.method)} />,
+    },
+    {
+      id: "site",
+      title: "站点",
+      hideWhenCompact: true,
+      render: row => row.site_key ? <EllipsisText text={row.site_key} mono /> : <span className="muted">全局</span>,
     },
     {
       id: "actor",
@@ -146,12 +157,23 @@ export function AuditLogs() {
     success: result,
     exclude_readonly: excludeReadonly ? "true" : "false",
   });
+  if (siteKeyFilter) {
+    query.set("site_key", siteKeyFilter);
+  }
 
   return (
     <WorkspaceStage flush>
       <FilterBar sticky>
         <div className="obs-filter-row">
           <SearchInput value={search} onChange={setSearch} placeholder="搜索路径、操作或操作者" />
+          <FilterSlot>
+            <Select aria-label="站点筛选" value={siteKeyFilter} onChange={event => setSiteKeyFilter(event.target.value)}>
+              <option value="">全部站点</option>
+              {(sitesState?.value?.items ?? []).map(site => (
+                <option key={site.site_key} value={site.site_key}>{site.name} ({site.site_key})</option>
+              ))}
+            </Select>
+          </FilterSlot>
           <FilterSlot>
             <Input
               aria-label="操作类型筛选"
@@ -202,6 +224,7 @@ export function AuditLogs() {
                 {formatAuditAction(item.action, item.method)}
               </InsetRow>
               <InsetRow label="时间" hint={date(item.created_at)} />
+              <InsetRow label="站点">{item.site_key ? <span className="code-mono">{item.site_key}</span> : "全局"}</InsetRow>
               <InsetRow label="请求"><span className="code-mono">{item.method} {item.path}</span></InsetRow>
               <InsetRow label="操作账号">
                 {item.actor_user_id ? <EntityLink kind="user" id={item.actor_user_id} label={item.actor_email || `用户 #${item.actor_user_id}`} /> : (item.actor_email || "—")}

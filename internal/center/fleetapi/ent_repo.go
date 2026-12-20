@@ -325,6 +325,34 @@ func (r *EntRepo) ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstor
 	return out, nil
 }
 
+func (r *EntRepo) ListUserAPIKeys(ctx context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	rows, err := r.db.SiteAPIKey.Query().
+		Where(siteapikey.SiteIDEQ(siteID), siteapikey.UserIDEQ(userID)).
+		Order(ent.Asc(siteapikey.FieldKeyID)).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]fleetstore.SiteAPIKeyRecord, 0, len(rows))
+	for _, k := range rows {
+		out = append(out, fleetstore.SiteAPIKeyRecord{
+			SiteID:          k.SiteID,
+			KeyID:           k.KeyID,
+			UserID:          k.UserID,
+			Name:            k.Name,
+			Prefix:          k.Prefix,
+			Mask:            k.Mask,
+			GroupID:         cloneInt64Ptr(k.GroupID),
+			Status:          k.Status,
+			QuotaMicros:     k.QuotaMicros,
+			QuotaUsedMicros: k.QuotaUsedMicros,
+			ExpiresAt:       cloneInt64Ptr(k.ExpiresAt),
+			UpdatedAt:       k.UpdatedAt,
+		})
+	}
+	return out, nil
+}
+
 func (r *EntRepo) ListKeyPurposeRecords(ctx context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error) {
 	if siteIDs != nil && len(siteIDs) == 0 {
 		return nil, nil

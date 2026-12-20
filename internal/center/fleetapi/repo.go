@@ -80,6 +80,7 @@ type Repository interface {
 	ListAccountGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountGroupRecord, error)
 	ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error)
 	ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error)
+	ListUserAPIKeys(ctx context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error)
 	ListKeyPurposeRecords(ctx context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error)
 	UpsertKeyPurpose(ctx context.Context, rec fleetstore.KeyPurposeRecord, nowUnix int64) error
 	ListSuppliers(ctx context.Context) ([]fleetstore.SupplierRecord, error)

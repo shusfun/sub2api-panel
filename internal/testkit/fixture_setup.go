@@ -22,6 +22,10 @@ import (
 )
 
 func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture {
+	return setupFixtureWithKV(t, static, nil, origin...)
+}
+
+func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origin ...string) *fixture {
 	t.Helper()
 	databaseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -67,7 +71,7 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 		Official:    "https://official.example.test",
 		Upstream:    platform.NewClient(up.URL),
 		Secret:      secret,
-		Sessions:    platform.NewSessionsWithStores(db, nil, secret),
+		Sessions:    platform.NewSessionsWithStores(db, kv, secret),
 		Database:    db,
 		Balances:    core.NewBalanceMonitor(),
 		DevAccounts: previewOperatorDevAccounts(),
@@ -76,6 +80,7 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 	ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db))
 	hub, err := gatehub.NewHub(gatehub.Options{
 		Store:        gateStore,
+		KV:           kv,
 		ReportSink:   fixtureIngestSink{store: gateStore, ingestor: ingestor},
 		PublicOrigin: func() string { return targetOrigin },
 	})

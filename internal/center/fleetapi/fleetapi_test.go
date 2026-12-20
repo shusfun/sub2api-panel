@@ -144,6 +144,15 @@ func (f *fakeRepo) ListAPIKeys(_ context.Context, siteIDs []int64) ([]fleetstore
 	}
 	return out, nil
 }
+func (f *fakeRepo) ListUserAPIKeys(_ context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	var out []fleetstore.SiteAPIKeyRecord
+	for _, k := range f.apiKeys {
+		if k.SiteID == siteID && k.UserID == userID {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
 func (f *fakeRepo) ListKeyPurposeRecords(_ context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error) {
 	var out []fleetstore.KeyPurposeRecord
 	for _, p := range f.purposes {
@@ -707,6 +716,86 @@ func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
 	}
 	if len(env.audits) == 0 {
 		t.Fatalf("expected audit events recorded for write operations")
+	}
+}
+
+func TestGetUserKeysPermissionsValidationAndMasking(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s1", Name: "Alpha"},
+			{ID: 2, SiteKey: "s2", Name: "Beta"},
+		},
+		apiKeys: []fleetstore.SiteAPIKeyRecord{
+			{SiteID: 1, KeyID: 12, UserID: 10, Name: "Key-B", Prefix: "sk-s1", Mask: "sk-s1••••b2", Status: "active", UpdatedAt: now.Unix()},
+			{SiteID: 1, KeyID: 11, UserID: 10, Name: "Key-A", Prefix: "sk-s1", Mask: "sk-s1••••a1", Status: "active", UpdatedAt: now.Unix()},
+			{SiteID: 1, KeyID: 13, UserID: 99, Name: "OtherUser", Prefix: "sk-s1", Mask: "sk-s1••••c3", Status: "active", UpdatedAt: now.Unix()},
+			{SiteID: 2, KeyID: 21, UserID: 10, Name: "OtherSite", Prefix: "sk-s2", Mask: "sk-s2••••d4", Status: "active", UpdatedAt: now.Unix()},
+		},
+		purposes: []fleetstore.KeyPurposeRecord{
+			{SiteID: 1, KeyID: 12, Purpose: fleetstore.PurposeDownstream, DownstreamName: "PartnerA"},
+		},
+	}
+	env := newTestEnv(repo)
+
+	// Viewer has pool.read but NOT pool.write -> exact 403 not_allowed.
+	env.op = platform.OperatorPrincipal{
+		ID: 5, Email: "viewer@panel.test", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users/s1/10/keys", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for viewer lacking pool.write, got %d: %s", r.Code, r.Body.String())
+	}
+
+	// Operator granted site 1 requesting site 2 -> exact 403 not_allowed.
+	env.op = platform.OperatorPrincipal{
+		ID: 6, Email: "ops@panel.test", RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}},
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users/s2/10/keys", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unauthorized site, got %d: %s", r.Code, r.Body.String())
+	}
+
+	// Invalid site_key / user_id -> 400; unknown site_key -> 404.
+	if r := env.do(http.MethodGet, "/api/fleet/users/bad!key/10/keys", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid site_key, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users/s1/0/keys", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for zero user_id, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users/s1/abc/keys", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-decimal user_id, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users/missing/10/keys", nil); r.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for unknown site_key, got %d", r.Code)
+	}
+
+	// Valid request returns sorted masked keys only for (s1, 10), no site_id or plaintext key field.
+	rec := env.do(http.MethodGet, "/api/fleet/users/s1/10/keys", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(`"site_id"`)) || bytes.Contains(rec.Body.Bytes(), []byte(`"key"`)) {
+		t.Fatalf("user keys response leaked forbidden field: %s", rec.Body.String())
+	}
+	var res UserKeysListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Items) != 2 {
+		t.Fatalf("expected 2 keys for (s1, 10), got %+v", res.Items)
+	}
+	if res.Items[0].KeyID != "11" || res.Items[0].Purpose != fleetstore.PurposeUser || res.Items[0].DownstreamName != "" {
+		t.Fatalf("unexpected first key: %+v", res.Items[0])
+	}
+	if res.Items[1].KeyID != "12" || res.Items[1].Purpose != fleetstore.PurposeDownstream || res.Items[1].DownstreamName != "PartnerA" {
+		t.Fatalf("unexpected second key: %+v", res.Items[1])
+	}
+
+	// User with zero keys returns empty JSON array (never null).
+	emptyRec := env.do(http.MethodGet, "/api/fleet/users/s1/777/keys", nil)
+	if emptyRec.Code != http.StatusOK || !bytes.Contains(emptyRec.Body.Bytes(), []byte(`"items":[]`)) {
+		t.Fatalf("expected 200 with items:[], got %d body=%s", emptyRec.Code, emptyRec.Body.String())
 	}
 }
 

@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -98,7 +99,20 @@ func TestStepUpIsStrictlyFailClosed(t *testing.T) {
 }
 
 func TestAuditEndpointEnforcesRoleAndSiteScope(t *testing.T) {
-	h := &handler{s: &core.Server{}}
+	sites := map[string]int64{
+		"site-alpha": 1,
+		"site-beta":  2,
+	}
+	h := &handler{
+		s: &core.Server{},
+		resolveSiteID: func(_ context.Context, rawSiteKey string) (int64, error) {
+			id, ok := sites[rawSiteKey]
+			if !ok {
+				return 0, platform.Fail(http.StatusNotFound, "not_found")
+			}
+			return id, nil
+		},
+	}
 
 	// Issuer has no audit.read -> exact 403 not_allowed
 	issuerAuth := core.SessionAuth{
@@ -113,7 +127,6 @@ func TestAuditEndpointEnforcesRoleAndSiteScope(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/audit", nil)
 	assertProblemStatus(t, h.listAuditEvents(rec, req, issuerAuth), http.StatusForbidden, "not_allowed")
 
-	// Viewer granted site 1 requesting site 2 -> exact 403 not_allowed
 	viewerAuth := core.SessionAuth{
 		Operator: platform.OperatorPrincipal{
 			ID:       11,
@@ -122,14 +135,33 @@ func TestAuditEndpointEnforcesRoleAndSiteScope(t *testing.T) {
 			Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
 		},
 	}
+
+	// Empty or malformed site_key -> exact 400 invalid_input
+	for _, rawQuery := range []string{"site_key=", "site_key=bad!key", "site_key=" + strings.Repeat("a", 129)} {
+		rBad := httptest.NewRecorder()
+		reqBad := httptest.NewRequest(http.MethodGet, "/api/audit?"+rawQuery, nil)
+		assertProblemStatus(t, h.listAuditEvents(rBad, reqBad, viewerAuth), http.StatusBadRequest, "invalid_input")
+	}
+
+	// Unknown site_key -> exact 404 not_found
+	rMissing := httptest.NewRecorder()
+	reqMissing := httptest.NewRequest(http.MethodGet, "/api/audit?site_key=site-missing", nil)
+	assertProblemStatus(t, h.listAuditEvents(rMissing, reqMissing, viewerAuth), http.StatusNotFound, "not_found")
+
+	// Viewer granted site-alpha requesting site-beta -> exact 403 not_allowed
 	rec2 := httptest.NewRecorder()
-	req2 := httptest.NewRequest(http.MethodGet, "/api/audit?site_id=2", nil)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/audit?site_key=site-beta", nil)
 	assertProblemStatus(t, h.listAuditEvents(rec2, req2, viewerAuth), http.StatusForbidden, "not_allowed")
 
-	// Viewer granted site 1 requesting global site_id=0 -> exact 403 not_allowed
+	// Viewer granted site-alpha requesting site-alpha -> 200 OK with empty items (no DB wired)
 	rec3 := httptest.NewRecorder()
-	req3 := httptest.NewRequest(http.MethodGet, "/api/audit?site_id=0", nil)
-	assertProblemStatus(t, h.listAuditEvents(rec3, req3, viewerAuth), http.StatusForbidden, "not_allowed")
+	req3 := httptest.NewRequest(http.MethodGet, "/api/audit?site_key=site-alpha", nil)
+	if err := h.listAuditEvents(rec3, req3, viewerAuth); err != nil {
+		t.Fatalf("expected authorized site_key=site-alpha to succeed, got %v", err)
+	}
+	if strings.Contains(rec3.Body.String(), `"site_id"`) {
+		t.Fatalf("audit response must not expose site_id: %s", rec3.Body.String())
+	}
 }
 
 func TestCanEquivalenceWithWriteAccessCheck(t *testing.T) {

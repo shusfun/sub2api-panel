@@ -3,10 +3,12 @@ package platform
 import (
 	"context"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/site"
 )
 
 const (
@@ -35,13 +37,14 @@ type AuditEntry struct {
 }
 
 // AuditEventView is the whitelisted API projection returned by GET /api/audit.
+// SiteKey == "" represents global/console-level scope (SiteID == 0).
 type AuditEventView struct {
 	ID            int64  `json:"id"`
 	OperatorID    int64  `json:"operator_id"`
 	OperatorEmail string `json:"operator_email"`
 	RoleCode      string `json:"role_code"`
 	Action        string `json:"action"`
-	SiteID        int64  `json:"site_id"`
+	SiteKey       string `json:"site_key"`
 	TargetType    string `json:"target_type"`
 	TargetKey     string `json:"target_key"`
 	Result        string `json:"result"`
@@ -128,6 +131,65 @@ func RecordAuditEvent(ctx context.Context, db *ent.Client, entry AuditEntry) err
 	return err
 }
 
+// LookupSiteIDByKey validates site_key syntax (400) and resolves its internal ID (404 if missing).
+func LookupSiteIDByKey(ctx context.Context, db *ent.Client, rawSiteKey string) (int64, error) {
+	siteKey, err := ParseFleetID(rawSiteKey)
+	if err != nil {
+		return 0, err
+	}
+	if db == nil {
+		return 0, Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	row, err := db.Site.Query().
+		Where(site.SiteKeyEQ(siteKey)).
+		Select(site.FieldID).
+		Only(dbCtx)
+	if ent.IsNotFound(err) {
+		return 0, Fail(http.StatusNotFound, "not_found")
+	}
+	if err != nil {
+		return 0, Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	return int64(row.ID), nil
+}
+
+// LookupSiteKeysByIDs batch-resolves positive internal site IDs to their site_key strings.
+func LookupSiteKeysByIDs(ctx context.Context, db *ent.Client, siteIDs []int64) (map[int64]string, error) {
+	seen := make(map[int64]struct{})
+	ids := make([]int, 0, len(siteIDs))
+	for _, id := range siteIDs {
+		if id <= 0 || int64(int(id)) != id {
+			continue
+		}
+		if _, ok := seen[id]; ok {
+			continue
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, int(id))
+	}
+	if len(ids) == 0 || db == nil {
+		return map[int64]string{}, nil
+	}
+	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := db.Site.Query().
+		Where(site.IDIn(ids...)).
+		Select(site.FieldID, site.FieldSiteKey).
+		All(dbCtx)
+	if err != nil {
+		return nil, Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	out := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		if IsFleetSegmentID(row.SiteKey) {
+			out[int64(row.ID)] = row.SiteKey
+		}
+	}
+	return out, nil
+}
+
 // QueryAuditEvents returns paginated audit events scoped by filter and operator permissions.
 func QueryAuditEvents(ctx context.Context, db *ent.Client, filter AuditFilter) (PageResult[AuditEventView], error) {
 	if db == nil {
@@ -178,15 +240,29 @@ func QueryAuditEvents(ctx context.Context, db *ent.Client, filter AuditFilter) (
 	if more {
 		rows = rows[:pageSize]
 	}
+	siteIDs := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if r.SiteID > 0 {
+			siteIDs = append(siteIDs, r.SiteID)
+		}
+	}
+	siteKeys, err := LookupSiteKeysByIDs(dbCtx, db, siteIDs)
+	if err != nil {
+		return PageResult[AuditEventView]{}, err
+	}
 	items := make([]AuditEventView, 0, len(rows))
 	for _, r := range rows {
+		siteKey := ""
+		if r.SiteID > 0 {
+			siteKey = siteKeys[r.SiteID]
+		}
 		items = append(items, AuditEventView{
 			ID:            int64(r.ID),
 			OperatorID:    r.OperatorID,
 			OperatorEmail: r.OperatorEmail,
 			RoleCode:      r.RoleCode,
 			Action:        r.Action,
-			SiteID:        r.SiteID,
+			SiteKey:       siteKey,
 			TargetType:    r.TargetType,
 			TargetKey:     r.TargetKey,
 			Result:        string(r.Result),

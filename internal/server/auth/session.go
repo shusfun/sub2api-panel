@@ -43,9 +43,10 @@ type pendingBootstrap struct {
 }
 
 type handler struct {
-	s            *core.Server
-	setupMu      sync.Mutex
-	pendingSetup map[string]pendingBootstrap
+	s             *core.Server
+	setupMu       sync.Mutex
+	pendingSetup  map[string]pendingBootstrap
+	resolveSiteID func(ctx context.Context, rawSiteKey string) (int64, error)
 }
 
 func (h *handler) needsSetup(ctx context.Context) (bool, error) {

@@ -111,6 +111,15 @@ func (f *contractFleetRepo) ListUsers(context.Context, []int64) ([]fleetstore.Si
 func (f *contractFleetRepo) ListAPIKeys(context.Context, []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	return f.apiKeys, nil
 }
+func (f *contractFleetRepo) ListUserAPIKeys(_ context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	var out []fleetstore.SiteAPIKeyRecord
+	for _, k := range f.apiKeys {
+		if k.SiteID == siteID && k.UserID == userID {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
 func (f *contractFleetRepo) ListKeyPurposeRecords(context.Context, []int64) ([]fleetstore.KeyPurposeRecord, error) {
 	return f.purposes, nil
 }
@@ -398,9 +407,9 @@ func TestFleetContractFixtures(t *testing.T) {
 			{SiteID: 2, UserID: 202, Email: "alice@example.com", BalanceMicros: 500_000, Status: "active", SiteUpdatedAt: now.Unix()},
 		},
 		apiKeys: []fleetstore.SiteAPIKeyRecord{
-			{SiteID: 1, KeyID: 1, UserID: 101},
-			{SiteID: 1, KeyID: 2, UserID: 101},
-			{SiteID: 2, KeyID: 3, UserID: 202},
+			{SiteID: 1, KeyID: 1, UserID: 101, Name: "Alice-Main", Prefix: "sk-al", Mask: "sk-al••••1111", Status: "active", UpdatedAt: now.Unix()},
+			{SiteID: 1, KeyID: 2, UserID: 101, Name: "Alice-Reseller", Prefix: "sk-al", Mask: "sk-al••••2222", Status: "active", UpdatedAt: now.Unix()},
+			{SiteID: 2, KeyID: 3, UserID: 202, Name: "Alice-Beta", Prefix: "sk-be", Mask: "sk-be••••3333", Status: "active", UpdatedAt: now.Unix()},
 		},
 		purposes: []fleetstore.KeyPurposeRecord{
 			{SiteID: 1, KeyID: 2, Purpose: "downstream", DownstreamName: "PartnerX"},
@@ -559,10 +568,54 @@ func TestFleetContractFixtures(t *testing.T) {
 		Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 0}},
 	}
 
+	auditTotal := int64(2)
+	auditFixture := platform.PageResult[platform.AuditEventView]{
+		Items: []platform.AuditEventView{
+			{
+				ID:            1,
+				OperatorID:    1,
+				OperatorEmail: "owner@panel.test",
+				RoleCode:      platform.RoleOwner,
+				Action:        "key.purpose",
+				SiteKey:       "site-alpha",
+				TargetType:    "api_key",
+				TargetKey:     "site-alpha/2",
+				Result:        platform.AuditResultSuccess,
+				StatusCode:    http.StatusOK,
+				RequestID:     "req_seed0001",
+				IP:            "127.0.0.1",
+				Method:        http.MethodPut,
+				Path:          "/api/fleet/keys/site-alpha/2/purpose",
+				CreatedAt:     now.UTC().Format(time.RFC3339),
+			},
+			{
+				ID:            2,
+				OperatorID:    1,
+				OperatorEmail: "owner@panel.test",
+				RoleCode:      platform.RoleOwner,
+				Action:        platform.ActionGatePair,
+				SiteKey:       "",
+				TargetType:    "gate_pair",
+				TargetKey:     "",
+				Result:        platform.AuditResultSuccess,
+				StatusCode:    http.StatusOK,
+				RequestID:     "req_seed0002",
+				IP:            "127.0.0.1",
+				Method:        http.MethodPost,
+				Path:          "/api/fleet/sites/pairing",
+				CreatedAt:     now.UTC().Format(time.RFC3339),
+			},
+		},
+		More:  false,
+		Pages: 1,
+		Total: &auditTotal,
+	}
+
 	fixtures := map[string][]byte{
 		"session_owner.json":           mustMarshalNoSiteID("session_owner.json", auth.BuildSessionResponse(owner, nil, meta)),
 		"session_operator_site.json":   mustMarshalNoSiteID("session_operator_site.json", auth.BuildSessionResponse(opSiteAlpha, map[int64]string{1: "site-alpha"}, meta)),
 		"session_operator_global.json": mustMarshalNoSiteID("session_operator_global.json", auth.BuildSessionResponse(opGlobal, nil, meta)),
+		"audit.json":                   mustMarshalNoSiteID("audit.json", auditFixture),
 		"overview.json":                doReq(http.MethodGet, "/api/fleet/overview?period=today", nil),
 		"todos.json":             doReq(http.MethodGet, "/api/fleet/todos", nil),
 		"sites.json":             doReq(http.MethodGet, "/api/fleet/sites?filter=all", nil),
@@ -573,6 +626,7 @@ func TestFleetContractFixtures(t *testing.T) {
 		"groups.json":            doReq(http.MethodGet, "/api/fleet/groups", nil),
 		"users.json":             doReq(http.MethodGet, "/api/fleet/users", nil),
 		"users_merged.json":      doReq(http.MethodGet, "/api/fleet/users?merge=1", nil),
+		"user_keys.json":         doReq(http.MethodGet, "/api/fleet/users/site-alpha/101/keys", nil),
 		"command_status.json":    doReq(http.MethodGet, "/api/fleet/commands/cmd_12345678", nil),
 		"jobs_list.json":         doReq(http.MethodGet, "/api/fleet/jobs", nil),
 		"job_plan.json":          doReq(http.MethodPost, "/api/fleet/jobs/plan", map[string]any{"operation": "apply_template", "params": map[string]any{"template_id": "1"}, "sites": []string{"site-alpha"}}),

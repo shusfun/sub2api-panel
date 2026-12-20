@@ -52,8 +52,10 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
   const [importOpen, setImportOpen] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deletedID, setDeletedID] = useState<number>();
 
-  const inspect = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
+  const urlInspect = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
+  const inspect = urlInspect && urlInspect !== deletedID ? urlInspect : undefined;
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
   const action = useAction();
@@ -223,6 +225,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
                 revision={revision}
                 onChanged={refresh}
                 onDeleted={() => {
+                  setDeletedID(inspect);
                   updateProxyQuery({inspect: undefined}, true);
                   refresh();
                 }}

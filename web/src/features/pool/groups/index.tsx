@@ -48,6 +48,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
   const [revision, revise] = useState(0);
   const [groupRows, setGroupRows] = useState<GroupRow[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deletedID, setDeletedID] = useState<number>();
 
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
@@ -118,7 +119,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
     return "/admin/groups" + (qs ? "?" + qs : "");
   }, [debouncedSearch, platform]);
 
-  if (inspectGroupFromURL > 0) {
+  if (inspectGroupFromURL > 0 && inspectGroupFromURL !== deletedID) {
     return (
       <GroupDetailWorkspace
         key={`grp-page-${inspectGroupFromURL}`}
@@ -131,6 +132,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
           refresh();
         }}
         onDeleted={() => {
+          setDeletedID(inspectGroupFromURL);
           invalidateResourceCache("/admin/groups");
           backToList();
           refresh();

@@ -32,8 +32,10 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
   const [revision, revise] = useState(0);
   const [rows, setRows] = useState<ChannelRow[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
+  const [deletedID, setDeletedID] = useState<number>();
 
-  const inspectID = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
+  const urlInspectID = useMemo(() => parsePositiveID(initial.get("inspect")), [initial]);
+  const inspectID = urlInspectID && urlInspectID !== deletedID ? urlInspectID : undefined;
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
   const refresh = () => revise(v => v + 1);
 
@@ -123,6 +125,7 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
                 revision={revision}
                 onChanged={refresh}
                 onDeleted={() => {
+                  setDeletedID(inspectID);
                   updateChannelQuery({inspect: undefined}, true);
                   refresh();
                 }}

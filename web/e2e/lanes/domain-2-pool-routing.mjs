@@ -24,6 +24,17 @@ import {
 
 const MOBILE_VIEWPORT = Object.freeze({width: 375, height: 812});
 
+async function holdButton(page, locator, holdMs = 1250) {
+  await locator.waitFor({state: "visible", timeout: 10_000});
+  const box = await locator.boundingBox();
+  assert(box && box.width > 0 && box.height > 0, "Expected HoldButton bounding box");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  // e2e-allow-wait: HoldButton requires >=1000ms continuous pointer-down hold before confirming critical delete
+  await page.waitForTimeout(holdMs);
+  await page.mouse.up();
+}
+
 async function assertMobileZeroOverflow(page, routeLabel) {
   await page.setViewportSize(MOBILE_VIEWPORT);
   await waitForPageReady(page);
@@ -234,10 +245,23 @@ async function runGroupsCoverage(page, state, baseUrl) {
   await grpSaveBar.waitFor({state: "hidden", timeout: 10_000});
   assert((await grpNameInput.inputValue()) === origGrpName, "Expected reset to restore original group name");
 
-  // White-list & pricing tab + ModelSelect popover z-index/Esc isolation + dirty price check.
+  // Back navigation from detail (before full browser reload) renders instantly from warm list cache and retains search=Example.
+  await assertBackNavigationNoReload(page, {
+    backTrigger: page.getByRole("button", {name: "返回分组列表"}),
+    listApiPattern: "**/api/admin/groups*",
+    readySelector: 'table[aria-label="调度分组"] tbody tr',
+    expectedQuerySubstr: "search=Example",
+    slowMs: 700,
+  });
+
+  // Re-enter detail to test tab reload persistence, ModelSelect popover z-index/Esc isolation & dirty price check.
+  await humanClick(groupsTable.locator("tbody tr", {hasText: "Example"}).first().locator("td").first());
+  await page.waitForURL(/\/admin\/groups\/8/, {timeout: 10_000});
+  await page.locator('[role="tablist"][aria-label="分组详情分页"]').waitFor({state: "visible", timeout: 10_000});
+
   await verifyTabReloadPersistence(page, "白名单与模型定价", {expectedUrlPattern: /[?&]tab=models/});
   await checkCleanSaveBar(page);
-  const modelTrigger = page.locator(".weir-model-trigger:visible").first();
+  const modelTrigger = page.locator('[data-slot="form-section"]', {hasText: "组级模型定价覆写"}).locator(".weir-model-trigger").first();
   await modelTrigger.waitFor({state: "visible", timeout: 10_000});
   await humanClick(modelTrigger);
   const modelPopover = page.locator(".weir-model-popover").last();
@@ -251,22 +275,14 @@ async function runGroupsCoverage(page, state, baseUrl) {
   await humanClick(page.getByRole("button", {name: "添加组级模型定价"}));
   await page.getByText(/大于等于 0 的数字/).first().waitFor({state: "visible", timeout: 5_000});
 
-  // Back navigation retains search=Example cleanly.
-  await assertBackNavigationNoReload(page, {
-    backTrigger: page.getByRole("button", {name: "返回分组列表"}),
-    listApiPattern: "**/api/admin/groups*",
-    readySelector: 'table[aria-label="调度分组"] tbody tr',
-    expectedQuerySubstr: "search=Example",
-    slowMs: 700,
-  });
+  await humanClick(page.getByRole("button", {name: "返回分组列表"}));
+  await groupsTable.locator("tbody tr").first().waitFor({state: "visible", timeout: 10_000});
+  assert(page.url().includes("search=Example"), `Expected search=Example retained after back navigation, got ${page.url()}`);
 
   await assertPageInvariants(page, state, {pathname: "/admin/groups"});
 }
 
 async function runProxiesCoverage(page, state, baseUrl) {
-  // Known preview fixture gap: internal/testkit/preview_workspace.go omits GET /admin/proxies/:id/stats.
-  state.addAllowedErrors({status: 404, urlPattern: /\/api\/admin\/proxies\/\d+\/stats/, method: "GET"});
-
   await gotoRoute(page, baseUrl, "/admin/proxies", {waitForSelector: 'table[aria-label="代理"]'});
   const proxiesTable = page.locator('table[aria-label="代理"]');
   await proxiesTable.locator("tbody tr").first().waitFor({state: "visible", timeout: 10_000});
@@ -489,7 +505,7 @@ async function runUpstreamRulesCoverage(page, state, baseUrl) {
   const delRuleRes = await captureApiResponse(
     page,
     res => /\/api\/admin\/error-passthrough-rules\/\d+$/.test(new URL(res.url()).pathname) && res.request().method() === "DELETE",
-    () => humanClick(confirmRuleDel.getByRole("button", {name: "删除"})),
+    () => holdButton(page, confirmRuleDel.getByRole("button", {name: /删除/})),
     {method: "DELETE"},
   );
   assert(delRuleRes.status === 200, `Expected DELETE passthrough rule 200, got ${delRuleRes.status}`);
@@ -541,7 +557,7 @@ async function runUpstreamRulesCoverage(page, state, baseUrl) {
   const delTlsRes = await captureApiResponse(
     page,
     res => /\/api\/admin\/tls-fingerprint-profiles\/\d+$/.test(new URL(res.url()).pathname) && res.request().method() === "DELETE",
-    () => humanClick(confirmTlsDel.getByRole("button", {name: "删除"})),
+    () => holdButton(page, confirmTlsDel.getByRole("button", {name: /删除/})),
     {method: "DELETE"},
   );
   assert(delTlsRes.status === 200, `Expected DELETE TLS profile 200, got ${delTlsRes.status}`);

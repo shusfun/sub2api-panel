@@ -81,7 +81,8 @@ export function Inspector({
   useEffect(() => {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy && wide) {
+      if (event.key === "Escape" && !event.defaultPrevented && !busy && wide) {
+        if (document.querySelector('.overlay[role="dialog"], .overlay[role="alertdialog"]')) return;
         onClose();
       } else if (event.altKey && event.key === "ArrowUp" && onPrev) {
         event.preventDefault();

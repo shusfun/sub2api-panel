@@ -65,6 +65,17 @@ func (f *fixture) serveWhitelistSamples(w http.ResponseWriter, r *http.Request, 
 	case path == "/admin/affiliates/users" && get:
 		officialSuccess(w, page(map[string]any{"user_id": 2, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "aff_code_custom": false,
 			"aff_rebate_rate_percent": 10, "aff_count": 1, "password_hash": fixtureLeak, "balance": fixtureLeak}))
+	case path == "/admin/affiliates/invites" && get:
+		officialSuccess(w, page(map[string]any{"inviter_id": 2, "inviter_email": "user@example.test", "inviter_username": "user",
+			"invitee_id": 3, "invitee_email": "other@example.test", "invitee_username": "other", "aff_code": "ABCD1234",
+			"total_rebate": 3.25, "created_at": "2026-11-20T08:00:00Z"}))
+	case path == "/admin/affiliates/rebates" && get:
+		officialSuccess(w, page(map[string]any{"order_id": 101, "out_trade_no": "ORD20261120001", "inviter_id": 2, "inviter_email": "user@example.test", "inviter_username": "user",
+			"invitee_id": 3, "invitee_email": "other@example.test", "invitee_username": "other", "order_amount": 32.5, "pay_amount": 32.5,
+			"rebate_amount": 3.25, "payment_type": "alipay", "order_status": "paid", "created_at": "2026-11-20T08:30:00Z"}))
+	case path == "/admin/affiliates/transfers" && get:
+		officialSuccess(w, page(map[string]any{"ledger_id": 201, "action": "transfer_to_balance", "user_id": 2, "user_email": "user@example.test", "username": "user",
+			"amount": 1.5, "available_quota_after": 1.75, "snapshot_available": true, "created_at": "2026-11-20T09:00:00Z"}))
 	case strings.HasPrefix(path, "/admin/affiliates/users/") && strings.HasSuffix(path, "/overview") && get:
 		officialSuccess(w, map[string]any{"user_id": 2, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "rebate_rate_percent": 10,
 			"invited_count": 1, "rebated_invitee_count": 1, "available_quota": 3, "history_quota": 5, "api_key": fixtureLeak})

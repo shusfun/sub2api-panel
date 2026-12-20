@@ -259,7 +259,7 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 				"policy":      in["policy"],
 			}
 			f.previewAccessKeys = append(f.previewAccessKeys, entry)
-			officialSuccess(w, map[string]any{"key": "s2a_scoped_live_" + id})
+			officialSuccess(w, map[string]any{"key": "s2a_scoped_live_" + id, "item": entry})
 			return true
 		}
 		if f.previewAccessKeys == nil {
@@ -300,7 +300,7 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 			}
 			switch {
 			case action == "rotate" && r.Method == http.MethodPost:
-				officialSuccess(w, map[string]any{"key": "s2a_scoped_rotated_" + id})
+				officialSuccess(w, map[string]any{"key": "s2a_scoped_rotated_" + id, "item": item})
 			case action == "record" && r.Method == http.MethodDelete:
 				f.previewAccessKeys = append(f.previewAccessKeys[:i], f.previewAccessKeys[i+1:]...)
 				officialSuccess(w, map[string]any{})

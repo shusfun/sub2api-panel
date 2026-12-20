@@ -211,12 +211,14 @@ export async function checkNoTextOverlap(page, containerSelector = 'table[data-s
 export async function submitStepUpTotp(page, totp = "123456", confirmButtonName = /验证并保存|验证并继续|确认/) {
   const dialog = page.locator(".overlay[role='dialog']").last();
   await dialog.waitFor({state: "visible", timeout: DEFAULT_TIMEOUT});
-  const otpInput = dialog.locator("input").first();
-  await otpInput.waitFor({state: "visible", timeout: DEFAULT_TIMEOUT});
-  await humanFill(otpInput, totp);
   const confirmBtn = dialog.getByRole("button", {name: confirmButtonName}).first();
+  await confirmBtn.waitFor({state: "visible", timeout: DEFAULT_TIMEOUT});
+  const otpInput = dialog.locator("input").first();
+  if (await otpInput.isVisible().catch(() => false)) {
+    await humanFill(otpInput, totp);
+  }
   await humanClick(confirmBtn);
-  await dialog.waitFor({state: "hidden", timeout: DEFAULT_TIMEOUT});
+  await confirmBtn.waitFor({state: "hidden", timeout: DEFAULT_TIMEOUT});
 }
 
 /**

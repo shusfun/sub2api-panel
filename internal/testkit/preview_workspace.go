@@ -74,6 +74,8 @@ func (f *fixture) servePreviewProxy(w http.ResponseWriter, r *http.Request, path
 		officialSuccess(w, map[string]any{"proxy_id": id, "score": 96, "grade": "A", "summary": "原生住宅 IP", "passed_count": 5, "warn_count": 0, "failed_count": 0})
 	case action == "accounts" && r.Method == http.MethodGet:
 		officialSuccess(w, []any{map[string]any{"id": 5, "name": "Demo upstream", "platform": "openai", "type": "oauth"}})
+	case action == "stats" && r.Method == http.MethodGet:
+		officialSuccess(w, map[string]any{"total_accounts": 2, "active_accounts": 2, "total_requests": 1240, "success_rate": 99.4, "average_latency": 42})
 	default:
 		return false
 	}

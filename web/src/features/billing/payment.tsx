@@ -350,7 +350,11 @@ export function PaymentResult({config, session, params}: {config: Config; sessio
       title="支付结果"
       brand={<Brand name={config.site_name || "Sub2API"} logo={config.site_logo || undefined} />}
     >
-      {canRead ? <Resource state={data}>{row => <OrderSummary row={row} />}</Resource> : <EmptyState title="请登录后查看订单" />}
+      {canRead ? (
+        <Resource state={data}>{row => <OrderSummary row={row} />}</Resource>
+      ) : (
+        <EmptyState title={session ? "缺少有效的订单编号" : "请登录后查看订单"} />
+      )}
       <InlineStack>
         {canRead && <RefreshButton busy={data?.loading} label="刷新订单状态" onClick={() => revise(value => value + 1)} />}
         <Button render={<a href="/purchase" />}>返回购买与订单</Button>

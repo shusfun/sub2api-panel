@@ -434,7 +434,7 @@ export async function runDomain4GovernanceCrossLane(pool, options = {}) {
       assert(akLeaks.length === 0, `Access keys GET leaked plaintext key: ${akLeaks.join("; ")}`);
 
       await humanClick(page.getByRole("button", {name: "创建访问密钥"}));
-      const akEditor = page.locator('.overlay[role="dialog"]').filter({hasText: "创建管理访问密钥"}).first();
+      const akEditor = page.getByRole("dialog", {name: "创建管理访问密钥"});
       await akEditor.waitFor({state: "visible", timeout: 10_000});
       await humanFill(akEditor.locator('input[name="name"]'), `e2e-ak-${Date.now()}`);
       await humanClick(akEditor.getByRole("switch", {name: "授予全部管理权限"}));

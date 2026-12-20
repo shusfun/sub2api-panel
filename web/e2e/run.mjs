@@ -1,5 +1,9 @@
 import {DEFAULT_BASE_URL, createBrowserPool} from "./core/browser-pool.mjs";
 import {runCrossRoleLane} from "./lanes/cross-role.mjs";
+import {runDomain1AuthUserLane} from "./lanes/domain-1-auth-user.mjs";
+import {runDomain2PoolRoutingLane} from "./lanes/domain-2-pool-routing.mjs";
+import {runDomain3ObserveBillingLane} from "./lanes/domain-3-observe-billing.mjs";
+import {runDomain4GovernanceCrossLane} from "./lanes/domain-4-governance-cross.mjs";
 import {runAdminLane} from "./lanes/role-admin.mjs";
 import {runGuestLane} from "./lanes/role-guest.mjs";
 import {runSubadminLane} from "./lanes/role-subadmin.mjs";
@@ -11,6 +15,10 @@ const LANE_RUNNERS = Object.freeze({
   subadmin: runSubadminLane,
   admin: runAdminLane,
   cross: runCrossRoleLane,
+  domain1: runDomain1AuthUserLane,
+  domain2: runDomain2PoolRoutingLane,
+  domain3: runDomain3ObserveBillingLane,
+  domain4: runDomain4GovernanceCrossLane,
 });
 
 const VALID_LANE_CHOICES = Object.freeze(["all", ...Object.keys(LANE_RUNNERS)]);
@@ -22,7 +30,7 @@ function printUsage() {
       "",
       "Options:",
       "  --seed <num>       Deterministic chaos seed (default: 20261219)",
-      "  --lane <name>      Lane to run: all | guest | user | subadmin | admin | cross (default: all)",
+      "  --lane <name>      Lane to run: all | guest | user | subadmin | admin | cross | domain1 | domain2 | domain3 | domain4 (default: all)",
       `  --base-url <url>   Target preview URL (default: ${DEFAULT_BASE_URL})`,
       "  --headless <bool>  Run browser headless: true | false (default: true)",
       "  -h, --help         Show this help",

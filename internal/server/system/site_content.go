@@ -264,6 +264,7 @@ func (h *handler) changePromoCode(w http.ResponseWriter, r *http.Request, a core
 			return err
 		}
 		if (r.Method == http.MethodPost && (input.BonusAmount == nil || *input.BonusAmount <= 0 || input.Status != "")) ||
+			(input.Code != nil && (strings.Contains(*input.Code, "••") || strings.Contains(*input.Code, "***"))) ||
 			(input.BonusAmount != nil && *input.BonusAmount < 0) || (input.MaxUses != nil && *input.MaxUses < 0) ||
 			(input.ExpiresAt != nil && *input.ExpiresAt < 0) || (input.Status != "" && input.Status != "active" && input.Status != "disabled") {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")

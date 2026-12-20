@@ -24,6 +24,8 @@ type Tx struct {
 	GrantAudit *GrantAuditClient
 	// Issue is the client for interacting with the Issue builders.
 	Issue *IssueClient
+	// KeyPurpose is the client for interacting with the KeyPurpose builders.
+	KeyPurpose *KeyPurposeClient
 	// LedgerAccount is the client for interacting with the LedgerAccount builders.
 	LedgerAccount *LedgerAccountClient
 	// LedgerAlert is the client for interacting with the LedgerAlert builders.
@@ -56,8 +58,26 @@ type Tx struct {
 	RuntimeSetting *RuntimeSettingClient
 	// Site is the client for interacting with the Site builders.
 	Site *SiteClient
+	// SiteAPIKey is the client for interacting with the SiteAPIKey builders.
+	SiteAPIKey *SiteAPIKeyClient
+	// SiteAccount is the client for interacting with the SiteAccount builders.
+	SiteAccount *SiteAccountClient
+	// SiteAccountGroup is the client for interacting with the SiteAccountGroup builders.
+	SiteAccountGroup *SiteAccountGroupClient
+	// SiteGroup is the client for interacting with the SiteGroup builders.
+	SiteGroup *SiteGroupClient
+	// SiteUser is the client for interacting with the SiteUser builders.
+	SiteUser *SiteUserClient
+	// Supplier is the client for interacting with the Supplier builders.
+	Supplier *SupplierClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
+	// UsageDay is the client for interacting with the UsageDay builders.
+	UsageDay *UsageDayClient
+	// UsageHour is the client for interacting with the UsageHour builders.
+	UsageHour *UsageHourClient
+	// UsageKeyHour is the client for interacting with the UsageKeyHour builders.
+	UsageKeyHour *UsageKeyHourClient
 	// UsageObservation is the client for interacting with the UsageObservation builders.
 	UsageObservation *UsageObservationClient
 	// UsageSnapshot is the client for interacting with the UsageSnapshot builders.
@@ -201,6 +221,7 @@ func (tx *Tx) init() {
 	tx.Grant = NewGrantClient(tx.config)
 	tx.GrantAudit = NewGrantAuditClient(tx.config)
 	tx.Issue = NewIssueClient(tx.config)
+	tx.KeyPurpose = NewKeyPurposeClient(tx.config)
 	tx.LedgerAccount = NewLedgerAccountClient(tx.config)
 	tx.LedgerAlert = NewLedgerAlertClient(tx.config)
 	tx.LedgerDay = NewLedgerDayClient(tx.config)
@@ -217,7 +238,16 @@ func (tx *Tx) init() {
 	tx.ProbeTemplate = NewProbeTemplateClient(tx.config)
 	tx.RuntimeSetting = NewRuntimeSettingClient(tx.config)
 	tx.Site = NewSiteClient(tx.config)
+	tx.SiteAPIKey = NewSiteAPIKeyClient(tx.config)
+	tx.SiteAccount = NewSiteAccountClient(tx.config)
+	tx.SiteAccountGroup = NewSiteAccountGroupClient(tx.config)
+	tx.SiteGroup = NewSiteGroupClient(tx.config)
+	tx.SiteUser = NewSiteUserClient(tx.config)
+	tx.Supplier = NewSupplierClient(tx.config)
 	tx.UsageCursor = NewUsageCursorClient(tx.config)
+	tx.UsageDay = NewUsageDayClient(tx.config)
+	tx.UsageHour = NewUsageHourClient(tx.config)
+	tx.UsageKeyHour = NewUsageKeyHourClient(tx.config)
 	tx.UsageObservation = NewUsageObservationClient(tx.config)
 	tx.UsageSnapshot = NewUsageSnapshotClient(tx.config)
 	tx.UsageVersion = NewUsageVersionClient(tx.config)

@@ -195,6 +195,33 @@ var (
 		Columns:    IssuesColumns,
 		PrimaryKey: []*schema.Column{IssuesColumns[0]},
 	}
+	// KeyPurposesColumns holds the columns for the "key_purposes" table.
+	KeyPurposesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "key_id", Type: field.TypeInt64},
+		{Name: "purpose", Type: field.TypeEnum, Enums: []string{"user", "downstream", "self"}, Default: "user"},
+		{Name: "downstream_name", Type: field.TypeString, Default: ""},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// KeyPurposesTable holds the schema information for the "key_purposes" table.
+	KeyPurposesTable = &schema.Table{
+		Name:       "key_purposes",
+		Columns:    KeyPurposesColumns,
+		PrimaryKey: []*schema.Column{KeyPurposesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "keypurpose_site_id_key_id",
+				Unique:  true,
+				Columns: []*schema.Column{KeyPurposesColumns[1], KeyPurposesColumns[2]},
+			},
+			{
+				Name:    "keypurpose_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{KeyPurposesColumns[1], KeyPurposesColumns[5]},
+			},
+		},
+	}
 	// LedgerAccountsColumns holds the columns for the "ledger_accounts" table.
 	LedgerAccountsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -710,6 +737,200 @@ var (
 			},
 		},
 	}
+	// SiteAPIKeysColumns holds the columns for the "site_api_keys" table.
+	SiteAPIKeysColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "key_id", Type: field.TypeInt64},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "prefix", Type: field.TypeString, Default: ""},
+		{Name: "mask", Type: field.TypeString, Default: ""},
+		{Name: "group_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "status", Type: field.TypeString, Default: ""},
+		{Name: "quota_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "quota_used_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "expires_at", Type: field.TypeInt64, Nullable: true},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteAPIKeysTable holds the schema information for the "site_api_keys" table.
+	SiteAPIKeysTable = &schema.Table{
+		Name:       "site_api_keys",
+		Columns:    SiteAPIKeysColumns,
+		PrimaryKey: []*schema.Column{SiteAPIKeysColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "siteapikey_site_id_key_id",
+				Unique:  true,
+				Columns: []*schema.Column{SiteAPIKeysColumns[1], SiteAPIKeysColumns[2]},
+			},
+			{
+				Name:    "siteapikey_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{SiteAPIKeysColumns[1], SiteAPIKeysColumns[12]},
+			},
+			{
+				Name:    "siteapikey_site_id_user_id",
+				Unique:  false,
+				Columns: []*schema.Column{SiteAPIKeysColumns[1], SiteAPIKeysColumns[3]},
+			},
+		},
+	}
+	// SiteAccountsColumns holds the columns for the "site_accounts" table.
+	SiteAccountsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "account_id", Type: field.TypeInt64},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "platform", Type: field.TypeString, Default: ""},
+		{Name: "account_type", Type: field.TypeString, Default: ""},
+		{Name: "official", Type: field.TypeBool, Default: false},
+		{Name: "status", Type: field.TypeString, Default: ""},
+		{Name: "schedulable", Type: field.TypeBool, Default: false},
+		{Name: "priority", Type: field.TypeInt, Default: 0},
+		{Name: "concurrency", Type: field.TypeInt, Default: 0},
+		{Name: "rate_micros", Type: field.TypeInt64, Default: 1000000},
+		{Name: "upstream_rate_micros", Type: field.TypeInt64, Nullable: true},
+		{Name: "rate_sync_enabled", Type: field.TypeBool, Default: false},
+		{Name: "upstream_host", Type: field.TypeString, Nullable: true},
+		{Name: "site_updated_at", Type: field.TypeInt64, Default: 0},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteAccountsTable holds the schema information for the "site_accounts" table.
+	SiteAccountsTable = &schema.Table{
+		Name:       "site_accounts",
+		Columns:    SiteAccountsColumns,
+		PrimaryKey: []*schema.Column{SiteAccountsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "siteaccount_site_id_account_id",
+				Unique:  true,
+				Columns: []*schema.Column{SiteAccountsColumns[1], SiteAccountsColumns[2]},
+			},
+			{
+				Name:    "siteaccount_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{SiteAccountsColumns[1], SiteAccountsColumns[16]},
+			},
+			{
+				Name:    "siteaccount_upstream_host",
+				Unique:  false,
+				Columns: []*schema.Column{SiteAccountsColumns[14]},
+			},
+		},
+	}
+	// SiteAccountGroupsColumns holds the columns for the "site_account_groups" table.
+	SiteAccountGroupsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "account_id", Type: field.TypeInt64},
+		{Name: "group_id", Type: field.TypeInt64},
+		{Name: "priority", Type: field.TypeInt, Default: 0},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteAccountGroupsTable holds the schema information for the "site_account_groups" table.
+	SiteAccountGroupsTable = &schema.Table{
+		Name:       "site_account_groups",
+		Columns:    SiteAccountGroupsColumns,
+		PrimaryKey: []*schema.Column{SiteAccountGroupsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "siteaccountgroup_site_id_account_id_group_id",
+				Unique:  true,
+				Columns: []*schema.Column{SiteAccountGroupsColumns[1], SiteAccountGroupsColumns[2], SiteAccountGroupsColumns[3]},
+			},
+			{
+				Name:    "siteaccountgroup_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{SiteAccountGroupsColumns[1], SiteAccountGroupsColumns[5]},
+			},
+		},
+	}
+	// SiteGroupsColumns holds the columns for the "site_groups" table.
+	SiteGroupsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "group_id", Type: field.TypeInt64},
+		{Name: "name", Type: field.TypeString, Default: ""},
+		{Name: "platform", Type: field.TypeString, Default: ""},
+		{Name: "rate_micros", Type: field.TypeInt64, Default: 1000000},
+		{Name: "status", Type: field.TypeString, Default: ""},
+		{Name: "is_private", Type: field.TypeBool, Default: false},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteGroupsTable holds the schema information for the "site_groups" table.
+	SiteGroupsTable = &schema.Table{
+		Name:       "site_groups",
+		Columns:    SiteGroupsColumns,
+		PrimaryKey: []*schema.Column{SiteGroupsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "sitegroup_site_id_group_id",
+				Unique:  true,
+				Columns: []*schema.Column{SiteGroupsColumns[1], SiteGroupsColumns[2]},
+			},
+			{
+				Name:    "sitegroup_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{SiteGroupsColumns[1], SiteGroupsColumns[8]},
+			},
+		},
+	}
+	// SiteUsersColumns holds the columns for the "site_users" table.
+	SiteUsersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "email", Type: field.TypeString, Default: ""},
+		{Name: "username", Type: field.TypeString, Default: ""},
+		{Name: "role", Type: field.TypeString, Default: "user"},
+		{Name: "balance_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "status", Type: field.TypeString, Default: ""},
+		{Name: "concurrency", Type: field.TypeInt, Default: 0},
+		{Name: "site_updated_at", Type: field.TypeInt64, Default: 0},
+		{Name: "deleted", Type: field.TypeBool, Default: false},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteUsersTable holds the schema information for the "site_users" table.
+	SiteUsersTable = &schema.Table{
+		Name:       "site_users",
+		Columns:    SiteUsersColumns,
+		PrimaryKey: []*schema.Column{SiteUsersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "siteuser_site_id_user_id",
+				Unique:  true,
+				Columns: []*schema.Column{SiteUsersColumns[1], SiteUsersColumns[2]},
+			},
+			{
+				Name:    "siteuser_site_id_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{SiteUsersColumns[1], SiteUsersColumns[11]},
+			},
+			{
+				Name:    "siteuser_email",
+				Unique:  false,
+				Columns: []*schema.Column{SiteUsersColumns[3]},
+			},
+		},
+	}
+	// SuppliersColumns holds the columns for the "suppliers" table.
+	SuppliersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "host", Type: field.TypeString, Unique: true},
+		{Name: "display_name", Type: field.TypeString, Default: ""},
+		{Name: "kind", Type: field.TypeEnum, Enums: []string{"relay", "official"}},
+		{Name: "monthly_fee_micros", Type: field.TypeInt64, Nullable: true},
+		{Name: "billing_day", Type: field.TypeInt, Nullable: true},
+		{Name: "note", Type: field.TypeString, Default: ""},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SuppliersTable holds the schema information for the "suppliers" table.
+	SuppliersTable = &schema.Table{
+		Name:       "suppliers",
+		Columns:    SuppliersColumns,
+		PrimaryKey: []*schema.Column{SuppliersColumns[0]},
+	}
 	// UsageCursorsColumns holds the columns for the "usage_cursors" table.
 	UsageCursorsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -723,6 +944,125 @@ var (
 		Name:       "usage_cursors",
 		Columns:    UsageCursorsColumns,
 		PrimaryKey: []*schema.Column{UsageCursorsColumns[0]},
+	}
+	// UsageDaysColumns holds the columns for the "usage_days" table.
+	UsageDaysColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "day", Type: field.TypeString},
+		{Name: "dimension", Type: field.TypeEnum, Enums: []string{"account", "key"}},
+		{Name: "ref_id", Type: field.TypeInt64, Default: 0},
+		{Name: "model", Type: field.TypeString, Default: ""},
+		{Name: "requests", Type: field.TypeInt64, Default: 0},
+		{Name: "input_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "output_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_read_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_write_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "std_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "actual_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "account_cost_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// UsageDaysTable holds the schema information for the "usage_days" table.
+	UsageDaysTable = &schema.Table{
+		Name:       "usage_days",
+		Columns:    UsageDaysColumns,
+		PrimaryKey: []*schema.Column{UsageDaysColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "usageday_site_id_day_dimension_ref_id_model",
+				Unique:  true,
+				Columns: []*schema.Column{UsageDaysColumns[1], UsageDaysColumns[2], UsageDaysColumns[3], UsageDaysColumns[4], UsageDaysColumns[5]},
+			},
+			{
+				Name:    "usageday_site_id_day",
+				Unique:  false,
+				Columns: []*schema.Column{UsageDaysColumns[1], UsageDaysColumns[2]},
+			},
+		},
+	}
+	// UsageHoursColumns holds the columns for the "usage_hours" table.
+	UsageHoursColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "hour", Type: field.TypeInt64},
+		{Name: "group_id", Type: field.TypeInt64, Default: 0},
+		{Name: "account_id", Type: field.TypeInt64, Default: 0},
+		{Name: "model", Type: field.TypeString, Default: ""},
+		{Name: "requests", Type: field.TypeInt64, Default: 0},
+		{Name: "input_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "output_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_read_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_write_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "std_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "actual_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "account_cost_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "sealed", Type: field.TypeBool, Default: false},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// UsageHoursTable holds the schema information for the "usage_hours" table.
+	UsageHoursTable = &schema.Table{
+		Name:       "usage_hours",
+		Columns:    UsageHoursColumns,
+		PrimaryKey: []*schema.Column{UsageHoursColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "usagehour_site_id_hour_group_id_account_id_model",
+				Unique:  true,
+				Columns: []*schema.Column{UsageHoursColumns[1], UsageHoursColumns[2], UsageHoursColumns[3], UsageHoursColumns[4], UsageHoursColumns[5]},
+			},
+			{
+				Name:    "usagehour_site_id_hour",
+				Unique:  false,
+				Columns: []*schema.Column{UsageHoursColumns[1], UsageHoursColumns[2]},
+			},
+			{
+				Name:    "usagehour_hour",
+				Unique:  false,
+				Columns: []*schema.Column{UsageHoursColumns[2]},
+			},
+		},
+	}
+	// UsageKeyHoursColumns holds the columns for the "usage_key_hours" table.
+	UsageKeyHoursColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "hour", Type: field.TypeInt64},
+		{Name: "key_id", Type: field.TypeInt64, Default: 0},
+		{Name: "model", Type: field.TypeString, Default: ""},
+		{Name: "requests", Type: field.TypeInt64, Default: 0},
+		{Name: "input_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "output_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_read_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "cache_write_tokens", Type: field.TypeInt64, Default: 0},
+		{Name: "std_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "actual_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "account_cost_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "sealed", Type: field.TypeBool, Default: false},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// UsageKeyHoursTable holds the schema information for the "usage_key_hours" table.
+	UsageKeyHoursTable = &schema.Table{
+		Name:       "usage_key_hours",
+		Columns:    UsageKeyHoursColumns,
+		PrimaryKey: []*schema.Column{UsageKeyHoursColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "usagekeyhour_site_id_hour_key_id_model",
+				Unique:  true,
+				Columns: []*schema.Column{UsageKeyHoursColumns[1], UsageKeyHoursColumns[2], UsageKeyHoursColumns[3], UsageKeyHoursColumns[4]},
+			},
+			{
+				Name:    "usagekeyhour_site_id_hour",
+				Unique:  false,
+				Columns: []*schema.Column{UsageKeyHoursColumns[1], UsageKeyHoursColumns[2]},
+			},
+			{
+				Name:    "usagekeyhour_hour",
+				Unique:  false,
+				Columns: []*schema.Column{UsageKeyHoursColumns[2]},
+			},
+		},
 	}
 	// UsageObservationsColumns holds the columns for the "usage_observations" table.
 	UsageObservationsColumns = []*schema.Column{
@@ -807,6 +1147,7 @@ var (
 		GrantsTable,
 		GrantAuditsTable,
 		IssuesTable,
+		KeyPurposesTable,
 		LedgerAccountsTable,
 		LedgerAlertsTable,
 		LedgerDaysTable,
@@ -823,7 +1164,16 @@ var (
 		ProbeTemplatesTable,
 		RuntimeSettingsTable,
 		SitesTable,
+		SiteAPIKeysTable,
+		SiteAccountsTable,
+		SiteAccountGroupsTable,
+		SiteGroupsTable,
+		SiteUsersTable,
+		SuppliersTable,
 		UsageCursorsTable,
+		UsageDaysTable,
+		UsageHoursTable,
+		UsageKeyHoursTable,
 		UsageObservationsTable,
 		UsageSnapshotsTable,
 		UsageVersionsTable,

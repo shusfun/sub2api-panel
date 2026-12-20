@@ -9,6 +9,7 @@ import (
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
+	"sub2api-panel/ent/keypurpose"
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/ledgeralert"
 	"sub2api-panel/ent/ledgerday"
@@ -26,7 +27,16 @@ import (
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/schema"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/siteaccountgroup"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/sitegroup"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/usagecursor"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
 	"sub2api-panel/ent/usageversion"
@@ -290,6 +300,24 @@ func init() {
 	issueDescRefunded := issueFields[9].Descriptor()
 	// issue.DefaultRefunded holds the default value on creation for the refunded field.
 	issue.DefaultRefunded = issueDescRefunded.Default.(bool)
+	keypurposeFields := schema.KeyPurpose{}.Fields()
+	_ = keypurposeFields
+	// keypurposeDescSiteID is the schema descriptor for site_id field.
+	keypurposeDescSiteID := keypurposeFields[0].Descriptor()
+	// keypurpose.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	keypurpose.SiteIDValidator = keypurposeDescSiteID.Validators[0].(func(int64) error)
+	// keypurposeDescKeyID is the schema descriptor for key_id field.
+	keypurposeDescKeyID := keypurposeFields[1].Descriptor()
+	// keypurpose.KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
+	keypurpose.KeyIDValidator = keypurposeDescKeyID.Validators[0].(func(int64) error)
+	// keypurposeDescDownstreamName is the schema descriptor for downstream_name field.
+	keypurposeDescDownstreamName := keypurposeFields[3].Descriptor()
+	// keypurpose.DefaultDownstreamName holds the default value on creation for the downstream_name field.
+	keypurpose.DefaultDownstreamName = keypurposeDescDownstreamName.Default.(string)
+	// keypurposeDescUpdatedAt is the schema descriptor for updated_at field.
+	keypurposeDescUpdatedAt := keypurposeFields[4].Descriptor()
+	// keypurpose.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	keypurpose.UpdatedAtValidator = keypurposeDescUpdatedAt.Validators[0].(func(int64) error)
 	ledgeraccountFields := schema.LedgerAccount{}.Fields()
 	_ = ledgeraccountFields
 	// ledgeraccountDescAccountID is the schema descriptor for account_id field.
@@ -982,6 +1010,244 @@ func init() {
 	siteDescUpdatedAt := siteFields[14].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
+	siteapikeyFields := schema.SiteAPIKey{}.Fields()
+	_ = siteapikeyFields
+	// siteapikeyDescSiteID is the schema descriptor for site_id field.
+	siteapikeyDescSiteID := siteapikeyFields[0].Descriptor()
+	// siteapikey.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	siteapikey.SiteIDValidator = siteapikeyDescSiteID.Validators[0].(func(int64) error)
+	// siteapikeyDescKeyID is the schema descriptor for key_id field.
+	siteapikeyDescKeyID := siteapikeyFields[1].Descriptor()
+	// siteapikey.KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
+	siteapikey.KeyIDValidator = siteapikeyDescKeyID.Validators[0].(func(int64) error)
+	// siteapikeyDescUserID is the schema descriptor for user_id field.
+	siteapikeyDescUserID := siteapikeyFields[2].Descriptor()
+	// siteapikey.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	siteapikey.UserIDValidator = siteapikeyDescUserID.Validators[0].(func(int64) error)
+	// siteapikeyDescName is the schema descriptor for name field.
+	siteapikeyDescName := siteapikeyFields[3].Descriptor()
+	// siteapikey.DefaultName holds the default value on creation for the name field.
+	siteapikey.DefaultName = siteapikeyDescName.Default.(string)
+	// siteapikeyDescPrefix is the schema descriptor for prefix field.
+	siteapikeyDescPrefix := siteapikeyFields[4].Descriptor()
+	// siteapikey.DefaultPrefix holds the default value on creation for the prefix field.
+	siteapikey.DefaultPrefix = siteapikeyDescPrefix.Default.(string)
+	// siteapikeyDescMask is the schema descriptor for mask field.
+	siteapikeyDescMask := siteapikeyFields[5].Descriptor()
+	// siteapikey.DefaultMask holds the default value on creation for the mask field.
+	siteapikey.DefaultMask = siteapikeyDescMask.Default.(string)
+	// siteapikeyDescStatus is the schema descriptor for status field.
+	siteapikeyDescStatus := siteapikeyFields[7].Descriptor()
+	// siteapikey.DefaultStatus holds the default value on creation for the status field.
+	siteapikey.DefaultStatus = siteapikeyDescStatus.Default.(string)
+	// siteapikeyDescQuotaMicros is the schema descriptor for quota_micros field.
+	siteapikeyDescQuotaMicros := siteapikeyFields[8].Descriptor()
+	// siteapikey.DefaultQuotaMicros holds the default value on creation for the quota_micros field.
+	siteapikey.DefaultQuotaMicros = siteapikeyDescQuotaMicros.Default.(int64)
+	// siteapikeyDescQuotaUsedMicros is the schema descriptor for quota_used_micros field.
+	siteapikeyDescQuotaUsedMicros := siteapikeyFields[9].Descriptor()
+	// siteapikey.DefaultQuotaUsedMicros holds the default value on creation for the quota_used_micros field.
+	siteapikey.DefaultQuotaUsedMicros = siteapikeyDescQuotaUsedMicros.Default.(int64)
+	// siteapikeyDescUpdatedAt is the schema descriptor for updated_at field.
+	siteapikeyDescUpdatedAt := siteapikeyFields[11].Descriptor()
+	// siteapikey.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	siteapikey.UpdatedAtValidator = siteapikeyDescUpdatedAt.Validators[0].(func(int64) error)
+	siteaccountFields := schema.SiteAccount{}.Fields()
+	_ = siteaccountFields
+	// siteaccountDescSiteID is the schema descriptor for site_id field.
+	siteaccountDescSiteID := siteaccountFields[0].Descriptor()
+	// siteaccount.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	siteaccount.SiteIDValidator = siteaccountDescSiteID.Validators[0].(func(int64) error)
+	// siteaccountDescAccountID is the schema descriptor for account_id field.
+	siteaccountDescAccountID := siteaccountFields[1].Descriptor()
+	// siteaccount.AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	siteaccount.AccountIDValidator = siteaccountDescAccountID.Validators[0].(func(int64) error)
+	// siteaccountDescName is the schema descriptor for name field.
+	siteaccountDescName := siteaccountFields[2].Descriptor()
+	// siteaccount.DefaultName holds the default value on creation for the name field.
+	siteaccount.DefaultName = siteaccountDescName.Default.(string)
+	// siteaccountDescPlatform is the schema descriptor for platform field.
+	siteaccountDescPlatform := siteaccountFields[3].Descriptor()
+	// siteaccount.DefaultPlatform holds the default value on creation for the platform field.
+	siteaccount.DefaultPlatform = siteaccountDescPlatform.Default.(string)
+	// siteaccountDescAccountType is the schema descriptor for account_type field.
+	siteaccountDescAccountType := siteaccountFields[4].Descriptor()
+	// siteaccount.DefaultAccountType holds the default value on creation for the account_type field.
+	siteaccount.DefaultAccountType = siteaccountDescAccountType.Default.(string)
+	// siteaccountDescOfficial is the schema descriptor for official field.
+	siteaccountDescOfficial := siteaccountFields[5].Descriptor()
+	// siteaccount.DefaultOfficial holds the default value on creation for the official field.
+	siteaccount.DefaultOfficial = siteaccountDescOfficial.Default.(bool)
+	// siteaccountDescStatus is the schema descriptor for status field.
+	siteaccountDescStatus := siteaccountFields[6].Descriptor()
+	// siteaccount.DefaultStatus holds the default value on creation for the status field.
+	siteaccount.DefaultStatus = siteaccountDescStatus.Default.(string)
+	// siteaccountDescSchedulable is the schema descriptor for schedulable field.
+	siteaccountDescSchedulable := siteaccountFields[7].Descriptor()
+	// siteaccount.DefaultSchedulable holds the default value on creation for the schedulable field.
+	siteaccount.DefaultSchedulable = siteaccountDescSchedulable.Default.(bool)
+	// siteaccountDescPriority is the schema descriptor for priority field.
+	siteaccountDescPriority := siteaccountFields[8].Descriptor()
+	// siteaccount.DefaultPriority holds the default value on creation for the priority field.
+	siteaccount.DefaultPriority = siteaccountDescPriority.Default.(int)
+	// siteaccountDescConcurrency is the schema descriptor for concurrency field.
+	siteaccountDescConcurrency := siteaccountFields[9].Descriptor()
+	// siteaccount.DefaultConcurrency holds the default value on creation for the concurrency field.
+	siteaccount.DefaultConcurrency = siteaccountDescConcurrency.Default.(int)
+	// siteaccountDescRateMicros is the schema descriptor for rate_micros field.
+	siteaccountDescRateMicros := siteaccountFields[10].Descriptor()
+	// siteaccount.DefaultRateMicros holds the default value on creation for the rate_micros field.
+	siteaccount.DefaultRateMicros = siteaccountDescRateMicros.Default.(int64)
+	// siteaccountDescRateSyncEnabled is the schema descriptor for rate_sync_enabled field.
+	siteaccountDescRateSyncEnabled := siteaccountFields[12].Descriptor()
+	// siteaccount.DefaultRateSyncEnabled holds the default value on creation for the rate_sync_enabled field.
+	siteaccount.DefaultRateSyncEnabled = siteaccountDescRateSyncEnabled.Default.(bool)
+	// siteaccountDescSiteUpdatedAt is the schema descriptor for site_updated_at field.
+	siteaccountDescSiteUpdatedAt := siteaccountFields[14].Descriptor()
+	// siteaccount.DefaultSiteUpdatedAt holds the default value on creation for the site_updated_at field.
+	siteaccount.DefaultSiteUpdatedAt = siteaccountDescSiteUpdatedAt.Default.(int64)
+	// siteaccountDescUpdatedAt is the schema descriptor for updated_at field.
+	siteaccountDescUpdatedAt := siteaccountFields[15].Descriptor()
+	// siteaccount.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	siteaccount.UpdatedAtValidator = siteaccountDescUpdatedAt.Validators[0].(func(int64) error)
+	siteaccountgroupFields := schema.SiteAccountGroup{}.Fields()
+	_ = siteaccountgroupFields
+	// siteaccountgroupDescSiteID is the schema descriptor for site_id field.
+	siteaccountgroupDescSiteID := siteaccountgroupFields[0].Descriptor()
+	// siteaccountgroup.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	siteaccountgroup.SiteIDValidator = siteaccountgroupDescSiteID.Validators[0].(func(int64) error)
+	// siteaccountgroupDescAccountID is the schema descriptor for account_id field.
+	siteaccountgroupDescAccountID := siteaccountgroupFields[1].Descriptor()
+	// siteaccountgroup.AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	siteaccountgroup.AccountIDValidator = siteaccountgroupDescAccountID.Validators[0].(func(int64) error)
+	// siteaccountgroupDescGroupID is the schema descriptor for group_id field.
+	siteaccountgroupDescGroupID := siteaccountgroupFields[2].Descriptor()
+	// siteaccountgroup.GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
+	siteaccountgroup.GroupIDValidator = siteaccountgroupDescGroupID.Validators[0].(func(int64) error)
+	// siteaccountgroupDescPriority is the schema descriptor for priority field.
+	siteaccountgroupDescPriority := siteaccountgroupFields[3].Descriptor()
+	// siteaccountgroup.DefaultPriority holds the default value on creation for the priority field.
+	siteaccountgroup.DefaultPriority = siteaccountgroupDescPriority.Default.(int)
+	// siteaccountgroupDescUpdatedAt is the schema descriptor for updated_at field.
+	siteaccountgroupDescUpdatedAt := siteaccountgroupFields[4].Descriptor()
+	// siteaccountgroup.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	siteaccountgroup.UpdatedAtValidator = siteaccountgroupDescUpdatedAt.Validators[0].(func(int64) error)
+	sitegroupFields := schema.SiteGroup{}.Fields()
+	_ = sitegroupFields
+	// sitegroupDescSiteID is the schema descriptor for site_id field.
+	sitegroupDescSiteID := sitegroupFields[0].Descriptor()
+	// sitegroup.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	sitegroup.SiteIDValidator = sitegroupDescSiteID.Validators[0].(func(int64) error)
+	// sitegroupDescGroupID is the schema descriptor for group_id field.
+	sitegroupDescGroupID := sitegroupFields[1].Descriptor()
+	// sitegroup.GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
+	sitegroup.GroupIDValidator = sitegroupDescGroupID.Validators[0].(func(int64) error)
+	// sitegroupDescName is the schema descriptor for name field.
+	sitegroupDescName := sitegroupFields[2].Descriptor()
+	// sitegroup.DefaultName holds the default value on creation for the name field.
+	sitegroup.DefaultName = sitegroupDescName.Default.(string)
+	// sitegroupDescPlatform is the schema descriptor for platform field.
+	sitegroupDescPlatform := sitegroupFields[3].Descriptor()
+	// sitegroup.DefaultPlatform holds the default value on creation for the platform field.
+	sitegroup.DefaultPlatform = sitegroupDescPlatform.Default.(string)
+	// sitegroupDescRateMicros is the schema descriptor for rate_micros field.
+	sitegroupDescRateMicros := sitegroupFields[4].Descriptor()
+	// sitegroup.DefaultRateMicros holds the default value on creation for the rate_micros field.
+	sitegroup.DefaultRateMicros = sitegroupDescRateMicros.Default.(int64)
+	// sitegroupDescStatus is the schema descriptor for status field.
+	sitegroupDescStatus := sitegroupFields[5].Descriptor()
+	// sitegroup.DefaultStatus holds the default value on creation for the status field.
+	sitegroup.DefaultStatus = sitegroupDescStatus.Default.(string)
+	// sitegroupDescIsPrivate is the schema descriptor for is_private field.
+	sitegroupDescIsPrivate := sitegroupFields[6].Descriptor()
+	// sitegroup.DefaultIsPrivate holds the default value on creation for the is_private field.
+	sitegroup.DefaultIsPrivate = sitegroupDescIsPrivate.Default.(bool)
+	// sitegroupDescUpdatedAt is the schema descriptor for updated_at field.
+	sitegroupDescUpdatedAt := sitegroupFields[7].Descriptor()
+	// sitegroup.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	sitegroup.UpdatedAtValidator = sitegroupDescUpdatedAt.Validators[0].(func(int64) error)
+	siteuserFields := schema.SiteUser{}.Fields()
+	_ = siteuserFields
+	// siteuserDescSiteID is the schema descriptor for site_id field.
+	siteuserDescSiteID := siteuserFields[0].Descriptor()
+	// siteuser.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	siteuser.SiteIDValidator = siteuserDescSiteID.Validators[0].(func(int64) error)
+	// siteuserDescUserID is the schema descriptor for user_id field.
+	siteuserDescUserID := siteuserFields[1].Descriptor()
+	// siteuser.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	siteuser.UserIDValidator = siteuserDescUserID.Validators[0].(func(int64) error)
+	// siteuserDescEmail is the schema descriptor for email field.
+	siteuserDescEmail := siteuserFields[2].Descriptor()
+	// siteuser.DefaultEmail holds the default value on creation for the email field.
+	siteuser.DefaultEmail = siteuserDescEmail.Default.(string)
+	// siteuserDescUsername is the schema descriptor for username field.
+	siteuserDescUsername := siteuserFields[3].Descriptor()
+	// siteuser.DefaultUsername holds the default value on creation for the username field.
+	siteuser.DefaultUsername = siteuserDescUsername.Default.(string)
+	// siteuserDescRole is the schema descriptor for role field.
+	siteuserDescRole := siteuserFields[4].Descriptor()
+	// siteuser.DefaultRole holds the default value on creation for the role field.
+	siteuser.DefaultRole = siteuserDescRole.Default.(string)
+	// siteuserDescBalanceMicros is the schema descriptor for balance_micros field.
+	siteuserDescBalanceMicros := siteuserFields[5].Descriptor()
+	// siteuser.DefaultBalanceMicros holds the default value on creation for the balance_micros field.
+	siteuser.DefaultBalanceMicros = siteuserDescBalanceMicros.Default.(int64)
+	// siteuserDescStatus is the schema descriptor for status field.
+	siteuserDescStatus := siteuserFields[6].Descriptor()
+	// siteuser.DefaultStatus holds the default value on creation for the status field.
+	siteuser.DefaultStatus = siteuserDescStatus.Default.(string)
+	// siteuserDescConcurrency is the schema descriptor for concurrency field.
+	siteuserDescConcurrency := siteuserFields[7].Descriptor()
+	// siteuser.DefaultConcurrency holds the default value on creation for the concurrency field.
+	siteuser.DefaultConcurrency = siteuserDescConcurrency.Default.(int)
+	// siteuserDescSiteUpdatedAt is the schema descriptor for site_updated_at field.
+	siteuserDescSiteUpdatedAt := siteuserFields[8].Descriptor()
+	// siteuser.DefaultSiteUpdatedAt holds the default value on creation for the site_updated_at field.
+	siteuser.DefaultSiteUpdatedAt = siteuserDescSiteUpdatedAt.Default.(int64)
+	// siteuserDescDeleted is the schema descriptor for deleted field.
+	siteuserDescDeleted := siteuserFields[9].Descriptor()
+	// siteuser.DefaultDeleted holds the default value on creation for the deleted field.
+	siteuser.DefaultDeleted = siteuserDescDeleted.Default.(bool)
+	// siteuserDescUpdatedAt is the schema descriptor for updated_at field.
+	siteuserDescUpdatedAt := siteuserFields[10].Descriptor()
+	// siteuser.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	siteuser.UpdatedAtValidator = siteuserDescUpdatedAt.Validators[0].(func(int64) error)
+	supplierFields := schema.Supplier{}.Fields()
+	_ = supplierFields
+	// supplierDescHost is the schema descriptor for host field.
+	supplierDescHost := supplierFields[0].Descriptor()
+	// supplier.HostValidator is a validator for the "host" field. It is called by the builders before save.
+	supplier.HostValidator = supplierDescHost.Validators[0].(func(string) error)
+	// supplierDescDisplayName is the schema descriptor for display_name field.
+	supplierDescDisplayName := supplierFields[1].Descriptor()
+	// supplier.DefaultDisplayName holds the default value on creation for the display_name field.
+	supplier.DefaultDisplayName = supplierDescDisplayName.Default.(string)
+	// supplierDescBillingDay is the schema descriptor for billing_day field.
+	supplierDescBillingDay := supplierFields[4].Descriptor()
+	// supplier.BillingDayValidator is a validator for the "billing_day" field. It is called by the builders before save.
+	supplier.BillingDayValidator = func() func(int) error {
+		validators := supplierDescBillingDay.Validators
+		fns := [...]func(int) error{
+			validators[0].(func(int) error),
+			validators[1].(func(int) error),
+		}
+		return func(billing_day int) error {
+			for _, fn := range fns {
+				if err := fn(billing_day); err != nil {
+					return err
+				}
+			}
+			return nil
+		}
+	}()
+	// supplierDescNote is the schema descriptor for note field.
+	supplierDescNote := supplierFields[5].Descriptor()
+	// supplier.DefaultNote holds the default value on creation for the note field.
+	supplier.DefaultNote = supplierDescNote.Default.(string)
+	// supplierDescUpdatedAt is the schema descriptor for updated_at field.
+	supplierDescUpdatedAt := supplierFields[6].Descriptor()
+	// supplier.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	supplier.UpdatedAtValidator = supplierDescUpdatedAt.Validators[0].(func(int64) error)
 	usagecursorFields := schema.UsageCursor{}.Fields()
 	_ = usagecursorFields
 	// usagecursorDescSampledAt is the schema descriptor for sampled_at field.
@@ -992,6 +1258,218 @@ func init() {
 	usagecursorDescUpdated := usagecursorFields[3].Descriptor()
 	// usagecursor.UpdatedValidator is a validator for the "updated" field. It is called by the builders before save.
 	usagecursor.UpdatedValidator = usagecursorDescUpdated.Validators[0].(func(int64) error)
+	usagedayFields := schema.UsageDay{}.Fields()
+	_ = usagedayFields
+	// usagedayDescSiteID is the schema descriptor for site_id field.
+	usagedayDescSiteID := usagedayFields[0].Descriptor()
+	// usageday.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	usageday.SiteIDValidator = usagedayDescSiteID.Validators[0].(func(int64) error)
+	// usagedayDescDay is the schema descriptor for day field.
+	usagedayDescDay := usagedayFields[1].Descriptor()
+	// usageday.DayValidator is a validator for the "day" field. It is called by the builders before save.
+	usageday.DayValidator = usagedayDescDay.Validators[0].(func(string) error)
+	// usagedayDescRefID is the schema descriptor for ref_id field.
+	usagedayDescRefID := usagedayFields[3].Descriptor()
+	// usageday.DefaultRefID holds the default value on creation for the ref_id field.
+	usageday.DefaultRefID = usagedayDescRefID.Default.(int64)
+	// usageday.RefIDValidator is a validator for the "ref_id" field. It is called by the builders before save.
+	usageday.RefIDValidator = usagedayDescRefID.Validators[0].(func(int64) error)
+	// usagedayDescModel is the schema descriptor for model field.
+	usagedayDescModel := usagedayFields[4].Descriptor()
+	// usageday.DefaultModel holds the default value on creation for the model field.
+	usageday.DefaultModel = usagedayDescModel.Default.(string)
+	// usagedayDescRequests is the schema descriptor for requests field.
+	usagedayDescRequests := usagedayFields[5].Descriptor()
+	// usageday.DefaultRequests holds the default value on creation for the requests field.
+	usageday.DefaultRequests = usagedayDescRequests.Default.(int64)
+	// usageday.RequestsValidator is a validator for the "requests" field. It is called by the builders before save.
+	usageday.RequestsValidator = usagedayDescRequests.Validators[0].(func(int64) error)
+	// usagedayDescInputTokens is the schema descriptor for input_tokens field.
+	usagedayDescInputTokens := usagedayFields[6].Descriptor()
+	// usageday.DefaultInputTokens holds the default value on creation for the input_tokens field.
+	usageday.DefaultInputTokens = usagedayDescInputTokens.Default.(int64)
+	// usageday.InputTokensValidator is a validator for the "input_tokens" field. It is called by the builders before save.
+	usageday.InputTokensValidator = usagedayDescInputTokens.Validators[0].(func(int64) error)
+	// usagedayDescOutputTokens is the schema descriptor for output_tokens field.
+	usagedayDescOutputTokens := usagedayFields[7].Descriptor()
+	// usageday.DefaultOutputTokens holds the default value on creation for the output_tokens field.
+	usageday.DefaultOutputTokens = usagedayDescOutputTokens.Default.(int64)
+	// usageday.OutputTokensValidator is a validator for the "output_tokens" field. It is called by the builders before save.
+	usageday.OutputTokensValidator = usagedayDescOutputTokens.Validators[0].(func(int64) error)
+	// usagedayDescCacheReadTokens is the schema descriptor for cache_read_tokens field.
+	usagedayDescCacheReadTokens := usagedayFields[8].Descriptor()
+	// usageday.DefaultCacheReadTokens holds the default value on creation for the cache_read_tokens field.
+	usageday.DefaultCacheReadTokens = usagedayDescCacheReadTokens.Default.(int64)
+	// usageday.CacheReadTokensValidator is a validator for the "cache_read_tokens" field. It is called by the builders before save.
+	usageday.CacheReadTokensValidator = usagedayDescCacheReadTokens.Validators[0].(func(int64) error)
+	// usagedayDescCacheWriteTokens is the schema descriptor for cache_write_tokens field.
+	usagedayDescCacheWriteTokens := usagedayFields[9].Descriptor()
+	// usageday.DefaultCacheWriteTokens holds the default value on creation for the cache_write_tokens field.
+	usageday.DefaultCacheWriteTokens = usagedayDescCacheWriteTokens.Default.(int64)
+	// usageday.CacheWriteTokensValidator is a validator for the "cache_write_tokens" field. It is called by the builders before save.
+	usageday.CacheWriteTokensValidator = usagedayDescCacheWriteTokens.Validators[0].(func(int64) error)
+	// usagedayDescStdMicros is the schema descriptor for std_micros field.
+	usagedayDescStdMicros := usagedayFields[10].Descriptor()
+	// usageday.DefaultStdMicros holds the default value on creation for the std_micros field.
+	usageday.DefaultStdMicros = usagedayDescStdMicros.Default.(int64)
+	// usagedayDescActualMicros is the schema descriptor for actual_micros field.
+	usagedayDescActualMicros := usagedayFields[11].Descriptor()
+	// usageday.DefaultActualMicros holds the default value on creation for the actual_micros field.
+	usageday.DefaultActualMicros = usagedayDescActualMicros.Default.(int64)
+	// usagedayDescAccountCostMicros is the schema descriptor for account_cost_micros field.
+	usagedayDescAccountCostMicros := usagedayFields[12].Descriptor()
+	// usageday.DefaultAccountCostMicros holds the default value on creation for the account_cost_micros field.
+	usageday.DefaultAccountCostMicros = usagedayDescAccountCostMicros.Default.(int64)
+	// usagedayDescUpdatedAt is the schema descriptor for updated_at field.
+	usagedayDescUpdatedAt := usagedayFields[13].Descriptor()
+	// usageday.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	usageday.UpdatedAtValidator = usagedayDescUpdatedAt.Validators[0].(func(int64) error)
+	usagehourFields := schema.UsageHour{}.Fields()
+	_ = usagehourFields
+	// usagehourDescSiteID is the schema descriptor for site_id field.
+	usagehourDescSiteID := usagehourFields[0].Descriptor()
+	// usagehour.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	usagehour.SiteIDValidator = usagehourDescSiteID.Validators[0].(func(int64) error)
+	// usagehourDescHour is the schema descriptor for hour field.
+	usagehourDescHour := usagehourFields[1].Descriptor()
+	// usagehour.HourValidator is a validator for the "hour" field. It is called by the builders before save.
+	usagehour.HourValidator = usagehourDescHour.Validators[0].(func(int64) error)
+	// usagehourDescGroupID is the schema descriptor for group_id field.
+	usagehourDescGroupID := usagehourFields[2].Descriptor()
+	// usagehour.DefaultGroupID holds the default value on creation for the group_id field.
+	usagehour.DefaultGroupID = usagehourDescGroupID.Default.(int64)
+	// usagehour.GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
+	usagehour.GroupIDValidator = usagehourDescGroupID.Validators[0].(func(int64) error)
+	// usagehourDescAccountID is the schema descriptor for account_id field.
+	usagehourDescAccountID := usagehourFields[3].Descriptor()
+	// usagehour.DefaultAccountID holds the default value on creation for the account_id field.
+	usagehour.DefaultAccountID = usagehourDescAccountID.Default.(int64)
+	// usagehour.AccountIDValidator is a validator for the "account_id" field. It is called by the builders before save.
+	usagehour.AccountIDValidator = usagehourDescAccountID.Validators[0].(func(int64) error)
+	// usagehourDescModel is the schema descriptor for model field.
+	usagehourDescModel := usagehourFields[4].Descriptor()
+	// usagehour.DefaultModel holds the default value on creation for the model field.
+	usagehour.DefaultModel = usagehourDescModel.Default.(string)
+	// usagehourDescRequests is the schema descriptor for requests field.
+	usagehourDescRequests := usagehourFields[5].Descriptor()
+	// usagehour.DefaultRequests holds the default value on creation for the requests field.
+	usagehour.DefaultRequests = usagehourDescRequests.Default.(int64)
+	// usagehour.RequestsValidator is a validator for the "requests" field. It is called by the builders before save.
+	usagehour.RequestsValidator = usagehourDescRequests.Validators[0].(func(int64) error)
+	// usagehourDescInputTokens is the schema descriptor for input_tokens field.
+	usagehourDescInputTokens := usagehourFields[6].Descriptor()
+	// usagehour.DefaultInputTokens holds the default value on creation for the input_tokens field.
+	usagehour.DefaultInputTokens = usagehourDescInputTokens.Default.(int64)
+	// usagehour.InputTokensValidator is a validator for the "input_tokens" field. It is called by the builders before save.
+	usagehour.InputTokensValidator = usagehourDescInputTokens.Validators[0].(func(int64) error)
+	// usagehourDescOutputTokens is the schema descriptor for output_tokens field.
+	usagehourDescOutputTokens := usagehourFields[7].Descriptor()
+	// usagehour.DefaultOutputTokens holds the default value on creation for the output_tokens field.
+	usagehour.DefaultOutputTokens = usagehourDescOutputTokens.Default.(int64)
+	// usagehour.OutputTokensValidator is a validator for the "output_tokens" field. It is called by the builders before save.
+	usagehour.OutputTokensValidator = usagehourDescOutputTokens.Validators[0].(func(int64) error)
+	// usagehourDescCacheReadTokens is the schema descriptor for cache_read_tokens field.
+	usagehourDescCacheReadTokens := usagehourFields[8].Descriptor()
+	// usagehour.DefaultCacheReadTokens holds the default value on creation for the cache_read_tokens field.
+	usagehour.DefaultCacheReadTokens = usagehourDescCacheReadTokens.Default.(int64)
+	// usagehour.CacheReadTokensValidator is a validator for the "cache_read_tokens" field. It is called by the builders before save.
+	usagehour.CacheReadTokensValidator = usagehourDescCacheReadTokens.Validators[0].(func(int64) error)
+	// usagehourDescCacheWriteTokens is the schema descriptor for cache_write_tokens field.
+	usagehourDescCacheWriteTokens := usagehourFields[9].Descriptor()
+	// usagehour.DefaultCacheWriteTokens holds the default value on creation for the cache_write_tokens field.
+	usagehour.DefaultCacheWriteTokens = usagehourDescCacheWriteTokens.Default.(int64)
+	// usagehour.CacheWriteTokensValidator is a validator for the "cache_write_tokens" field. It is called by the builders before save.
+	usagehour.CacheWriteTokensValidator = usagehourDescCacheWriteTokens.Validators[0].(func(int64) error)
+	// usagehourDescStdMicros is the schema descriptor for std_micros field.
+	usagehourDescStdMicros := usagehourFields[10].Descriptor()
+	// usagehour.DefaultStdMicros holds the default value on creation for the std_micros field.
+	usagehour.DefaultStdMicros = usagehourDescStdMicros.Default.(int64)
+	// usagehourDescActualMicros is the schema descriptor for actual_micros field.
+	usagehourDescActualMicros := usagehourFields[11].Descriptor()
+	// usagehour.DefaultActualMicros holds the default value on creation for the actual_micros field.
+	usagehour.DefaultActualMicros = usagehourDescActualMicros.Default.(int64)
+	// usagehourDescAccountCostMicros is the schema descriptor for account_cost_micros field.
+	usagehourDescAccountCostMicros := usagehourFields[12].Descriptor()
+	// usagehour.DefaultAccountCostMicros holds the default value on creation for the account_cost_micros field.
+	usagehour.DefaultAccountCostMicros = usagehourDescAccountCostMicros.Default.(int64)
+	// usagehourDescSealed is the schema descriptor for sealed field.
+	usagehourDescSealed := usagehourFields[13].Descriptor()
+	// usagehour.DefaultSealed holds the default value on creation for the sealed field.
+	usagehour.DefaultSealed = usagehourDescSealed.Default.(bool)
+	// usagehourDescUpdatedAt is the schema descriptor for updated_at field.
+	usagehourDescUpdatedAt := usagehourFields[14].Descriptor()
+	// usagehour.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	usagehour.UpdatedAtValidator = usagehourDescUpdatedAt.Validators[0].(func(int64) error)
+	usagekeyhourFields := schema.UsageKeyHour{}.Fields()
+	_ = usagekeyhourFields
+	// usagekeyhourDescSiteID is the schema descriptor for site_id field.
+	usagekeyhourDescSiteID := usagekeyhourFields[0].Descriptor()
+	// usagekeyhour.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	usagekeyhour.SiteIDValidator = usagekeyhourDescSiteID.Validators[0].(func(int64) error)
+	// usagekeyhourDescHour is the schema descriptor for hour field.
+	usagekeyhourDescHour := usagekeyhourFields[1].Descriptor()
+	// usagekeyhour.HourValidator is a validator for the "hour" field. It is called by the builders before save.
+	usagekeyhour.HourValidator = usagekeyhourDescHour.Validators[0].(func(int64) error)
+	// usagekeyhourDescKeyID is the schema descriptor for key_id field.
+	usagekeyhourDescKeyID := usagekeyhourFields[2].Descriptor()
+	// usagekeyhour.DefaultKeyID holds the default value on creation for the key_id field.
+	usagekeyhour.DefaultKeyID = usagekeyhourDescKeyID.Default.(int64)
+	// usagekeyhour.KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
+	usagekeyhour.KeyIDValidator = usagekeyhourDescKeyID.Validators[0].(func(int64) error)
+	// usagekeyhourDescModel is the schema descriptor for model field.
+	usagekeyhourDescModel := usagekeyhourFields[3].Descriptor()
+	// usagekeyhour.DefaultModel holds the default value on creation for the model field.
+	usagekeyhour.DefaultModel = usagekeyhourDescModel.Default.(string)
+	// usagekeyhourDescRequests is the schema descriptor for requests field.
+	usagekeyhourDescRequests := usagekeyhourFields[4].Descriptor()
+	// usagekeyhour.DefaultRequests holds the default value on creation for the requests field.
+	usagekeyhour.DefaultRequests = usagekeyhourDescRequests.Default.(int64)
+	// usagekeyhour.RequestsValidator is a validator for the "requests" field. It is called by the builders before save.
+	usagekeyhour.RequestsValidator = usagekeyhourDescRequests.Validators[0].(func(int64) error)
+	// usagekeyhourDescInputTokens is the schema descriptor for input_tokens field.
+	usagekeyhourDescInputTokens := usagekeyhourFields[5].Descriptor()
+	// usagekeyhour.DefaultInputTokens holds the default value on creation for the input_tokens field.
+	usagekeyhour.DefaultInputTokens = usagekeyhourDescInputTokens.Default.(int64)
+	// usagekeyhour.InputTokensValidator is a validator for the "input_tokens" field. It is called by the builders before save.
+	usagekeyhour.InputTokensValidator = usagekeyhourDescInputTokens.Validators[0].(func(int64) error)
+	// usagekeyhourDescOutputTokens is the schema descriptor for output_tokens field.
+	usagekeyhourDescOutputTokens := usagekeyhourFields[6].Descriptor()
+	// usagekeyhour.DefaultOutputTokens holds the default value on creation for the output_tokens field.
+	usagekeyhour.DefaultOutputTokens = usagekeyhourDescOutputTokens.Default.(int64)
+	// usagekeyhour.OutputTokensValidator is a validator for the "output_tokens" field. It is called by the builders before save.
+	usagekeyhour.OutputTokensValidator = usagekeyhourDescOutputTokens.Validators[0].(func(int64) error)
+	// usagekeyhourDescCacheReadTokens is the schema descriptor for cache_read_tokens field.
+	usagekeyhourDescCacheReadTokens := usagekeyhourFields[7].Descriptor()
+	// usagekeyhour.DefaultCacheReadTokens holds the default value on creation for the cache_read_tokens field.
+	usagekeyhour.DefaultCacheReadTokens = usagekeyhourDescCacheReadTokens.Default.(int64)
+	// usagekeyhour.CacheReadTokensValidator is a validator for the "cache_read_tokens" field. It is called by the builders before save.
+	usagekeyhour.CacheReadTokensValidator = usagekeyhourDescCacheReadTokens.Validators[0].(func(int64) error)
+	// usagekeyhourDescCacheWriteTokens is the schema descriptor for cache_write_tokens field.
+	usagekeyhourDescCacheWriteTokens := usagekeyhourFields[8].Descriptor()
+	// usagekeyhour.DefaultCacheWriteTokens holds the default value on creation for the cache_write_tokens field.
+	usagekeyhour.DefaultCacheWriteTokens = usagekeyhourDescCacheWriteTokens.Default.(int64)
+	// usagekeyhour.CacheWriteTokensValidator is a validator for the "cache_write_tokens" field. It is called by the builders before save.
+	usagekeyhour.CacheWriteTokensValidator = usagekeyhourDescCacheWriteTokens.Validators[0].(func(int64) error)
+	// usagekeyhourDescStdMicros is the schema descriptor for std_micros field.
+	usagekeyhourDescStdMicros := usagekeyhourFields[9].Descriptor()
+	// usagekeyhour.DefaultStdMicros holds the default value on creation for the std_micros field.
+	usagekeyhour.DefaultStdMicros = usagekeyhourDescStdMicros.Default.(int64)
+	// usagekeyhourDescActualMicros is the schema descriptor for actual_micros field.
+	usagekeyhourDescActualMicros := usagekeyhourFields[10].Descriptor()
+	// usagekeyhour.DefaultActualMicros holds the default value on creation for the actual_micros field.
+	usagekeyhour.DefaultActualMicros = usagekeyhourDescActualMicros.Default.(int64)
+	// usagekeyhourDescAccountCostMicros is the schema descriptor for account_cost_micros field.
+	usagekeyhourDescAccountCostMicros := usagekeyhourFields[11].Descriptor()
+	// usagekeyhour.DefaultAccountCostMicros holds the default value on creation for the account_cost_micros field.
+	usagekeyhour.DefaultAccountCostMicros = usagekeyhourDescAccountCostMicros.Default.(int64)
+	// usagekeyhourDescSealed is the schema descriptor for sealed field.
+	usagekeyhourDescSealed := usagekeyhourFields[12].Descriptor()
+	// usagekeyhour.DefaultSealed holds the default value on creation for the sealed field.
+	usagekeyhour.DefaultSealed = usagekeyhourDescSealed.Default.(bool)
+	// usagekeyhourDescUpdatedAt is the schema descriptor for updated_at field.
+	usagekeyhourDescUpdatedAt := usagekeyhourFields[13].Descriptor()
+	// usagekeyhour.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	usagekeyhour.UpdatedAtValidator = usagekeyhourDescUpdatedAt.Validators[0].(func(int64) error)
 	usageobservationFields := schema.UsageObservation{}.Fields()
 	_ = usageobservationFields
 	// usageobservationDescUpstreamID is the schema descriptor for upstream_id field.

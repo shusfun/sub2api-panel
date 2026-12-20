@@ -357,11 +357,11 @@ func RegisterUsersBilling(r *Registry) {
 
 	// Users & groups
 	r.MustRegister("users.list", mapPage(mapAdminUserItem))
-	r.MustRegister("users.get", mapData(mapAdminUserItem))
-	r.MustRegister("users.create", mapData(mapAdminUserItem))
-	r.MustRegister("users.update", mapData(mapAdminUserItem))
+	r.MustRegister("users.get", ubMapData(mapAdminUserItem))
+	r.MustRegister("users.create", ubMapData(mapAdminUserItem))
+	r.MustRegister("users.update", ubMapData(mapAdminUserItem))
 	r.MustRegister("users.delete", mapAck)
-	r.MustRegister("users.balance.adjust", mapData(mapAdminUserItem))
+	r.MustRegister("users.balance.adjust", ubMapData(mapAdminUserItem))
 	r.MustRegister("users.balance.history", mapPageIdentity[BalanceHistoryItemView]())
 	r.MustRegister("users.replace_group", mapDataIdentity[MigratedKeysView]())
 	r.MustRegister("users.batch_limits", mapDataIdentity[AffectedView]())
@@ -419,7 +419,7 @@ func RegisterUsersBilling(r *Registry) {
 	r.MustRegister("redeem.list", mapPage(mapRedeemItemMasked))
 	r.MustRegister("redeem.generate", mapRedeemGenerate)
 	r.MustRegister("redeem.create_and_redeem", mapAck)
-	r.MustRegister("redeem.expire", mapData(mapRedeemItemMasked))
+	r.MustRegister("redeem.expire", ubMapData(mapRedeemItemMasked))
 	r.MustRegister("redeem.delete", mapAck)
 	r.MustRegister("redeem.batch_delete", mapDataIdentity[DeletedCountView]())
 	r.MustRegister("redeem.batch_update", mapDataIdentity[UpdatedCountView]())
@@ -442,7 +442,7 @@ func mapAck(raw json.RawMessage) (any, error) {
 	return AckView{}, nil
 }
 
-func mapData[In, Out any](convert func(In) (Out, error)) MapperFunc {
+func ubMapData[In, Out any](convert func(In) (Out, error)) MapperFunc {
 	return func(raw json.RawMessage) (any, error) {
 		src, err := DecodeOfficialData[In](raw)
 		if err != nil {

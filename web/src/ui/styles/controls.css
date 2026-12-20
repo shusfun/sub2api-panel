@@ -8,6 +8,7 @@
   [data-slot="table-row"]:is([data-state="selected"], [data-state="active"]) { --table-row-surface: var(--weir-table-selected); }
   [data-slot="table-row"]:focus-visible { outline-offset: -3px; }
   [data-slot="table-head"], [data-slot="table-cell"] {
+    padding-inline: var(--weir-table-cell-padding);
     border-block-end: 1px solid var(--weir-line-soft);
     background: var(--table-row-surface);
   }
@@ -32,7 +33,7 @@
   [data-slot="table"]:not(:has([data-grow])) [data-pinned="identity"] {
     inline-size: 99%;
   }
-  [data-slot="table"]:has([data-grow]) [data-pinned="identity"] {
+  [data-slot="table"]:has([data-grow]:not([data-pinned="identity"])) [data-pinned="identity"] {
     inline-size: var(--weir-table-identity);
     max-inline-size: var(--weir-table-identity);
   }
@@ -83,8 +84,43 @@
     }
   }
   /* 除主标识列与显式 data-grow 列外，所有数据列及操作列均收紧到内容宽，消除宽屏前挤后孤的大块空白。 */
-  [data-slot="table"] :is([data-slot="table-head"], [data-slot="table-cell"]):not([data-pinned="identity"]):not(.swift-select-col):not([data-grow]) {
+  [data-slot="table"] :is([data-slot="table-head"], [data-slot="table-cell"]):not([data-pinned="identity"]):not(.swift-select-col):not([data-grow]):not([data-width="primary"]) {
     inline-size: 1%;
+  }
+  /* 列宽度策略：非主列一律单行不折行并保持语义最小宽，宽度不足时触发横向滚动而非压扁列。 */
+  [data-slot="table"] :is([data-slot="table-head"], [data-slot="table-cell"])[data-width]:not([data-width="primary"]) {
+    white-space: nowrap;
+    text-wrap-mode: nowrap;
+    overflow-wrap: normal;
+  }
+  [data-slot="table"] [data-width]:not([data-width="primary"]) :is(.muted, .feedback, .fleet-status-cell, .code-mono) {
+    white-space: nowrap;
+    text-wrap-mode: nowrap;
+    overflow-wrap: normal;
+  }
+  [data-slot="table"] [data-width="short"] {
+    min-inline-size: var(--weir-table-col-short-min);
+  }
+  [data-slot="table"] [data-width="status"] {
+    min-inline-size: var(--weir-table-col-status-min);
+  }
+  [data-slot="table"] [data-width="number"] {
+    min-inline-size: var(--weir-table-col-number-min);
+    font-variant-numeric: tabular-nums slashed-zero;
+  }
+  [data-slot="table"] [data-width="time"] {
+    min-inline-size: var(--weir-table-col-time-min);
+  }
+  [data-slot="table"] [data-width="meter"] {
+    min-inline-size: var(--weir-table-col-meter-min);
+  }
+  [data-slot="table"] [data-width="action"] {
+    min-inline-size: var(--weir-table-col-action-min);
+  }
+  [data-slot="table"] [data-width="text"] {
+    max-inline-size: var(--weir-table-identity);
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   [data-slot="table"] [data-pinned="actions"] {
     position: sticky;

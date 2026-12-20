@@ -56,6 +56,64 @@ function report(file, line, message) {
 
 const rawHtmlControls = new Set(["button", "details", "fieldset", "dialog", "table", "select", "textarea"]);
 const MAX_FEATURE_LINES = 600;
+const VALID_COLUMN_WIDTHS = new Set(["primary", "text", "short", "status", "number", "time", "meter", "action"]);
+
+function typeReferencesColumn(typeNode) {
+  if (!typeNode) return false;
+  if (ts.isTypeReferenceNode(typeNode) && typeNode.typeName.getText() === "Column") return true;
+  let found = false;
+  ts.forEachChild(typeNode, child => {
+    if (!found && typeReferencesColumn(child)) found = true;
+  });
+  return found;
+}
+
+function unwrapExpr(node) {
+  let current = node;
+  while (
+    current &&
+    (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isParenthesizedExpression(current))
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function checkColumnArray(expr, ast, file) {
+  const unwrapped = unwrapExpr(expr);
+  if (!unwrapped) return;
+  if (ts.isArrayLiteralExpression(unwrapped)) {
+    for (const el of unwrapped.elements) {
+      if (ts.isSpreadElement(el)) {
+        const inner = unwrapExpr(el.expression);
+        if (inner && ts.isConditionalExpression(inner)) {
+          checkColumnArray(inner.whenTrue, ast, file);
+          checkColumnArray(inner.whenFalse, ast, file);
+        } else {
+          checkColumnArray(el.expression, ast, file);
+        }
+        continue;
+      }
+      const obj = unwrapExpr(el);
+      if (!obj || !ts.isObjectLiteralExpression(obj)) continue;
+      const hasId = obj.properties.some(prop => ts.isPropertyAssignment(prop) && prop.name.getText(ast) === "id");
+      const hasRender = obj.properties.some(prop => ts.isPropertyAssignment(prop) && prop.name.getText(ast) === "render");
+      if (!hasId || !hasRender) continue;
+      const idProp = obj.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText(ast) === "id");
+      const colId = idProp && ts.isStringLiteralLike(idProp.initializer) ? idProp.initializer.text : "(unknown)";
+      const widthProp = obj.properties.find(prop => ts.isPropertyAssignment(prop) && prop.name.getText(ast) === "width");
+      const line = ast.getLineAndCharacterOfPosition(obj.getStart(ast)).line + 1;
+      if (!widthProp) {
+        report(file, line, `fleet 表格列 "${colId}" 缺少 width 宽度策略（可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}）`);
+        continue;
+      }
+      const widthVal = unwrapExpr(widthProp.initializer);
+      if (!widthVal || !ts.isStringLiteralLike(widthVal) || !VALID_COLUMN_WIDTHS.has(widthVal.text)) {
+        report(file, line, `fleet 表格列 "${colId}" 的 width 值非法，可选：${[...VALID_COLUMN_WIDTHS].join(" | ")}`);
+      }
+    }
+  }
+}
 
 for (const {file, text} of sources) {
   for (const match of text.matchAll(/var\(\s*(--(?:weir|panel)-[\w-]+)/g)) {
@@ -151,6 +209,27 @@ for (const {file, text} of sources) {
   }
 
   function visit(node) {
+    if (file.startsWith("src/features/fleet/")) {
+      if (ts.isVariableDeclaration(node) && node.initializer && typeReferencesColumn(node.type)) {
+        checkColumnArray(node.initializer, ast, file);
+      } else if (
+        ts.isCallExpression(node) &&
+        node.expression.getText(ast) === "useMemo" &&
+        node.typeArguments?.some(typeReferencesColumn) &&
+        node.arguments.length > 0
+      ) {
+        const fn = unwrapExpr(node.arguments[0]);
+        if (fn && ts.isArrowFunction(fn)) {
+          if (ts.isBlock(fn.body)) {
+            for (const stmt of fn.body.statements) {
+              if (ts.isReturnStatement(stmt) && stmt.expression) checkColumnArray(stmt.expression, ast, file);
+            }
+          } else {
+            checkColumnArray(fn.body, ast, file);
+          }
+        }
+      }
+    }
     if (ts.isIdentifier(node)) {
       if (node.text === "AuthParallaxShell") {
         fail(node, "禁止引入 AuthParallaxShell（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）");
@@ -253,6 +332,11 @@ for (const contract of config.layoutContracts ?? []) {
   const declarations = new Map();
   let line = 1;
   source?.ast.walkRules(rule => {
+    let parent = rule.parent;
+    while (parent) {
+      if (parent.type === "atrule" && (parent.name === "media" || parent.name === "container")) return;
+      parent = parent.parent;
+    }
     if (!rule.selectors.includes(contract.selector)) return;
     line = rule.source.start.line;
     rule.walkDecls(declaration => declarations.set(declaration.prop, declaration.value));

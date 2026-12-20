@@ -52,6 +52,31 @@
       "declarations": {
         "flex-wrap": "wrap"
       }
+    },
+    {
+      "file": "src/ui/styles/observability.css",
+      "selector": ".obs-filter-bar-inline",
+      "declarations": {
+        "display": "flex",
+        "flex-wrap": "nowrap"
+      }
+    },
+    {
+      "file": "src/ui/styles/observability.css",
+      "selector": ".obs-filter-controls",
+      "declarations": {
+        "display": "flex",
+        "flex-wrap": "wrap",
+        "min-width": "0"
+      }
+    },
+    {
+      "file": "src/ui/styles/observability.css",
+      "selector": ".obs-filter-trailing",
+      "declarations": {
+        "flex-shrink": "0",
+        "margin-inline-start": "auto"
+      }
     }
   ],
   "components": [

@@ -55,6 +55,7 @@ export function SuppliersView({
     {
       id: "name",
       title: "供应商",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="min-w-0">
@@ -69,28 +70,33 @@ export function SuppliersView({
     {
       id: "site_count",
       title: "挂在",
+      width: "short",
       render: row => row.site_count > 0 ? <span className="weir-digits">{row.site_count} 个站点</span> : <span className="muted">已下线</span>,
     },
     {
       id: "balance",
       title: "余额合计",
+      width: "number",
       align: "number",
       render: renderBalanceCell,
     },
     {
       id: "runway",
       title: "可撑",
+      width: "meter",
       render: renderRunwayCell,
     },
     {
       id: "cost_7d",
       title: "7 天成本",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatMicros(row.cost_7d_micros, 0)}</span>,
     },
     {
       id: "cost_share",
       title: "成本占比",
+      width: "meter",
       render: row => (
         <MeterBar
           value={row.cost_share_pct}
@@ -103,6 +109,7 @@ export function SuppliersView({
     {
       id: "rate",
       title: "倍率",
+      width: "short",
       render: row => row.mismatch
         ? <Badge variant="soft" tone="warn">{row.rate_label || "倍率偏差"}</Badge>
         : <span className="muted">{row.rate_label || "未知"}</span>,
@@ -110,6 +117,7 @@ export function SuppliersView({
     {
       id: "patrol",
       title: "不降智率",
+      width: "number",
       align: "number",
       render: row => row.patrol_ok_pct === null
         ? <span className="muted">未知</span>
@@ -118,6 +126,7 @@ export function SuppliersView({
     ...(canSyncRate ? [{
       id: "actions",
       title: "操作",
+      width: "action" as const,
       align: "end" as const,
       render: (row: FleetSupplier) => row.mismatch ? (
         <RowActions>

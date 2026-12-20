@@ -105,6 +105,7 @@ export {
   type CardSlot,
   type Column,
   type ColumnCardConfig,
+  type ColumnWidth,
   type TableSelection,
   type TableSort,
 } from "./data/data-table";

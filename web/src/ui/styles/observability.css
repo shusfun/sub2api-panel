@@ -456,9 +456,25 @@
   }
   .obs-filter-bar-inline {
     display: flex;
+    align-items: flex-start;
+    flex-wrap: nowrap;
+    gap: var(--weir-space-2);
+  }
+  .obs-filter-controls {
+    display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: var(--weir-space-2);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .obs-filter-trailing {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: var(--weir-space-2);
+    margin-inline-start: auto;
+    min-height: var(--weir-control-height);
   }
   /* 筛选栏里的选择器槽位：统一宽度，页面不写尺寸 */
   .obs-filter-slot,
@@ -466,15 +482,19 @@
     width: min(var(--weir-filter-slot-width), 100%);
     min-width: 0;
   }
-  .obs-filter-bar-inline > :is(.obs-filter-slot, .obs-combobox, .obs-select-wrap) {
+  .obs-filter-controls > :is(.obs-filter-slot, .obs-combobox, .obs-select-wrap) {
     flex: 0 1 var(--weir-filter-slot-width);
     width: auto;
     min-width: min(var(--weir-filter-column), 100%);
   }
-  .obs-filter-bar-inline > .obs-search-input {
-    flex: 0 1 var(--weir-toolbar-search-width);
+  .obs-filter-controls > .obs-search-input {
+    --obs-search-reserve: calc(var(--obs-search-placeholder-width, 0em) + var(--weir-gap-29) + var(--weir-gap-29) + var(--weir-space-2));
+    flex: 0 1 max(var(--weir-toolbar-search-width), var(--obs-search-reserve));
+    width: auto;
+    min-width: min(100%, max(var(--weir-filter-column), var(--obs-search-reserve)));
   }
-  .obs-filter-bar-inline > :is(.weir-segmented, .weir-view-toggle) {
+  .obs-filter-controls > :is(.weir-segmented, .weir-view-toggle),
+  .obs-filter-trailing > :is(.weir-segmented, .weir-view-toggle) {
     flex-shrink: 0;
   }
   .obs-filter-bar-sticky {
@@ -516,6 +536,9 @@
   .obs-search-control {
     padding-inline-start: var(--weir-gap-29);
     padding-inline-end: var(--weir-gap-29);
+  }
+  .obs-search-input[data-empty] .obs-search-control {
+    padding-inline-end: var(--weir-space-3);
   }
   .obs-search-control::-webkit-search-cancel-button {
     display: none;
@@ -703,6 +726,9 @@
 
   /* ---- 响应式断点 ---- */
   @media (max-width: 767.98px) {
+    .obs-filter-bar-inline {
+      flex-wrap: wrap;
+    }
     .obs-filter-bar-sticky {
       position: static;
     }

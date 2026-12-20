@@ -77,6 +77,7 @@ export function SitesStep({
     {
       id: "site",
       title: "站点",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="fleet-cell-stack">
@@ -88,6 +89,7 @@ export function SitesStep({
     {
       id: "health",
       title: "状态",
+      width: "status",
       render: row => {
         const meta = siteHealthMeta(row.health);
         return (
@@ -101,11 +103,13 @@ export function SitesStep({
     {
       id: "version",
       title: "版本",
+      width: "short",
       render: row => <span className="code-mono">{row.version || "未知"}</span>,
     },
     {
       id: "drift",
       title: "配置偏差",
+      width: "status",
       render: row => (
         row.drift_count > 0
           ? <Badge variant="soft" tone="warn">{row.drift_count} 项偏差</Badge>
@@ -247,12 +251,14 @@ export function ExecuteStep({
     {
       id: "site",
       title: "站点",
+      width: "primary",
       grow: true,
       render: row => <span className="fleet-cell-name">{row.site_name}</span>,
     },
     {
       id: "status",
       title: "结果",
+      width: "status",
       render: row => {
         const meta = JOB_ITEM_STATUS_META[row.status] ?? {label: row.status, tone: "neutral" as const};
         return (
@@ -266,12 +272,14 @@ export function ExecuteStep({
     {
       id: "duration",
       title: "耗时",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits muted">{formatDurationMs(row.duration_ms)}</span>,
     },
     {
       id: "action",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         row.status === "failed" && canRetrySite(row.site_key) ? (

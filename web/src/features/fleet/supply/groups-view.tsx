@@ -26,28 +26,33 @@ export function GroupsView({
     {
       id: "name",
       title: "分组",
+      width: "primary",
       grow: true,
       render: row => <span className="font-semibold truncate">{row.name}</span>,
     },
     ...(singleSite ? [] : [{
       id: "site",
       title: "站点",
+      width: "text" as const,
       render: (row: FleetGroup) => <span className="truncate">{row.site_name}</span>,
     }]),
     {
       id: "platform",
       title: "平台",
+      width: "short",
       render: row => <span className="muted">{row.platform || "未知"}</span>,
     },
     {
       id: "rate",
       title: "售价倍率",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatRateMicros(row.rate_micros)}</span>,
     },
     {
       id: "account_count",
       title: "上游账号",
+      width: "short",
       render: row => row.account_count > 0
         ? <span className="weir-digits">{row.account_count} 个</span>
         : <Badge variant="soft" tone="bad">0 个 · 请求会失败</Badge>,
@@ -55,17 +60,20 @@ export function GroupsView({
     {
       id: "health",
       title: "健康",
+      width: "status",
       render: row => <Status value={healthToStatusValue(row.health)} label={healthLabel(row.health)} />,
     },
     {
       id: "today_revenue",
       title: "今日收入",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatMicros(row.today_revenue_micros)}</span>,
     },
     {
       id: "concurrency",
       title: "并发",
+      width: "number",
       align: "number",
       render: row => {
         if (row.concurrency === null || row.concurrency_cap === null) return <span className="muted">未知</span>;
@@ -75,6 +83,7 @@ export function GroupsView({
     {
       id: "template",
       title: "模板",
+      width: "status",
       render: row => row.template_drift
         ? <Badge variant="soft" tone="warn">与模板不一致</Badge>
         : <span className="muted">一致</span>,

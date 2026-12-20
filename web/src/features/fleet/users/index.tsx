@@ -127,6 +127,7 @@ export function UsersPage({
     {
       id: "email",
       title: "用户",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="min-w-0">
@@ -137,6 +138,7 @@ export function UsersPage({
     {
       id: "site",
       title: "站点",
+      width: "text",
       render: row => row.site_count > 1
         ? <Badge variant="secondary">{row.site_count} 个站点</Badge>
         : (row.site_name || <span className="muted">未知</span>),
@@ -144,23 +146,27 @@ export function UsersPage({
     {
       id: "purpose",
       title: "用途",
+      width: "status",
       render: row => purposeBadge(row.purpose),
     },
     {
       id: "balance",
       title: "余额",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatMicros(row.balance_micros)}</span>,
     },
     {
       id: "spend_7d",
       title: "7 天消费",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatMicros(row.spend_7d_micros)}</span>,
     },
     {
       id: "profit_7d",
       title: "7 天毛利",
+      width: "number",
       align: "number",
       render: row => row.purpose === "self"
         ? <span className="muted">不计</span>
@@ -171,17 +177,20 @@ export function UsersPage({
     {
       id: "last_used",
       title: "最近调用",
+      width: "time",
       render: row => <span className="muted">{row.last_used_at ? date(row.last_used_at) : "未知"}</span>,
     },
     {
       id: "key_count",
       title: "Key",
+      width: "short",
       align: "center",
       render: row => <span className="weir-digits">{row.key_count}</span>,
     },
     {
       id: "status",
       title: "状态",
+      width: "status",
       render: row => {
         const st = userStatusView(row.status);
         return <Status value={st.value} label={st.label} />;
@@ -190,6 +199,7 @@ export function UsersPage({
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>
@@ -223,7 +233,7 @@ export function UsersPage({
       />
 
       <WorkspaceStage>
-        <FilterBar>
+        <FilterBar trailing={<ViewToggle value={layout} onChange={setLayout} label="用户列表视图" />}>
           <SearchInput
             value={query}
             onChange={next => {
@@ -276,7 +286,6 @@ export function UsersPage({
               <option value="last_used">排序：最近调用</option>
             </Select>
           </FilterSlot>
-          <div className="flex-1" />
           <InlineStack density="compact">
             <Switch
               checked={merge}
@@ -288,7 +297,6 @@ export function UsersPage({
             />
             <span className="muted text-xs whitespace-nowrap">同邮箱合并为一人</span>
           </InlineStack>
-          <ViewToggle value={layout} onChange={setLayout} label="用户列表视图" />
         </FilterBar>
 
         <Resource

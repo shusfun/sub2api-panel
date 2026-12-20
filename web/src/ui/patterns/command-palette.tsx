@@ -67,7 +67,7 @@ export function CommandPalette({
     };
     const base: PaletteItem[] = admin
       ? [
-          {id: "nav-ops", section: "工作台", label: "实时监控", meta: "QPS · 并发 · 错误追踪 · 告警规则", icon: Gauge, run: () => go("/admin/ops")},
+          {id: "nav-overview", section: "工作台", label: "多站总览", meta: "收入 · 成本 · 毛利 · 待办告警", icon: Gauge, run: () => go("/")},
           {id: "nav-patrol", section: "工作台", label: "渠道健康", meta: "巡检看板 · 官方监控 · 规则编排", icon: ShieldCheck, run: () => go("/channels/status")},
           {id: "nav-usage", section: "工作台", label: "用量分析", meta: "全站与多维 Token / 费用趋势", icon: Activity, run: () => go("/usage")},
           {id: "nav-accounts", section: "工作台", label: "上游账号", meta: "水位 · 调度 · 多引擎测活 · 账本 · 对账 · 余额", icon: Server, run: () => go("/admin/accounts")},

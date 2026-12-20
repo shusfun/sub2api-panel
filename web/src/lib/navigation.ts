@@ -50,6 +50,6 @@ export function entityHref(kind: EntityKind, id: string | number, extra?: Record
     case "model":
       return withQuery("/usage", {model: id, ...extra});
     case "request":
-      return withQuery("/admin/ops", {tab: "requests", request_id: id, ...extra});
+      return withQuery("/usage", {request_id: id, ...extra});
   }
 }

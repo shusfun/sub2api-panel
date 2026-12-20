@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {adminRiskConfigSchema, adminRiskLogSchema, empty} from "@/schemas";
 import {date} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -15,14 +15,8 @@ import {RiskStatusPanel} from "./risk-status";
 import {RemoteTable} from "@/ui";
 
 const base = "/admin/risk-control";
-const config = z.object({enabled: z.boolean(), engine: z.string(), mode: z.string(), model: z.string(), sample_rate: z.number(),
-  all_groups: z.boolean(), group_ids: z.array(z.number()), auto_ban_enabled: z.boolean(), ban_threshold: z.number(), api_key_configured: z.boolean(),
-  base_url: z.string(), timeout_ms: z.number(), record_non_hits: z.boolean(), block_status: z.number(), block_message: z.string(),
-  hit_retention_days: z.number(), non_hit_retention_days: z.number(),
-  openai: z.object({base_url: z.string(), model: z.string(), api_key_configured: z.boolean(), timeout_ms: z.number()})});
-const log = z.object({id: z.number(), created_at: z.string(), user_id: z.number().nullable(), user_email: z.string(), request_id: z.string(),
-  model: z.string(), group_name: z.string(), action: z.string(), flagged: z.boolean(), highest_category: z.string(),
-  highest_score: z.number(), auto_banned: z.boolean(), user_status: z.string()});
+const config = adminRiskConfigSchema;
+const log = adminRiskLogSchema;
 
 export function RiskControl() {
   const [view, setView] = useState<"moderation" | "prompt">(() => new URLSearchParams(location.search).get("tab") === "prompt" ? "prompt" : "moderation");

@@ -1,13 +1,16 @@
 import {useEffect, useRef, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {
+  adminPanelUpdateCheckSchema, adminPanelUpdateJobSchema, adminPanelUpdatePhases,
+  adminPanelUpdateReleaseSchema, adminPanelUpdateStatusSchema,
+} from "@/schemas";
 import {navigatePath} from "@/lib/navigation";
 import {useAction, useResource} from "@/lib/requests";
 import {Badge, Button, Feedback, InlineStack, InsetGroup, InsetRow, Overlay, RefreshButton, StepUpDialog, toast} from "@/ui";
 
 const endpoint = "/admin/settings-tools/panel-update";
-const phaseNames = ["queued", "download", "maintenance", "backup", "migrate", "switching", "starting", "recovering", "succeeded", "failed", "rolled_back", "intervention"] as const;
-const phases: Record<(typeof phaseNames)[number], string> = {
+const phases: Record<(typeof adminPanelUpdatePhases)[number], string> = {
   queued: "等待执行",
   download: "正在下载和校验",
   maintenance: "正在进入维护",
@@ -22,23 +25,10 @@ const phases: Record<(typeof phaseNames)[number], string> = {
   intervention: "等待运维处理",
 };
 
-const jobSchema = z.object({
-  id: z.string(),
-  from: z.string(),
-  to: z.string(),
-  phase: z.enum(phaseNames),
-  failure: z.enum([...phaseNames, "interrupted"]).optional(),
-  updated_at: z.string(),
-});
-const statusSchema = z.object({configured: z.boolean(), job: jobSchema.optional()});
-const releaseSchema = z.object({
-  version: z.string(),
-  url: z.string().url().startsWith("https://github.com/shusfun/sub2api-panel/releases/tag/"),
-  notes: z.string(),
-  availability: z.enum(["ready", "unverified", "unsupported_source", "manual"]),
-  migration: z.boolean(),
-});
-const checkSchema = z.object({release: releaseSchema.optional()});
+const jobSchema = adminPanelUpdateJobSchema;
+const statusSchema = adminPanelUpdateStatusSchema;
+const releaseSchema = adminPanelUpdateReleaseSchema;
+const checkSchema = adminPanelUpdateCheckSchema;
 const panelVersionSchema = z.object({
   panel_version: z.string(),
   panel_commit: z.string(),

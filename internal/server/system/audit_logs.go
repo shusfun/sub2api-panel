@@ -15,7 +15,6 @@ import (
 type AuditEntry struct {
 	ID            int64     `json:"id"`
 	CreatedAt     time.Time `json:"created_at"`
-	OperatorID    int64     `json:"operator_id"`
 	OperatorEmail string    `json:"actor_email"`
 	RoleCode      string    `json:"actor_role"`
 	Action        string    `json:"action"`
@@ -37,7 +36,6 @@ func auditEntryFromView(v platform.AuditEventView) AuditEntry {
 	return AuditEntry{
 		ID:            v.ID,
 		CreatedAt:     ts,
-		OperatorID:    v.OperatorID,
 		OperatorEmail: v.OperatorEmail,
 		RoleCode:      v.RoleCode,
 		Action:        v.Action,
@@ -151,7 +149,6 @@ func (h *handler) auditLogDetail(w http.ResponseWriter, r *http.Request, a core.
 	platform.WriteJSON(w, http.StatusOK, AuditEntry{
 		ID:            int64(row.ID),
 		CreatedAt:     time.Unix(row.CreatedAt, 0).UTC(),
-		OperatorID:    row.OperatorID,
 		OperatorEmail: row.OperatorEmail,
 		RoleCode:      row.RoleCode,
 		Action:        row.Action,

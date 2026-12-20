@@ -2,7 +2,7 @@ import {useCallback, useId, useState} from "react";
 import {Eye, Pencil, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {adminAnnouncementSummarySchema, empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
@@ -13,10 +13,7 @@ import {
 import {RemoteTable} from "@/ui";
 
 const statuses = {draft: "草稿", active: "已发布", archived: "已归档"};
-const announcement = z.object({
-  id: z.number(), title: z.string(), status: z.enum(["draft", "active", "archived"]), notify_mode: z.enum(["silent", "popup"]),
-  starts_at: z.string().nullish(), ends_at: z.string().nullish(),
-});
+const announcement = adminAnnouncementSummarySchema;
 const balanceOperator = z.enum(["gt", "gte", "lt", "lte", "eq"]);
 const condition = z.discriminatedUnion("type", [
   z.object({type: z.literal("subscription"), operator: z.literal("in"), group_ids: z.array(z.number())}),

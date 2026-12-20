@@ -2,7 +2,9 @@ import {useEffect, useId, useState} from "react";
 import {Download, RotateCcw, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {
+  adminBackupRowSchema, adminBackupScheduleSchema, adminBackupStorageSchema, empty,
+} from "@/schemas";
 import {date, formatBytes} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -15,19 +17,9 @@ import {
 import {ImageStorageSection} from "./image-storage";
 
 const base = "/admin/backups";
-const rowSchema = z.object({
-  id: z.string(), status: z.string(), file_name: z.string(), size_bytes: z.number(), started_at: z.string(),
-  expires_at: z.string(), progress: z.string(), restore_status: z.string(),
-});
-const storageSchema = z.object({
-  endpoint: z.string(), region: z.string(), bucket: z.string(), access_key_id: z.string(), prefix: z.string(), force_path_style: z.boolean(),
-});
-const archiveSchema = z.object({
-  enabled: z.boolean(), days: z.array(z.number()).nullable(), include_month_end: z.boolean(), retain_count: z.number(),
-});
-const scheduleSchema = z.object({
-  enabled: z.boolean(), cron_expr: z.string(), retain_days: z.number(), retain_count: z.number(), monthly_archive: archiveSchema.optional(),
-});
+const rowSchema = adminBackupRowSchema;
+const storageSchema = adminBackupStorageSchema;
+const scheduleSchema = adminBackupScheduleSchema;
 const downloadSchema = z.object({
   url: z.string().optional(), parts: z.array(z.object({index: z.number(), size_bytes: z.number(), url: z.string()})).optional(),
 });

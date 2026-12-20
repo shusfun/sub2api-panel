@@ -3,17 +3,15 @@ import {
   Bell, ChevronLeft, CreditCard, FileText, Globe, HardDrive, Key, KeyRound, Laptop, Lock, Mail,
   Scale, Settings, Share2, ShieldCheck, Sliders, Sparkles, UserCheck, UserPlus, UserRound,
 } from "lucide-react";
-import {z} from "zod";
 import {api} from "@/lib/http";
+import {adminSettingSectionsSchema} from "@/schemas";
 import {useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
-import {Badge, Button, ConfirmDialog, InlineStack, SearchInput, Segmented, StatusDot} from "@/ui";
+import {Badge, Button, ConfirmDialog, EmptyState, InlineStack, SearchInput, Segmented, StatusDot, type SiteScope} from "@/ui";
 import {PersonalSection, personalSections} from "./personal";
 import {SettingSection} from "./section";
 import {SectionTools} from "./tools";
 import {LedgerSettingsSection, ledgerSettingsSection} from "./ledger";
-
-const sectionsSchema = z.object({items: z.array(z.object({id: z.string(), title: z.string(), hint: z.string().optional(), step_up: z.boolean()}))});
 
 function sectionIcon(id: string) {
   const key = id.toLowerCase();
@@ -38,11 +36,27 @@ function sectionIcon(id: string) {
 }
 
 // 设置：左侧分区、右侧内容。
-// scope=personal（/settings）只渲染个人分区；scope=site（/admin/settings）渲染后端下发的站点分区，再加上面板自有的“上游账本”。
-export function SettingsWorkspace({scope, admin = false, stepUpEnabled, section, onSection}: {scope: "personal" | "site"; admin?: boolean; stepUpEnabled: boolean; section: string; onSection: (id: string) => void}) {
+// scope=personal（/settings）只渲染个人分区；scope=site（/admin/settings）在选定单站后渲染后端下发的站点分区，再加上面板自有的“上游账本”。
+export function SettingsWorkspace({
+  scope,
+  siteScope = {kind: "all"},
+  admin = false,
+  stepUpEnabled,
+  section,
+  onSection,
+}: {
+  scope: "personal" | "site";
+  siteScope?: SiteScope;
+  admin?: boolean;
+  stepUpEnabled: boolean;
+  section: string;
+  onSection: (id: string) => void;
+}) {
   const site = scope === "site";
-  const catalog = useResource(() => api("/admin/settings", sectionsSchema), "setting-sections", site);
-  const siteSections = site ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
+  const selectedSiteKey = site && siteScope.kind === "site" ? siteScope.id : "";
+  const needsSiteSelection = site && !selectedSiteKey;
+  const catalog = useResource(() => api("/admin/settings", adminSettingSectionsSchema), "setting-sections", site && !needsSiteSelection);
+  const siteSections = site && !needsSiteSelection ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
   const sections = site ? siteSections : personalSections;
   const active = sections.find(item => item.id === section) ?? sections[0];
   const [navSearch, setNavSearch] = useState("");
@@ -109,7 +123,7 @@ export function SettingsWorkspace({scope, admin = false, stepUpEnabled, section,
               </div>
             );
           })}
-          {site && !catalog?.value && (
+          {site && !needsSiteSelection && !catalog?.value && (
             <div className="muted text-fine">{catalog?.error ? "读不到站点设置" : "正在加载设置分区…"}</div>
           )}
           {filteredSections.length === 0 && sections.length > 0 && (
@@ -117,7 +131,16 @@ export function SettingsWorkspace({scope, admin = false, stepUpEnabled, section,
           )}
         </div>
       </nav>
-      {active && (
+      {needsSiteSelection ? (
+        <section className="settings-body" aria-label={title}>
+          <div className="settings-body-inner">
+            <EmptyState
+              title="请先选择一个站点"
+              description="站点设置作用于单个站点。请在顶部范围选择器中切换到具体站点后再查看或修改。"
+            />
+          </div>
+        </section>
+      ) : active && (
         <section className="settings-body" aria-label={active.title}>
           <div className="settings-body-inner">
             <Button variant="ghost" className="settings-back" onClick={() => go("")}><ChevronLeft aria-hidden />{title}</Button>
@@ -135,8 +158,16 @@ export function SettingsWorkspace({scope, admin = false, stepUpEnabled, section,
             {!site ? <PersonalSection key={active.id} id={active.id} />
               : active.id === ledgerSettingsSection.id ? <LedgerSettingsSection key={active.id} onDirty={markDirty} />
               : <>
-                {active.id !== "access-keys" && <SettingSection key={active.id} id={active.id} onDirty={markDirty} onDraftChange={setSectionDraft} />}
-                <SectionTools id={active.id} draft={sectionDraft} />
+                {active.id !== "access-keys" && (
+                  <SettingSection
+                    key={`${selectedSiteKey}:${active.id}`}
+                    id={active.id}
+                    siteKey={selectedSiteKey}
+                    onDirty={markDirty}
+                    onDraftChange={setSectionDraft}
+                  />
+                )}
+                <SectionTools key={`${selectedSiteKey}:${active.id}:tools`} id={active.id} siteKey={selectedSiteKey} draft={sectionDraft} />
               </>}
           </div>
         </section>

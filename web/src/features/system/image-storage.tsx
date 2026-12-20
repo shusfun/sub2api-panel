@@ -1,6 +1,7 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {adminImageStorageConfigSchema, adminImageStorageStateSchema} from "@/schemas";
 import {formatBytes} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
@@ -10,12 +11,8 @@ import {
 const path = "/admin/backups/image-storage";
 const BYTES_PER_MB = 1024 * 1024;
 
-const configSchema = z.object({
-  enabled: z.boolean(), reuse_backup_s3: z.boolean(), bucket: z.string(), prefix: z.string(), public_base_url: z.string(),
-  presign_expiry_hours: z.number(), max_download_bytes: z.number(), endpoint: z.string(), region: z.string(),
-  access_key_id: z.string(), force_path_style: z.boolean(),
-});
-const stateSchema = z.object({config: configSchema, secret_configured: z.boolean()});
+const configSchema = adminImageStorageConfigSchema;
+const stateSchema = adminImageStorageStateSchema;
 const testSchema = z.object({ok: z.boolean(), message: z.string().optional()});
 type Config = z.infer<typeof configSchema>;
 type Values = Omit<Config, "max_download_bytes"> & {max_download_mb: string; secret_access_key: string};

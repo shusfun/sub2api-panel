@@ -1,7 +1,7 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {adminPaymentOrderSchema, empty} from "@/schemas";
 import {currencyMoney, date, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
@@ -11,15 +11,13 @@ import {
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 
-const order = z.object({id: z.number(), amount: z.number(), pay_amount: z.number(), currency: z.string(), payment_type: z.string(),
-  order_type: z.string(), status: z.string(), created_at: z.string(), expires_at: z.string(), paid_at: z.string().optional()});
 const statuses: Record<string, string> = {PENDING: "待支付", PAID: "已付款", RECHARGING: "正在入账", COMPLETED: "已完成",
   EXPIRED: "已过期", CANCELLED: "已取消", FAILED: "失败", REFUND_REQUESTED: "已申请退款", REFUNDING: "退款中",
   REFUND_PENDING: "等待退款", PARTIALLY_REFUNDED: "部分退款", REFUNDED: "已退款", REFUND_FAILED: "退款失败"};
 const methodNames: Record<string, string> = {alipay: "支付宝", alipay_direct: "支付宝", wxpay: "微信支付", wxpay_direct: "微信支付",
   easypay: "易支付", stripe: "Stripe", airwallex: "Airwallex"};
 const adminBase = "/admin/payment/orders";
-const adminOrder = order.extend({user_id: z.number(), user_email: z.string(), refund_amount: z.number()});
+const adminOrder = adminPaymentOrderSchema;
 const refund = z.object({success: z.boolean(), require_force: z.boolean()});
 type AdminOrder = z.infer<typeof adminOrder>;
 type OrderAction = "cancel" | "retry" | "refund" | "refund/query";

@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {money} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, paymentPlanSchema} from "@/schemas";
 import {

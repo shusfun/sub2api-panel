@@ -67,6 +67,7 @@ test.before(async () => {
   const jsxStub = pathToFileURL(join(tmpRoot, "jsx-stub.mjs")).href;
   writeFileSync(join(tmpRoot, "jsx-stub.mjs"), "export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');\n", "utf8");
   const formatUrl = pathToFileURL(transpile(join(webDir, "src", "lib", "format.ts"), "format.mjs")).href;
+  const moneyUrl = pathToFileURL(transpile(join(webDir, "src", "lib", "money.ts"), "money.mjs")).href;
   const uiStub = pathToFileURL(join(tmpRoot, "ui-stub.mjs")).href;
   writeFileSync(join(tmpRoot, "ui-stub.mjs"), "export const Badge = () => null; export const EntityLink = () => null;\n", "utf8");
   const affiliatesSchemaUrl = pathToFileURL(transpile(join(webDir, "src", "schemas", "affiliates.ts"), "affiliates.mjs", {
@@ -77,6 +78,7 @@ test.before(async () => {
     '"react/jsx-runtime"': JSON.stringify(jsxStub),
     '"zod"': JSON.stringify(zodUrl),
     '"@/lib/format"': JSON.stringify(formatUrl),
+    '"@/lib/money"': JSON.stringify(moneyUrl),
     '"@/ui"': JSON.stringify(uiStub),
     '"@/schemas"': JSON.stringify(affiliatesSchemaUrl),
   });

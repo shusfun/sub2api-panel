@@ -3,7 +3,8 @@ import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {type LedgerEvent} from "@/schemas/ledger";
 import {useAction} from "@/lib/requests";
-import {date, money} from "@/lib/format";
+import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {Badge, Button, ConfirmDialog, DatePicker, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow, Select, pastDateTimePresets, toast} from "@/ui";
 
 export const eventKindLabels: Record<string, string> = {

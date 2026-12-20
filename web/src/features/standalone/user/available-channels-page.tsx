@@ -1,4 +1,5 @@
 import {api} from "@/lib/http";
+import {money} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {userChannelsListSchema} from "@/schemas/user";
 import {
@@ -11,7 +12,7 @@ import {
   Resource,
   Stack,
 } from "@/ui";
-import {formatSubscriptionTypeLabel, formatUserMoney} from "./logic";
+import {formatSubscriptionTypeLabel} from "./logic";
 
 function formatModelPricingText(pricing: {
   input_price: number | null;
@@ -20,9 +21,9 @@ function formatModelPricingText(pricing: {
 } | null): string {
   if (!pricing) return "按分组费率计费";
   if (pricing.per_request_price !== null) {
-    return `${formatUserMoney(pricing.per_request_price, true)} / 次`;
+    return `${money(pricing.per_request_price)} / 次`;
   }
-  return `输入 ${formatUserMoney(pricing.input_price, true)} · 输出 ${formatUserMoney(pricing.output_price, true)}`;
+  return `输入 ${money(pricing.input_price)} · 输出 ${money(pricing.output_price)}`;
 }
 
 export function StandaloneUserAvailableChannelsPage() {

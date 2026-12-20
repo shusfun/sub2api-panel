@@ -27,7 +27,7 @@ import {
 } from "@/ui";
 import {date} from "@/lib/format";
 import {api} from "@/lib/http";
-import {formatMicros, fromMicros} from "@/lib/money";
+import {fromMicros, moneyMicros} from "@/lib/money";
 import {withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {sessionSchema, type SessionInfo} from "@/schemas/auth";
@@ -155,14 +155,14 @@ export function UsersPage({
       title: "余额",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{formatMicros(row.balance_micros)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.balance_micros)}</span>,
     },
     {
       id: "spend_7d",
       title: "7 天消费",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{formatMicros(row.spend_7d_micros)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.spend_7d_micros)}</span>,
     },
     {
       id: "profit_7d",
@@ -173,7 +173,7 @@ export function UsersPage({
         ? <span className="muted">不计</span>
         : row.profit_7d_micros === null
           ? <span className="muted">未知</span>
-          : <span className="feedback weir-digits" data-tone="success">{formatMicros(row.profit_7d_micros)}</span>,
+          : <span className="feedback weir-digits" data-tone="success">{moneyMicros(row.profit_7d_micros)}</span>,
     },
     {
       id: "last_used",
@@ -377,9 +377,9 @@ export function UsersPage({
                           }
                           status={row.purpose === "user" ? undefined : purposeBadge(row.purpose)}
                           metricLabel="7 天消费"
-                          metricValue={formatMicros(row.spend_7d_micros)}
+                          metricValue={moneyMicros(row.spend_7d_micros)}
                           secondaryLabel="7 天毛利"
-                          secondaryValue={row.purpose === "self" ? "不计" : formatMicros(row.profit_7d_micros)}
+                          secondaryValue={row.purpose === "self" ? "不计" : moneyMicros(row.profit_7d_micros)}
                           secondaryTone={row.purpose === "self" ? "muted" : row.profit_7d_micros === null ? "muted" : "ok"}
                           chart={
                             <MiniBars
@@ -392,7 +392,7 @@ export function UsersPage({
                           stats={[
                             {
                               label: "余额",
-                              value: formatMicros(row.balance_micros),
+                              value: moneyMicros(row.balance_micros),
                               tone: row.balance_micros === null ? "muted" : row.balance_micros < 0 ? "bad" : "neutral",
                             },
                             {

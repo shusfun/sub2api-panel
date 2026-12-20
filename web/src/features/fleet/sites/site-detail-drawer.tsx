@@ -1,6 +1,6 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
-import {formatMicros, formatRateMicros} from "@/lib/money";
+import {formatRateMicros, moneyMicros} from "@/lib/money";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
 import {type CenterSessionInfo} from "@/schemas";
 import {canActionAt} from "@/app/page-permissions";
@@ -98,12 +98,12 @@ function SiteOverviewTab({
         <div className="fleet-kv-cell">
           <span className="fleet-kv-k">7 天毛利</span>
           <strong className={detail.profit_7d_micros < 0 ? "fleet-tone-bad" : "fleet-tone-ok"}>
-            {formatMicros(detail.profit_7d_micros, 0)}
+            {moneyMicros(detail.profit_7d_micros)}
           </strong>
         </div>
         <div className="fleet-kv-cell">
           <span className="fleet-kv-k">7 天收入</span>
-          <strong>{formatMicros(detail.revenue_7d_micros, 0)}</strong>
+          <strong>{moneyMicros(detail.revenue_7d_micros)}</strong>
         </div>
         <div className="fleet-kv-cell">
           <span className="fleet-kv-k">7 天请求</span>

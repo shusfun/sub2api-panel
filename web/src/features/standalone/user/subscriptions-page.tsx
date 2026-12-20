@@ -1,5 +1,6 @@
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {
   userSubscriptionProgressListSchema,
@@ -16,7 +17,6 @@ import {
   Status,
 } from "@/ui";
 import {
-  formatUserMoney,
   formatUserStatusLabel,
 } from "./logic";
 import type {UserWindowProgressItem} from "./user-types";
@@ -28,12 +28,12 @@ function WindowMeter({label, win}: {label: string; win: UserWindowProgressItem})
         <span className="fleet-kv-k">{label}</span>
         <span className="fleet-spacer" />
         <span className="fleet-sec-hint">
-          {formatUserMoney(win.used_usd)} / {formatUserMoney(win.limit_usd)}
+          {money(win.used_usd)} / {money(win.limit_usd)}
         </span>
       </InlineStack>
       <MeterBar value={win.percentage} label={`${Math.round(win.percentage)}%`} />
       <span className="fleet-sec-hint">
-        剩余 {formatUserMoney(win.remaining_usd)} · 下次重置 {date(win.resets_at)}
+        剩余 {money(win.remaining_usd)} · 下次重置 {date(win.resets_at)}
       </span>
     </div>
   );
@@ -130,15 +130,15 @@ export function StandaloneUserSubscriptionsPage() {
                   <div className="fleet-kv-grid">
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">当日已用</span>
-                      <strong>{formatUserMoney(sub.daily_usage_usd, true)}</strong>
+                      <strong>{money(sub.daily_usage_usd)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">本周已用</span>
-                      <strong>{formatUserMoney(sub.weekly_usage_usd, true)}</strong>
+                      <strong>{money(sub.weekly_usage_usd)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">本月已用</span>
-                      <strong>{formatUserMoney(sub.monthly_usage_usd, true)}</strong>
+                      <strong>{money(sub.monthly_usage_usd)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">最近更新</span>

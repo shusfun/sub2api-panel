@@ -1,0 +1,115 @@
+import assert from "node:assert/strict";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {dirname, join, resolve} from "node:path";
+import test from "node:test";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import ts from "typescript";
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(testDir, "..");
+const tmpRoot = mkdtempSync(join(tmpdir(), "sub2api-money-"));
+
+let moneyMod;
+
+test.before(async () => {
+  mkdirSync(tmpRoot, {recursive: true});
+  const srcPath = join(webDir, "src", "lib", "money.ts");
+  const src = readFileSync(srcPath, "utf8");
+  const {outputText, diagnostics} = ts.transpileModule(src, {
+    fileName: srcPath,
+    reportDiagnostics: true,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    },
+  });
+  if (diagnostics?.length) {
+    throw new Error(`Transpile failed for money.ts: ${diagnostics.map(d => d.messageText).join("; ")}`);
+  }
+  const outPath = join(tmpRoot, "money.mjs");
+  writeFileSync(outPath, outputText, "utf8");
+  moneyMod = await import(pathToFileURL(outPath).href);
+});
+
+test.after(() => {
+  try {
+    rmSync(tmpRoot, {recursive: true, force: true});
+  } catch {
+    // Cleanup errors must not mask test failures.
+  }
+});
+
+test("money exports only unified entrypoints (no formatMicros or precision flags)", () => {
+  assert.equal(typeof moneyMod.money, "function");
+  assert.equal(typeof moneyMod.moneyMicros, "function");
+  assert.equal(moneyMod.money.length, 1);
+  assert.equal(moneyMod.moneyMicros.length, 1);
+  assert.equal("formatMicros" in moneyMod, false);
+  assert.equal("formatUserMoney" in moneyMod, false);
+  assert.equal("formatUserMoneyMicros" in moneyMod, false);
+});
+
+test("money formats zero, sub-cent, standard, negative, and missing boundaries", () => {
+  const {money} = moneyMod;
+  const cases = [
+    [0, "$0.00"],
+    [-0, "$0.00"],
+    [0.0005, "$0.0005"],
+    [0.001, "$0.001"],
+    [0.001234, "$0.001234"],
+    [0.009999, "$0.009999"],
+    [0.0099996, "$0.01"],
+    [0.01, "$0.01"],
+    [0.35, "$0.35"],
+    [12.345, "$12.35"],
+    [1234.5, "$1,234.50"],
+    [-0.0012, "-$0.0012"],
+    [-0.0000001, "$0.00"],
+    [-0.0099996, "-$0.01"],
+    [-1.5, "-$1.50"],
+    [-1234.5, "-$1,234.50"],
+    [null, "未知"],
+    [undefined, "未知"],
+    [Number.NaN, "未知"],
+    [Number.POSITIVE_INFINITY, "未知"],
+    [Number.NEGATIVE_INFINITY, "未知"],
+  ];
+  for (const [input, expected] of cases) {
+    const actual = money(input);
+    assert.equal(actual, expected, `money(${String(input)}) expected ${expected}, got ${actual}`);
+    assert.ok(!actual.includes("US$"), `money(${String(input)}) must never emit US$`);
+    assert.notEqual(actual, "—", `money(${String(input)}) must use 未知, not —`);
+  }
+});
+
+test("moneyMicros converts micro-units through the exact same money formatter", () => {
+  const {money, moneyMicros, MICROS} = moneyMod;
+  const cases = [
+    [0, "$0.00"],
+    [500, "$0.0005"],
+    [1234, "$0.001234"],
+    [9999, "$0.009999"],
+    [10_000, "$0.01"],
+    [350_000, "$0.35"],
+    [12_340_000, "$12.34"],
+    [1_234_500_000, "$1,234.50"],
+    [-1200, "-$0.0012"],
+    [-5_000_000, "-$5.00"],
+    [null, "未知"],
+    [undefined, "未知"],
+    [Number.NaN, "未知"],
+    [Number.POSITIVE_INFINITY, "未知"],
+    [Number.NEGATIVE_INFINITY, "未知"],
+  ];
+  for (const [input, expected] of cases) {
+    const actual = moneyMicros(input);
+    assert.equal(actual, expected, `moneyMicros(${String(input)}) expected ${expected}, got ${actual}`);
+    if (typeof input === "number" && Number.isFinite(input)) {
+      assert.equal(actual, money(input / MICROS));
+    }
+    assert.ok(!actual.includes("US$"));
+    assert.notEqual(actual, "—");
+  }
+});

@@ -1,6 +1,6 @@
 import {api} from "@/lib/http";
 import {count, date} from "@/lib/format";
-import {formatMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {patrolRunDetailSchema} from "@/schemas";
 import {
@@ -39,7 +39,7 @@ export function PatrolRunDetailDialog({
           {run => {
             const totalSec = run.duration_ms / 1000;
             const tps = totalSec > 0 && run.output_tokens > 0 ? (run.output_tokens / totalSec).toFixed(1) : "未知";
-            const usd = formatMicros(run.estimated_micros);
+            const usd = moneyMicros(run.estimated_micros);
             return (
               <Stack>
                 <div className="auth-inline-row">

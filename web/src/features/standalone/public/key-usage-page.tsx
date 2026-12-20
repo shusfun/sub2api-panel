@@ -3,7 +3,8 @@ import {ArrowLeft} from "lucide-react";
 import type {StandaloneConfig} from "@/schemas";
 import {standalonePublicKeyUsageSchema, type StandalonePublicKeyUsage} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
-import {count, date, money} from "@/lib/format";
+import {count, date} from "@/lib/format";
+import {moneyMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {
   Brand,
@@ -23,11 +24,6 @@ import {
   rangeStartPresets,
 } from "@/ui";
 import {safeLogoUrl} from "../auth/auth-shell";
-
-function formatMicros(value: number | undefined): string {
-  if (value === undefined || !Number.isFinite(value)) return "—";
-  return money(value / 1_000_000);
-}
 
 export function StandaloneKeyUsagePage({
   config,
@@ -167,33 +163,33 @@ export function StandaloneKeyUsagePage({
           {result.status && <InsetRow label="状态">{result.status}</InsetRow>}
           {result.plan_name && <InsetRow label="套餐">{result.plan_name}</InsetRow>}
           {result.balance_micros !== undefined && (
-            <InsetRow label="余额">{formatMicros(result.balance_micros)}</InsetRow>
+            <InsetRow label="余额">{moneyMicros(result.balance_micros)}</InsetRow>
           )}
           {result.limit_micros !== undefined && (
-            <InsetRow label="总额度">{formatMicros(result.limit_micros)}</InsetRow>
+            <InsetRow label="总额度">{moneyMicros(result.limit_micros)}</InsetRow>
           )}
           {result.used_micros !== undefined && (
-            <InsetRow label="已用额度">{formatMicros(result.used_micros)}</InsetRow>
+            <InsetRow label="已用额度">{moneyMicros(result.used_micros)}</InsetRow>
           )}
           {result.remaining_micros !== undefined && (
-            <InsetRow label="剩余额度">{formatMicros(result.remaining_micros)}</InsetRow>
+            <InsetRow label="剩余额度">{moneyMicros(result.remaining_micros)}</InsetRow>
           )}
           {result.expires_at && (
             <InsetRow label="有效期">{date(result.expires_at)}</InsetRow>
           )}
           {result.today && (
             <InsetRow label="今日消耗">
-              {count.format(result.today.requests)} 次 · {count.format(result.today.total_tokens)} Tokens · {formatMicros(result.today.actual_cost_micros)}
+              {count.format(result.today.requests)} 次 · {count.format(result.today.total_tokens)} Tokens · {moneyMicros(result.today.actual_cost_micros)}
             </InsetRow>
           )}
           {result.total && (
             <InsetRow label="累计消耗">
-              {count.format(result.total.requests)} 次 · {count.format(result.total.total_tokens)} Tokens · {formatMicros(result.total.actual_cost_micros)}
+              {count.format(result.total.requests)} 次 · {count.format(result.total.total_tokens)} Tokens · {moneyMicros(result.total.actual_cost_micros)}
             </InsetRow>
           )}
           {result.rate_limits && result.rate_limits.length > 0 && result.rate_limits.map(rl => (
             <InsetRow key={rl.window} label={`窗口限额 (${rl.window})`}>
-              已用 {formatMicros(rl.used_micros)} / {formatMicros(rl.limit_micros)} · 剩余 {formatMicros(rl.remaining_micros)}
+              已用 {moneyMicros(rl.used_micros)} / {moneyMicros(rl.limit_micros)} · 剩余 {moneyMicros(rl.remaining_micros)}
             </InsetRow>
           ))}
         </InsetGroup>

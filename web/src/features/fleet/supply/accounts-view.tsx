@@ -1,5 +1,5 @@
 import {Badge, BatchBar, Button, Checkbox, DataCard, DataCardGrid, DataTable, EmptyState, InlineStack, MeterBar, MiniBars, Resource, Status, Switch, type Column, type ListLayout} from "@/ui";
-import {formatMicros, formatRateMicros} from "@/lib/money";
+import {formatRateMicros, moneyMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
 import {type CenterSessionInfo} from "@/schemas/auth";
 import {canActionAt} from "@/app/page-permissions";
@@ -29,7 +29,7 @@ function renderRemain(row: FleetAccount) {
   if (row.balance_micros === null) return <span className="muted">未接账本</span>;
   return (
     <span className={row.balance_micros < 0 ? "feedback" : "weir-digits"} data-tone={row.balance_micros < 0 ? "error" : undefined}>
-      {formatMicros(row.balance_micros)}
+      {moneyMicros(row.balance_micros)}
     </span>
   );
 }
@@ -136,9 +136,9 @@ export function AccountsView({
         const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
         return (
           <div className="grid justify-items-end">
-            <span className="weir-digits">{formatMicros(row.today_cost_micros)}</span>
+            <span className="weir-digits">{moneyMicros(row.today_cost_micros)}</span>
             {mismatch && row.today_cost_synced_micros !== null && (
-              <span className="muted text-xs weir-digits">同步后 {formatMicros(row.today_cost_synced_micros)}</span>
+              <span className="muted text-xs weir-digits">同步后 {moneyMicros(row.today_cost_synced_micros)}</span>
             )}
           </div>
         );
@@ -234,7 +234,7 @@ export function AccountsView({
                     ? (row.window_5h_pct === null ? "未知" : `5h ${formatPct(row.window_5h_pct)}`)
                     : row.balance_micros === null
                       ? "未接账本"
-                      : formatMicros(row.balance_micros);
+                      : moneyMicros(row.balance_micros);
                   const remainTone = row.official
                     ? (row.window_5h_pct === null ? "muted" : row.window_5h_pct >= 60 ? "warn" : "neutral")
                     : row.balance_micros === null
@@ -281,7 +281,7 @@ export function AccountsView({
                         },
                         {
                           label: "今日成本",
-                          value: formatMicros(row.today_cost_micros),
+                          value: moneyMicros(row.today_cost_micros),
                           tone: row.today_cost_micros === null ? "muted" : "neutral",
                         },
                         {
@@ -296,7 +296,7 @@ export function AccountsView({
                           {mismatch && (
                             <Badge variant="soft" tone="warn">
                               上游 {formatRateMicros(row.upstream_rate_micros)}
-                              {row.today_cost_synced_micros !== null ? ` · 同步后 ${formatMicros(row.today_cost_synced_micros)}` : ""}
+                              {row.today_cost_synced_micros !== null ? ` · 同步后 ${moneyMicros(row.today_cost_synced_micros)}` : ""}
                             </Badge>
                           )}
                           {!mismatch && row.official && row.effective_rate_micros !== null && (

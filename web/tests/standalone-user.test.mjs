@@ -42,11 +42,9 @@ test.before(async () => {
   transpileFile(join(webDir, "src", "app", "standalone-nav.ts"), "standalone-nav", [
     [/from\s+"\.\/route-tables"/g, 'from "./route-tables.mjs"'],
   ]);
-  transpileFile(join(webDir, "src", "lib", "money.ts"), "money");
   transpileFile(join(webDir, "src", "features", "standalone", "user", "logic.ts"), "user-logic", [
     [/from\s+"\.\.\/\.\.\/\.\.\/app\/route-tables"/g, 'from "./route-tables.mjs"'],
     [/from\s+"\.\.\/\.\.\/\.\.\/app\/standalone-nav"/g, 'from "./standalone-nav.mjs"'],
-    [/from\s+"\.\.\/\.\.\/\.\.\/lib\/money"/g, 'from "./money.mjs"'],
   ]);
   userLogicMod = await import(pathToFileURL(join(tmpRoot, "user-logic.mjs")).href);
 });
@@ -190,26 +188,6 @@ test("checkUserRouteAccess gates implemented, switch-controlled, and deferred ro
   for (const page of deferred) {
     assert.equal(userLogicMod.checkUserRouteAccess(page, fullCfg), "deferred", `${page} must be deferred`);
   }
-});
-
-test("money formatting uses single USD '$' format and never emits 'US$' or falls back to 0", () => {
-  assert.equal(userLogicMod.formatUserMoneyMicros(12_340_000), "$12.34");
-  assert.equal(userLogicMod.formatUserMoneyMicros(0), "$0.00");
-  assert.equal(userLogicMod.formatUserMoneyMicros(-5_000_000), "-$5.00");
-  assert.equal(userLogicMod.formatUserMoneyMicros(null), "未知");
-  assert.equal(userLogicMod.formatUserMoneyMicros(undefined), "未知");
-  assert.equal(userLogicMod.formatUserMoneyMicros(Number.NaN), "未知");
-  assert.equal(userLogicMod.formatUserMoneyMicros(Number.POSITIVE_INFINITY), "未知");
-
-  assert.equal(userLogicMod.formatUserMoney(12.345), "$12.35");
-  assert.equal(userLogicMod.formatUserMoney(0.001234, true), "$0.001234");
-  assert.equal(userLogicMod.formatUserMoney(0), "$0.00");
-  assert.equal(userLogicMod.formatUserMoney(-1.5), "-$1.50");
-  assert.equal(userLogicMod.formatUserMoney(null), "未知");
-  assert.equal(userLogicMod.formatUserMoney(undefined), "未知");
-  assert.equal(userLogicMod.formatUserMoney(Number.NaN), "未知");
-  assert.ok(!userLogicMod.formatUserMoney(10).includes("US$"));
-  assert.ok(!userLogicMod.formatUserMoneyMicros(10_000_000).includes("US$"));
 });
 
 test("error code and status labels return Chinese or '未知' without leaking raw codes", () => {

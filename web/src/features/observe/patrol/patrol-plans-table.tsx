@@ -2,7 +2,8 @@ import {useMemo, useState} from "react";
 import {Play, Plus, Settings2, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {compactTokens, money} from "@/lib/format";
+import {compactTokens} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, patrolRunDetailSchema} from "@/schemas";
 import {

@@ -1,7 +1,8 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, enumLabel, money} from "@/lib/format";
+import {count, enumLabel} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {paymentDashboardSchema} from "@/schemas";
 import {

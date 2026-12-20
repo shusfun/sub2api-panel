@@ -7,7 +7,6 @@ import {
   filterStandaloneNavSections,
   type StandaloneNavSection,
 } from "../../../app/standalone-nav";
-import {formatMicros} from "../../../lib/money";
 
 export const IMPLEMENTED_USER_NAV_IDS: ReadonlySet<string> = new Set([
   "dashboard",
@@ -179,34 +178,6 @@ export function formatSubscriptionTypeLabel(type: string | null | undefined): st
   if (typeof type !== "string" || !type.trim()) return "未知";
   const key = type.trim().toLowerCase();
   return Object.hasOwn(SUBSCRIPTION_TYPE_TEXT, key) ? SUBSCRIPTION_TYPE_TEXT[key] : "未知";
-}
-
-const usdStandard = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
-const usdPrecise = new Intl.NumberFormat("en-US", {
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 6,
-});
-
-/**
- * Single USD "$" currency formatter for float USD amounts returned by /api/user/*.
- * Returns "未知" for null/undefined/NaN/Infinity (never 0 or "US$").
- */
-export function formatUserMoney(value: number | null | undefined, precise = false): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) return "未知";
-  const sign = value < 0 ? "-" : "";
-  const formatted = (precise ? usdPrecise : usdStandard).format(Math.abs(value));
-  return `${sign}$${formatted}`;
-}
-
-/**
- * Single USD "$" currency formatter for int64 micro-unit amounts (e.g. session.balance_micros).
- */
-export function formatUserMoneyMicros(micros: number | null | undefined): string {
-  if (typeof micros !== "number" || !Number.isFinite(micros)) return "未知";
-  return formatMicros(micros, 2);
 }
 
 /**

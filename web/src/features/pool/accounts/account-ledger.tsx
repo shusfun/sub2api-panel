@@ -3,7 +3,8 @@ import {api} from "@/lib/http";
 import {account} from "@/schemas";
 import {ledgerAccountSeries, type LedgerAccountSeries} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
-import {date, money} from "@/lib/format";
+import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {Badge, Button, ErrorLine, HeroMetricChart, InlineStack, InsetGroup, InsetRow, Resource, Segmented, toast, useSiteKey, withSiteKey} from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountLedgerConnect} from "./account-ledger-connect";
@@ -116,13 +117,13 @@ export function AccountLedger({
               {!value.tracked && <InsetRow label="状态"><span className="muted">尚未接入上游账本</span></InsetRow>}
               <InsetRow label="上游余额 / 真实可撑">
                 <span className="weir-digits">
-                  {s.balance_usd != null ? money(s.balance_usd) : "未知"}
+                  {money(s.balance_usd)}
                   {s.runway_hours != null ? ` · ${formatRunway(s.runway_hours)}` : ""}
                 </span>
               </InsetRow>
               <InsetRow label="今日实际 / 折算预计">
                 <span className="weir-digits">
-                  {s.actual_today_usd != null ? money(s.actual_today_usd) : "未知"} / {money(s.expected_today_usd)}
+                  {money(s.actual_today_usd)} / {money(s.expected_today_usd)}
                   {s.estimated ? " · 估算" : ""}
                 </span>
               </InsetRow>

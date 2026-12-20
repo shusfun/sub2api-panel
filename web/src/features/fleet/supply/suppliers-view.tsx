@@ -1,5 +1,5 @@
 import {Badge, Button, DataCard, DataCardGrid, DataTable, EmptyState, InlineStack, MeterBar, MiniBars, Resource, RowActions, Status, type Column, type ListLayout} from "@/ui";
-import {formatMicros, fromMicros} from "@/lib/money";
+import {fromMicros, moneyMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
 import type {FleetSupplier} from "@/schemas/fleet-supply";
 import {formatPct, formatRunwayDays} from "./supply-helpers";
@@ -22,7 +22,7 @@ function renderBalanceCell(row: FleetSupplier) {
   }
   return (
     <span className={row.balance_micros < 0 ? "feedback" : "weir-digits"} data-tone={row.balance_micros < 0 ? "error" : undefined}>
-      {formatMicros(row.balance_micros)}
+      {moneyMicros(row.balance_micros)}
     </span>
   );
 }
@@ -91,7 +91,7 @@ export function SuppliersView({
       title: "7 天成本",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{formatMicros(row.cost_7d_micros, 0)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.cost_7d_micros)}</span>,
     },
     {
       id: "cost_share",
@@ -177,7 +177,7 @@ export function SuppliersView({
                     subtitle={row.site_count > 0 ? `${row.host} · 挂在 ${row.site_count} 个站点` : `${row.host} · 已从全部站点下线`}
                     status={<Status value={status.value} label={status.label} />}
                     metricLabel="7 天成本"
-                    metricValue={formatMicros(row.cost_7d_micros, 0)}
+                    metricValue={moneyMicros(row.cost_7d_micros)}
                     secondaryLabel="成本占比"
                     secondaryValue={formatPct(row.cost_share_pct)}
                     chartLabel="每日成本"
@@ -196,7 +196,7 @@ export function SuppliersView({
                           ? (row.kind === "official"
                             ? (row.window_5h_pct !== null ? `5h ${formatPct(row.window_5h_pct)}` : "按用量窗口")
                             : "未接账本")
-                          : formatMicros(row.balance_micros),
+                          : moneyMicros(row.balance_micros),
                         tone: balanceTone,
                       },
                       {

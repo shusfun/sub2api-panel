@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
-import {formatMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import type {SessionInfo} from "@/schemas";
 import {
@@ -82,7 +82,7 @@ export function OverviewPage({
       {
         id: "profit",
         label: `毛利 · ${periodLabel}`,
-        value: formatMicros(ov.profit_micros, 0),
+        value: moneyMicros(ov.profit_micros),
         delta,
         hint: `毛利率 ${formatPct(ov.margin_pct)} · ${includeSelfCost ? "已扣自用成本" : "未扣自用成本"}`,
         tone: ov.profit_micros < 0 ? "bad" : "ok",
@@ -92,15 +92,15 @@ export function OverviewPage({
       {
         id: "revenue",
         label: "收入",
-        value: formatMicros(totalRevenue, 0),
-        hint: `用户 ${formatMicros(ov.revenue.users_micros, 0)} · 下游 ${formatMicros(ov.revenue.downstream_micros, 0)}`,
+        value: moneyMicros(totalRevenue),
+        hint: `用户 ${moneyMicros(ov.revenue.users_micros)} · 下游 ${moneyMicros(ov.revenue.downstream_micros)}`,
       },
       {
         id: "cost",
         label: "账号成本",
-        value: formatMicros(ov.cost_micros, 0),
+        value: moneyMicros(ov.cost_micros),
         delta: ov.inflated_cost_micros > 0
-          ? {label: `多算约 ${formatMicros(ov.inflated_cost_micros, 0)}`, tone: "warn"}
+          ? {label: `多算约 ${moneyMicros(ov.inflated_cost_micros)}`, tone: "warn"}
           : undefined,
         hint: costHint,
       },
@@ -165,7 +165,7 @@ export function OverviewPage({
       <>
         {periodLabel} 本站共赚{" "}
         <strong className={ov.profit_micros < 0 ? "fleet-tone-bad weir-digits" : "weir-digits"}>
-          {formatMicros(ov.profit_micros, 0)}
+          {moneyMicros(ov.profit_micros)}
         </strong>
         {ov.sites.attention > 0 ? "，存在待处理事项，请及时关注。" : "，运行正常。"}
       </>
@@ -173,7 +173,7 @@ export function OverviewPage({
       <>
         {periodLabel} <strong className="weir-digits">{ov.sites.total}</strong> 个站点共赚{" "}
         <strong className={ov.profit_micros < 0 ? "fleet-tone-bad weir-digits" : "weir-digits"}>
-          {formatMicros(ov.profit_micros, 0)}
+          {moneyMicros(ov.profit_micros)}
         </strong>
         {ov.sites.attention > 0 ? (
           <>

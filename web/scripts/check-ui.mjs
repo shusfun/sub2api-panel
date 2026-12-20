@@ -55,7 +55,18 @@ function report(file, line, message) {
 }
 
 const rawHtmlControls = new Set(["button", "details", "fieldset", "dialog", "table", "select", "textarea"]);
-const deprecatedMoneyHelpers = new Set(["smartMoney", "currencyMoney", "preciseMoney", "usdSubDollar", "usdSubCent"]);
+const deprecatedMoneyHelpers = new Set([
+  "smartMoney",
+  "currencyMoney",
+  "preciseMoney",
+  "usdSubDollar",
+  "usdSubCent",
+  "formatUserMoney",
+  "formatUserMoneyMicros",
+  "formatMicros",
+  "moneyUSD",
+  "formatPricePerMillion",
+]);
 const directPermissionHelpers = new Set(["canOperatorAt", "canOperatorAny"]);
 const MAX_FEATURE_LINES = 600;
 const VALID_COLUMN_WIDTHS = new Set(["primary", "text", "short", "status", "number", "time", "meter", "action"]);
@@ -267,7 +278,7 @@ for (const {file, text} of sources) {
     }
     if (ts.isIdentifier(node)) {
       if (deprecatedMoneyHelpers.has(node.text)) {
-        fail(node, `禁止使用已废弃的金额格式函数 ${node.text}，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)`);
+        fail(node, `禁止使用已废弃的金额格式函数 ${node.text}，请统一使用 money 或 moneyMicros (@/lib/money)`);
       }
       if (file.startsWith("src/features/") && directPermissionHelpers.has(node.text)) {
         fail(node, `业务页面禁止直接调用 ${node.text}，请统一经 page-permissions.ts / page-access.tsx (usePageAccess / canActionAt / canActionAny)`);
@@ -279,7 +290,7 @@ for (const {file, text} of sources) {
       }
     }
     if (
-      file !== "src/lib/format.ts" &&
+      file !== "src/lib/money.ts" &&
       ts.isNewExpression(node) &&
       ts.isPropertyAccessExpression(node.expression) &&
       node.expression.expression.getText(ast) === "Intl" &&
@@ -287,18 +298,61 @@ for (const {file, text} of sources) {
       node.arguments?.[1] &&
       ts.isObjectLiteralExpression(node.arguments[1]) &&
       node.arguments[1].properties.some(
-        p => ts.isPropertyAssignment(p) && p.name.getText(ast) === "style" && ts.isStringLiteralLike(p.initializer) && p.initializer.text === "currency",
+        p => ts.isPropertyAssignment(p) && (
+          (p.name.getText(ast) === "style" && ts.isStringLiteralLike(p.initializer) && p.initializer.text === "currency") ||
+          p.name.getText(ast) === "currency"
+        ),
       )
     ) {
-      fail(node, "禁止在业务代码自定义货币 Intl.NumberFormat，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)");
+      fail(node, "禁止在业务代码自定义货币 Intl.NumberFormat，请统一使用 money 或 moneyMicros (@/lib/money)");
     }
     if (
-      file.startsWith("src/features/") &&
-      file !== "src/features/standalone/user/logic.ts" &&
+      file !== "src/lib/money.ts" &&
       (ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) &&
       node.text.endsWith("$")
     ) {
-      fail(node, "禁止在页面中手工拼接 $ 金额格式，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)");
+      fail(node, "禁止在业务代码中手工拼接 $ 金额格式，请统一使用 money 或 moneyMicros (@/lib/money)");
+    }
+    if (
+      file !== "src/lib/money.ts" &&
+      ts.isBinaryExpression(node) &&
+      node.operatorToken.kind === ts.SyntaxKind.PlusToken
+    ) {
+      const hasDollarPrefix = expr => {
+        const u = unwrapExpr(expr);
+        if (!u) return false;
+        if (ts.isStringLiteralLike(u) && (u.text === "$" || u.text === "-$")) return true;
+        if (ts.isConditionalExpression(u)) return hasDollarPrefix(u.whenTrue) || hasDollarPrefix(u.whenFalse);
+        return false;
+      };
+      if (hasDollarPrefix(node.left)) {
+        fail(node, "禁止在业务代码中手工拼接 $ 金额格式，请统一使用 money 或 moneyMicros (@/lib/money)");
+      }
+    }
+    if (
+      file !== "src/lib/money.ts" &&
+      ts.isCallExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === "toFixed"
+    ) {
+      const parent = node.parent;
+      const inDollarTemplate =
+        parent &&
+        ts.isTemplateSpan(parent) &&
+        parent.parent &&
+        ts.isTemplateExpression(parent.parent) &&
+        (parent.parent.head.text.includes("$") ||
+          parent.parent.templateSpans.some(span => span.literal.text.includes("$")));
+      const inDollarConcat =
+        parent &&
+        ts.isBinaryExpression(parent) &&
+        parent.operatorToken.kind === ts.SyntaxKind.PlusToken &&
+        parent.right === node &&
+        ts.isStringLiteralLike(unwrapExpr(parent.left)) &&
+        unwrapExpr(parent.left).text.includes("$");
+      if (inDollarTemplate || inDollarConcat) {
+        fail(node, "禁止使用 toFixed 手工拼接金额，请统一使用 money 或 moneyMicros (@/lib/money)");
+      }
     }
     if (isLoginFile && ts.isCallExpression(node)) {
       const expr = node.expression;

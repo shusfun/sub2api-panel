@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
-import {formatMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {type CenterSessionInfo} from "@/schemas";
 import {canActionAny, canActionAt} from "@/app/page-permissions";
@@ -134,13 +134,13 @@ export function SitesPage({
       align: "number",
       render: row => (
         <span className={row.profit_7d_micros < 0 ? "fleet-tone-bad weir-digits" : "fleet-tone-ok weir-digits"}>
-          {formatMicros(row.profit_7d_micros, 0)}
+          {moneyMicros(row.profit_7d_micros)}
         </span>
       ),
       card: {
         slot: "metric",
         label: "7 天毛利",
-        render: row => formatMicros(row.profit_7d_micros, 0),
+        render: row => moneyMicros(row.profit_7d_micros),
         tone: row => (row.profit_7d_micros < 0 ? "bad" : "ok"),
       },
     },
@@ -168,12 +168,12 @@ export function SitesPage({
       render: row => (
         row.today_revenue_micros === null
           ? <span className="muted">未知</span>
-          : <span className="weir-digits">{formatMicros(row.today_revenue_micros, 0)}</span>
+          : <span className="weir-digits">{moneyMicros(row.today_revenue_micros)}</span>
       ),
       card: {
         slot: "stat",
         label: "今日收入",
-        render: row => row.today_revenue_micros === null ? "未知" : formatMicros(row.today_revenue_micros, 0),
+        render: row => moneyMicros(row.today_revenue_micros),
       },
     },
     {

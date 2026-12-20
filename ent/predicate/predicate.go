@@ -6,6 +6,12 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// GateCommand is the predicate function for gatecommand builders.
+type GateCommand func(*sql.Selector)
+
+// GateDevice is the predicate function for gatedevice builders.
+type GateDevice func(*sql.Selector)
+
 // Grant is the predicate function for grant builders.
 type Grant func(*sql.Selector)
 
@@ -50,6 +56,9 @@ type ProbeTemplate func(*sql.Selector)
 
 // RuntimeSetting is the predicate function for runtimesetting builders.
 type RuntimeSetting func(*sql.Selector)
+
+// Site is the predicate function for site builders.
+type Site func(*sql.Selector)
 
 // UsageCursor is the predicate function for usagecursor builders.
 type UsageCursor func(*sql.Selector)

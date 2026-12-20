@@ -3,6 +3,8 @@
 package ent
 
 import (
+	"sub2api-panel/ent/gatecommand"
+	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
@@ -19,6 +21,7 @@ import (
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/schema"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
@@ -29,6 +32,142 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	gatecommandFields := schema.GateCommand{}.Fields()
+	_ = gatecommandFields
+	// gatecommandDescCommandID is the schema descriptor for command_id field.
+	gatecommandDescCommandID := gatecommandFields[0].Descriptor()
+	// gatecommand.CommandIDValidator is a validator for the "command_id" field. It is called by the builders before save.
+	gatecommand.CommandIDValidator = gatecommandDescCommandID.Validators[0].(func(string) error)
+	// gatecommandDescOpID is the schema descriptor for op_id field.
+	gatecommandDescOpID := gatecommandFields[1].Descriptor()
+	// gatecommand.OpIDValidator is a validator for the "op_id" field. It is called by the builders before save.
+	gatecommand.OpIDValidator = gatecommandDescOpID.Validators[0].(func(string) error)
+	// gatecommandDescDeviceID is the schema descriptor for device_id field.
+	gatecommandDescDeviceID := gatecommandFields[2].Descriptor()
+	// gatecommand.DeviceIDValidator is a validator for the "device_id" field. It is called by the builders before save.
+	gatecommand.DeviceIDValidator = gatecommandDescDeviceID.Validators[0].(func(string) error)
+	// gatecommandDescSiteKey is the schema descriptor for site_key field.
+	gatecommandDescSiteKey := gatecommandFields[3].Descriptor()
+	// gatecommand.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	gatecommand.SiteKeyValidator = gatecommandDescSiteKey.Validators[0].(func(string) error)
+	// gatecommandDescKind is the schema descriptor for kind field.
+	gatecommandDescKind := gatecommandFields[4].Descriptor()
+	// gatecommand.KindValidator is a validator for the "kind" field. It is called by the builders before save.
+	gatecommand.KindValidator = gatecommandDescKind.Validators[0].(func(string) error)
+	// gatecommandDescVersion is the schema descriptor for version field.
+	gatecommandDescVersion := gatecommandFields[5].Descriptor()
+	// gatecommand.DefaultVersion holds the default value on creation for the version field.
+	gatecommand.DefaultVersion = gatecommandDescVersion.Default.(int)
+	// gatecommandDescKeyID is the schema descriptor for key_id field.
+	gatecommandDescKeyID := gatecommandFields[7].Descriptor()
+	// gatecommand.KeyIDValidator is a validator for the "key_id" field. It is called by the builders before save.
+	gatecommand.KeyIDValidator = gatecommandDescKeyID.Validators[0].(func(string) error)
+	// gatecommandDescSignature is the schema descriptor for signature field.
+	gatecommandDescSignature := gatecommandFields[8].Descriptor()
+	// gatecommand.SignatureValidator is a validator for the "signature" field. It is called by the builders before save.
+	gatecommand.SignatureValidator = gatecommandDescSignature.Validators[0].(func(string) error)
+	// gatecommandDescIssuedAt is the schema descriptor for issued_at field.
+	gatecommandDescIssuedAt := gatecommandFields[9].Descriptor()
+	// gatecommand.IssuedAtValidator is a validator for the "issued_at" field. It is called by the builders before save.
+	gatecommand.IssuedAtValidator = gatecommandDescIssuedAt.Validators[0].(func(int64) error)
+	// gatecommandDescExpiresAt is the schema descriptor for expires_at field.
+	gatecommandDescExpiresAt := gatecommandFields[10].Descriptor()
+	// gatecommand.ExpiresAtValidator is a validator for the "expires_at" field. It is called by the builders before save.
+	gatecommand.ExpiresAtValidator = gatecommandDescExpiresAt.Validators[0].(func(int64) error)
+	// gatecommandDescAttempt is the schema descriptor for attempt field.
+	gatecommandDescAttempt := gatecommandFields[12].Descriptor()
+	// gatecommand.DefaultAttempt holds the default value on creation for the attempt field.
+	gatecommand.DefaultAttempt = gatecommandDescAttempt.Default.(int)
+	// gatecommandDescLeaseTokenHash is the schema descriptor for lease_token_hash field.
+	gatecommandDescLeaseTokenHash := gatecommandFields[13].Descriptor()
+	// gatecommand.DefaultLeaseTokenHash holds the default value on creation for the lease_token_hash field.
+	gatecommand.DefaultLeaseTokenHash = gatecommandDescLeaseTokenHash.Default.(string)
+	// gatecommandDescLeaseUntil is the schema descriptor for lease_until field.
+	gatecommandDescLeaseUntil := gatecommandFields[14].Descriptor()
+	// gatecommand.DefaultLeaseUntil holds the default value on creation for the lease_until field.
+	gatecommand.DefaultLeaseUntil = gatecommandDescLeaseUntil.Default.(int64)
+	// gatecommandDescErrorCode is the schema descriptor for error_code field.
+	gatecommandDescErrorCode := gatecommandFields[16].Descriptor()
+	// gatecommand.DefaultErrorCode holds the default value on creation for the error_code field.
+	gatecommand.DefaultErrorCode = gatecommandDescErrorCode.Default.(string)
+	// gatecommandDescErrorMessage is the schema descriptor for error_message field.
+	gatecommandDescErrorMessage := gatecommandFields[17].Descriptor()
+	// gatecommand.DefaultErrorMessage holds the default value on creation for the error_message field.
+	gatecommand.DefaultErrorMessage = gatecommandDescErrorMessage.Default.(string)
+	// gatecommandDescCreatedAt is the schema descriptor for created_at field.
+	gatecommandDescCreatedAt := gatecommandFields[18].Descriptor()
+	// gatecommand.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	gatecommand.CreatedAtValidator = gatecommandDescCreatedAt.Validators[0].(func(int64) error)
+	// gatecommandDescUpdatedAt is the schema descriptor for updated_at field.
+	gatecommandDescUpdatedAt := gatecommandFields[19].Descriptor()
+	// gatecommand.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	gatecommand.UpdatedAtValidator = gatecommandDescUpdatedAt.Validators[0].(func(int64) error)
+	// gatecommandDescCompletedAt is the schema descriptor for completed_at field.
+	gatecommandDescCompletedAt := gatecommandFields[20].Descriptor()
+	// gatecommand.DefaultCompletedAt holds the default value on creation for the completed_at field.
+	gatecommand.DefaultCompletedAt = gatecommandDescCompletedAt.Default.(int64)
+	gatedeviceFields := schema.GateDevice{}.Fields()
+	_ = gatedeviceFields
+	// gatedeviceDescDeviceID is the schema descriptor for device_id field.
+	gatedeviceDescDeviceID := gatedeviceFields[0].Descriptor()
+	// gatedevice.DeviceIDValidator is a validator for the "device_id" field. It is called by the builders before save.
+	gatedevice.DeviceIDValidator = gatedeviceDescDeviceID.Validators[0].(func(string) error)
+	// gatedeviceDescSiteKey is the schema descriptor for site_key field.
+	gatedeviceDescSiteKey := gatedeviceFields[1].Descriptor()
+	// gatedevice.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	gatedevice.SiteKeyValidator = gatedeviceDescSiteKey.Validators[0].(func(string) error)
+	// gatedeviceDescName is the schema descriptor for name field.
+	gatedeviceDescName := gatedeviceFields[2].Descriptor()
+	// gatedevice.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	gatedevice.NameValidator = gatedeviceDescName.Validators[0].(func(string) error)
+	// gatedeviceDescPublicKey is the schema descriptor for public_key field.
+	gatedeviceDescPublicKey := gatedeviceFields[3].Descriptor()
+	// gatedevice.PublicKeyValidator is a validator for the "public_key" field. It is called by the builders before save.
+	gatedevice.PublicKeyValidator = gatedeviceDescPublicKey.Validators[0].(func(string) error)
+	// gatedeviceDescVersion is the schema descriptor for version field.
+	gatedeviceDescVersion := gatedeviceFields[5].Descriptor()
+	// gatedevice.DefaultVersion holds the default value on creation for the version field.
+	gatedevice.DefaultVersion = gatedeviceDescVersion.Default.(string)
+	// gatedeviceDescArch is the schema descriptor for arch field.
+	gatedeviceDescArch := gatedeviceFields[6].Descriptor()
+	// gatedevice.DefaultArch holds the default value on creation for the arch field.
+	gatedevice.DefaultArch = gatedeviceDescArch.Default.(string)
+	// gatedeviceDescHostname is the schema descriptor for hostname field.
+	gatedeviceDescHostname := gatedeviceFields[7].Descriptor()
+	// gatedevice.DefaultHostname holds the default value on creation for the hostname field.
+	gatedevice.DefaultHostname = gatedeviceDescHostname.Default.(string)
+	// gatedeviceDescCenterURL is the schema descriptor for center_url field.
+	gatedeviceDescCenterURL := gatedeviceFields[8].Descriptor()
+	// gatedevice.DefaultCenterURL holds the default value on creation for the center_url field.
+	gatedevice.DefaultCenterURL = gatedeviceDescCenterURL.Default.(string)
+	// gatedeviceDescDeployMode is the schema descriptor for deploy_mode field.
+	gatedeviceDescDeployMode := gatedeviceFields[9].Descriptor()
+	// gatedevice.DefaultDeployMode holds the default value on creation for the deploy_mode field.
+	gatedevice.DefaultDeployMode = gatedeviceDescDeployMode.Default.(string)
+	// gatedeviceDescSub2apiVersion is the schema descriptor for sub2api_version field.
+	gatedeviceDescSub2apiVersion := gatedeviceFields[10].Descriptor()
+	// gatedevice.DefaultSub2apiVersion holds the default value on creation for the sub2api_version field.
+	gatedevice.DefaultSub2apiVersion = gatedeviceDescSub2apiVersion.Default.(string)
+	// gatedeviceDescLastDigest is the schema descriptor for last_digest field.
+	gatedeviceDescLastDigest := gatedeviceFields[11].Descriptor()
+	// gatedevice.DefaultLastDigest holds the default value on creation for the last_digest field.
+	gatedevice.DefaultLastDigest = gatedeviceDescLastDigest.Default.(string)
+	// gatedeviceDescLastSeenAt is the schema descriptor for last_seen_at field.
+	gatedeviceDescLastSeenAt := gatedeviceFields[12].Descriptor()
+	// gatedevice.DefaultLastSeenAt holds the default value on creation for the last_seen_at field.
+	gatedevice.DefaultLastSeenAt = gatedeviceDescLastSeenAt.Default.(int64)
+	// gatedeviceDescRevokedAt is the schema descriptor for revoked_at field.
+	gatedeviceDescRevokedAt := gatedeviceFields[14].Descriptor()
+	// gatedevice.DefaultRevokedAt holds the default value on creation for the revoked_at field.
+	gatedevice.DefaultRevokedAt = gatedeviceDescRevokedAt.Default.(int64)
+	// gatedeviceDescCreatedAt is the schema descriptor for created_at field.
+	gatedeviceDescCreatedAt := gatedeviceFields[15].Descriptor()
+	// gatedevice.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	gatedevice.CreatedAtValidator = gatedeviceDescCreatedAt.Validators[0].(func(int64) error)
+	// gatedeviceDescUpdatedAt is the schema descriptor for updated_at field.
+	gatedeviceDescUpdatedAt := gatedeviceFields[16].Descriptor()
+	// gatedevice.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	gatedevice.UpdatedAtValidator = gatedeviceDescUpdatedAt.Validators[0].(func(int64) error)
 	grantFields := schema.Grant{}.Fields()
 	_ = grantFields
 	// grantDescInvites is the schema descriptor for invites field.
@@ -639,6 +778,64 @@ func init() {
 	runtimesettingDescUpdated := runtimesettingFields[2].Descriptor()
 	// runtimesetting.UpdatedValidator is a validator for the "updated" field. It is called by the builders before save.
 	runtimesetting.UpdatedValidator = runtimesettingDescUpdated.Validators[0].(func(int64) error)
+	siteFields := schema.Site{}.Fields()
+	_ = siteFields
+	// siteDescSiteKey is the schema descriptor for site_key field.
+	siteDescSiteKey := siteFields[0].Descriptor()
+	// site.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	site.SiteKeyValidator = siteDescSiteKey.Validators[0].(func(string) error)
+	// siteDescName is the schema descriptor for name field.
+	siteDescName := siteFields[1].Descriptor()
+	// site.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	site.NameValidator = siteDescName.Validators[0].(func(string) error)
+	// siteDescDomain is the schema descriptor for domain field.
+	siteDescDomain := siteFields[2].Descriptor()
+	// site.DefaultDomain holds the default value on creation for the domain field.
+	site.DefaultDomain = siteDescDomain.Default.(string)
+	// siteDescRegion is the schema descriptor for region field.
+	siteDescRegion := siteFields[3].Descriptor()
+	// site.DefaultRegion holds the default value on creation for the region field.
+	site.DefaultRegion = siteDescRegion.Default.(string)
+	// siteDescDeployMode is the schema descriptor for deploy_mode field.
+	siteDescDeployMode := siteFields[5].Descriptor()
+	// site.DefaultDeployMode holds the default value on creation for the deploy_mode field.
+	site.DefaultDeployMode = siteDescDeployMode.Default.(string)
+	// siteDescSub2apiVersion is the schema descriptor for sub2api_version field.
+	siteDescSub2apiVersion := siteFields[6].Descriptor()
+	// site.DefaultSub2apiVersion holds the default value on creation for the sub2api_version field.
+	site.DefaultSub2apiVersion = siteDescSub2apiVersion.Default.(string)
+	// siteDescHealthStatus is the schema descriptor for health_status field.
+	siteDescHealthStatus := siteFields[7].Descriptor()
+	// site.DefaultHealthStatus holds the default value on creation for the health_status field.
+	site.DefaultHealthStatus = siteDescHealthStatus.Default.(string)
+	// siteDescHealthError is the schema descriptor for health_error field.
+	siteDescHealthError := siteFields[8].Descriptor()
+	// site.DefaultHealthError holds the default value on creation for the health_error field.
+	site.DefaultHealthError = siteDescHealthError.Default.(string)
+	// siteDescLastHealthAt is the schema descriptor for last_health_at field.
+	siteDescLastHealthAt := siteFields[9].Descriptor()
+	// site.DefaultLastHealthAt holds the default value on creation for the last_health_at field.
+	site.DefaultLastHealthAt = siteDescLastHealthAt.Default.(int64)
+	// siteDescGatewayErrorRatePpm is the schema descriptor for gateway_error_rate_ppm field.
+	siteDescGatewayErrorRatePpm := siteFields[10].Descriptor()
+	// site.DefaultGatewayErrorRatePpm holds the default value on creation for the gateway_error_rate_ppm field.
+	site.DefaultGatewayErrorRatePpm = siteDescGatewayErrorRatePpm.Default.(int64)
+	// siteDescGatewayLatencyMs is the schema descriptor for gateway_latency_ms field.
+	siteDescGatewayLatencyMs := siteFields[11].Descriptor()
+	// site.DefaultGatewayLatencyMs holds the default value on creation for the gateway_latency_ms field.
+	site.DefaultGatewayLatencyMs = siteDescGatewayLatencyMs.Default.(int64)
+	// siteDescConfigDriftCount is the schema descriptor for config_drift_count field.
+	siteDescConfigDriftCount := siteFields[12].Descriptor()
+	// site.DefaultConfigDriftCount holds the default value on creation for the config_drift_count field.
+	site.DefaultConfigDriftCount = siteDescConfigDriftCount.Default.(int)
+	// siteDescCreatedAt is the schema descriptor for created_at field.
+	siteDescCreatedAt := siteFields[13].Descriptor()
+	// site.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	site.CreatedAtValidator = siteDescCreatedAt.Validators[0].(func(int64) error)
+	// siteDescUpdatedAt is the schema descriptor for updated_at field.
+	siteDescUpdatedAt := siteFields[14].Descriptor()
+	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
 	usagecursorFields := schema.UsageCursor{}.Fields()
 	_ = usagecursorFields
 	// usagecursorDescSampledAt is the schema descriptor for sampled_at field.

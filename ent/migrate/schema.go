@@ -9,6 +9,88 @@ import (
 )
 
 var (
+	// GateCommandsColumns holds the columns for the "gate_commands" table.
+	GateCommandsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "command_id", Type: field.TypeString, Unique: true},
+		{Name: "op_id", Type: field.TypeString, Unique: true},
+		{Name: "device_id", Type: field.TypeString},
+		{Name: "site_key", Type: field.TypeString},
+		{Name: "kind", Type: field.TypeString},
+		{Name: "version", Type: field.TypeInt, Default: 1},
+		{Name: "payload", Type: field.TypeJSON, Nullable: true},
+		{Name: "key_id", Type: field.TypeString},
+		{Name: "signature", Type: field.TypeString},
+		{Name: "issued_at", Type: field.TypeInt64},
+		{Name: "expires_at", Type: field.TypeInt64},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "leased", "running", "succeeded", "failed", "expired", "cancelled"}, Default: "pending"},
+		{Name: "attempt", Type: field.TypeInt, Default: 0},
+		{Name: "lease_token_hash", Type: field.TypeString, Default: ""},
+		{Name: "lease_until", Type: field.TypeInt64, Default: 0},
+		{Name: "result", Type: field.TypeJSON, Nullable: true},
+		{Name: "error_code", Type: field.TypeString, Default: ""},
+		{Name: "error_message", Type: field.TypeString, Default: ""},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+		{Name: "completed_at", Type: field.TypeInt64, Default: 0},
+	}
+	// GateCommandsTable holds the schema information for the "gate_commands" table.
+	GateCommandsTable = &schema.Table{
+		Name:       "gate_commands",
+		Columns:    GateCommandsColumns,
+		PrimaryKey: []*schema.Column{GateCommandsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "gatecommand_device_id_status_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{GateCommandsColumns[3], GateCommandsColumns[12], GateCommandsColumns[11]},
+			},
+			{
+				Name:    "gatecommand_site_key_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{GateCommandsColumns[4], GateCommandsColumns[19]},
+			},
+		},
+	}
+	// GateDevicesColumns holds the columns for the "gate_devices" table.
+	GateDevicesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "device_id", Type: field.TypeString, Unique: true},
+		{Name: "site_key", Type: field.TypeString},
+		{Name: "name", Type: field.TypeString},
+		{Name: "public_key", Type: field.TypeString, Unique: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "revoked"}, Default: "active"},
+		{Name: "version", Type: field.TypeString, Default: ""},
+		{Name: "arch", Type: field.TypeString, Default: ""},
+		{Name: "hostname", Type: field.TypeString, Default: ""},
+		{Name: "center_url", Type: field.TypeString, Default: ""},
+		{Name: "deploy_mode", Type: field.TypeString, Default: ""},
+		{Name: "sub2api_version", Type: field.TypeString, Default: ""},
+		{Name: "last_digest", Type: field.TypeString, Default: ""},
+		{Name: "last_seen_at", Type: field.TypeInt64, Default: 0},
+		{Name: "self_update", Type: field.TypeJSON, Nullable: true},
+		{Name: "revoked_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// GateDevicesTable holds the schema information for the "gate_devices" table.
+	GateDevicesTable = &schema.Table{
+		Name:       "gate_devices",
+		Columns:    GateDevicesColumns,
+		PrimaryKey: []*schema.Column{GateDevicesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "gatedevice_site_key_status",
+				Unique:  false,
+				Columns: []*schema.Column{GateDevicesColumns[2], GateDevicesColumns[5]},
+			},
+			{
+				Name:    "gatedevice_status_last_seen_at",
+				Unique:  false,
+				Columns: []*schema.Column{GateDevicesColumns[5], GateDevicesColumns[13]},
+			},
+		},
+	}
 	// GrantsColumns holds the columns for the "grants" table.
 	GrantsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -449,6 +531,43 @@ var (
 		Columns:    RuntimeSettingsColumns,
 		PrimaryKey: []*schema.Column{RuntimeSettingsColumns[0]},
 	}
+	// SitesColumns holds the columns for the "sites" table.
+	SitesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_key", Type: field.TypeString, Unique: true},
+		{Name: "name", Type: field.TypeString},
+		{Name: "domain", Type: field.TypeString, Default: ""},
+		{Name: "region", Type: field.TypeString, Default: ""},
+		{Name: "tags", Type: field.TypeJSON, Nullable: true},
+		{Name: "deploy_mode", Type: field.TypeString, Default: ""},
+		{Name: "sub2api_version", Type: field.TypeString, Default: ""},
+		{Name: "health_status", Type: field.TypeString, Default: "unknown"},
+		{Name: "health_error", Type: field.TypeString, Default: ""},
+		{Name: "last_health_at", Type: field.TypeInt64, Default: 0},
+		{Name: "gateway_error_rate_ppm", Type: field.TypeInt64, Default: 0},
+		{Name: "gateway_latency_ms", Type: field.TypeInt64, Default: 0},
+		{Name: "config_drift_count", Type: field.TypeInt, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SitesTable holds the schema information for the "sites" table.
+	SitesTable = &schema.Table{
+		Name:       "sites",
+		Columns:    SitesColumns,
+		PrimaryKey: []*schema.Column{SitesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "site_domain",
+				Unique:  false,
+				Columns: []*schema.Column{SitesColumns[3]},
+			},
+			{
+				Name:    "site_region_health_status",
+				Unique:  false,
+				Columns: []*schema.Column{SitesColumns[4], SitesColumns[8]},
+			},
+		},
+	}
 	// UsageCursorsColumns holds the columns for the "usage_cursors" table.
 	UsageCursorsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -540,6 +659,8 @@ var (
 	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		GateCommandsTable,
+		GateDevicesTable,
 		GrantsTable,
 		GrantAuditsTable,
 		IssuesTable,
@@ -555,6 +676,7 @@ var (
 		PatrolRunsTable,
 		ProbeTemplatesTable,
 		RuntimeSettingsTable,
+		SitesTable,
 		UsageCursorsTable,
 		UsageObservationsTable,
 		UsageSnapshotsTable,

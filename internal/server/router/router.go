@@ -69,6 +69,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 			if jobsSvc, err := jobs.NewService(jobs.Options{
 				Store:      jobs.NewEntStore(s.Database),
 				Dispatcher: hub,
+				Presence:   hub,
 				DB:         s.Database,
 				VerifyTOTP: verifyStepUp,
 			}); err == nil {
@@ -78,6 +79,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				Store:      upgrade.NewEntStore(s.Database),
 				Releases:   ghrelease.Client{},
 				Dispatcher: hub,
+				Presence:   hub,
 				DB:         s.Database,
 				VerifyTOTP: verifyStepUp,
 			}); err == nil {
@@ -85,10 +87,12 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				upgrade.RegisterRoutes(mux, upgradeSvc, resolveOp)
 			}
 		}
+		hubAdapter := fleetapi.NewGateHubAdapter(hub)
 		fleetapi.RegisterRoutes(mux, fleetapi.Config{
 			Server:          s,
 			Repo:            fleetapi.NewEntRepo(s.Database),
-			Commands:        fleetapi.NewGateHubAdapter(hub),
+			Commands:        hubAdapter,
+			Presence:        hubAdapter,
 			LatestReleaseFn: latestReleaseFn,
 		})
 	}

@@ -23,6 +23,11 @@ const (
 	defaultCommandTTL  = 15 * time.Minute
 )
 
+// PresenceReader batch-reads real-time Gate presence from gatehub KV.
+type PresenceReader interface {
+	Presence(ctx context.Context, deviceIDs []string) map[string]gatehub.DevicePresence
+}
+
 // CommandDispatcher matches gatehub.Hub.EnqueueCommand and command lookup.
 type CommandDispatcher interface {
 	EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error)
@@ -37,28 +42,28 @@ type AuditFunc func(ctx context.Context, entry platform.AuditEntry) error
 
 // Options configures a jobs.Service.
 type Options struct {
-	Store       Store
-	Dispatcher  CommandDispatcher
-	Snapshots   SnapshotReader
-	DB          *ent.Client
-	VerifyTOTP  TOTPVerifier
-	AuditFn     AuditFunc
-	CommandTTL  time.Duration
-	OnlineAfter time.Duration
-	NowFn       func() time.Time
+	Store      Store
+	Dispatcher CommandDispatcher
+	Presence   PresenceReader
+	Snapshots  SnapshotReader
+	DB         *ent.Client
+	VerifyTOTP TOTPVerifier
+	AuditFn    AuditFunc
+	CommandTTL time.Duration
+	NowFn      func() time.Time
 }
 
 // Service orchestrates configuration templates, drift ingestion, and batch jobs.
 type Service struct {
-	store       Store
-	dispatcher  CommandDispatcher
-	snapshots   SnapshotReader
-	db          *ent.Client
-	verifyTOTP  TOTPVerifier
-	auditFn     AuditFunc
-	commandTTL  time.Duration
-	onlineAfter time.Duration
-	nowFn       func() time.Time
+	store      Store
+	dispatcher CommandDispatcher
+	presence   PresenceReader
+	snapshots  SnapshotReader
+	db         *ent.Client
+	verifyTOTP TOTPVerifier
+	auditFn    AuditFunc
+	commandTTL time.Duration
+	nowFn      func() time.Time
 }
 
 // NewService constructs a jobs.Service.
@@ -74,10 +79,6 @@ func NewService(opts Options) (*Service, error) {
 	if ttl <= 0 {
 		ttl = defaultCommandTTL
 	}
-	onlineAfter := opts.OnlineAfter
-	if onlineAfter <= 0 {
-		onlineAfter = fleetproto.OfflineAfter
-	}
 	auditFn := opts.AuditFn
 	if auditFn == nil && opts.DB != nil {
 		db := opts.DB
@@ -86,15 +87,15 @@ func NewService(opts Options) (*Service, error) {
 		}
 	}
 	return &Service{
-		store:       opts.Store,
-		dispatcher:  opts.Dispatcher,
-		snapshots:   opts.Snapshots,
-		db:          opts.DB,
-		verifyTOTP:  opts.VerifyTOTP,
-		auditFn:     auditFn,
-		commandTTL:  ttl,
-		onlineAfter: onlineAfter,
-		nowFn:       nowFn,
+		store:      opts.Store,
+		dispatcher: opts.Dispatcher,
+		presence:   opts.Presence,
+		snapshots:  opts.Snapshots,
+		db:         opts.DB,
+		verifyTOTP: opts.VerifyTOTP,
+		auditFn:    auditFn,
+		commandTTL: ttl,
+		nowFn:      nowFn,
 	}, nil
 }
 
@@ -150,6 +151,34 @@ type JobDetailView struct {
 	Items     []JobItemDetailView `json:"items"`
 }
 
+func (s *Service) applyPresence(ctx context.Context, targets []SiteTarget) []SiteTarget {
+	if s.presence == nil || len(targets) == 0 {
+		return targets
+	}
+	ids := make([]string, 0, len(targets))
+	for _, t := range targets {
+		if t.DeviceID != "" {
+			ids = append(ids, t.DeviceID)
+		}
+	}
+	if len(ids) == 0 {
+		return targets
+	}
+	pres := s.presence.Presence(ctx, ids)
+	for i := range targets {
+		if targets[i].DeviceID == "" {
+			targets[i].GateOnline = false
+			continue
+		}
+		p := pres[targets[i].DeviceID]
+		targets[i].GateOnline = p.Online
+		if p.LastSeenAt > targets[i].LastSeenAt {
+			targets[i].LastSeenAt = p.LastSeenAt
+		}
+	}
+	return targets
+}
+
 // PlanJob computes per-site diffs from center snapshots and templates without dispatching commands.
 func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, req PlanRequest) (*PlanResponse, error) {
 	operation := strings.TrimSpace(req.Operation)
@@ -164,11 +193,11 @@ func (s *Service) PlanJob(ctx context.Context, op platform.OperatorPrincipal, re
 		return nil, platform.FailField("sites", "至少选择一个站点")
 	}
 	now := s.nowFn()
-	cutoff := now.Add(-s.onlineAfter).Unix()
-	targets, err := s.store.GetSitesByKeys(ctx, siteKeys, cutoff)
+	targets, err := s.store.GetSitesByKeys(ctx, siteKeys)
 	if err != nil {
 		return nil, err
 	}
+	targets = s.applyPresence(ctx, targets)
 	byKey := make(map[string]SiteTarget, len(targets))
 	for _, t := range targets {
 		byKey[t.SiteKey] = t
@@ -319,10 +348,11 @@ func (s *Service) ExecuteJob(ctx context.Context, op platform.OperatorPrincipal,
 			siteIDs = append(siteIDs, it.SiteID)
 		}
 	}
-	targets, err := s.store.GetSitesByIDs(ctx, siteIDs, now.Add(-s.onlineAfter).Unix())
+	targets, err := s.store.GetSitesByIDs(ctx, siteIDs)
 	if err != nil {
 		return "", err
 	}
+	targets = s.applyPresence(ctx, targets)
 	targetMap := make(map[int64]SiteTarget, len(targets))
 	for _, t := range targets {
 		targetMap[t.SiteID] = t

@@ -90,18 +90,29 @@ type Repository interface {
 	ListUsageKeyHours(ctx context.Context, siteIDs []int64, startHour, endHour int64) ([]fleetstore.UsageKeyHourRecord, error)
 }
 
+// GatePresence reports real-time Gate liveness read from gatehub KV observations.
+type GatePresence struct {
+	Online     bool
+	LastSeenAt int64
+}
+
+// PresenceReader batch-reads real-time Gate presence keyed by device_id.
+type PresenceReader interface {
+	Presence(ctx context.Context, deviceIDs []string) map[string]GatePresence
+}
+
 // CommandHub abstracts Gate pairing token creation and signed command enqueueing.
 type CommandHub interface {
 	CreatePairToken(ctx context.Context, siteName, domain, region string, tags []string) (string, error)
 	EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error)
 }
 
-// GateHubAdapter adapts *gatehub.Hub to CommandHub without modifying gatehub.
+// GateHubAdapter adapts *gatehub.Hub to CommandHub and PresenceReader without modifying gatehub.
 type GateHubAdapter struct {
 	hub *gatehub.Hub
 }
 
-// NewGateHubAdapter wraps a gatehub.Hub for fleetapi command dispatch.
+// NewGateHubAdapter wraps a gatehub.Hub for fleetapi command dispatch and presence reads.
 func NewGateHubAdapter(hub *gatehub.Hub) *GateHubAdapter {
 	if hub == nil {
 		return nil
@@ -115,4 +126,16 @@ func (a *GateHubAdapter) CreatePairToken(ctx context.Context, siteName, domain, 
 
 func (a *GateHubAdapter) EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error) {
 	return a.hub.EnqueueCommand(ctx, deviceID, opID, kind, payload, ttl)
+}
+
+func (a *GateHubAdapter) Presence(ctx context.Context, deviceIDs []string) map[string]GatePresence {
+	if a == nil || a.hub == nil {
+		return map[string]GatePresence{}
+	}
+	raw := a.hub.Presence(ctx, deviceIDs)
+	out := make(map[string]GatePresence, len(raw))
+	for id, p := range raw {
+		out[id] = GatePresence{Online: p.Online, LastSeenAt: p.LastSeenAt}
+	}
+	return out
 }

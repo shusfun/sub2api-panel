@@ -164,6 +164,87 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 	// Owner can reach all 3 online sites and gets 503 gate_offline for site-jp-03.
 	previewOrigin := "http://" + browserFixtureAddr
 	_, _, adminReq := loginPreviewOperator(t, f.app, previewOrigin, "admin@example.test")
+
+	// Verify fleet overview & sites reflect real-time Gate presence (3 online, 1 offline).
+	ovRes := adminReq(http.MethodGet, "/fleet/overview?period=today", "")
+	if ovRes.Code != http.StatusOK {
+		t.Fatalf("GET /fleet/overview returned %d: %s", ovRes.Code, ovRes.Body.String())
+	}
+	var ov struct {
+		Sites struct {
+			Total      int `json:"total"`
+			GateOnline int `json:"gate_online"`
+		} `json:"sites"`
+	}
+	if err := json.Unmarshal(ovRes.Body.Bytes(), &ov); err != nil {
+		t.Fatalf("decode /fleet/overview: %v", err)
+	}
+	if ov.Sites.Total != 4 || ov.Sites.GateOnline != 3 {
+		t.Fatalf("expected fleet overview total=4 gate_online=3, got %+v", ov.Sites)
+	}
+	sitesRes := adminReq(http.MethodGet, "/fleet/sites?filter=all", "")
+	if sitesRes.Code != http.StatusOK {
+		t.Fatalf("GET /fleet/sites returned %d: %s", sitesRes.Code, sitesRes.Body.String())
+	}
+	var sitesList struct {
+		Items []struct {
+			SiteKey string `json:"site_key"`
+			Health  string `json:"health"`
+			Gate    struct {
+				Online bool `json:"online"`
+			} `json:"gate"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(sitesRes.Body.Bytes(), &sitesList); err != nil {
+		t.Fatalf("decode /fleet/sites: %v", err)
+	}
+	gotOnline, gotOffline := 0, 0
+	for _, item := range sitesList.Items {
+		if item.SiteKey == previewOfflineSiteKey {
+			if item.Gate.Online || item.Health != "offline" {
+				t.Fatalf("expected %s offline, got %+v", previewOfflineSiteKey, item)
+			}
+			gotOffline++
+			continue
+		}
+		if !item.Gate.Online {
+			t.Fatalf("expected %s online via real-time heartbeat, got %+v", item.SiteKey, item)
+		}
+		gotOnline++
+	}
+	if gotOnline != 3 || gotOffline != 1 {
+		t.Fatalf("expected 3 online and 1 offline in /fleet/sites, got online=%d offline=%d", gotOnline, gotOffline)
+	}
+
+	// Connection info matches real-time presence counts.
+	connRes := adminReq(http.MethodGet, "/admin/settings-tools/connection", "")
+	if connRes.Code != http.StatusOK {
+		t.Fatalf("GET /admin/settings-tools/connection returned %d: %s", connRes.Code, connRes.Body.String())
+	}
+	var conn struct {
+		SitesTotal  int `json:"sites_total"`
+		GatesOnline int `json:"gates_online"`
+	}
+	if err := json.Unmarshal(connRes.Body.Bytes(), &conn); err != nil {
+		t.Fatalf("decode connection info: %v", err)
+	}
+	if conn.SitesTotal != 4 || conn.GatesOnline != 3 {
+		t.Fatalf("expected connection info sites_total=4 gates_online=3, got %+v", conn)
+	}
+
+	// Patrol returns 503 gate_offline for offline site and 200 for online site.
+	patrolOff := adminReq(http.MethodGet, "/patrol?site_key="+previewOfflineSiteKey, "")
+	if patrolOff.Code != http.StatusServiceUnavailable {
+		t.Fatalf("offline patrol expected 503, got %d: %s", patrolOff.Code, patrolOff.Body.String())
+	}
+	var patrolProb map[string]any
+	if err := json.Unmarshal(patrolOff.Body.Bytes(), &patrolProb); err != nil || patrolProb["code"] != "gate_offline" {
+		t.Fatalf("offline patrol expected code=gate_offline, got %s", patrolOff.Body.String())
+	}
+	if patrolOn := adminReq(http.MethodGet, "/patrol?site_key="+previewSingleSiteKey, ""); patrolOn.Code != http.StatusOK {
+		t.Fatalf("online patrol expected 200, got %d: %s", patrolOn.Code, patrolOn.Body.String())
+	}
+
 	for _, spec := range previewSiteSpecs() {
 		res := adminReq(http.MethodGet, "/admin/settings/site?site_key="+spec.siteKey, "")
 		if spec.online {

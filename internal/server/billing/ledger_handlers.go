@@ -176,6 +176,11 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 	return card, nil
 }
 
+// ledgerSummary returns ledger account cards and totals.
+// When ?site_key is provided, only ledger accounts mapped to that site's SiteAccount
+// snapshots are included; legacy ?site/?site_id are rejected with 400 by ResolveSiteID.
+// When ?site_key is omitted (matching the frontend's "全部站点" global scope), totals
+// are aggregated across all sites authorized for the operator.
 func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 	allSites, siteIDs, err := h.resolveOptionalSites(r, a, platform.ActionPoolRead)
 	if err != nil {
@@ -191,10 +196,40 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 	}
 	ctx := r.Context()
 	lc := h.newLedgerCtx(ctx, db, scopedSiteID)
-	accounts, err := db.LedgerAccount.Query().Where(ledgeraccount.DeletedAtIsNil()).
-		Order(ent.Asc(ledgeraccount.FieldAccountID)).Limit(core.BalanceConfigLimit).All(ctx)
+	emptyView := func() LedgerSummaryView {
+		return LedgerSummaryView{ShowProfit: lc.settings.ShowProfit, Accounts: []LedgerAccountCard{}}
+	}
+	q := db.LedgerAccount.Query().Where(ledgeraccount.DeletedAtIsNil())
+	if !allSites {
+		if len(siteIDs) == 0 {
+			return platform.Send(w, http.StatusOK, emptyView(), nil)
+		}
+		saRows, err := db.SiteAccount.Query().
+			Where(siteaccount.SiteIDIn(siteIDs...)).
+			Select(siteaccount.FieldAccountID).
+			All(ctx)
+		if err != nil {
+			return err
+		}
+		if len(saRows) == 0 {
+			return platform.Send(w, http.StatusOK, emptyView(), nil)
+		}
+		accIDs := make([]int64, 0, len(saRows))
+		seen := make(map[int64]struct{}, len(saRows))
+		for _, sa := range saRows {
+			if _, ok := seen[sa.AccountID]; !ok {
+				seen[sa.AccountID] = struct{}{}
+				accIDs = append(accIDs, sa.AccountID)
+			}
+		}
+		q = q.Where(ledgeraccount.AccountIDIn(accIDs...))
+	}
+	accounts, err := q.Order(ent.Asc(ledgeraccount.FieldAccountID)).Limit(core.BalanceConfigLimit).All(ctx)
 	if err != nil {
 		return err
+	}
+	if len(accounts) == 0 {
+		return platform.Send(w, http.StatusOK, emptyView(), nil)
 	}
 	walletRows, err := db.LedgerWallet.Query().All(ctx)
 	if err != nil {

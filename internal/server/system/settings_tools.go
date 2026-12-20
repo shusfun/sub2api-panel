@@ -5,11 +5,9 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
-	"time"
 
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/internal/center/sitecall"
-	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -261,11 +259,21 @@ func (h *handler) connectionInfo(w http.ResponseWriter, r *http.Request, a core.
 		if n, err := h.s.Database.Site.Query().Count(r.Context()); err == nil {
 			totalSites = n
 		}
-		cutoff := time.Now().Add(-fleetproto.OfflineAfter).Unix()
-		if n, err := h.s.Database.GateDevice.Query().
-			Where(gatedevice.StatusEQ(gatedevice.StatusActive), gatedevice.LastSeenAtGTE(cutoff)).
-			Count(r.Context()); err == nil {
-			onlineGates = n
+		if h.s.GateHub != nil {
+			if devs, err := h.s.Database.GateDevice.Query().
+				Where(gatedevice.StatusEQ(gatedevice.StatusActive)).
+				Select(gatedevice.FieldDeviceID).
+				All(r.Context()); err == nil && len(devs) > 0 {
+				ids := make([]string, 0, len(devs))
+				for _, d := range devs {
+					ids = append(ids, d.DeviceID)
+				}
+				for _, p := range h.s.GateHub.Presence(r.Context(), ids) {
+					if p.Online {
+						onlineGates++
+					}
+				}
+			}
 		}
 	}
 	platform.WriteJSON(w, http.StatusOK, struct {

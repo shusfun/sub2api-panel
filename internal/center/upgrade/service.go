@@ -22,6 +22,11 @@ const (
 	defaultLeaseTTL   = 30 * time.Second
 )
 
+// PresenceReader batch-reads real-time Gate presence from gatehub KV.
+type PresenceReader interface {
+	Presence(ctx context.Context, deviceIDs []string) map[string]gatehub.DevicePresence
+}
+
 // CommandDispatcher enqueues and inspects signed Gate commands.
 type CommandDispatcher interface {
 	EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error)
@@ -39,10 +44,11 @@ type ProbeProvider func(ctx context.Context, siteID int64, sinceUnix int64) (*bo
 
 // Options configures an upgrade.Service.
 type Options struct {
-	Store       Store
-	Releases    ReleaseSource
-	Dispatcher  CommandDispatcher
-	KV          platform.KV
+	Store      Store
+	Releases   ReleaseSource
+	Dispatcher CommandDispatcher
+	Presence   PresenceReader
+	KV         platform.KV
 	DB          *ent.Client
 	Repo        string
 	AssetName   string
@@ -50,7 +56,6 @@ type Options struct {
 	AuditFn     AuditFunc
 	ProbeFn            ProbeProvider
 	GateWindow         time.Duration
-	OnlineAfter        time.Duration
 	LeaseTTL           time.Duration
 	ReleasePositiveTTL time.Duration
 	ReleaseNegativeTTL time.Duration
@@ -64,6 +69,7 @@ type Service struct {
 	releases     ReleaseSource
 	releaseCache *releaseCache
 	dispatcher   CommandDispatcher
+	presence     PresenceReader
 	kv           platform.KV
 	repo         string
 	assetName    string
@@ -71,7 +77,6 @@ type Service struct {
 	auditFn      AuditFunc
 	probeFn      ProbeProvider
 	gateWindow   time.Duration
-	onlineAfter  time.Duration
 	leaseTTL     time.Duration
 	nowFn        func() time.Time
 }
@@ -88,10 +93,6 @@ func NewService(opts Options) (*Service, error) {
 	gateWin := opts.GateWindow
 	if gateWin <= 0 {
 		gateWin = DefaultHealthGateWindow
-	}
-	onlineAfter := opts.OnlineAfter
-	if onlineAfter <= 0 {
-		onlineAfter = fleetproto.OfflineAfter
 	}
 	leaseTTL := opts.LeaseTTL
 	if leaseTTL <= 0 {
@@ -113,6 +114,7 @@ func NewService(opts Options) (*Service, error) {
 		releases:     opts.Releases,
 		releaseCache: newReleaseCache(opts.ReleasePositiveTTL, opts.ReleaseNegativeTTL, opts.ReleaseMaxBackoff, nowFn),
 		dispatcher:   opts.Dispatcher,
+		presence:     opts.Presence,
 		kv:           opts.KV,
 		repo:         repo,
 		assetName:    strings.TrimSpace(opts.AssetName),
@@ -120,7 +122,6 @@ func NewService(opts Options) (*Service, error) {
 		auditFn:      auditFn,
 		probeFn:      opts.ProbeFn,
 		gateWindow:   gateWin,
-		onlineAfter:  onlineAfter,
 		leaseTTL:     leaseTTL,
 		nowFn:        nowFn,
 	}, nil
@@ -162,6 +163,30 @@ type PlanSummaryView struct {
 	Status      string `json:"status"`
 	CurrentWave int    `json:"current_wave"`
 	CreatedAt   int64  `json:"created_at"`
+}
+
+func (s *Service) applyPresence(ctx context.Context, snaps []SiteSnapshot) []SiteSnapshot {
+	if s.presence == nil || len(snaps) == 0 {
+		return snaps
+	}
+	ids := make([]string, 0, len(snaps))
+	for _, sn := range snaps {
+		if sn.DeviceID != "" {
+			ids = append(ids, sn.DeviceID)
+		}
+	}
+	if len(ids) == 0 {
+		return snaps
+	}
+	pres := s.presence.Presence(ctx, ids)
+	for i := range snaps {
+		if snaps[i].DeviceID == "" {
+			snaps[i].GateOnline = false
+			continue
+		}
+		snaps[i].GateOnline = pres[snaps[i].DeviceID].Online
+	}
+	return snaps
 }
 
 // CreatePlan validates compatibility range, official release digest, canary wave size,
@@ -212,10 +237,11 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 	}
 
 	now := s.nowFn()
-	snaps, err := s.store.ListSitesByKeys(ctx, allKeys, now.Add(-s.onlineAfter).Unix())
+	snaps, err := s.store.ListSitesByKeys(ctx, allKeys)
 	if err != nil {
 		return "", err
 	}
+	snaps = s.applyPresence(ctx, snaps)
 	byKey := make(map[string]SiteSnapshot, len(snaps))
 	for _, sn := range snaps {
 		byKey[sn.SiteKey] = sn

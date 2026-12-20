@@ -73,10 +73,11 @@ func (s *Service) dispatchWave(ctx context.Context, plan *PlanRecord, wave *Wave
 	for _, st := range wave.Sites {
 		ids = append(ids, st.SiteID)
 	}
-	snaps, err := s.store.ListSitesByIDs(ctx, ids, now.Add(-s.onlineAfter).Unix())
+	snaps, err := s.store.ListSitesByIDs(ctx, ids)
 	if err != nil {
 		return err
 	}
+	snaps = s.applyPresence(ctx, snaps)
 	byID := make(map[int64]SiteSnapshot, len(snaps))
 	for _, sn := range snaps {
 		byID[sn.SiteID] = sn
@@ -189,10 +190,11 @@ func (s *Service) checkWaveHealthGate(ctx context.Context, plan *PlanRecord, wav
 	for _, st := range wave.Sites {
 		ids = append(ids, st.SiteID)
 	}
-	snaps, err := s.store.ListSitesByIDs(ctx, ids, now.Add(-s.onlineAfter).Unix())
+	snaps, err := s.store.ListSitesByIDs(ctx, ids)
 	if err != nil {
 		return err
 	}
+	snaps = s.applyPresence(ctx, snaps)
 	samples := make(map[int64]GateSample, len(snaps))
 	for _, sn := range snaps {
 		var probeOK *bool

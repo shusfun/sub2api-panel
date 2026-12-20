@@ -26,26 +26,21 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 	}
 
 	ctx := r.Context()
-	now := h.nowFn()
 	devices, err := h.repo.ListGateDevices(ctx, scope.siteKeys)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	devByKey := latestDeviceBySiteKey(devices)
+	devByKey := h.resolveDeviceStates(ctx, devices)
 
 	siteCounts := SiteCountsView{Total: len(scope.sites)}
 	var errRateSum int64
 	var errRateCount int64
 	for _, s := range scope.sites {
-		var dev *GateDeviceRow
-		if d, ok := devByKey[s.SiteKey]; ok {
-			cp := d
-			dev = &cp
-		}
-		if isGateOnline(dev, now) {
+		st := devByKey[s.SiteKey]
+		if st.online {
 			siteCounts.GateOnline++
 		}
-		health, _ := normalizeSiteHealth(s, dev, now)
+		health, _ := normalizeSiteHealth(s, st.online)
 		if health != "ok" {
 			siteCounts.Attention++
 		}
@@ -324,7 +319,6 @@ func (h *Handler) getSiteDetail(w http.ResponseWriter, r *http.Request, a core.S
 
 func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSummaryView, error) {
 	ctx := r.Context()
-	now := h.nowFn()
 	days7 := h.lastNDays(7)
 	today := days7[len(days7)-1]
 	latest, latestKnown := h.latestRelease()
@@ -333,7 +327,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 	if err != nil {
 		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	devByKey := latestDeviceBySiteKey(devices)
+	devByKey := h.resolveDeviceStates(ctx, devices)
 
 	usageRows, err := h.repo.ListUsageDays(ctx, scope.siteIDs, days7[0], today, fleetstore.DimensionKey)
 	if err != nil {
@@ -376,15 +370,11 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 
 	out := make([]SiteSummaryView, 0, len(scope.sites))
 	for _, s := range scope.sites {
-		var dev *GateDeviceRow
-		if d, ok := devByKey[s.SiteKey]; ok {
-			cp := d
-			dev = &cp
-		}
-		health, issue := normalizeSiteHealth(s, dev, now)
+		st, hasDev := devByKey[s.SiteKey]
+		health, issue := normalizeSiteHealth(s, st.online)
 		var lastSeen *string
-		if dev != nil {
-			lastSeen = formatUnixRFC3339Ptr(dev.LastSeenAt)
+		if hasDev {
+			lastSeen = formatUnixRFC3339Ptr(st.lastSeenAt)
 		}
 		var errPct *float64
 		if s.LastHealthAt > 0 {
@@ -425,7 +415,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			Supported:          isVersionSupported(s.Sub2APIVersion),
 			Health:             health,
 			Issue:              issue,
-			Gate:               SiteGateSummaryView{Online: isGateOnline(dev, now), LastSeen: lastSeen},
+			Gate:               SiteGateSummaryView{Online: st.online, LastSeen: lastSeen},
 			TodayRevenueMicros: todayRev,
 			Revenue7dMicros:    rev7d,
 			Profit7dMicros:     rev7d - cost7d,
@@ -454,10 +444,10 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 	if err != nil {
 		return SiteDetailView{}, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	devByKey := latestDeviceBySiteKey(devices)
+	devByKey := h.resolveDeviceStates(r.Context(), devices)
 	gateVer := ""
-	if d, ok := devByKey[row.SiteKey]; ok {
-		gateVer = d.Version
+	if st, ok := devByKey[row.SiteKey]; ok {
+		gateVer = st.row.Version
 	}
 	accs, err := h.repo.ListAccounts(r.Context(), []int64{row.ID})
 	if err != nil {

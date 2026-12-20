@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"sub2api-panel/internal/center/fleetstore"
-	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate/collect/compat"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -27,6 +26,7 @@ type Config struct {
 	Server          *core.Server
 	Repo            Repository
 	Commands        CommandHub
+	Presence        PresenceReader
 	LatestReleaseFn func() (string, bool)
 	NowFn           func() time.Time
 	// VerifyTOTP optionally overrides TOTP verification for isolated unit tests.
@@ -42,6 +42,7 @@ type Handler struct {
 	s               *core.Server
 	repo            Repository
 	commands        CommandHub
+	presence        PresenceReader
 	latestReleaseFn func() (string, bool)
 	nowFn           func() time.Time
 	verifyTOTP      func(ctx context.Context, operatorID int64, code string, now time.Time) error
@@ -84,6 +85,7 @@ func NewHandler(cfg Config) *Handler {
 		s:               cfg.Server,
 		repo:            cfg.Repo,
 		commands:        cfg.Commands,
+		presence:        cfg.Presence,
 		latestReleaseFn: cfg.LatestReleaseFn,
 		nowFn:           nowFn,
 		verifyTOTP:      cfg.VerifyTOTP,
@@ -328,21 +330,48 @@ func (h *Handler) todayUTCHourWindow() (startHour int64, endHour int64) {
 	return today.UTC().Unix(), next.UTC().Unix()
 }
 
-func isGateOnline(dev *GateDeviceRow, now time.Time) bool {
-	if dev == nil || dev.Status != "active" || dev.LastSeenAt <= 0 {
-		return false
-	}
-	return now.Unix()-dev.LastSeenAt < int64(fleetproto.OfflineAfter.Seconds())
+type resolvedDevice struct {
+	row        GateDeviceRow
+	online     bool
+	lastSeenAt int64
 }
 
-func latestDeviceBySiteKey(devices []GateDeviceRow) map[string]GateDeviceRow {
-	out := make(map[string]GateDeviceRow, len(devices))
+// resolveDeviceStates combines active DB device records with real-time presence
+// from gatehub KV. Online state comes strictly from PresenceReader (false when
+// unavailable); DB LastSeenAt (written by CheckpointOfflineGates) is only used
+// as a display fallback for offline "last online" timestamps.
+func (h *Handler) resolveDeviceStates(ctx context.Context, devices []GateDeviceRow) map[string]resolvedDevice {
+	out := make(map[string]resolvedDevice, len(devices))
+	if len(devices) == 0 {
+		return out
+	}
+	ids := make([]string, 0, len(devices))
+	for _, d := range devices {
+		if d.Status == "active" && d.DeviceID != "" {
+			ids = append(ids, d.DeviceID)
+		}
+	}
+	var pres map[string]GatePresence
+	if h.presence != nil && len(ids) > 0 {
+		pres = h.presence.Presence(ctx, ids)
+	}
 	for _, d := range devices {
 		if d.Status != "active" {
 			continue
 		}
-		if prev, ok := out[d.SiteKey]; !ok || d.LastSeenAt > prev.LastSeenAt {
-			out[d.SiteKey] = d
+		p := pres[d.DeviceID]
+		lastSeen := d.LastSeenAt
+		if p.LastSeenAt > lastSeen {
+			lastSeen = p.LastSeenAt
+		}
+		cand := resolvedDevice{
+			row:        d,
+			online:     p.Online,
+			lastSeenAt: lastSeen,
+		}
+		prev, exists := out[d.SiteKey]
+		if !exists || (cand.online && !prev.online) || (cand.online == prev.online && cand.lastSeenAt > prev.lastSeenAt) {
+			out[d.SiteKey] = cand
 		}
 	}
 	return out
@@ -388,8 +417,8 @@ func isBadHealth(status string) bool {
 	}
 }
 
-func normalizeSiteHealth(s SiteRow, dev *GateDeviceRow, now time.Time) (health string, issue *string) {
-	if !isGateOnline(dev, now) {
+func normalizeSiteHealth(s SiteRow, gateOnline bool) (health string, issue *string) {
+	if !gateOnline {
 		msg := "Gate 离线"
 		return "offline", &msg
 	}

@@ -26,14 +26,13 @@ func (h *Handler) getTodos(w http.ResponseWriter, r *http.Request, a core.Sessio
 
 func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemView, error) {
 	ctx := r.Context()
-	now := h.nowFn()
 	latest, latestKnown := h.latestRelease()
 
 	devices, err := h.repo.ListGateDevices(ctx, scope.siteKeys)
 	if err != nil {
 		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	devByKey := latestDeviceBySiteKey(devices)
+	devByKey := h.resolveDeviceStates(ctx, devices)
 
 	accounts, err := h.repo.ListAccounts(ctx, scope.siteIDs)
 	if err != nil {
@@ -69,12 +68,8 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 	var offlineSites, badSites, driftSites, upgradableSites []TodoSiteRefView
 	for _, s := range scope.sites {
 		ref := TodoSiteRefView{SiteKey: s.SiteKey, Name: s.Name}
-		var dev *GateDeviceRow
-		if d, ok := devByKey[s.SiteKey]; ok {
-			cp := d
-			dev = &cp
-		}
-		if !isGateOnline(dev, now) {
+		st := devByKey[s.SiteKey]
+		if !st.online {
 			offlineSites = append(offlineSites, ref)
 		}
 		if isBadHealth(s.HealthStatus) {

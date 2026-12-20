@@ -19,6 +19,8 @@ import (
 	"sub2api-panel/internal/server/pool"
 	"sub2api-panel/internal/server/system"
 	"sub2api-panel/internal/server/users"
+	"sub2api-panel/internal/standalone"
+	standaloneauth "sub2api-panel/internal/standalone/auth"
 )
 
 func WireHubs(s *core.Server) {
@@ -56,6 +58,27 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 		if hub != nil {
 			s.GateHub = hub
 			resolveOp := func(r *http.Request) (platform.OperatorPrincipal, error) {
+				if s.IsStandalone() {
+					sess, ok := core.StandaloneSessionFromContext(r.Context())
+					if !ok {
+						if s.StandaloneSessions == nil {
+							return platform.OperatorPrincipal{}, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+						}
+						var err error
+						sess, err = s.StandaloneSessions.Authenticate(nil, r, s.Origin, time.Now())
+						if err != nil {
+							return platform.OperatorPrincipal{}, err
+						}
+					}
+					if sess.OfficialRole() != standalone.RoleAdmin {
+						return platform.OperatorPrincipal{}, platform.Fail(http.StatusForbidden, "not_allowed")
+					}
+					var localID int64
+					if id, _, rErr := s.ResolveStandaloneSiteID(r.Context()); rErr == nil && id > 0 {
+						localID = id
+					}
+					return core.SynthesizeStandaloneAdminPrincipal(sess, localID), nil
+				}
 				if s.Sessions == nil || s.Database == nil {
 					return platform.OperatorPrincipal{}, platform.Fail(http.StatusUnauthorized, "sign_in_required")
 				}
@@ -66,6 +89,12 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				return platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
 			}
 			verifyStepUp := s.VerifyOptionalOperatorStepUp
+			targetMux := mux
+			var standaloneFleetMux *http.ServeMux
+			if s.IsStandalone() {
+				standaloneFleetMux = http.NewServeMux()
+				targetMux = standaloneFleetMux
+			}
 			if jobsSvc, err := jobs.NewService(jobs.Options{
 				Store:      jobs.NewEntStore(s.Database),
 				Dispatcher: hub,
@@ -73,7 +102,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				DB:         s.Database,
 				VerifyTOTP: verifyStepUp,
 			}); err == nil {
-				jobs.RegisterRoutes(mux, jobsSvc, resolveOp)
+				jobs.RegisterRoutes(targetMux, jobsSvc, resolveOp)
 			}
 			if upgradeSvc, err := upgrade.NewService(upgrade.Options{
 				Store:      upgrade.NewEntStore(s.Database),
@@ -84,7 +113,16 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				VerifyTOTP: verifyStepUp,
 			}); err == nil {
 				latestReleaseFn = upgradeSvc.LatestReleaseNonBlocking
-				upgrade.RegisterRoutes(mux, upgradeSvc, resolveOp)
+				upgrade.RegisterRoutes(targetMux, upgradeSvc, resolveOp)
+			}
+			if standaloneFleetMux != nil {
+				wrapped := withStandaloneSessionCtx(s, standaloneFleetMux)
+				mux.Handle("/api/fleet/jobs", wrapped)
+				mux.Handle("/api/fleet/jobs/", wrapped)
+				mux.Handle("/api/fleet/templates", wrapped)
+				mux.Handle("/api/fleet/templates/", wrapped)
+				mux.Handle("/api/fleet/upgrades", wrapped)
+				mux.Handle("/api/fleet/upgrades/", wrapped)
 			}
 		}
 		hubAdapter := fleetapi.NewGateHubAdapter(hub)
@@ -95,6 +133,9 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 			Presence:        hubAdapter,
 			LatestReleaseFn: latestReleaseFn,
 		})
+	}
+	if s != nil && s.IsStandalone() {
+		standaloneauth.RegisterRoutes(mux, s)
 	}
 	auth.RegisterRoutes(mux, s)
 	pool.RegisterRoutes(mux, s)
@@ -120,7 +161,28 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 		w.Header().Set("Content-Security-Policy", policy)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		if s == nil || strings.HasPrefix(s.Origin, "https://") {
+			w.Header().Set("Strict-Transport-Security", "max-age=31536000")
+		}
 		mux.ServeHTTP(w, r)
+	})
+}
+
+func withStandaloneSessionCtx(s *core.Server, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s == nil || s.StandaloneSessions == nil {
+			platform.WriteError(w, r, platform.Fail(http.StatusServiceUnavailable, "service_unavailable"))
+			return
+		}
+		sess, err := s.StandaloneSessions.Authenticate(nil, r, s.Origin, time.Now())
+		if err != nil {
+			platform.WriteError(w, r, err)
+			return
+		}
+		if sess.OfficialRole() != standalone.RoleAdmin {
+			platform.WriteError(w, r, platform.Fail(http.StatusForbidden, "not_allowed"))
+			return
+		}
+		next.ServeHTTP(w, r.WithContext(core.WithStandaloneSession(r.Context(), sess)))
 	})
 }

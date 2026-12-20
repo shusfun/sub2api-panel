@@ -129,10 +129,11 @@ func (TokenPair) MarshalJSON() ([]byte, error) {
 }
 
 // TOTPStatus models the official GET /api/v1/user/totp/status payload.
+// EnabledAt accepts either a Unix timestamp integer or an RFC3339/string value.
 type TOTPStatus struct {
-	Enabled        bool   `json:"enabled"`
-	EnabledAt      string `json:"enabled_at,omitempty"`
-	FeatureEnabled bool   `json:"feature_enabled"`
+	Enabled        bool            `json:"enabled"`
+	EnabledAt      json.RawMessage `json:"enabled_at,omitempty"`
+	FeatureEnabled bool            `json:"feature_enabled"`
 }
 
 // TOTPStepUpResult models the official POST /api/v1/user/totp/step-up payload.
@@ -302,6 +303,164 @@ func (c *Client) DoEnvelope(ctx context.Context, method, path, bearerToken strin
 		return nil, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	return env.Data, nil
+}
+
+// UpstreamError captures only the HTTP status and structured reason string from
+// a non-2xx official response. Raw upstream messages and bodies are never retained.
+type UpstreamError struct {
+	Status int
+	Reason string
+}
+
+func (e *UpstreamError) Error() string {
+	if e == nil {
+		return "official upstream error"
+	}
+	if e.Reason != "" {
+		return "official upstream error: " + e.Reason
+	}
+	return "official upstream error"
+}
+
+// AuthResult holds the decoded envelope data and safe redirect/cookie metadata
+// returned by DoAuth (used strictly inside internal/standalone/).
+type AuthResult struct {
+	Status     int
+	Data       json.RawMessage
+	Location   string
+	SetCookies []*http.Cookie
+}
+
+// DoAuth executes a loopback request against the local official backend, honoring
+// optional extra request cookies (caller must exclude panel session cookies).
+// It never follows redirects and never retains raw upstream error messages.
+func (c *Client) DoAuth(ctx context.Context, method, path, bearerToken string, reqBody any, cookies []*http.Cookie) (AuthResult, *UpstreamError) {
+	if c == nil || c.httpClient == nil || c.baseURL == "" {
+		return AuthResult{}, &UpstreamError{Status: http.StatusServiceUnavailable}
+	}
+	if !validRelativePath(path) {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadRequest}
+	}
+	var body io.Reader
+	var contentType string
+	if reqBody != nil {
+		encoded, err := json.Marshal(reqBody)
+		if err != nil {
+			return AuthResult{}, &UpstreamError{Status: http.StatusBadRequest}
+		}
+		body = bytes.NewReader(encoded)
+		contentType = "application/json"
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	if err != nil {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadRequest}
+	}
+	req.Header.Set("Accept", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if tok := strings.TrimSpace(bearerToken); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	for _, ck := range cookies {
+		if ck != nil && ck.Name != "" {
+			req.AddCookie(ck)
+		}
+	}
+	info := platform.Meta(ctx)
+	if info.Trace != "" {
+		req.Header.Set("X-Request-ID", info.Trace)
+	}
+	start := time.Now()
+	res, err := c.httpClient.Do(req)
+	route, _, _ := strings.Cut(path, "?")
+	if err != nil {
+		slog.Info("local official auth request failed", "trace_id", info.Trace, "method", method, "route", route, "elapsed_ms", time.Since(start).Milliseconds())
+		status := http.StatusServiceUnavailable
+		if errors.Is(err, context.DeadlineExceeded) {
+			status = http.StatusGatewayTimeout
+		} else {
+			var netErr net.Error
+			if errors.As(err, &netErr) && netErr.Timeout() {
+				status = http.StatusGatewayTimeout
+			}
+		}
+		return AuthResult{}, &UpstreamError{Status: status}
+	}
+	defer res.Body.Close()
+	slog.Info("local official auth request", "trace_id", info.Trace, "method", method, "route", route, "status", res.StatusCode, "elapsed_ms", time.Since(start).Milliseconds())
+
+	if res.StatusCode >= 300 && res.StatusCode < 400 {
+		return AuthResult{
+			Status:     res.StatusCode,
+			Location:   res.Header.Get("Location"),
+			SetCookies: res.Cookies(),
+		}, nil
+	}
+	payload, err := io.ReadAll(io.LimitReader(res.Body, c.maxRespBytes+1))
+	if err != nil || int64(len(payload)) > c.maxRespBytes {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadGateway}
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return AuthResult{}, &UpstreamError{
+			Status: res.StatusCode,
+			Reason: extractSafeReason(payload),
+		}
+	}
+	var env struct {
+		Code   *int            `json:"code"`
+		Reason string          `json:"reason"`
+		Data   json.RawMessage `json:"data"`
+	}
+	dec := json.NewDecoder(bytes.NewReader(payload))
+	if err := dec.Decode(&env); err != nil {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadGateway}
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadGateway}
+	}
+	if env.Code == nil {
+		return AuthResult{}, &UpstreamError{Status: http.StatusBadGateway}
+	}
+	if *env.Code != 0 {
+		status := *env.Code
+		if status < 400 || status > 599 {
+			status = http.StatusBadGateway
+		}
+		return AuthResult{}, &UpstreamError{
+			Status: status,
+			Reason: sanitizeReason(env.Reason),
+		}
+	}
+	return AuthResult{
+		Status:     res.StatusCode,
+		Data:       env.Data,
+		SetCookies: res.Cookies(),
+	}, nil
+}
+
+func extractSafeReason(payload []byte) string {
+	var env struct {
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(payload, &env); err != nil {
+		return ""
+	}
+	return sanitizeReason(env.Reason)
+}
+
+func sanitizeReason(raw string) string {
+	s := strings.TrimSpace(raw)
+	if len(s) == 0 || len(s) > 64 {
+		return ""
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-') {
+			return ""
+		}
+	}
+	return s
 }
 
 func validRelativePath(p string) bool {

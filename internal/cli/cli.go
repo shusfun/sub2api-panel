@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -59,10 +60,25 @@ func databaseURL() string {
 	return strings.TrimSpace(required("PANEL_DATABASE_URL"))
 }
 
+func isAllowedStandaloneOrigin(origin string) bool {
+	if platform.CheckOrigin(origin, true) {
+		return true
+	}
+	if !platform.CheckOrigin(origin, false) {
+		return false
+	}
+	u, err := url.Parse(origin)
+	if err != nil || u.Scheme != "http" {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	return host == "127.0.0.1" || host == "localhost"
+}
+
 func validateRoleOrigins(cmd, origin, officialRaw string) (core.DeployRole, string, error) {
 	if cmd == "standalone" {
-		if !platform.CheckOrigin(origin, true) {
-			return "", "", fmt.Errorf("HTTPS PANEL_ORIGIN is required")
+		if !isAllowedStandaloneOrigin(origin) {
+			return "", "", fmt.Errorf("HTTPS PANEL_ORIGIN (or loopback HTTP for local preview) is required")
 		}
 		cleanOfficial, err := gate.ValidateLocalOfficialURL(officialRaw)
 		if err != nil {
@@ -198,6 +214,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
 		Secret:        secret,
 		Sessions:      platform.NewSessionsWithStores(db, kv, sessionSecret),
+		KV:            kv,
 		UsageLocation: location,
 		Database:      db,
 		DataDir:       dataDir,

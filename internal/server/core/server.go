@@ -45,6 +45,7 @@ type Server struct {
 	TrustedProxies     []*net.IPNet
 	Sessions           *platform.Sessions
 	StandaloneSessions *standalone.SessionManager
+	KV                 platform.KV
 	UsageLocation      *time.Location
 	UsageSampleVersion string
 	UsageHub           *UsageStreamHub

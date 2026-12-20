@@ -53,6 +53,19 @@ try {
       },
     },
   );
+  execFileSync(
+    "go",
+    ["test", "-run", "^TestStandaloneAuthContractFixtures$", "./internal/standalone/auth"],
+    {
+      cwd: repoDir,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        GOMEMLIMIT: "8GiB",
+        CONTRACT_OUT_DIR: fixturesDir,
+      },
+    },
+  );
 
   // Transpile the fleet and system schema graphs into ESM modules under tmpdir.
   const {mkdirSync, readdirSync} = await import("node:fs");
@@ -156,6 +169,14 @@ try {
     ["admin_payment_config.json", mods["billing"].paymentConfigSchema],
     ["admin_payment_plans.json", mods["billing"].paymentPlanSchema.array()],
     ["admin_payment_providers.json", mods["billing"].paymentProviderInstanceSchema.array()],
+    ["standalone_login_ok.json", mods["auth"].standaloneLoginResponseSchema],
+    ["standalone_login_ok.json", mods["auth"].standaloneSessionSchema],
+    ["standalone_login_2fa.json", mods["auth"].standaloneLoginResponseSchema],
+    ["standalone_login_2fa.json", mods["auth"].standaloneChallenge2FASchema],
+    ["standalone_login_2fa_ok.json", mods["auth"].standaloneLogin2FAResponseSchema],
+    ["standalone_err_invalid_creds.json", mods["auth"].standaloneAuthErrorSchema],
+    ["standalone_err_challenge_exp.json", mods["auth"].standaloneAuthErrorSchema],
+    ["standalone_config_degraded.json", mods["common"].standaloneConfigSchema],
   ];
   for (const file of readdirSync(fixturesDir)) {
     if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {
@@ -441,6 +462,9 @@ try {
     ["standalone_session_user float balance_micros", mods["auth"].sessionSchema, {...standaloneUser, balance_micros: 1.5}],
     ["standalone_session_user numeric user_id", mods["auth"].sessionSchema, {...standaloneUser, user_id: 101}],
     ["standalone_session_unauthenticated with user_id", mods["auth"].sessionProbeSchema, {...standaloneUnauth, user_id: "101"}],
+    ["standalone_login_2fa with temp_token leak", mods["auth"].standaloneChallenge2FASchema, {requires_2fa: true, challenge_id: "cid", user_email_masked: "a***@b.com", temp_token: "leak"}],
+    ["standalone_login_ok with access_token leak", mods["auth"].standaloneLoginResponseSchema, {...standaloneAdmin, access_token: "leak"}],
+    ["standalone_auth_error unknown code", mods["auth"].standaloneAuthErrorSchema, {code: "raw_upstream_error", hint: "x", request_id: "1"}],
   ];
   for (const [label, schema, sample] of modeRejectChecks) {
     if (schema.safeParse(sample).success) {

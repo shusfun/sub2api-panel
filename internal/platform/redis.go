@@ -110,3 +110,24 @@ func (r *redisKV) Ping(ctx context.Context) error {
 func (r *redisKV) Close() error {
 	return r.client.Close()
 }
+
+var incrWindowScript = redis.NewScript(`
+local c = redis.call("INCR", KEYS[1])
+if c == 1 then
+  redis.call("PEXPIRE", KEYS[1], ARGV[1])
+end
+return c
+`)
+
+// IncrWindow atomically increments a prefixed fixed-window counter and sets its
+// TTL on first increment so idle keys expire automatically.
+func (r *redisKV) IncrWindow(ctx context.Context, key string, window time.Duration) (int64, error) {
+	if window <= 0 {
+		window = time.Minute
+	}
+	ms := window.Milliseconds()
+	if ms < 1 {
+		ms = 1
+	}
+	return incrWindowScript.Run(ctx, r.client, []string{RedisPrefix + key}, ms).Int64()
+}

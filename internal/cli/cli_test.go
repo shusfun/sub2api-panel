@@ -19,10 +19,14 @@ func TestValidateRoleOrigins(t *testing.T) {
 			{"https origin with trailing slash localhost", "https://site.example.com", "http://localhost:8080/", "http://localhost:8080", false},
 			{"https origin with https ipv6 loopback", "https://site.example.com", "https://[::1]:8443", "https://[::1]:8443", false},
 			{"identical origin and official allowed when loopback https", "https://127.0.0.1:8443", "https://127.0.0.1:8443", "https://127.0.0.1:8443", false},
+			{"http 127.0.0.1 origin allowed for local preview", "http://127.0.0.1:28741", "http://127.0.0.1:8080", "http://127.0.0.1:8080", false},
+			{"http localhost origin allowed for local preview", "http://localhost:28741", "http://localhost:8080", "http://localhost:8080", false},
 			{"reject empty official", "https://site.example.com", "", "", true},
 			{"reject non-loopback official", "https://site.example.com", "https://official.example.com", "", true},
 			{"reject official with path", "https://site.example.com", "http://127.0.0.1:8080/api", "", true},
 			{"reject non-https panel origin", "http://site.example.com", "http://127.0.0.1:8080", "", true},
+			{"reject non-loopback private http origin", "http://192.168.1.10:28741", "http://127.0.0.1:8080", "", true},
+			{"reject 0.0.0.0 http origin", "http://0.0.0.0:28741", "http://127.0.0.1:8080", "", true},
 			{"reject empty panel origin", "", "http://127.0.0.1:8080", "", true},
 		}
 		for _, tc := range cases {

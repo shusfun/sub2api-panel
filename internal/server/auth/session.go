@@ -19,6 +19,10 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 		s:            s,
 		pendingSetup: make(map[string]pendingBootstrap),
 	}
+	if s != nil && s.IsStandalone() {
+		s.Route(mux, "GET /api/audit", false, h.listAuditEvents)
+		return
+	}
 	s.Public(mux, "GET /api/config", h.publicConfig)
 	s.Public(mux, "GET /api/setup", h.setupStatus)
 	s.Public(mux, "POST /api/setup/init", h.setupInit)

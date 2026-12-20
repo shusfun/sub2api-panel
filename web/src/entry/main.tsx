@@ -1,6 +1,7 @@
 import {lazy, startTransition, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
+import {setNavigationMode} from "@/lib/navigation";
 import {syncPlatforms} from "@/lib/platforms";
 import {invalidateResourceCache, useResource} from "@/lib/requests";
 import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo, type StandaloneConfig} from "@/schemas";
@@ -95,6 +96,10 @@ function App() {
     window.addEventListener("panel-site-settings-saved", refresh);
     return () => window.removeEventListener("panel-site-settings-saved", refresh);
   }, []);
+  const deployMode = config?.value?.mode;
+  useEffect(() => {
+    setNavigationMode(deployMode);
+  }, [deployMode]);
   const platforms = config?.value?.platforms;
   useEffect(() => {
     syncPlatforms(platforms);

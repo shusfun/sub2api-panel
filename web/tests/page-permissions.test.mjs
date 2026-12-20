@@ -217,17 +217,63 @@ test("PAGE_PERMISSIONS matches truth table across 4 roles, issuer, disabled ops,
   assert.equal(canAccessPage(issuer, "audit-logs", ""), false);
 });
 
-test("workspace guards legacy pages with canPage and contains no session.admin", () => {
+test("canAccessPage treats standalone admin as owner and denies standalone user on all pages", () => {
+  const {PAGE_PERMISSIONS, canAccessPage} = permMod;
+  const pages = Object.keys(PAGE_PERMISSIONS);
+  const standaloneAdmin = {
+    mode: "standalone",
+    authenticated: true,
+    official_role: "admin",
+    site_key: "site-alpha",
+    user_id: "1",
+    email: "admin@site.test",
+    username: "admin",
+    display_name: "Admin",
+    balance_micros: 0,
+    csrf: "csrf-test",
+    totp_enabled: false,
+    step_up_enabled: false,
+    permissions: {all_actions: [], role_rules: {}, effective: []},
+    expires_at: "2026-12-21T00:00:00Z",
+    absolute_expires_at: "2026-12-27T00:00:00Z",
+  };
+  const standaloneUser = {...standaloneAdmin, official_role: "user", user_id: "2", email: "user@site.test"};
+  assert.equal(authMod.standaloneSessionSchema.safeParse(standaloneAdmin).success, true);
+  assert.equal(authMod.standaloneSessionSchema.safeParse(standaloneUser).success, true);
+
+  for (const pageId of pages) {
+    for (const siteKey of ["", "site-alpha", "site-beta"]) {
+      assert.equal(canAccessPage(standaloneAdmin, pageId, siteKey), true, `standalone admin must access ${pageId}`);
+      assert.equal(canAccessPage(standaloneUser, pageId, siteKey), false, `standalone user must be denied ${pageId}`);
+      assert.equal(canAccessPage(null, pageId, siteKey), false);
+      assert.equal(canAccessPage(undefined, pageId, siteKey), false);
+    }
+  }
+});
+
+test("workspace and standalone-workspace share admin-pages registry guarded by canAccessPage", () => {
   const workspaceSrc = readFileSync(join(webDir, "src", "app", "workspace.tsx"), "utf8");
-  assert.doesNotMatch(workspaceSrc, /session\.admin\b/);
-  assert.doesNotMatch(workspaceSrc, /session\[["']admin["']\]/);
-  assert.match(workspaceSrc, /NoPermissionState/);
+  const standaloneSrc = readFileSync(join(webDir, "src", "app", "standalone-workspace.tsx"), "utf8");
+  const adminPagesSrc = readFileSync(join(webDir, "src", "app", "admin-pages.tsx"), "utf8");
+  const adminMapSrc = readFileSync(join(webDir, "src", "app", "admin-page-map.ts"), "utf8");
+
+  for (const [name, src] of [
+    ["workspace.tsx", workspaceSrc],
+    ["standalone-workspace.tsx", standaloneSrc],
+    ["admin-pages.tsx", adminPagesSrc],
+  ]) {
+    assert.doesNotMatch(src, /session\.admin\b/, `${name} must not reference session.admin`);
+    assert.doesNotMatch(src, /session\[["']admin["']\]/, `${name} must not reference session['admin']`);
+  }
+  assert.match(workspaceSrc, /renderCenterAdminPage/);
+  assert.match(standaloneSrc, /renderStandaloneAdminPage/);
+  assert.match(adminPagesSrc, /NoPermissionState/);
+  assert.match(adminPagesSrc, /canAccessPage/);
   for (const pageId of Object.keys(permMod.PAGE_PERMISSIONS)) {
-    if (pageId === "settings") continue;
     assert.match(
-      workspaceSrc,
-      new RegExp(`canPage\\("${pageId}"\\)`),
-      `workspace.tsx must guard ${pageId} with canPage("${pageId}")`,
+      adminMapSrc,
+      new RegExp(`permissionPage:\\s*"${pageId}"`),
+      `admin-page-map.ts must declare permissionPage "${pageId}"`,
     );
   }
 

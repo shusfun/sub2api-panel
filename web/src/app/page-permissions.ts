@@ -1,4 +1,4 @@
-import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "../schemas/auth";
+import {canOperatorAny, canOperatorAt, type SessionInfo} from "../schemas/auth";
 import type {LegacyWorkspaceID} from "./route-tables";
 
 export type PagePermissionRule =
@@ -8,16 +8,18 @@ export type PagePermissionRule =
   | {readonly kind: "site"; readonly actions: readonly string[]; readonly description: string};
 
 /**
- * Center-mode page access rules matched against backend handler checks
+ * Page access rules matched against backend handler checks
  * (internal/server/* CheckAccess / CanAny / ResolveSiteID).
  *
- * - "public": any authenticated operator may view.
- * - "global": requires canOperatorAt(session, action, "").
- * - "any": requires at least one action via canOperatorAny(session, action).
- * - "site": when a specific siteKey is selected, requires at least one action
- *   via canOperatorAt(session, action, siteKey); when no site is selected yet
- *   (all/group scope), requires at least one action via canOperatorAny so users
- *   without any grant see NoPermissionState immediately instead of SiteScopeGate.
+ * - Standalone sessions: official admin acts as site owner (ADR 0015), non-admin is denied.
+ * - Center sessions:
+ *   - "public": any authenticated operator may view.
+ *   - "global": requires canOperatorAt(session, action, "").
+ *   - "any": requires at least one action via canOperatorAny(session, action).
+ *   - "site": when a specific siteKey is selected, requires at least one action
+ *     via canOperatorAt(session, action, siteKey); when no site is selected yet
+ *     (all/group scope), requires at least one action via canOperatorAny so users
+ *     without any grant see NoPermissionState immediately instead of SiteScopeGate.
  */
 export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermissionRule>> = {
   patrol: {
@@ -111,14 +113,16 @@ export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermission
 };
 
 export function canAccessPage(
-  session: CenterSessionInfo | null | undefined,
+  session: SessionInfo | null | undefined,
   pageId: LegacyWorkspaceID,
   siteKey = "",
 ): boolean {
   const rule = PAGE_PERMISSIONS[pageId];
-  if (!rule) return false;
+  if (!rule || !session) return false;
+  if (session.mode === "standalone") {
+    return session.official_role === "admin";
+  }
   if (rule.kind === "public") return true;
-  if (!session) return false;
   if (rule.kind === "global") {
     return canOperatorAt(session, rule.action, "");
   }

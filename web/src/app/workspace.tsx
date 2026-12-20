@@ -8,46 +8,26 @@ import {clearResourceCache, useAction, useResource} from "@/lib/requests";
 import {canOperatorAny, canOperatorAt, empty, type CenterConfig, type CenterSessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
+import {CENTER_ADMIN_ROUTE_MAP} from "./admin-page-map";
+import {OverviewPage, UsersPage, adminPageSkeleton, renderCenterAdminPage} from "./admin-pages";
 import {FleetCommandPalette} from "./fleet-palette";
-import {canAccessPage, pageNoPermissionDescription} from "./page-permissions";
 import {
   buildHref, buildScopedHref, customPageSlug, navigatePath,
   readFleetPeriod, readSiteScope, useRoute, type FleetPageID, type LegacyWorkspaceID, type WorkspaceID,
 } from "./route";
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
-  ErrorLine, Feedback, MenuToggle, NoPermissionState, PageSkeleton, ScopeSelect, Segmented,
-  SettingsSkeleton, SidebarToggleMorphIcon, SiteScopeGate, ThemeControl, WorkspaceContent,
+  ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
+  SidebarToggleMorphIcon, ThemeControl,
   WorkspaceErrorBoundary, singleSiteKey, type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
 
-const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
 const SitesPage = lazy(() => import("@/features/fleet/sites").then(m => ({default: m.SitesPage})));
-const UsersPage = lazy(() => import("@/features/fleet/users").then(m => ({default: m.UsersPage})));
 const SupplyPage = lazy(() => import("@/features/fleet/supply").then(m => ({default: m.SupplyPage})));
 const AccountDetailPage = lazy(() => import("@/features/fleet/account").then(m => ({default: m.AccountDetailPage})));
 const JobsPage = lazy(() => import("@/features/fleet/jobs").then(m => ({default: m.JobsPage})));
 const UpgradePage = lazy(() => import("@/features/fleet/upgrade").then(m => ({default: m.UpgradePage})));
 const SystemPage = lazy(() => import("@/features/fleet/system").then(m => ({default: m.SystemPage})));
-
-const PatrolWorkspace = lazy(() => import("@/features/observe/patrol").then(m => ({default: m.PatrolWorkspace})));
-const UsageDashboard = lazy(() => import("@/features/observe/usage").then(m => ({default: m.UsageDashboard})));
-const AccountsWorkspace = lazy(() => import("@/features/pool/accounts").then(m => ({default: m.AccountsWorkspace})));
-const AccountDetailWorkspace = lazy(() => import("@/features/pool/accounts").then(m => ({default: m.AccountDetailWorkspace})));
-const GroupsWorkspace = lazy(() => import("@/features/pool/groups").then(m => ({default: m.GroupsWorkspace})));
-const ProxiesWorkspace = lazy(() => import("@/features/pool/proxies").then(m => ({default: m.ProxiesWorkspace})));
-const CodesWorkspace = lazy(() => import("@/features/billing/codes").then(m => ({default: m.CodesWorkspace})));
-const PluginsWorkspace = lazy(() => import("@/features/system/plugins").then(m => ({default: m.PluginsWorkspace})));
-const SettingsWorkspace = lazy(() => import("@/features/system/settings").then(m => ({default: m.SettingsWorkspace})));
-const ManageAnnouncements = lazy(() => import("@/features/system/announcements").then(m => ({default: m.ManageAnnouncements})));
-const AuditLogs = lazy(() => import("@/features/system/audit-logs").then(m => ({default: m.AuditLogs})));
-const PaymentOrders = lazy(() => import("@/features/billing/payment").then(m => ({default: m.PaymentOrders})));
-const RiskControl = lazy(() => import("@/features/system/risk-control").then(m => ({default: m.RiskControl})));
-const BackupWorkspace = lazy(() => import("@/features/system/backups").then(m => ({default: m.BackupWorkspace})));
-const SubscriptionsWorkspace = lazy(() => import("@/features/users/subscriptions").then(m => ({default: m.SubscriptionsWorkspace})));
-const ChannelsWorkspace = lazy(() => import("@/features/pool/channels").then(m => ({default: m.ChannelsWorkspace})));
-const UpstreamRulesWorkspace = lazy(() => import("@/features/pool/upstream-rules").then(m => ({default: m.UpstreamRulesWorkspace})));
-const AffiliatesWorkspace = lazy(() => import("@/features/users/affiliates").then(m => ({default: m.AffiliatesWorkspace})));
 
 type NavItem = {
   id: FleetPageID;
@@ -175,24 +155,13 @@ export function Workspace({
   const canBatch = canOperatorAny(session, "batch.execute");
   const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
   const selectedSiteKey = singleSiteKey(scope);
-  const canPage = (pageId: LegacyWorkspaceID) => canAccessPage(session, pageId, selectedSiteKey);
-  const renderDenied = (pageId: LegacyWorkspaceID) => (
-    <WorkspaceContent>
-      <NoPermissionState description={pageNoPermissionDescription(pageId)} />
-    </WorkspaceContent>
-  );
   const sitesLoading = sitesRes?.value === undefined && !sitesRes?.error;
   const openSiteDetail = useCallback(
     (targetSiteKey: string) => navigatePath(buildScopedHref("sites", route.params, undefined, {siteKey: targetSiteKey})),
     [route.params],
   );
-  const gateProps = {
-    siteScope: scope,
-    sites: allSites,
-    sitesLoading,
-    onOpenSite: openSiteDetail,
-    wrapEmpty: true,
-  };
+  const isLegacyPage = Object.prototype.hasOwnProperty.call(CENTER_ADMIN_ROUTE_MAP, route.page);
+  const legacyPageId = isLegacyPage ? (route.page as LegacyWorkspaceID) : undefined;
 
   const accountLinks: readonly AccountMenuLink[] = [
     {id: "settings", label: "账户设置", href: buildHref("settings"), icon: Settings},
@@ -234,7 +203,6 @@ export function Workspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
 
-  const legacyAccountDetail = route.page === "accounts" ? route.params.get("detail") : null;
   const doLogout = () => void action.run(async () => {
     await api("/session/logout", empty, "POST");
     clearSessionState();
@@ -370,10 +338,10 @@ export function Workspace({
             ) : (
               <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteKey ?? ""}:${route.accountId ?? ""}:${route.queryString}`}>
                 <Suspense fallback={
+                  legacyPageId ? adminPageSkeleton(CENTER_ADMIN_ROUTE_MAP[legacyPageId].component, route.params) :
                   route.page === "overview" ? <DashboardSkeleton /> :
                   route.page === "sites" && !route.siteKey ? <CardsPageSkeleton /> :
-                  route.page === "account" || legacyAccountDetail ? <DetailSkeleton /> :
-                  route.page === "settings" || route.page === "site-settings" ? <SettingsSkeleton /> :
+                  route.page === "account" ? <DetailSkeleton /> :
                   <PageSkeleton />
                 }>
                   {route.page === "overview" && (
@@ -397,146 +365,19 @@ export function Workspace({
                     <UpgradePage session={session} scope={scope} params={route.params} />
                   )}
                   {route.page === "system" && <SystemPage session={session} params={route.params} />}
-
-                  {route.page === "patrol" && (
-                    canPage("patrol") ? (
-                      <SiteScopeGate {...gateProps} feature="渠道健康">
-                        {siteKey => (
-                          <PatrolWorkspace
-                            canWrite={canOperatorAt(session, "pool.write", siteKey)}
-                            queryString={route.queryString}
-                          />
-                        )}
-                      </SiteScopeGate>
-                    ) : renderDenied("patrol")
-                  )}
-                  {route.page === "usage" && (
-                    canPage("usage") ? (
-                      <SiteScopeGate {...gateProps} feature="用量分析">
-                        {siteKey => (
-                          <UsageDashboard
-                            keyID={route.params.get("key") ?? ""}
-                            queryString={route.queryString}
-                            canCleanup={canOperatorAt(session, "site.write", siteKey)}
-                          />
-                        )}
-                      </SiteScopeGate>
-                    ) : renderDenied("usage")
-                  )}
-                  {route.page === "accounts" && (
-                    canPage("accounts") ? (
-                      <SiteScopeGate {...gateProps} feature="旧上游账号">
-                        {() => legacyAccountDetail && /^[1-9][0-9]*$/.test(legacyAccountDetail) && Number.isSafeInteger(Number(legacyAccountDetail))
-                          ? <AccountDetailWorkspace key={legacyAccountDetail} id={Number(legacyAccountDetail)} queryString={route.queryString} />
-                          : <AccountsWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("accounts")
-                  )}
-                  {route.page === "groups" && (
-                    canPage("groups") ? (
-                      <SiteScopeGate {...gateProps} feature="旧调度分组">
-                        {() => <GroupsWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("groups")
-                  )}
-                  {route.page === "proxies" && (
-                    canPage("proxies") ? (
-                      <SiteScopeGate {...gateProps} feature="代理节点">
-                        {() => <ProxiesWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("proxies")
-                  )}
-                  {route.page === "codes" && (
-                    canPage("codes") ? (
-                      <SiteScopeGate {...gateProps} feature="卡密与优惠">
-                        {() => <CodesWorkspace />}
-                      </SiteScopeGate>
-                    ) : renderDenied("codes")
-                  )}
-                  {route.page === "plugins" && (
-                    canPage("plugins") ? <PluginsWorkspace /> : renderDenied("plugins")
-                  )}
-                  {route.page === "manage-announcements" && (
-                    canPage("manage-announcements") ? (
-                      <SiteScopeGate {...gateProps} feature="站点公告">
-                        {() => <ManageAnnouncements onChanged={() => {}} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("manage-announcements")
-                  )}
-                  {route.page === "audit-logs" && (
-                    canPage("audit-logs") ? <AuditLogs /> : renderDenied("audit-logs")
-                  )}
-                  {route.page === "backups" && (
-                    canPage("backups") ? (
-                      <SiteScopeGate {...gateProps} feature="备份与恢复">
-                        {() => <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("backups")
-                  )}
-                  {route.page === "payment-orders" && (
-                    canPage("payment-orders") ? (
-                      <SiteScopeGate {...gateProps} feature="支付订单">
-                        {() => <PaymentOrders />}
-                      </SiteScopeGate>
-                    ) : renderDenied("payment-orders")
-                  )}
-                  {route.page === "risk-control" && (
-                    canPage("risk-control") ? (
-                      <SiteScopeGate {...gateProps} feature="风控与审计">
-                        {() => <RiskControl />}
-                      </SiteScopeGate>
-                    ) : renderDenied("risk-control")
-                  )}
-                  {route.page === "subscriptions" && (
-                    canPage("subscriptions") ? (
-                      <SiteScopeGate {...gateProps} feature="订阅">
-                        {() => <SubscriptionsWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("subscriptions")
-                  )}
-                  {route.page === "channels" && (
-                    canPage("channels") ? (
-                      <SiteScopeGate {...gateProps} feature="渠道定价">
-                        {() => <ChannelsWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("channels")
-                  )}
-                  {route.page === "upstream-rules" && (
-                    canPage("upstream-rules") ? (
-                      <SiteScopeGate {...gateProps} feature="上游规则">
-                        {() => <UpstreamRulesWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("upstream-rules")
-                  )}
-                  {route.page === "affiliates" && (
-                    canPage("affiliates") ? (
-                      <SiteScopeGate {...gateProps} feature="推广返利">
-                        {() => <AffiliatesWorkspace queryString={route.queryString} />}
-                      </SiteScopeGate>
-                    ) : renderDenied("affiliates")
-                  )}
-                  {route.page === "site-settings" && (
-                    canPage("site-settings") ? (
-                      <SettingsWorkspace
-                        scope="site"
-                        siteScope={scope}
-                        canSiteSettings={canAccessPage(session, "site-settings", selectedSiteKey)}
-                        stepUpEnabled={session.step_up_enabled}
-                        section={route.params.get("section") ?? ""}
-                        onSection={section => route.setParams({section}, false)}
-                      />
-                    ) : renderDenied("site-settings")
-                  )}
-                  {route.page === "settings" && (
-                    <SettingsWorkspace
-                      scope="personal"
-                      siteScope={scope}
-                      canSiteSettings={canAccessPage(session, "site-settings", selectedSiteKey)}
-                      stepUpEnabled={session.step_up_enabled}
-                      section={route.params.get("section") ?? ""}
-                      onSection={section => route.setParams({section}, false)}
-                    />
-                  )}
+                  {legacyPageId && renderCenterAdminPage({
+                    pageId: legacyPageId,
+                    session,
+                    scope,
+                    period,
+                    params: route.params,
+                    queryString: route.queryString,
+                    selectedSiteKey,
+                    sites: allSites,
+                    sitesLoading,
+                    onOpenSite: openSiteDetail,
+                    onSectionChange: section => route.setParams({section}, false),
+                  })}
                 </Suspense>
               </WorkspaceErrorBoundary>
             )}

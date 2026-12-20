@@ -54,7 +54,13 @@ interface AccountErrorHotspot {
   sample: OpsErrorRow;
 }
 
-export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
+export function OpsWorkspace({
+  queryString = "",
+  showUpstreamRules = true,
+}: {
+  queryString?: string;
+  showUpstreamRules?: boolean;
+}) {
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [tab, setTab] = useState<OpsTab>(() => {
     const t = initial.get("tab");
@@ -233,9 +239,11 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
               <StatusDot tone={streamState === "live" ? "ok" : streamState === "denied" ? "bad" : "warn"} />
               {streamLabel[streamState]}
             </InlineStack>
-            <Button variant="ghost" size="sm" onClick={() => navigateTo("upstream-rules")}>
-              <ShieldAlert aria-hidden />上游规则
-            </Button>
+            {showUpstreamRules && (
+              <Button variant="ghost" size="sm" onClick={() => navigateTo("upstream-rules")}>
+                <ShieldAlert aria-hidden />上游规则
+              </Button>
+            )}
             {tab !== "live" && badAccounts > 0 && (
               <Button variant="outline" size="sm" onClick={() => navigateTo("accounts", {status: "error"})}>异常账号 {badAccounts}</Button>
             )}

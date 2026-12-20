@@ -6,17 +6,21 @@ import {
   Sparkles, Ticket, UserCog, UsersRound, type LucideIcon,
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
+import {withQuery} from "@/lib/navigation";
 import {clearResourceCache, useAction} from "@/lib/requests";
 import {empty, type StandaloneConfig, type StandaloneSessionInfo} from "@/schemas";
+import {FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {
   AccountMenu, Brand, Button, EmptyState, ErrorLine, MenuToggle, RailNav,
-  SidebarToggleMorphIcon, SiteScopeGate, ThemeControl,
+  Segmented, SidebarToggleMorphIcon, ThemeControl,
   WorkspaceContent, WorkspaceErrorBoundary, WorkspaceStage,
-  type AccountMenuLink, type RailNavSection, type SiteScope,
+  type AccountMenuLink, type RailNavSection,
 } from "@/ui";
+import {STANDALONE_ADMIN_ROUTE_MAP} from "./admin-page-map";
+import {renderStandaloneAdminPage} from "./admin-pages";
 import {
   STANDALONE_ADMIN_PATHS, STANDALONE_PAGE_TITLES, STANDALONE_USER_PATHS,
-  navigatePath, type StandaloneRouteMatch,
+  navigatePath, readFleetPeriod, type StandaloneAdminPageID, type StandaloneRouteMatch,
 } from "./route";
 import {
   buildStandaloneAdminNav, isNavItemActive,
@@ -147,7 +151,25 @@ function StandaloneShell({
 
   const siteName = config.site_name || "Sub2API";
   const pageTitle = standaloneRouteTitle(route);
-  const fixedScope = useMemo<SiteScope>(() => ({kind: "site", id: config.site_key}), [config.site_key]);
+  const searchParams = useMemo(() => {
+    const next = new URLSearchParams(location.search);
+    if (route.entityId) {
+      next.set(route.page === "admin-accounts" ? "detail" : "inspect", route.entityId);
+    }
+    return next;
+  }, [location.search, route.entityId, route.page]);
+  const queryString = searchParams.toString();
+  const period = useMemo(() => readFleetPeriod(searchParams), [searchParams]);
+  const updateQueryParam = useCallback((key: string, value: string, replace = false) => {
+    const merged: Record<string, string | undefined> = {};
+    new URLSearchParams(location.search).forEach((v, k) => { merged[k] = v; });
+    if (value) merged[key] = value;
+    else delete merged[key];
+    navigatePath(withQuery(location.pathname, merged), replace);
+  }, []);
+  const adminPageId = surface === "admin" && Object.prototype.hasOwnProperty.call(STANDALONE_ADMIN_ROUTE_MAP, route.page)
+    ? (route.page as StandaloneAdminPageID)
+    : undefined;
 
   useEffect(() => {
     document.title = `${pageTitle} · ${siteName}`;
@@ -267,6 +289,14 @@ function StandaloneShell({
                   onOpen={() => setAnnouncementsOpen(true)}
                 />
               )}
+              {surface === "admin" && adminPageId === "admin-dashboard" && (
+                <Segmented
+                  label="统计区间"
+                  value={period}
+                  options={FLEET_PERIOD_OPTIONS}
+                  onChange={next => updateQueryParam("period", next === "7d" ? "" : next, true)}
+                />
+              )}
               {session.official_role === "admin" && (
                 surface === "admin" ? (
                   <Button variant="outline" size="sm" onClick={() => navigatePath(STANDALONE_USER_PATHS.dashboard)}>
@@ -284,18 +314,26 @@ function StandaloneShell({
 
           <main ref={mainContentRef} className="fleet-main-scroll" aria-label={pageTitle}>
             <ErrorLine value={action.error} />
-            <WorkspaceErrorBoundary resetKey={route.path}>
+            <WorkspaceErrorBoundary resetKey={`${route.path}?${queryString}`}>
               {surface === "admin" ? (
-                <SiteScopeGate siteScope={fixedScope} feature={pageTitle} wrapEmpty>
-                  {siteKey => (
-                    <WorkspaceContent>
-                      <EmptyState
-                        title={`${pageTitle}（建设中）`}
-                        description={`单站管理端路由 ${route.path} 已注册，站点范围固定为本站（${siteKey}）。`}
-                      />
-                    </WorkspaceContent>
-                  )}
-                </SiteScopeGate>
+                adminPageId ? (
+                  renderStandaloneAdminPage({
+                    pageId: adminPageId,
+                    session,
+                    fixedSiteKey: config.site_key,
+                    period,
+                    params: searchParams,
+                    queryString,
+                    onSectionChange: section => updateQueryParam("section", section, false),
+                  })
+                ) : (
+                  <WorkspaceContent>
+                    <EmptyState
+                      title="页面不存在"
+                      action={<Button variant="outline" onClick={() => navigatePath(STANDALONE_ADMIN_PATHS["admin-dashboard"], true)}>返回仪表盘</Button>}
+                    />
+                  </WorkspaceContent>
+                )
               ) : (
                 <StandaloneUserRouter
                   config={config}

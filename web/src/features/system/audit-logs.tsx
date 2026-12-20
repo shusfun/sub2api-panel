@@ -19,13 +19,14 @@ const resultMeta: Record<AdminAuditEntry["result"], {label: string; tone: "ok" |
   error: {label: "失败", tone: "bad"},
 };
 
-export function AuditLogs() {
+export function AuditLogs({fixedSiteKey}: {fixedSiteKey?: string} = {}) {
   const [revision, revise] = useState(0);
   const [siteKeyFilter, setSiteKeyFilter] = useState("");
   const [actionFilter, setActionFilter] = useState("");
   const [selected, select] = useState<number>();
   const debouncedAction = useDebouncedValue(actionFilter.trim());
-  const sitesState = useResource(() => api("/fleet/sites", fleetSitesResponseSchema), "audit-sites");
+  const effectiveSiteKey = fixedSiteKey || siteKeyFilter;
+  const sitesState = useResource(() => api("/fleet/sites", fleetSitesResponseSchema), "audit-sites", !fixedSiteKey);
   const detail = useResource(() => api(base + "/" + selected, adminAuditEntrySchema), selected ?? "", selected !== undefined);
 
   const columns: Column<AdminAuditEntry>[] = [
@@ -66,7 +67,7 @@ export function AuditLogs() {
   ];
 
   const query = new URLSearchParams();
-  if (siteKeyFilter) query.set("site_key", siteKeyFilter);
+  if (effectiveSiteKey) query.set("site_key", effectiveSiteKey);
   if (debouncedAction) query.set("action", debouncedAction);
   const queryString = query.toString();
 
@@ -74,14 +75,16 @@ export function AuditLogs() {
     <WorkspaceStage flush>
       <FilterBar sticky>
         <div className="obs-filter-row">
-          <FilterSlot>
-            <Select aria-label="站点筛选" value={siteKeyFilter} onChange={event => setSiteKeyFilter(event.target.value)}>
-              <option value="">全部站点</option>
-              {(sitesState?.value?.items ?? []).map(site => (
-                <option key={site.site_key} value={site.site_key}>{site.name} ({site.site_key})</option>
-              ))}
-            </Select>
-          </FilterSlot>
+          {!fixedSiteKey && (
+            <FilterSlot>
+              <Select aria-label="站点筛选" value={siteKeyFilter} onChange={event => setSiteKeyFilter(event.target.value)}>
+                <option value="">全部站点</option>
+                {(sitesState?.value?.items ?? []).map(site => (
+                  <option key={site.site_key} value={site.site_key}>{site.name} ({site.site_key})</option>
+                ))}
+              </Select>
+            </FilterSlot>
+          )}
           <FilterSlot>
             <Input
               aria-label="操作类型筛选"

@@ -1,7 +1,17 @@
 export type RouteParams = Record<string, string | number | undefined | null>;
 export type EntityKind = "user" | "group" | "account" | "proxy" | "key" | "model" | "request";
+export type NavigationMode = "center" | "standalone";
 
 const entityID = /^[1-9][0-9]{0,15}$/;
+let navigationMode: NavigationMode = "center";
+
+export function setNavigationMode(mode?: NavigationMode) {
+  navigationMode = mode === "standalone" ? "standalone" : "center";
+}
+
+export function getNavigationMode(): NavigationMode {
+  return navigationMode;
+}
 
 export function withQuery(path: string, params?: RouteParams) {
   const query = new URLSearchParams();
@@ -28,9 +38,10 @@ function entityPath(base: string, id: string | number, extra?: RouteParams) {
 }
 
 export function entityHref(kind: EntityKind, id: string | number, extra?: Record<string, string | number | undefined>): string {
+  const standalone = navigationMode === "standalone";
   switch (kind) {
     case "user":
-      return withQuery("/users", extra);
+      return withQuery(standalone ? "/admin/users" : "/users", extra);
     case "group":
       return entityPath("/admin/groups", id, extra);
     case "account": {
@@ -43,10 +54,10 @@ export function entityHref(kind: EntityKind, id: string | number, extra?: Record
     case "proxy":
       return entityPath("/admin/proxies", id, extra);
     case "key":
-      return withQuery("/users", extra);
+      return withQuery(standalone ? "/admin/users" : "/users", extra);
     case "model":
-      return withQuery("/usage", {model: id, ...extra});
+      return withQuery(standalone ? "/admin/usage" : "/usage", {model: id, ...extra});
     case "request":
-      return withQuery("/usage", {request_id: id, ...extra});
+      return withQuery(standalone ? "/admin/usage" : "/usage", {request_id: id, ...extra});
   }
 }

@@ -2,18 +2,15 @@ package fleetstore
 
 import (
 	"context"
-	"os"
 	"testing"
 	"time"
 
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 )
 
 func TestEntStorePostgreSQLIntegration(t *testing.T) {
-	dbURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if dbURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL fleetstore integration tests")
-	}
+	dbURL := pgtest.IsolatedURL(t, "fleetstore")
 	ctx := context.Background()
 	db, err := platform.OpenDatabase(ctx, dbURL)
 	if err != nil {

@@ -55,7 +55,8 @@ func TestArchGuard(t *testing.T) {
 	// 2. 递归扫描 internal/**/*.go（跳过 *_test.go）校验分层、安全边界与单文件行数
 	fset := token.NewFileSet()
 	allowedSQLFiles := map[string]bool{
-		"internal/platform/database.go": true,
+		"internal/platform/database.go":      true,
+		"internal/platform/pgtest/pgtest.go": true, // test-only helper creating/dropping isolated temporary PostgreSQL schemas
 	}
 	// 敏感写二次验证统一入口守卫白名单（逐条注明原因）：
 	allowedStepUpCalls := map[string]string{
@@ -94,10 +95,16 @@ func TestArchGuard(t *testing.T) {
 			t.Fatalf("parse %s: %v", rel, err)
 		}
 		inServer := strings.HasPrefix(rel, "internal/server/")
+		inPGTestPkg := strings.HasPrefix(rel, "internal/platform/pgtest/")
+		inTestkitPkg := strings.HasPrefix(rel, "internal/testkit/")
+		isProdCode := !inPGTestPkg && !inTestkitPkg
 		for _, imp := range fileAST.Imports {
 			pkg := strings.Trim(imp.Path.Value, `"`)
 			if inServer && pkg == "sub2api-panel/internal/issuer" {
 				t.Errorf("%s imports removed package internal/issuer", rel)
+			}
+			if isProdCode && (pkg == "sub2api-panel/internal/platform/pgtest" || pkg == "sub2api-panel/internal/testkit") {
+				t.Errorf("%s imports test-only package %s", rel, pkg)
 			}
 			if pkg == "database/sql" && !allowedSQLFiles[rel] {
 				t.Errorf("%s imports database/sql directly; all queries must go through Ent", rel)
@@ -135,6 +142,22 @@ func TestArchGuard(t *testing.T) {
 		})
 
 		ast.Inspect(fileAST, func(n ast.Node) bool {
+			// 守卫生产代码不得读取或引用 PANEL_TEST_DATABASE_URL / PANEL_REQUIRE_DB_TESTS
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && isProdCode {
+				if val, uErr := strconv.Unquote(lit.Value); uErr == nil {
+					if strings.Contains(val, "PANEL_TEST_DATABASE_URL") || strings.Contains(val, "PANEL_REQUIRE_DB_TESTS") {
+						pos := fset.Position(lit.Pos())
+						t.Errorf("%s:%d production code must not reference test database env var %q", rel, pos.Line, val)
+					}
+				}
+			}
+			if call, ok := n.(*ast.CallExpr); ok && !inPGTestPkg {
+				if isTestDBEnvAccess(call) {
+					pos := fset.Position(call.Pos())
+					t.Errorf("%s:%d must use pgtest.RequireURL instead of accessing PANEL_TEST_DATABASE_URL/PANEL_REQUIRE_DB_TESTS directly", rel, pos.Line)
+				}
+			}
+
 			// 守卫 userproxy 路由表不含 /admin/；守卫 userproxy/official 包外不得拼接官方用户接口路径
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 				if val, uErr := strconv.Unquote(lit.Value); uErr == nil {
@@ -235,6 +258,39 @@ func TestArchGuard(t *testing.T) {
 						}
 					}
 				}
+			}
+			return true
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// 2b. 扫描 internal/**/*_test.go：禁止绕过 pgtest.RequireURL 直接读取/写入测试数据库环境变量
+	err = filepath.WalkDir("internal", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		rel := filepath.ToSlash(path)
+		if strings.HasPrefix(rel, "internal/platform/pgtest/") {
+			return nil
+		}
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		fileAST, err := parser.ParseFile(fset, path, raw, parser.ParseComments)
+		if err != nil {
+			t.Fatalf("parse %s: %v", rel, err)
+		}
+		ast.Inspect(fileAST, func(n ast.Node) bool {
+			if call, ok := n.(*ast.CallExpr); ok && isTestDBEnvAccess(call) {
+				pos := fset.Position(call.Pos())
+				t.Errorf("%s:%d test must use pgtest.RequireURL / pgtest.IsolatedURL instead of accessing PANEL_TEST_DATABASE_URL/PANEL_REQUIRE_DB_TESTS directly", rel, pos.Line)
 			}
 			return true
 		})
@@ -402,6 +458,31 @@ func isDecodeBodyFunc(expr ast.Expr) bool {
 	default:
 		return false
 	}
+}
+
+func isTestDBEnvAccess(call *ast.CallExpr) bool {
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok || len(call.Args) == 0 {
+		return false
+	}
+	ident, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	isEnvCall := (ident.Name == "os" && (sel.Sel.Name == "Getenv" || sel.Sel.Name == "LookupEnv" || sel.Sel.Name == "Setenv" || sel.Sel.Name == "Unsetenv")) ||
+		(sel.Sel.Name == "Setenv")
+	if !isEnvCall {
+		return false
+	}
+	lit, ok := call.Args[0].(*ast.BasicLit)
+	if !ok || lit.Kind != token.STRING {
+		return false
+	}
+	val, err := strconv.Unquote(lit.Value)
+	if err != nil {
+		return false
+	}
+	return val == "PANEL_TEST_DATABASE_URL" || val == "PANEL_REQUIRE_DB_TESTS"
 }
 
 func jsonTagKey(rawTag string) string {

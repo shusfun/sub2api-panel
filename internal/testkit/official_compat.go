@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 )
@@ -140,7 +141,7 @@ func RunOfficialCompatibility(t *testing.T) {
 	if json.Unmarshal(call("GET", "/user/profile", registered.Access, nil, 200), &user) != nil || user.ID < 1 {
 		t.Fatal("could not fetch registered delegate profile")
 	}
-	databaseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
+	databaseURL := pgtest.RequireURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
 	db, err := platform.OpenDatabase(context.Background(), databaseURL)
 	if err != nil {
 		t.Fatal(err)

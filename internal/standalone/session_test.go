@@ -2,27 +2,20 @@ package standalone
 
 import (
 	"context"
-	"crypto/rand"
-	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
-
 	"sub2api-panel/ent/standalonesession"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 	"sub2api-panel/internal/standalone/official"
 )
 
@@ -218,47 +211,9 @@ func TestBoundedSessionCacheAndCSRF(t *testing.T) {
 }
 
 func TestStandaloneSessionsPersistInPostgresTempSchema(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL standalone session tests")
-	}
+	scopedURL := pgtest.IsolatedURL(t, "standalone_sess")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-	if err := adminDB.PingContext(ctx); err != nil {
-		t.Fatalf("ping admin db: %v", err)
-	}
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatal(err)
-	}
-	schemaName := "standalone_sess_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("drop schema %s: %v", schemaName, err)
-		}
-	})
-
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	q.Set("search_path", schemaName)
-	u.RawQuery = q.Encode()
-	scopedURL := u.String()
 
 	if err := platform.MigrateDatabase(ctx, scopedURL); err != nil {
 		t.Fatalf("MigrateDatabase failed: %v", err)

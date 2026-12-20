@@ -15,6 +15,7 @@ import (
 	"sub2api-panel/internal/center/ingest"
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
@@ -26,7 +27,12 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 
 func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origin ...string) *fixture {
 	t.Helper()
-	databaseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
+	databaseURL := pgtest.RequireURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
+	return setupFixtureWithURL(t, static, kv, databaseURL, origin...)
+}
+
+func setupFixtureWithURL(t testing.TB, static http.Handler, kv platform.KV, databaseURL string, origin ...string) *fixture {
+	t.Helper()
 	f := new(fixture)
 	f.previewUserGroups = make(map[int64][]int64)
 	f.previewRebates = map[int64]float64{2: 3.25}

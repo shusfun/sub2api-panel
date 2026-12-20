@@ -2,73 +2,29 @@ package testkit
 
 import (
 	"context"
-	"crypto/rand"
-	"database/sql"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
-	"net/url"
-	"os"
 	"testing"
 	"time"
-
-	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/siteaccount"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 )
 
 func TestPreviewLedgerSeedMatchesOnlineSiteAccounts(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL preview ledger seed tests")
-	}
+	scopedURL := pgtest.IsolatedURL(t, "preview_ledger")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 	defer cancel()
-
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatalf("rand: %v", err)
-	}
-	schemaName := "preview_ledger_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create temp schema %s: %v", schemaName, err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("drop temp schema %s: %v", schemaName, err)
-		}
-	})
-
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		t.Fatalf("parse db url: %v", err)
-	}
-	q := u.Query()
-	q.Set("search_path", schemaName)
-	u.RawQuery = q.Encode()
-	scopedURL := u.String()
-	t.Setenv("PANEL_TEST_DATABASE_URL", scopedURL)
 
 	if err := platform.MigrateDatabase(ctx, scopedURL); err != nil {
 		t.Fatalf("migrate temp schema: %v", err)
 	}
 
-	f := setupFixture(t, http.NotFoundHandler(), "http://"+browserFixtureAddr)
+	f := setupFixtureWithURL(t, http.NotFoundHandler(), nil, scopedURL, "http://"+browserFixtureAddr)
 	f.panel.Secret = "sub2api-panel-test-preview-ledger-secret-v1"
 	f.panel.Sessions = platform.NewSessionsWithStores(f.panel.Database, nil, f.panel.Secret)
 	if err := seedFleetPreview(ctx, f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
@@ -179,7 +135,8 @@ func TestPreviewLedgerSeedMatchesOnlineSiteAccounts(t *testing.T) {
 }
 
 func TestPreviewUpstreamGroupLiveCapability(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
+	scopedURL := pgtest.IsolatedURL(t, "preview_live_cap")
+	f := setupFixtureWithURL(t, http.NotFoundHandler(), nil, scopedURL)
 	f.applyDefaultPreviewSeed(true)
 
 	req, err := http.NewRequest(http.MethodGet, f.upstreamURL+"/api/v1/admin/groups/live-capability", nil)
@@ -211,7 +168,7 @@ func TestPreviewUpstreamGroupLiveCapability(t *testing.T) {
 	}
 
 	// Non-preview fixture mode also serves /api/v1/admin/groups/live-capability.
-	fDefault := setupFixture(t, http.NotFoundHandler())
+	fDefault := setupFixtureWithURL(t, http.NotFoundHandler(), nil, scopedURL)
 	req2, err := http.NewRequest(http.MethodGet, fDefault.upstreamURL+"/api/v1/admin/groups/live-capability", nil)
 	if err != nil {
 		t.Fatal(err)

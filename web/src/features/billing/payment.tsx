@@ -7,9 +7,27 @@ import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   Button, Checkbox, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form,
   Input, InsetGroup, InsetRow, Overlay, RefreshButton, Resource, SearchInput, Select, Status,
-  WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
+  Tabs, WorkspaceContent, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
+import {PaymentDashboardPanel} from "./payment-dashboard";
+import {PaymentPlansPanel} from "./payment-plans";
+import {PaymentProvidersPanel} from "./payment-providers";
+
+type PaymentTab = "orders" | "dashboard" | "plans" | "providers";
+
+const PAYMENT_TABS: readonly TabItem<PaymentTab>[] = [
+  {value: "orders", label: "支付订单"},
+  {value: "dashboard", label: "营收看板"},
+  {value: "plans", label: "订阅套餐"},
+  {value: "providers", label: "支付配置与实例"},
+];
+
+function resolvePaymentTab(): PaymentTab {
+  const raw = new URLSearchParams(location.search).get("tab");
+  if (raw === "dashboard" || raw === "plans" || raw === "providers") return raw;
+  return "orders";
+}
 
 const statuses: Record<string, string> = {PENDING: "待支付", PAID: "已付款", RECHARGING: "正在入账", COMPLETED: "已完成",
   EXPIRED: "已过期", CANCELLED: "已取消", FAILED: "失败", REFUND_REQUESTED: "已申请退款", REFUNDING: "退款中",
@@ -26,12 +44,23 @@ const orderActions: Record<OrderAction, string> = {
 };
 
 export function PaymentOrders() {
+  const [tab, setTab] = useState<PaymentTab>(() => resolvePaymentTab());
   const [revision, revise] = useState(0);
   const [keyword, search] = useState("");
   const [status, setStatus] = useState("");
   const [method, setMethod] = useState("");
   const [selected, select] = useState<number>();
   const query = new URLSearchParams({status, payment_type: method, keyword: useDebouncedValue(keyword.trim())});
+
+  const switchTab = (next: PaymentTab) => {
+    setTab(next);
+    const params = new URLSearchParams(location.search);
+    if (next === "orders") params.delete("tab");
+    else params.set("tab", next);
+    const qs = params.toString();
+    history.replaceState(null, "", location.pathname + (qs ? "?" + qs : ""));
+  };
+
   const columns: Column<AdminOrder>[] = [
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
@@ -43,38 +72,49 @@ export function PaymentOrders() {
   ];
   return <WorkspaceStage flush>
     <FilterBar sticky>
-      <div className="obs-filter-row">
-        <SearchInput value={keyword} onChange={search} placeholder="搜索订单号或邮箱" />
-        <FilterSlot>
-          <Select aria-label="订单状态" value={status} onChange={event => setStatus(event.target.value)}>
-            <option value="">全部状态</option>
-            {Object.entries(statuses).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
-          </Select>
-        </FilterSlot>
-        <FilterSlot>
-          <Select aria-label="支付方式" value={method} onChange={event => setMethod(event.target.value)}>
-            <option value="">全部支付方式</option>
-            {Object.entries(methodNames).map(([id, title]) => <option key={id} value={id}>{title}{id.endsWith("_direct") ? "直连" : ""}</option>)}
-          </Select>
-        </FilterSlot>
-        <div className="obs-filter-spacer">
-          <RefreshButton iconOnly size="default" variant="ghost" label="刷新订单" onClick={() => revise(v => v + 1)} />
+      <Tabs label="支付管理分页" value={tab} onChange={switchTab} items={PAYMENT_TABS} />
+      {tab === "orders" && (
+        <div className="obs-filter-row">
+          <SearchInput value={keyword} onChange={search} placeholder="搜索订单号或邮箱" />
+          <FilterSlot>
+            <Select aria-label="订单状态" value={status} onChange={event => setStatus(event.target.value)}>
+              <option value="">全部状态</option>
+              {Object.entries(statuses).map(([id, title]) => <option key={id} value={id}>{title}</option>)}
+            </Select>
+          </FilterSlot>
+          <FilterSlot>
+            <Select aria-label="支付方式" value={method} onChange={event => setMethod(event.target.value)}>
+              <option value="">全部支付方式</option>
+              {Object.entries(methodNames).map(([id, title]) => <option key={id} value={id}>{title}{id.endsWith("_direct") ? "直连" : ""}</option>)}
+            </Select>
+          </FilterSlot>
+          <div className="obs-filter-spacer">
+            <RefreshButton iconOnly size="default" variant="ghost" label="刷新订单" onClick={() => revise(v => v + 1)} />
+          </div>
         </div>
-      </div>
+      )}
     </FilterBar>
-    <div className="swift-pane-table">
-      <RemoteTable
-        path={adminBase + "?" + query}
-        schema={adminOrder}
-        columns={columns}
-        rowID={row => row.id}
-        onRowClick={row => select(row.id)}
-        pinActions
-        label="支付订单"
-        revision={revision}
-        empty={<EmptyState title="暂无符合条件的订单" />}
-      />
-    </div>
+    {tab === "orders" ? (
+      <div className="swift-pane-table">
+        <RemoteTable
+          path={adminBase + "?" + query}
+          schema={adminOrder}
+          columns={columns}
+          rowID={row => row.id}
+          onRowClick={row => select(row.id)}
+          pinActions
+          label="支付订单"
+          revision={revision}
+          empty={<EmptyState title="暂无符合条件的订单" />}
+        />
+      </div>
+    ) : (
+      <WorkspaceContent>
+        {tab === "dashboard" && <PaymentDashboardPanel />}
+        {tab === "plans" && <PaymentPlansPanel />}
+        {tab === "providers" && <PaymentProvidersPanel />}
+      </WorkspaceContent>
+    )}
     {selected !== undefined && <AdminOrderDetail key={selected} id={selected} revision={revision} close={() => select(undefined)}
       update={message => { toast(message); revise(value => value + 1); }} />}
   </WorkspaceStage>;

@@ -14,6 +14,7 @@ import (
 func (h *handler) registerGroupRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "GET /api/admin/groups", false, h.adminGroups)
 	h.s.Route(mux, "GET /api/admin/groups/all", false, h.adminAllGroups)
+	h.s.Route(mux, "GET /api/admin/groups/live-capability", false, h.adminGroupLiveCapability)
 	h.s.Route(mux, "PUT /api/admin/groups/sort-order", false, h.updateGroupSortOrder)
 	h.s.Route(mux, "GET /api/admin/groups/{id}", false, h.adminGroupDetail)
 	h.s.Route(mux, "POST /api/admin/groups", false, h.createAdminGroup)
@@ -26,6 +27,8 @@ func (h *handler) registerGroupRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "GET /api/admin/groups/{id}/rate-multipliers", false, h.getGroupRateMultipliers)
 	h.s.Route(mux, "PUT /api/admin/groups/{id}/rate-multipliers", false, h.setGroupRateMultipliers)
 	h.s.Route(mux, "DELETE /api/admin/groups/{id}/rate-multipliers", false, h.clearGroupRateMultipliers)
+	h.s.Route(mux, "PUT /api/admin/groups/{id}/rpm-overrides", false, h.setGroupRPMOverrides)
+	h.s.Route(mux, "DELETE /api/admin/groups/{id}/rpm-overrides", false, h.clearGroupRPMOverrides)
 	h.s.Route(mux, "GET /api/admin/groups/{id}/composite-routes", false, h.listCompositeRoutes)
 	h.s.Route(mux, "POST /api/admin/groups/{id}/composite-routes", false, h.createCompositeRoute)
 	h.s.Route(mux, "POST /api/admin/groups/{id}/composite-routes/preview", false, h.previewCompositeRoute)

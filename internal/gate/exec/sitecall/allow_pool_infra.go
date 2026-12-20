@@ -517,6 +517,31 @@ func registerPoolInfra(r *Registry) {
 			PathParams:       idParam,
 			MaxResponseBytes: 64 << 10,
 		},
+		// --- Group live capability & RPM overrides (no groups/:id/stats: official mock) ---
+		{
+			ID:               "pool.groups.live_capability",
+			Kind:             fleetproto.CommandSiteQuery,
+			Method:           http.MethodGet,
+			PathTemplate:     "/api/v1/admin/groups/live-capability",
+			MaxResponseBytes: 32 << 10,
+		},
+		{
+			ID:               "pool.group.rpm_overrides.set",
+			Kind:             fleetproto.CommandSiteMutate,
+			Method:           http.MethodPut,
+			PathTemplate:     "/api/v1/admin/groups/:id/rpm-overrides",
+			PathParams:       idParam,
+			AllowedBody:      []string{"entries"},
+			MaxResponseBytes: 64 << 10,
+		},
+		{
+			ID:               "pool.group.rpm_overrides.clear",
+			Kind:             fleetproto.CommandSiteMutate,
+			Method:           http.MethodDelete,
+			PathTemplate:     "/api/v1/admin/groups/:id/rpm-overrides",
+			PathParams:       idParam,
+			MaxResponseBytes: 64 << 10,
+		},
 	}
 
 	for _, ep := range endpoints {

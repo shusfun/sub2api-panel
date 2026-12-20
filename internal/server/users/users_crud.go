@@ -62,6 +62,10 @@ func (h *handler) registerUserAdminRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "POST /api/admin/subscriptions/{id}/reset-quota", false, h.subAction("reset-quota"))
 	h.s.Route(mux, "POST /api/admin/subscriptions/{id}/revoke", false, h.subAction("revoke"))
 	h.s.Route(mux, "POST /api/admin/subscriptions/{id}/restore", false, h.subAction("restore"))
+	h.s.Route(mux, "DELETE /api/admin/subscriptions/{id}", false, h.deleteAdminSubscription)
+	h.s.Route(mux, "GET /api/admin/subscriptions/{id}/progress", false, h.adminSubscriptionProgress)
+	h.s.Route(mux, "GET /api/admin/users/{user}/rpm-status", false, h.adminUserRPMStatus)
+	h.s.Route(mux, "POST /api/admin/users/{user}/auth-identities", false, h.bindUserAuthIdentity)
 	h.registerAffiliateAdminRoutes(mux)
 }
 

@@ -198,6 +198,8 @@ func RegisterUsersBilling(r *Registry) {
 	r.MustRegister("users.quotas.get", mapPlatformQuotas)
 	r.MustRegister("users.quotas.update", mapPlatformQuotas)
 	r.MustRegister("users.quotas.reset", mapPlatformQuotas)
+	r.MustRegister("users.rpm_status", mapUserRPMStatus)
+	r.MustRegister("users.auth_identities.bind", mapBoundAuthIdentity)
 
 	registerBilling(r)
 }
@@ -384,4 +386,65 @@ func mapPlatformQuotas(raw json.RawMessage) (any, error) {
 		resp.Quotas = []PlatformQuotaView{}
 	}
 	return resp, nil
+}
+
+// UserGroupRPMStatusView is a single per-group RPM usage/limit entry.
+type UserGroupRPMStatusView struct {
+	GroupID   int64  `json:"group_id"`
+	GroupName string `json:"group_name"`
+	Used      int    `json:"used"`
+	Limit     int    `json:"limit"`
+	Source    string `json:"source"`
+}
+
+// UserRPMStatusView is returned by users.rpm_status.
+type UserRPMStatusView struct {
+	UserRPMUsed  int                      `json:"user_rpm_used"`
+	UserRPMLimit int                      `json:"user_rpm_limit"`
+	PerGroup     []UserGroupRPMStatusView `json:"per_group"`
+}
+
+// BoundAuthIdentityChannelView is the optional channel binding returned by users.auth_identities.bind.
+type BoundAuthIdentityChannelView struct {
+	Channel        string    `json:"channel"`
+	ChannelAppID   string    `json:"channel_app_id"`
+	ChannelSubject string    `json:"channel_subject"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// BoundAuthIdentityView is the allowlisted result of users.auth_identities.bind.
+// Untyped official metadata is intentionally omitted to uphold field allowlisting.
+type BoundAuthIdentityView struct {
+	UserID          int64                         `json:"user_id"`
+	ProviderType    string                        `json:"provider_type"`
+	ProviderKey     string                        `json:"provider_key"`
+	ProviderSubject string                        `json:"provider_subject"`
+	VerifiedAt      *time.Time                    `json:"verified_at,omitempty"`
+	Issuer          *string                       `json:"issuer,omitempty"`
+	CreatedAt       time.Time                     `json:"created_at"`
+	UpdatedAt       time.Time                     `json:"updated_at"`
+	Channel         *BoundAuthIdentityChannelView `json:"channel,omitempty"`
+}
+
+func mapUserRPMStatus(raw json.RawMessage) (any, error) {
+	v, err := DecodeOfficialData[UserRPMStatusView](raw)
+	if err != nil {
+		return nil, err
+	}
+	if v.PerGroup == nil {
+		v.PerGroup = []UserGroupRPMStatusView{}
+	}
+	return v, nil
+}
+
+func mapBoundAuthIdentity(raw json.RawMessage) (any, error) {
+	v, err := DecodeOfficialData[BoundAuthIdentityView](raw)
+	if err != nil {
+		return nil, err
+	}
+	if v.UserID < 1 || v.ProviderType == "" || v.ProviderKey == "" || v.ProviderSubject == "" {
+		return nil, ErrInvalidPayload
+	}
+	return v, nil
 }

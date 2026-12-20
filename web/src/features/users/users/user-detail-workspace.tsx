@@ -14,6 +14,7 @@ import {AffiliateUserPane} from "../affiliates";
 import {AssignSubscriptionDialog} from "./user-dialogs";
 import {UserAttributes} from "./user-attributes";
 import {UserQuotas} from "./user-quotas";
+import {UserRpmAndIdentityPanel} from "./user-rpm-identity";
 import {GrantEditor, ReplaceUserGroup, UserChangeDialog, UserKeysPane, UserSubscriptionsPane} from "./user-panes";
 
 type UserTabID = "subs" | "keys" | "balance" | "extras" | "affiliate";
@@ -206,6 +207,7 @@ export function UserDetailWorkspace({
 
               {activeTab === "extras" && (
                 <Stack>
+                  <UserRpmAndIdentityPanel userID={usr.id} revision={revision} />
                   <UserAttributes userID={usr.id} inline />
                   {usr.role !== "admin" && <GrantEditor user={usr.id} />}
                 </Stack>

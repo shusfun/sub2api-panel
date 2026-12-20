@@ -221,6 +221,8 @@ func registerBilling(r *Registry) {
 	r.MustRegister("redeem.delete", mapAck)
 	r.MustRegister("redeem.batch_delete", mapDataIdentity[DeletedCountView]())
 	r.MustRegister("redeem.batch_update", mapDataIdentity[UpdatedCountView]())
+
+	registerPaymentAdmin(r)
 }
 
 func mapPaymentOrderDetail(raw json.RawMessage) (any, error) {

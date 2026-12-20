@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {ArrowDown, ArrowUp, Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {adminGroupRow, empty} from "@/schemas";
+import {adminGroupRow, empty, groupLiveCapabilitySchema} from "@/schemas";
 import {count, smartMoney, statusLabel} from "@/lib/format";
 import {invalidateResourceCache, useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -96,6 +96,8 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
 
   const groupsPath = withSiteKey("/admin/groups/all", siteKey);
   const allGroups = useResource(() => api(groupsPath, z.array(groupBriefSchema)), groupsPath, true, revision);
+  const liveCapPath = withSiteKey("/admin/groups/live-capability", siteKey);
+  const liveCap = useResource(() => api(liveCapPath, groupLiveCapabilitySchema), liveCapPath, true, revision);
   const groupNameByID = useMemo(() => new Map((allGroups?.value ?? []).map(g => [g.id, g.name])), [allGroups?.value]);
 
   async function moveGroup(rowID: number, dir: -1 | 1) {
@@ -246,6 +248,15 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
           <div className="obs-filter-row">
             <SearchInput value={search} onChange={setSearch} placeholder="搜索名称" ariaLabel="搜索分组" />
             <FilterSlot><PlatformSelect value={platform} includeComposite onChange={next => updateGroupQuery({platform: next})} /></FilterSlot>
+            {liveCap?.value && (
+              <Badge
+                variant="soft"
+                tone={liveCap.value.supported ? "ok" : "neutral"}
+                title={liveCap.value.reason || undefined}
+              >
+                {liveCap.value.supported ? "支持实时能力校验" : "不支持实时能力校验"}
+              </Badge>
+            )}
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新" onClick={refresh} />
               <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>

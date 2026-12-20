@@ -387,4 +387,26 @@ func registerObserveEndpoints(r *Registry) {
 		},
 		MaxResponseBytes: 64 << 10,
 	})
+
+	// Dashboard user breakdown & aggregation backfill (no dashboard/realtime: official mock).
+	r.MustRegister(Endpoint{
+		ID:           "observe.dashboard.user_breakdown",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/dashboard/user-breakdown",
+		AllowedQuery: []string{
+			"start_date", "end_date", "timezone", "group_id", "model", "model_source",
+			"endpoint", "endpoint_type", "user_id", "api_key_id", "account_id",
+			"request_type", "stream", "native_compaction_v2", "billing_type", "sort_by", "limit",
+		},
+		MaxResponseBytes: 1 << 20,
+	})
+	r.MustRegister(Endpoint{
+		ID:               "observe.dashboard.aggregation.backfill",
+		Kind:             fleetproto.CommandSiteMutate,
+		Method:           http.MethodPost,
+		PathTemplate:     "/api/v1/admin/dashboard/aggregation/backfill",
+		AllowedBody:      []string{"start", "end"},
+		MaxResponseBytes: 32 << 10,
+	})
 }

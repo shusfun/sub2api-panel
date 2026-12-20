@@ -12,6 +12,7 @@ import (
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	h := &handler{s: s}
 	h.registerPaymentRoutes(mux)
+	h.registerPaymentAdminRoutes(mux)
 	h.registerRedeemAdminRoutes(mux)
 	h.registerRedeemAndGrantRoutes(mux)
 	h.registerLedgerRoutes(mux)

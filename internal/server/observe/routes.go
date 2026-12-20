@@ -27,6 +27,8 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 
 	// Admin Overview
 	s.Route(mux, "GET /api/admin/overview", false, adminOverview(s))
+	s.Route(mux, "GET /api/admin/dashboard/user-breakdown", false, dashboardUserBreakdown(s))
+	s.Route(mux, "POST /api/admin/dashboard/aggregation/backfill", false, dashboardAggregationBackfill(s))
 
 	// Ops
 	registerOpsRoutes(mux, s)

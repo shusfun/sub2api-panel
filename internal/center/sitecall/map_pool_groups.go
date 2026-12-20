@@ -302,6 +302,15 @@ func registerPoolGroups(r *Registry) {
 	r.MustRegister("pool.group.composite.update", mapData[PoolCompositeRouteView])
 	r.MustRegister("pool.group.composite.delete", mapPoolEmpty)
 	r.MustRegister("pool.group.composite.preview", mapData[PoolCompositePreviewView])
+	r.MustRegister("pool.groups.live_capability", mapData[PoolGroupLiveCapabilityView])
+	r.MustRegister("pool.group.rpm_overrides.set", mapPoolEmpty)
+	r.MustRegister("pool.group.rpm_overrides.clear", mapPoolEmpty)
+}
+
+// PoolGroupLiveCapabilityView reports whether live attestation is supported on the site.
+type PoolGroupLiveCapabilityView struct {
+	Supported bool   `json:"supported"`
+	Reason    string `json:"reason,omitempty"`
 }
 
 func mapPoolAccountPrivacy(raw json.RawMessage) (any, error) {

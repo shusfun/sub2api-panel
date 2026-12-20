@@ -438,6 +438,22 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":[{"id":8,"name":"429 Pass","enabled":true,"priority":10,"error_codes":[429],"keywords":["rate_limit"],"match_mode":"any","platforms":["openai"],"passthrough_code":true,"response_code":null,"passthrough_body":true,"custom_message":null,"skip_monitoring":false,"description":"pass 429","updated_at":"2026-12-20T01:00:00Z"}]}`)
 	case endpointID == "pool.monitor.rules.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":9,"name":"GPT Probe","provider":"openai","primary_model":"gpt-5"}],"total":1,"pages":1}}`)
+	case endpointID == "subscriptions.progress":
+		return json.RawMessage(`{"code":0,"data":{"id":3,"group_name":"Pro","expires_at":"2027-01-01T00:00:00Z","expires_in_days":12,"daily":{"limit_usd":10,"used_usd":2.5,"remaining_usd":7.5,"percentage":25,"window_start":"2026-12-20T00:00:00Z","resets_at":"2026-12-21T00:00:00Z","resets_in_seconds":3600}}}`)
+	case endpointID == "pool.groups.live_capability":
+		return json.RawMessage(`{"code":0,"data":{"supported":true}}`)
+	case endpointID == "users.rpm_status":
+		return json.RawMessage(`{"code":0,"data":{"user_rpm_used":5,"user_rpm_limit":60,"per_group":[{"group_id":2,"group_name":"Pro","used":3,"limit":30,"source":"group"}]}}`)
+	case endpointID == "observe.dashboard.user_breakdown":
+		return json.RawMessage(`{"code":0,"data":{"start_date":"2026-12-01","end_date":"2026-12-20","users":[{"user_id":10,"email":"alice@example.com","requests":12,"input_tokens":1000,"output_tokens":200,"cache_tokens":50,"total_tokens":1250,"cost":1.2,"actual_cost":1.0,"account_cost":0.6}]}}`)
+	case endpointID == "payment.dashboard":
+		return json.RawMessage(`{"code":0,"data":{"today_amount":{"USD":25},"total_amount":{"USD":100},"today_count":1,"total_count":4,"avg_amount":{"USD":25},"pending_orders":2,"daily_series":[{"date":"2026-12-20","amount":{"USD":25},"count":1}],"payment_methods":[{"type":"stripe","amount":{"USD":100},"count":4}],"top_users":{"USD":[{"user_id":10,"email":"alice@example.com","amount":100}]}}}`)
+	case endpointID == "payment.config.get":
+		return json.RawMessage(`{"code":0,"data":{"enabled":true,"min_amount":1,"max_amount":1000,"daily_limit":5000,"order_timeout_minutes":30,"max_pending_orders":5,"enabled_payment_types":["stripe"],"balance_disabled":false,"balance_recharge_multiplier":1,"subscription_usd_to_cny_rate":7.2,"recharge_fee_rate":0,"load_balance_strategy":"round_robin","product_name_prefix":"","product_name_suffix":"","help_image_url":"","help_text":"","cancel_rate_limit_enabled":false,"cancel_rate_limit_max":5,"cancel_rate_limit_window":60,"cancel_rate_limit_unit":"minute","cancel_rate_limit_window_mode":"sliding","alipay_force_qrcode":false,"alipay_mobile_precreate_deep_link":false}}`)
+	case endpointID == "payment.plans.list":
+		return json.RawMessage(`{"code":0,"data":[{"id":1,"group_id":2,"name":"Pro Monthly","description":"Monthly","price":19.9,"currency":"USD","validity_days":30,"validity_unit":"day","features":"","product_name":"","for_sale":true,"sort_order":1}]}`)
+	case endpointID == "payment.providers.list":
+		return json.RawMessage(`{"code":0,"data":[{"id":1,"provider_key":"stripe","name":"Stripe Main","config":{"mode":"live","secretKey":"sk_drop"},"supported_types":["stripe"],"limits":"","enabled":true,"refund_enabled":true,"allow_user_refund":false,"sort_order":1,"payment_mode":"hosted"}]}`)
 	default:
 		return json.RawMessage(`{"code":0,"data":{}}`)
 	}
@@ -666,6 +682,14 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_subscriptions.json":     doReq(http.MethodGet, "/api/admin/subscriptions?site_key=site-alpha", nil),
 		"admin_affiliates_users.json":  doReq(http.MethodGet, "/api/admin/affiliates/users?site_key=site-alpha", nil),
 		"admin_usage.json":             doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
+		"admin_subscription_progress.json": doReq(http.MethodGet, "/api/admin/subscriptions/3/progress?site_key=site-alpha", nil),
+		"admin_group_live_capability.json": doReq(http.MethodGet, "/api/admin/groups/live-capability?site_key=site-alpha", nil),
+		"admin_user_rpm_status.json":       doReq(http.MethodGet, "/api/admin/users/7/rpm-status?site_key=site-alpha", nil),
+		"admin_dashboard_user_breakdown.json": doReq(http.MethodGet, "/api/admin/dashboard/user-breakdown?site_key=site-alpha", nil),
+		"admin_payment_dashboard.json":     doReq(http.MethodGet, "/api/admin/payment/dashboard?site_key=site-alpha", nil),
+		"admin_payment_config.json":        doReq(http.MethodGet, "/api/admin/payment/config?site_key=site-alpha", nil),
+		"admin_payment_plans.json":         doReq(http.MethodGet, "/api/admin/payment/plans?site_key=site-alpha", nil),
+		"admin_payment_providers.json":     doReq(http.MethodGet, "/api/admin/payment/providers?site_key=site-alpha", nil),
 	}
 
 	for _, sec := range system.SettingCatalog {
@@ -701,6 +725,14 @@ func TestSystemContractFixtures(t *testing.T) {
 		"/api/admin/backups?site_id=1",
 		"/api/admin/announcements?site_id=1",
 		"/api/admin/risk-control/logs?site_id=1",
+		"/api/admin/subscriptions/3/progress?site_id=1",
+		"/api/admin/groups/live-capability?site_id=1",
+		"/api/admin/users/7/rpm-status?site_id=1",
+		"/api/admin/dashboard/user-breakdown?site_id=1",
+		"/api/admin/payment/dashboard?site_id=1",
+		"/api/admin/payment/config?site_id=1",
+		"/api/admin/payment/plans?site_id=1",
+		"/api/admin/payment/providers?site_id=1",
 	}
 	for _, target := range legacyTargets {
 		req := httptest.NewRequest(http.MethodGet, target, nil)

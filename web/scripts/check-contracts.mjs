@@ -145,6 +145,14 @@ try {
     ["admin_subscriptions.json", mods["common"].page(mods["users"].adminSubscriptionRow)],
     ["admin_affiliates_users.json", mods["common"].page(mods["affiliates"].affiliateUserRow)],
     ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
+    ["admin_subscription_progress.json", mods["users"].subscriptionProgressSchema],
+    ["admin_group_live_capability.json", mods["pool"].groupLiveCapabilitySchema],
+    ["admin_user_rpm_status.json", mods["users"].userRpmStatusSchema],
+    ["admin_dashboard_user_breakdown.json", mods["observe"].dashboardUserBreakdownSchema],
+    ["admin_payment_dashboard.json", mods["billing"].paymentDashboardSchema],
+    ["admin_payment_config.json", mods["billing"].paymentConfigSchema],
+    ["admin_payment_plans.json", mods["billing"].paymentPlanSchema.array()],
+    ["admin_payment_providers.json", mods["billing"].paymentProviderInstanceSchema.array()],
   ];
   for (const file of readdirSync(fixturesDir)) {
     if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {

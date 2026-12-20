@@ -274,6 +274,35 @@ func RegisterUsersBilling(r *Registry) {
 		PathTemplate: "/api/v1/admin/subscriptions/:id/restore",
 		PathParams:   map[string]ParamRule{"id": ParamDigits},
 	})
+	r.MustRegister(Endpoint{
+		ID:           "subscriptions.delete",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodDelete,
+		PathTemplate: "/api/v1/admin/subscriptions/:id",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "subscriptions.progress",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/subscriptions/:id/progress",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "users.rpm_status",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/users/:id/rpm-status",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "users.auth_identities.bind",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPost,
+		PathTemplate: "/api/v1/admin/users/:id/auth-identities",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:  []string{"provider_type", "provider_key", "provider_subject", "issuer", "metadata", "channel"},
+	})
 
 	// Affiliates
 	r.MustRegister(Endpoint{
@@ -391,6 +420,100 @@ func RegisterUsersBilling(r *Registry) {
 		Kind:         fleetproto.CommandSiteMutate,
 		Method:       http.MethodPost,
 		PathTemplate: "/api/v1/admin/payment/orders/:id/refund/query",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.dashboard",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/payment/dashboard",
+		AllowedQuery: []string{"days"},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.config.get",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/payment/config",
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.config.update",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPut,
+		PathTemplate: "/api/v1/admin/payment/config",
+		AllowedBody: []string{
+			"enabled", "min_amount", "max_amount", "daily_limit",
+			"order_timeout_minutes", "max_pending_orders", "enabled_payment_types",
+			"balance_disabled", "balance_recharge_multiplier",
+			"subscription_usd_to_cny_rate", "recharge_fee_rate",
+			"load_balance_strategy", "product_name_prefix", "product_name_suffix",
+			"help_image_url", "help_text",
+			"cancel_rate_limit_enabled", "cancel_rate_limit_max",
+			"cancel_rate_limit_window", "cancel_rate_limit_unit",
+			"cancel_rate_limit_window_mode",
+			"alipay_force_qrcode", "alipay_mobile_precreate_deep_link",
+			"payment_visible_method_alipay_source", "payment_visible_method_wxpay_source",
+			"payment_visible_method_alipay_enabled", "payment_visible_method_wxpay_enabled",
+		},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.plans.list",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/payment/plans",
+	})
+	paymentPlanBody := []string{
+		"group_id", "name", "description", "price", "original_price",
+		"currency", "validity_days", "validity_unit", "features",
+		"product_name", "for_sale", "sort_order",
+	}
+	r.MustRegister(Endpoint{
+		ID:           "payment.plans.create",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPost,
+		PathTemplate: "/api/v1/admin/payment/plans",
+		AllowedBody:  paymentPlanBody,
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.plans.update",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPut,
+		PathTemplate: "/api/v1/admin/payment/plans/:id",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:  paymentPlanBody,
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.plans.delete",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodDelete,
+		PathTemplate: "/api/v1/admin/payment/plans/:id",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.providers.list",
+		Kind:         fleetproto.CommandSiteQuery,
+		Method:       http.MethodGet,
+		PathTemplate: "/api/v1/admin/payment/providers",
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.providers.create",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPost,
+		PathTemplate: "/api/v1/admin/payment/providers",
+		AllowedBody:  []string{"provider_key", "name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.providers.update",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPut,
+		PathTemplate: "/api/v1/admin/payment/providers/:id",
+		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:  []string{"name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+	})
+	r.MustRegister(Endpoint{
+		ID:           "payment.providers.delete",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodDelete,
+		PathTemplate: "/api/v1/admin/payment/providers/:id",
 		PathParams:   map[string]ParamRule{"id": ParamDigits},
 	})
 

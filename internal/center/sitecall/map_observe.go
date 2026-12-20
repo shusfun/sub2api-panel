@@ -412,6 +412,10 @@ func registerObserve(r *Registry) {
 	r.MustRegister("observe.ops.logging.reset", mapOfficialData[OpsRuntimeLogConfigView])
 	r.MustRegister("observe.ops.advanced.get", mapOfficialData[OpsAdvancedConfigView])
 	r.MustRegister("observe.ops.advanced.update", mapOfficialData[OpsAdvancedConfigView])
+
+	// Observe: dashboard user breakdown & aggregation backfill.
+	r.MustRegister("observe.dashboard.user_breakdown", mapDashboardUserBreakdown)
+	r.MustRegister("observe.dashboard.aggregation.backfill", mapOfficialData[DashboardBackfillResultView])
 }
 
 func mapRiskConfig(raw json.RawMessage) (any, error) {
@@ -446,6 +450,43 @@ func mapEmailConfig(raw json.RawMessage) (any, error) {
 	}
 	if v.Report.Recipients == nil {
 		v.Report.Recipients = []string{}
+	}
+	return v, nil
+}
+
+// DashboardUserBreakdownItemView is a per-user aggregated usage item from dashboard/user-breakdown.
+type DashboardUserBreakdownItemView struct {
+	UserID       int64   `json:"user_id"`
+	Email        string  `json:"email"`
+	Requests     int64   `json:"requests"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	CacheTokens  int64   `json:"cache_tokens"`
+	TotalTokens  int64   `json:"total_tokens"`
+	Cost         float64 `json:"cost"`
+	ActualCost   float64 `json:"actual_cost"`
+	AccountCost  float64 `json:"account_cost"`
+}
+
+// DashboardUserBreakdownView wraps the dashboard/user-breakdown response.
+type DashboardUserBreakdownView struct {
+	Users     []DashboardUserBreakdownItemView `json:"users"`
+	StartDate string                           `json:"start_date"`
+	EndDate   string                           `json:"end_date"`
+}
+
+// DashboardBackfillResultView wraps the dashboard/aggregation/backfill response.
+type DashboardBackfillResultView struct {
+	Status string `json:"status"`
+}
+
+func mapDashboardUserBreakdown(raw json.RawMessage) (any, error) {
+	v, err := DecodeOfficialData[DashboardUserBreakdownView](raw)
+	if err != nil {
+		return nil, err
+	}
+	if v.Users == nil {
+		v.Users = []DashboardUserBreakdownItemView{}
 	}
 	return v, nil
 }

@@ -8,6 +8,10 @@ import (
 	"fmt"
 	"reflect"
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/batchjob"
+	"sub2api-panel/ent/batchjobitem"
+	"sub2api-panel/ent/configtemplate"
+	"sub2api-panel/ent/driftreport"
 	"sub2api-panel/ent/gatecommand"
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
@@ -29,6 +33,9 @@ import (
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/sitetemplatebinding"
+	"sub2api-panel/ent/upgradeplan"
+	"sub2api-panel/ent/upgradewave"
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
@@ -98,32 +105,39 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			auditevent.Table:        auditevent.ValidColumn,
-			gatecommand.Table:       gatecommand.ValidColumn,
-			gatedevice.Table:        gatedevice.ValidColumn,
-			grant.Table:             grant.ValidColumn,
-			grantaudit.Table:        grantaudit.ValidColumn,
-			issue.Table:             issue.ValidColumn,
-			ledgeraccount.Table:     ledgeraccount.ValidColumn,
-			ledgeralert.Table:       ledgeralert.ValidColumn,
-			ledgerday.Table:         ledgerday.ValidColumn,
-			ledgerevent.Table:       ledgerevent.ValidColumn,
-			ledgerhour.Table:        ledgerhour.ValidColumn,
-			ledgersample.Table:      ledgersample.ValidColumn,
-			ledgerwallet.Table:      ledgerwallet.ValidColumn,
-			operator.Table:          operator.ValidColumn,
-			operatorrole.Table:      operatorrole.ValidColumn,
-			operatorsitegrant.Table: operatorsitegrant.ValidColumn,
-			panelsession.Table:      panelsession.ValidColumn,
-			patrolpolicy.Table:      patrolpolicy.ValidColumn,
-			patrolrun.Table:         patrolrun.ValidColumn,
-			probetemplate.Table:     probetemplate.ValidColumn,
-			runtimesetting.Table:    runtimesetting.ValidColumn,
-			site.Table:              site.ValidColumn,
-			usagecursor.Table:       usagecursor.ValidColumn,
-			usageobservation.Table:  usageobservation.ValidColumn,
-			usagesnapshot.Table:     usagesnapshot.ValidColumn,
-			usageversion.Table:      usageversion.ValidColumn,
+			auditevent.Table:          auditevent.ValidColumn,
+			batchjob.Table:            batchjob.ValidColumn,
+			batchjobitem.Table:        batchjobitem.ValidColumn,
+			configtemplate.Table:      configtemplate.ValidColumn,
+			driftreport.Table:         driftreport.ValidColumn,
+			gatecommand.Table:         gatecommand.ValidColumn,
+			gatedevice.Table:          gatedevice.ValidColumn,
+			grant.Table:               grant.ValidColumn,
+			grantaudit.Table:          grantaudit.ValidColumn,
+			issue.Table:               issue.ValidColumn,
+			ledgeraccount.Table:       ledgeraccount.ValidColumn,
+			ledgeralert.Table:         ledgeralert.ValidColumn,
+			ledgerday.Table:           ledgerday.ValidColumn,
+			ledgerevent.Table:         ledgerevent.ValidColumn,
+			ledgerhour.Table:          ledgerhour.ValidColumn,
+			ledgersample.Table:        ledgersample.ValidColumn,
+			ledgerwallet.Table:        ledgerwallet.ValidColumn,
+			operator.Table:            operator.ValidColumn,
+			operatorrole.Table:        operatorrole.ValidColumn,
+			operatorsitegrant.Table:   operatorsitegrant.ValidColumn,
+			panelsession.Table:        panelsession.ValidColumn,
+			patrolpolicy.Table:        patrolpolicy.ValidColumn,
+			patrolrun.Table:           patrolrun.ValidColumn,
+			probetemplate.Table:       probetemplate.ValidColumn,
+			runtimesetting.Table:      runtimesetting.ValidColumn,
+			site.Table:                site.ValidColumn,
+			sitetemplatebinding.Table: sitetemplatebinding.ValidColumn,
+			upgradeplan.Table:         upgradeplan.ValidColumn,
+			upgradewave.Table:         upgradewave.ValidColumn,
+			usagecursor.Table:         usagecursor.ValidColumn,
+			usageobservation.Table:    usageobservation.ValidColumn,
+			usagesnapshot.Table:       usagesnapshot.ValidColumn,
+			usageversion.Table:        usageversion.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

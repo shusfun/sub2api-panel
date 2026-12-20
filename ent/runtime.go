@@ -4,6 +4,10 @@ package ent
 
 import (
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/batchjob"
+	"sub2api-panel/ent/batchjobitem"
+	"sub2api-panel/ent/configtemplate"
+	"sub2api-panel/ent/driftreport"
 	"sub2api-panel/ent/gatecommand"
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
@@ -26,6 +30,9 @@ import (
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/schema"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/sitetemplatebinding"
+	"sub2api-panel/ent/upgradeplan"
+	"sub2api-panel/ent/upgradewave"
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
@@ -98,6 +105,160 @@ func init() {
 	auditeventDescCreatedAt := auditeventFields[14].Descriptor()
 	// auditevent.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	auditevent.CreatedAtValidator = auditeventDescCreatedAt.Validators[0].(func(int64) error)
+	batchjobFields := schema.BatchJob{}.Fields()
+	_ = batchjobFields
+	// batchjobDescJobID is the schema descriptor for job_id field.
+	batchjobDescJobID := batchjobFields[0].Descriptor()
+	// batchjob.JobIDValidator is a validator for the "job_id" field. It is called by the builders before save.
+	batchjob.JobIDValidator = batchjobDescJobID.Validators[0].(func(string) error)
+	// batchjobDescOperation is the schema descriptor for operation field.
+	batchjobDescOperation := batchjobFields[1].Descriptor()
+	// batchjob.OperationValidator is a validator for the "operation" field. It is called by the builders before save.
+	batchjob.OperationValidator = batchjobDescOperation.Validators[0].(func(string) error)
+	// batchjobDescConcurrency is the schema descriptor for concurrency field.
+	batchjobDescConcurrency := batchjobFields[3].Descriptor()
+	// batchjob.DefaultConcurrency holds the default value on creation for the concurrency field.
+	batchjob.DefaultConcurrency = batchjobDescConcurrency.Default.(int)
+	// batchjob.ConcurrencyValidator is a validator for the "concurrency" field. It is called by the builders before save.
+	batchjob.ConcurrencyValidator = batchjobDescConcurrency.Validators[0].(func(int) error)
+	// batchjobDescCreatedBy is the schema descriptor for created_by field.
+	batchjobDescCreatedBy := batchjobFields[5].Descriptor()
+	// batchjob.DefaultCreatedBy holds the default value on creation for the created_by field.
+	batchjob.DefaultCreatedBy = batchjobDescCreatedBy.Default.(int64)
+	// batchjob.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	batchjob.CreatedByValidator = batchjobDescCreatedBy.Validators[0].(func(int64) error)
+	// batchjobDescCreatedByEmail is the schema descriptor for created_by_email field.
+	batchjobDescCreatedByEmail := batchjobFields[6].Descriptor()
+	// batchjob.DefaultCreatedByEmail holds the default value on creation for the created_by_email field.
+	batchjob.DefaultCreatedByEmail = batchjobDescCreatedByEmail.Default.(string)
+	// batchjobDescExecutedAt is the schema descriptor for executed_at field.
+	batchjobDescExecutedAt := batchjobFields[7].Descriptor()
+	// batchjob.DefaultExecutedAt holds the default value on creation for the executed_at field.
+	batchjob.DefaultExecutedAt = batchjobDescExecutedAt.Default.(int64)
+	// batchjobDescFinishedAt is the schema descriptor for finished_at field.
+	batchjobDescFinishedAt := batchjobFields[8].Descriptor()
+	// batchjob.DefaultFinishedAt holds the default value on creation for the finished_at field.
+	batchjob.DefaultFinishedAt = batchjobDescFinishedAt.Default.(int64)
+	// batchjobDescCreatedAt is the schema descriptor for created_at field.
+	batchjobDescCreatedAt := batchjobFields[9].Descriptor()
+	// batchjob.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	batchjob.CreatedAtValidator = batchjobDescCreatedAt.Validators[0].(func(int64) error)
+	// batchjobDescUpdatedAt is the schema descriptor for updated_at field.
+	batchjobDescUpdatedAt := batchjobFields[10].Descriptor()
+	// batchjob.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	batchjob.UpdatedAtValidator = batchjobDescUpdatedAt.Validators[0].(func(int64) error)
+	batchjobitemFields := schema.BatchJobItem{}.Fields()
+	_ = batchjobitemFields
+	// batchjobitemDescJobID is the schema descriptor for job_id field.
+	batchjobitemDescJobID := batchjobitemFields[0].Descriptor()
+	// batchjobitem.JobIDValidator is a validator for the "job_id" field. It is called by the builders before save.
+	batchjobitem.JobIDValidator = batchjobitemDescJobID.Validators[0].(func(string) error)
+	// batchjobitemDescOpID is the schema descriptor for op_id field.
+	batchjobitemDescOpID := batchjobitemFields[1].Descriptor()
+	// batchjobitem.OpIDValidator is a validator for the "op_id" field. It is called by the builders before save.
+	batchjobitem.OpIDValidator = batchjobitemDescOpID.Validators[0].(func(string) error)
+	// batchjobitemDescSiteID is the schema descriptor for site_id field.
+	batchjobitemDescSiteID := batchjobitemFields[2].Descriptor()
+	// batchjobitem.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	batchjobitem.SiteIDValidator = batchjobitemDescSiteID.Validators[0].(func(int64) error)
+	// batchjobitemDescSiteKey is the schema descriptor for site_key field.
+	batchjobitemDescSiteKey := batchjobitemFields[3].Descriptor()
+	// batchjobitem.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	batchjobitem.SiteKeyValidator = batchjobitemDescSiteKey.Validators[0].(func(string) error)
+	// batchjobitemDescSiteName is the schema descriptor for site_name field.
+	batchjobitemDescSiteName := batchjobitemFields[4].Descriptor()
+	// batchjobitem.DefaultSiteName holds the default value on creation for the site_name field.
+	batchjobitem.DefaultSiteName = batchjobitemDescSiteName.Default.(string)
+	// batchjobitemDescDeviceID is the schema descriptor for device_id field.
+	batchjobitemDescDeviceID := batchjobitemFields[5].Descriptor()
+	// batchjobitem.DefaultDeviceID holds the default value on creation for the device_id field.
+	batchjobitem.DefaultDeviceID = batchjobitemDescDeviceID.Default.(string)
+	// batchjobitemDescCommandID is the schema descriptor for command_id field.
+	batchjobitemDescCommandID := batchjobitemFields[6].Descriptor()
+	// batchjobitem.DefaultCommandID holds the default value on creation for the command_id field.
+	batchjobitem.DefaultCommandID = batchjobitemDescCommandID.Default.(string)
+	// batchjobitemDescSkipReason is the schema descriptor for skip_reason field.
+	batchjobitemDescSkipReason := batchjobitemFields[8].Descriptor()
+	// batchjobitem.DefaultSkipReason holds the default value on creation for the skip_reason field.
+	batchjobitem.DefaultSkipReason = batchjobitemDescSkipReason.Default.(string)
+	// batchjobitemDescError is the schema descriptor for error field.
+	batchjobitemDescError := batchjobitemFields[10].Descriptor()
+	// batchjobitem.DefaultError holds the default value on creation for the error field.
+	batchjobitem.DefaultError = batchjobitemDescError.Default.(string)
+	// batchjobitemDescAttempts is the schema descriptor for attempts field.
+	batchjobitemDescAttempts := batchjobitemFields[11].Descriptor()
+	// batchjobitem.DefaultAttempts holds the default value on creation for the attempts field.
+	batchjobitem.DefaultAttempts = batchjobitemDescAttempts.Default.(int)
+	// batchjobitem.AttemptsValidator is a validator for the "attempts" field. It is called by the builders before save.
+	batchjobitem.AttemptsValidator = batchjobitemDescAttempts.Validators[0].(func(int) error)
+	// batchjobitemDescStartedAt is the schema descriptor for started_at field.
+	batchjobitemDescStartedAt := batchjobitemFields[13].Descriptor()
+	// batchjobitem.DefaultStartedAt holds the default value on creation for the started_at field.
+	batchjobitem.DefaultStartedAt = batchjobitemDescStartedAt.Default.(int64)
+	// batchjobitemDescFinishedAt is the schema descriptor for finished_at field.
+	batchjobitemDescFinishedAt := batchjobitemFields[14].Descriptor()
+	// batchjobitem.DefaultFinishedAt holds the default value on creation for the finished_at field.
+	batchjobitem.DefaultFinishedAt = batchjobitemDescFinishedAt.Default.(int64)
+	// batchjobitemDescCreatedAt is the schema descriptor for created_at field.
+	batchjobitemDescCreatedAt := batchjobitemFields[15].Descriptor()
+	// batchjobitem.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	batchjobitem.CreatedAtValidator = batchjobitemDescCreatedAt.Validators[0].(func(int64) error)
+	// batchjobitemDescUpdatedAt is the schema descriptor for updated_at field.
+	batchjobitemDescUpdatedAt := batchjobitemFields[16].Descriptor()
+	// batchjobitem.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	batchjobitem.UpdatedAtValidator = batchjobitemDescUpdatedAt.Validators[0].(func(int64) error)
+	configtemplateFields := schema.ConfigTemplate{}.Fields()
+	_ = configtemplateFields
+	// configtemplateDescName is the schema descriptor for name field.
+	configtemplateDescName := configtemplateFields[0].Descriptor()
+	// configtemplate.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	configtemplate.NameValidator = configtemplateDescName.Validators[0].(func(string) error)
+	// configtemplateDescDescription is the schema descriptor for description field.
+	configtemplateDescDescription := configtemplateFields[1].Descriptor()
+	// configtemplate.DefaultDescription holds the default value on creation for the description field.
+	configtemplate.DefaultDescription = configtemplateDescDescription.Default.(string)
+	// configtemplateDescVersion is the schema descriptor for version field.
+	configtemplateDescVersion := configtemplateFields[2].Descriptor()
+	// configtemplate.DefaultVersion holds the default value on creation for the version field.
+	configtemplate.DefaultVersion = configtemplateDescVersion.Default.(int)
+	// configtemplate.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	configtemplate.VersionValidator = configtemplateDescVersion.Validators[0].(func(int) error)
+	// configtemplateDescCreatedAt is the schema descriptor for created_at field.
+	configtemplateDescCreatedAt := configtemplateFields[4].Descriptor()
+	// configtemplate.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	configtemplate.CreatedAtValidator = configtemplateDescCreatedAt.Validators[0].(func(int64) error)
+	// configtemplateDescUpdatedAt is the schema descriptor for updated_at field.
+	configtemplateDescUpdatedAt := configtemplateFields[5].Descriptor()
+	// configtemplate.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	configtemplate.UpdatedAtValidator = configtemplateDescUpdatedAt.Validators[0].(func(int64) error)
+	driftreportFields := schema.DriftReport{}.Fields()
+	_ = driftreportFields
+	// driftreportDescSiteID is the schema descriptor for site_id field.
+	driftreportDescSiteID := driftreportFields[0].Descriptor()
+	// driftreport.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	driftreport.SiteIDValidator = driftreportDescSiteID.Validators[0].(func(int64) error)
+	// driftreportDescSiteKey is the schema descriptor for site_key field.
+	driftreportDescSiteKey := driftreportFields[1].Descriptor()
+	// driftreport.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	driftreport.SiteKeyValidator = driftreportDescSiteKey.Validators[0].(func(string) error)
+	// driftreportDescTemplateID is the schema descriptor for template_id field.
+	driftreportDescTemplateID := driftreportFields[2].Descriptor()
+	// driftreport.DefaultTemplateID holds the default value on creation for the template_id field.
+	driftreport.DefaultTemplateID = driftreportDescTemplateID.Default.(int64)
+	// driftreport.TemplateIDValidator is a validator for the "template_id" field. It is called by the builders before save.
+	driftreport.TemplateIDValidator = driftreportDescTemplateID.Validators[0].(func(int64) error)
+	// driftreportDescField is the schema descriptor for field field.
+	driftreportDescField := driftreportFields[3].Descriptor()
+	// driftreport.FieldValidator is a validator for the "field" field. It is called by the builders before save.
+	driftreport.FieldValidator = driftreportDescField.Validators[0].(func(string) error)
+	// driftreportDescDetectedAt is the schema descriptor for detected_at field.
+	driftreportDescDetectedAt := driftreportFields[7].Descriptor()
+	// driftreport.DetectedAtValidator is a validator for the "detected_at" field. It is called by the builders before save.
+	driftreport.DetectedAtValidator = driftreportDescDetectedAt.Validators[0].(func(int64) error)
+	// driftreportDescResolvedAt is the schema descriptor for resolved_at field.
+	driftreportDescResolvedAt := driftreportFields[8].Descriptor()
+	// driftreport.DefaultResolvedAt holds the default value on creation for the resolved_at field.
+	driftreport.DefaultResolvedAt = driftreportDescResolvedAt.Default.(int64)
 	gatecommandFields := schema.GateCommand{}.Fields()
 	_ = gatecommandFields
 	// gatecommandDescCommandID is the schema descriptor for command_id field.
@@ -982,6 +1143,144 @@ func init() {
 	siteDescUpdatedAt := siteFields[14].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
+	sitetemplatebindingFields := schema.SiteTemplateBinding{}.Fields()
+	_ = sitetemplatebindingFields
+	// sitetemplatebindingDescSiteKey is the schema descriptor for site_key field.
+	sitetemplatebindingDescSiteKey := sitetemplatebindingFields[0].Descriptor()
+	// sitetemplatebinding.SiteKeyValidator is a validator for the "site_key" field. It is called by the builders before save.
+	sitetemplatebinding.SiteKeyValidator = sitetemplatebindingDescSiteKey.Validators[0].(func(string) error)
+	// sitetemplatebindingDescTemplateID is the schema descriptor for template_id field.
+	sitetemplatebindingDescTemplateID := sitetemplatebindingFields[1].Descriptor()
+	// sitetemplatebinding.TemplateIDValidator is a validator for the "template_id" field. It is called by the builders before save.
+	sitetemplatebinding.TemplateIDValidator = sitetemplatebindingDescTemplateID.Validators[0].(func(int64) error)
+	// sitetemplatebindingDescAppliedVersion is the schema descriptor for applied_version field.
+	sitetemplatebindingDescAppliedVersion := sitetemplatebindingFields[2].Descriptor()
+	// sitetemplatebinding.DefaultAppliedVersion holds the default value on creation for the applied_version field.
+	sitetemplatebinding.DefaultAppliedVersion = sitetemplatebindingDescAppliedVersion.Default.(int)
+	// sitetemplatebinding.AppliedVersionValidator is a validator for the "applied_version" field. It is called by the builders before save.
+	sitetemplatebinding.AppliedVersionValidator = sitetemplatebindingDescAppliedVersion.Validators[0].(func(int) error)
+	// sitetemplatebindingDescAppliedAt is the schema descriptor for applied_at field.
+	sitetemplatebindingDescAppliedAt := sitetemplatebindingFields[3].Descriptor()
+	// sitetemplatebinding.DefaultAppliedAt holds the default value on creation for the applied_at field.
+	sitetemplatebinding.DefaultAppliedAt = sitetemplatebindingDescAppliedAt.Default.(int64)
+	// sitetemplatebindingDescCreatedAt is the schema descriptor for created_at field.
+	sitetemplatebindingDescCreatedAt := sitetemplatebindingFields[4].Descriptor()
+	// sitetemplatebinding.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	sitetemplatebinding.CreatedAtValidator = sitetemplatebindingDescCreatedAt.Validators[0].(func(int64) error)
+	// sitetemplatebindingDescUpdatedAt is the schema descriptor for updated_at field.
+	sitetemplatebindingDescUpdatedAt := sitetemplatebindingFields[5].Descriptor()
+	// sitetemplatebinding.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	sitetemplatebinding.UpdatedAtValidator = sitetemplatebindingDescUpdatedAt.Validators[0].(func(int64) error)
+	upgradeplanFields := schema.UpgradePlan{}.Fields()
+	_ = upgradeplanFields
+	// upgradeplanDescPlanID is the schema descriptor for plan_id field.
+	upgradeplanDescPlanID := upgradeplanFields[0].Descriptor()
+	// upgradeplan.PlanIDValidator is a validator for the "plan_id" field. It is called by the builders before save.
+	upgradeplan.PlanIDValidator = upgradeplanDescPlanID.Validators[0].(func(string) error)
+	// upgradeplanDescRepo is the schema descriptor for repo field.
+	upgradeplanDescRepo := upgradeplanFields[1].Descriptor()
+	// upgradeplan.DefaultRepo holds the default value on creation for the repo field.
+	upgradeplan.DefaultRepo = upgradeplanDescRepo.Default.(string)
+	// upgradeplan.RepoValidator is a validator for the "repo" field. It is called by the builders before save.
+	upgradeplan.RepoValidator = upgradeplanDescRepo.Validators[0].(func(string) error)
+	// upgradeplanDescVersion is the schema descriptor for version field.
+	upgradeplanDescVersion := upgradeplanFields[2].Descriptor()
+	// upgradeplan.VersionValidator is a validator for the "version" field. It is called by the builders before save.
+	upgradeplan.VersionValidator = upgradeplanDescVersion.Validators[0].(func(string) error)
+	// upgradeplanDescAssetName is the schema descriptor for asset_name field.
+	upgradeplanDescAssetName := upgradeplanFields[3].Descriptor()
+	// upgradeplan.DefaultAssetName holds the default value on creation for the asset_name field.
+	upgradeplan.DefaultAssetName = upgradeplanDescAssetName.Default.(string)
+	// upgradeplanDescAssetURL is the schema descriptor for asset_url field.
+	upgradeplanDescAssetURL := upgradeplanFields[4].Descriptor()
+	// upgradeplan.DefaultAssetURL holds the default value on creation for the asset_url field.
+	upgradeplan.DefaultAssetURL = upgradeplanDescAssetURL.Default.(string)
+	// upgradeplanDescAssetSha256 is the schema descriptor for asset_sha256 field.
+	upgradeplanDescAssetSha256 := upgradeplanFields[5].Descriptor()
+	// upgradeplan.DefaultAssetSha256 holds the default value on creation for the asset_sha256 field.
+	upgradeplan.DefaultAssetSha256 = upgradeplanDescAssetSha256.Default.(string)
+	// upgradeplanDescMinSupported is the schema descriptor for min_supported field.
+	upgradeplanDescMinSupported := upgradeplanFields[6].Descriptor()
+	// upgradeplan.MinSupportedValidator is a validator for the "min_supported" field. It is called by the builders before save.
+	upgradeplan.MinSupportedValidator = upgradeplanDescMinSupported.Validators[0].(func(string) error)
+	// upgradeplanDescPauseReason is the schema descriptor for pause_reason field.
+	upgradeplanDescPauseReason := upgradeplanFields[8].Descriptor()
+	// upgradeplan.DefaultPauseReason holds the default value on creation for the pause_reason field.
+	upgradeplan.DefaultPauseReason = upgradeplanDescPauseReason.Default.(string)
+	// upgradeplanDescCurrentWave is the schema descriptor for current_wave field.
+	upgradeplanDescCurrentWave := upgradeplanFields[9].Descriptor()
+	// upgradeplan.DefaultCurrentWave holds the default value on creation for the current_wave field.
+	upgradeplan.DefaultCurrentWave = upgradeplanDescCurrentWave.Default.(int)
+	// upgradeplan.CurrentWaveValidator is a validator for the "current_wave" field. It is called by the builders before save.
+	upgradeplan.CurrentWaveValidator = upgradeplanDescCurrentWave.Validators[0].(func(int) error)
+	// upgradeplanDescCreatedBy is the schema descriptor for created_by field.
+	upgradeplanDescCreatedBy := upgradeplanFields[10].Descriptor()
+	// upgradeplan.DefaultCreatedBy holds the default value on creation for the created_by field.
+	upgradeplan.DefaultCreatedBy = upgradeplanDescCreatedBy.Default.(int64)
+	// upgradeplan.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	upgradeplan.CreatedByValidator = upgradeplanDescCreatedBy.Validators[0].(func(int64) error)
+	// upgradeplanDescCreatedByEmail is the schema descriptor for created_by_email field.
+	upgradeplanDescCreatedByEmail := upgradeplanFields[11].Descriptor()
+	// upgradeplan.DefaultCreatedByEmail holds the default value on creation for the created_by_email field.
+	upgradeplan.DefaultCreatedByEmail = upgradeplanDescCreatedByEmail.Default.(string)
+	// upgradeplanDescStartedAt is the schema descriptor for started_at field.
+	upgradeplanDescStartedAt := upgradeplanFields[12].Descriptor()
+	// upgradeplan.DefaultStartedAt holds the default value on creation for the started_at field.
+	upgradeplan.DefaultStartedAt = upgradeplanDescStartedAt.Default.(int64)
+	// upgradeplanDescFinishedAt is the schema descriptor for finished_at field.
+	upgradeplanDescFinishedAt := upgradeplanFields[13].Descriptor()
+	// upgradeplan.DefaultFinishedAt holds the default value on creation for the finished_at field.
+	upgradeplan.DefaultFinishedAt = upgradeplanDescFinishedAt.Default.(int64)
+	// upgradeplanDescCreatedAt is the schema descriptor for created_at field.
+	upgradeplanDescCreatedAt := upgradeplanFields[14].Descriptor()
+	// upgradeplan.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	upgradeplan.CreatedAtValidator = upgradeplanDescCreatedAt.Validators[0].(func(int64) error)
+	// upgradeplanDescUpdatedAt is the schema descriptor for updated_at field.
+	upgradeplanDescUpdatedAt := upgradeplanFields[15].Descriptor()
+	// upgradeplan.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	upgradeplan.UpdatedAtValidator = upgradeplanDescUpdatedAt.Validators[0].(func(int64) error)
+	upgradewaveFields := schema.UpgradeWave{}.Fields()
+	_ = upgradewaveFields
+	// upgradewaveDescPlanID is the schema descriptor for plan_id field.
+	upgradewaveDescPlanID := upgradewaveFields[0].Descriptor()
+	// upgradewave.PlanIDValidator is a validator for the "plan_id" field. It is called by the builders before save.
+	upgradewave.PlanIDValidator = upgradewaveDescPlanID.Validators[0].(func(string) error)
+	// upgradewaveDescWaveIndex is the schema descriptor for wave_index field.
+	upgradewaveDescWaveIndex := upgradewaveFields[1].Descriptor()
+	// upgradewave.WaveIndexValidator is a validator for the "wave_index" field. It is called by the builders before save.
+	upgradewave.WaveIndexValidator = upgradewaveDescWaveIndex.Validators[0].(func(int) error)
+	// upgradewaveDescIsCanary is the schema descriptor for is_canary field.
+	upgradewaveDescIsCanary := upgradewaveFields[2].Descriptor()
+	// upgradewave.DefaultIsCanary holds the default value on creation for the is_canary field.
+	upgradewave.DefaultIsCanary = upgradewaveDescIsCanary.Default.(bool)
+	// upgradewaveDescHealthDetail is the schema descriptor for health_detail field.
+	upgradewaveDescHealthDetail := upgradewaveFields[5].Descriptor()
+	// upgradewave.DefaultHealthDetail holds the default value on creation for the health_detail field.
+	upgradewave.DefaultHealthDetail = upgradewaveDescHealthDetail.Default.(string)
+	// upgradewaveDescGateStartedAt is the schema descriptor for gate_started_at field.
+	upgradewaveDescGateStartedAt := upgradewaveFields[7].Descriptor()
+	// upgradewave.DefaultGateStartedAt holds the default value on creation for the gate_started_at field.
+	upgradewave.DefaultGateStartedAt = upgradewaveDescGateStartedAt.Default.(int64)
+	// upgradewaveDescGateDeadlineAt is the schema descriptor for gate_deadline_at field.
+	upgradewaveDescGateDeadlineAt := upgradewaveFields[8].Descriptor()
+	// upgradewave.DefaultGateDeadlineAt holds the default value on creation for the gate_deadline_at field.
+	upgradewave.DefaultGateDeadlineAt = upgradewaveDescGateDeadlineAt.Default.(int64)
+	// upgradewaveDescStartedAt is the schema descriptor for started_at field.
+	upgradewaveDescStartedAt := upgradewaveFields[9].Descriptor()
+	// upgradewave.DefaultStartedAt holds the default value on creation for the started_at field.
+	upgradewave.DefaultStartedAt = upgradewaveDescStartedAt.Default.(int64)
+	// upgradewaveDescFinishedAt is the schema descriptor for finished_at field.
+	upgradewaveDescFinishedAt := upgradewaveFields[10].Descriptor()
+	// upgradewave.DefaultFinishedAt holds the default value on creation for the finished_at field.
+	upgradewave.DefaultFinishedAt = upgradewaveDescFinishedAt.Default.(int64)
+	// upgradewaveDescCreatedAt is the schema descriptor for created_at field.
+	upgradewaveDescCreatedAt := upgradewaveFields[11].Descriptor()
+	// upgradewave.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	upgradewave.CreatedAtValidator = upgradewaveDescCreatedAt.Validators[0].(func(int64) error)
+	// upgradewaveDescUpdatedAt is the schema descriptor for updated_at field.
+	upgradewaveDescUpdatedAt := upgradewaveFields[12].Descriptor()
+	// upgradewave.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	upgradewave.UpdatedAtValidator = upgradewaveDescUpdatedAt.Validators[0].(func(int64) error)
 	usagecursorFields := schema.UsageCursor{}.Fields()
 	_ = usagecursorFields
 	// usagecursorDescSampledAt is the schema descriptor for sampled_at field.

@@ -61,6 +61,152 @@ var (
 			},
 		},
 	}
+	// BatchJobsColumns holds the columns for the "batch_jobs" table.
+	BatchJobsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "job_id", Type: field.TypeString, Unique: true},
+		{Name: "operation", Type: field.TypeString},
+		{Name: "params", Type: field.TypeJSON, Nullable: true},
+		{Name: "concurrency", Type: field.TypeInt, Default: 4},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"planned", "queued", "running", "completed", "partial_failed", "failed"}, Default: "planned"},
+		{Name: "created_by", Type: field.TypeInt64, Default: 0},
+		{Name: "created_by_email", Type: field.TypeString, Default: ""},
+		{Name: "executed_at", Type: field.TypeInt64, Default: 0},
+		{Name: "finished_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// BatchJobsTable holds the schema information for the "batch_jobs" table.
+	BatchJobsTable = &schema.Table{
+		Name:       "batch_jobs",
+		Columns:    BatchJobsColumns,
+		PrimaryKey: []*schema.Column{BatchJobsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "batchjob_status_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobsColumns[5], BatchJobsColumns[10]},
+			},
+			{
+				Name:    "batchjob_operation_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobsColumns[2], BatchJobsColumns[10]},
+			},
+			{
+				Name:    "batchjob_created_by_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobsColumns[6], BatchJobsColumns[10]},
+			},
+		},
+	}
+	// BatchJobItemsColumns holds the columns for the "batch_job_items" table.
+	BatchJobItemsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "job_id", Type: field.TypeString},
+		{Name: "op_id", Type: field.TypeString, Unique: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "site_key", Type: field.TypeString},
+		{Name: "site_name", Type: field.TypeString, Default: ""},
+		{Name: "device_id", Type: field.TypeString, Default: ""},
+		{Name: "command_id", Type: field.TypeString, Default: ""},
+		{Name: "changes", Type: field.TypeJSON, Nullable: true},
+		{Name: "skip_reason", Type: field.TypeString, Default: ""},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"planned", "skipped", "queued", "running", "succeeded", "failed", "waiting_gate"}, Default: "planned"},
+		{Name: "error", Type: field.TypeString, Default: ""},
+		{Name: "attempts", Type: field.TypeInt, Default: 0},
+		{Name: "duration_ms", Type: field.TypeInt64, Nullable: true},
+		{Name: "started_at", Type: field.TypeInt64, Default: 0},
+		{Name: "finished_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// BatchJobItemsTable holds the schema information for the "batch_job_items" table.
+	BatchJobItemsTable = &schema.Table{
+		Name:       "batch_job_items",
+		Columns:    BatchJobItemsColumns,
+		PrimaryKey: []*schema.Column{BatchJobItemsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "batchjobitem_job_id_site_id",
+				Unique:  true,
+				Columns: []*schema.Column{BatchJobItemsColumns[1], BatchJobItemsColumns[3]},
+			},
+			{
+				Name:    "batchjobitem_status_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobItemsColumns[10], BatchJobItemsColumns[17]},
+			},
+			{
+				Name:    "batchjobitem_command_id",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobItemsColumns[7]},
+			},
+			{
+				Name:    "batchjobitem_site_key_status",
+				Unique:  false,
+				Columns: []*schema.Column{BatchJobItemsColumns[4], BatchJobItemsColumns[10]},
+			},
+		},
+	}
+	// ConfigTemplatesColumns holds the columns for the "config_templates" table.
+	ConfigTemplatesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "name", Type: field.TypeString, Unique: true},
+		{Name: "description", Type: field.TypeString, Default: ""},
+		{Name: "version", Type: field.TypeInt, Default: 1},
+		{Name: "config", Type: field.TypeJSON, Nullable: true},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// ConfigTemplatesTable holds the schema information for the "config_templates" table.
+	ConfigTemplatesTable = &schema.Table{
+		Name:       "config_templates",
+		Columns:    ConfigTemplatesColumns,
+		PrimaryKey: []*schema.Column{ConfigTemplatesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "configtemplate_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{ConfigTemplatesColumns[6]},
+			},
+		},
+	}
+	// DriftReportsColumns holds the columns for the "drift_reports" table.
+	DriftReportsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "site_key", Type: field.TypeString},
+		{Name: "template_id", Type: field.TypeInt64, Default: 0},
+		{Name: "field", Type: field.TypeString},
+		{Name: "template_value", Type: field.TypeJSON, Nullable: true},
+		{Name: "actual_value", Type: field.TypeJSON, Nullable: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"open", "resolved"}, Default: "open"},
+		{Name: "detected_at", Type: field.TypeInt64},
+		{Name: "resolved_at", Type: field.TypeInt64, Default: 0},
+	}
+	// DriftReportsTable holds the schema information for the "drift_reports" table.
+	DriftReportsTable = &schema.Table{
+		Name:       "drift_reports",
+		Columns:    DriftReportsColumns,
+		PrimaryKey: []*schema.Column{DriftReportsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "driftreport_site_id_field",
+				Unique:  true,
+				Columns: []*schema.Column{DriftReportsColumns[1], DriftReportsColumns[4]},
+			},
+			{
+				Name:    "driftreport_site_key_status",
+				Unique:  false,
+				Columns: []*schema.Column{DriftReportsColumns[2], DriftReportsColumns[7]},
+			},
+			{
+				Name:    "driftreport_status_detected_at",
+				Unique:  false,
+				Columns: []*schema.Column{DriftReportsColumns[7], DriftReportsColumns[8]},
+			},
+		},
+	}
 	// GateCommandsColumns holds the columns for the "gate_commands" table.
 	GateCommandsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -710,6 +856,102 @@ var (
 			},
 		},
 	}
+	// SiteTemplateBindingsColumns holds the columns for the "site_template_bindings" table.
+	SiteTemplateBindingsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_key", Type: field.TypeString, Unique: true},
+		{Name: "template_id", Type: field.TypeInt64},
+		{Name: "applied_version", Type: field.TypeInt, Default: 0},
+		{Name: "applied_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// SiteTemplateBindingsTable holds the schema information for the "site_template_bindings" table.
+	SiteTemplateBindingsTable = &schema.Table{
+		Name:       "site_template_bindings",
+		Columns:    SiteTemplateBindingsColumns,
+		PrimaryKey: []*schema.Column{SiteTemplateBindingsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "sitetemplatebinding_template_id",
+				Unique:  false,
+				Columns: []*schema.Column{SiteTemplateBindingsColumns[2]},
+			},
+		},
+	}
+	// UpgradePlansColumns holds the columns for the "upgrade_plans" table.
+	UpgradePlansColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "plan_id", Type: field.TypeString, Unique: true},
+		{Name: "repo", Type: field.TypeString, Default: "Wei-Shaw/sub2api"},
+		{Name: "version", Type: field.TypeString},
+		{Name: "asset_name", Type: field.TypeString, Default: ""},
+		{Name: "asset_url", Type: field.TypeString, Default: ""},
+		{Name: "asset_sha256", Type: field.TypeString, Default: ""},
+		{Name: "min_supported", Type: field.TypeString},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"planned", "running", "paused", "completed", "failed", "rolled_back"}, Default: "planned"},
+		{Name: "pause_reason", Type: field.TypeString, Default: ""},
+		{Name: "current_wave", Type: field.TypeInt, Default: 0},
+		{Name: "created_by", Type: field.TypeInt64, Default: 0},
+		{Name: "created_by_email", Type: field.TypeString, Default: ""},
+		{Name: "started_at", Type: field.TypeInt64, Default: 0},
+		{Name: "finished_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// UpgradePlansTable holds the schema information for the "upgrade_plans" table.
+	UpgradePlansTable = &schema.Table{
+		Name:       "upgrade_plans",
+		Columns:    UpgradePlansColumns,
+		PrimaryKey: []*schema.Column{UpgradePlansColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "upgradeplan_status_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{UpgradePlansColumns[8], UpgradePlansColumns[16]},
+			},
+			{
+				Name:    "upgradeplan_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{UpgradePlansColumns[15]},
+			},
+		},
+	}
+	// UpgradeWavesColumns holds the columns for the "upgrade_waves" table.
+	UpgradeWavesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "plan_id", Type: field.TypeString},
+		{Name: "wave_index", Type: field.TypeInt},
+		{Name: "is_canary", Type: field.TypeBool, Default: false},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"pending", "running", "gate_waiting", "passed", "failed", "paused", "rolled_back"}, Default: "pending"},
+		{Name: "health", Type: field.TypeEnum, Enums: []string{"pending", "passed", "failed"}, Default: "pending"},
+		{Name: "health_detail", Type: field.TypeString, Default: ""},
+		{Name: "sites", Type: field.TypeJSON, Nullable: true},
+		{Name: "gate_started_at", Type: field.TypeInt64, Default: 0},
+		{Name: "gate_deadline_at", Type: field.TypeInt64, Default: 0},
+		{Name: "started_at", Type: field.TypeInt64, Default: 0},
+		{Name: "finished_at", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// UpgradeWavesTable holds the schema information for the "upgrade_waves" table.
+	UpgradeWavesTable = &schema.Table{
+		Name:       "upgrade_waves",
+		Columns:    UpgradeWavesColumns,
+		PrimaryKey: []*schema.Column{UpgradeWavesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "upgradewave_plan_id_wave_index",
+				Unique:  true,
+				Columns: []*schema.Column{UpgradeWavesColumns[1], UpgradeWavesColumns[2]},
+			},
+			{
+				Name:    "upgradewave_status_updated_at",
+				Unique:  false,
+				Columns: []*schema.Column{UpgradeWavesColumns[4], UpgradeWavesColumns[13]},
+			},
+		},
+	}
 	// UsageCursorsColumns holds the columns for the "usage_cursors" table.
 	UsageCursorsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -802,6 +1044,10 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditEventsTable,
+		BatchJobsTable,
+		BatchJobItemsTable,
+		ConfigTemplatesTable,
+		DriftReportsTable,
 		GateCommandsTable,
 		GateDevicesTable,
 		GrantsTable,
@@ -823,6 +1069,9 @@ var (
 		ProbeTemplatesTable,
 		RuntimeSettingsTable,
 		SitesTable,
+		SiteTemplateBindingsTable,
+		UpgradePlansTable,
+		UpgradeWavesTable,
 		UsageCursorsTable,
 		UsageObservationsTable,
 		UsageSnapshotsTable,

@@ -14,6 +14,14 @@ type Tx struct {
 	config
 	// AuditEvent is the client for interacting with the AuditEvent builders.
 	AuditEvent *AuditEventClient
+	// BatchJob is the client for interacting with the BatchJob builders.
+	BatchJob *BatchJobClient
+	// BatchJobItem is the client for interacting with the BatchJobItem builders.
+	BatchJobItem *BatchJobItemClient
+	// ConfigTemplate is the client for interacting with the ConfigTemplate builders.
+	ConfigTemplate *ConfigTemplateClient
+	// DriftReport is the client for interacting with the DriftReport builders.
+	DriftReport *DriftReportClient
 	// GateCommand is the client for interacting with the GateCommand builders.
 	GateCommand *GateCommandClient
 	// GateDevice is the client for interacting with the GateDevice builders.
@@ -56,6 +64,12 @@ type Tx struct {
 	RuntimeSetting *RuntimeSettingClient
 	// Site is the client for interacting with the Site builders.
 	Site *SiteClient
+	// SiteTemplateBinding is the client for interacting with the SiteTemplateBinding builders.
+	SiteTemplateBinding *SiteTemplateBindingClient
+	// UpgradePlan is the client for interacting with the UpgradePlan builders.
+	UpgradePlan *UpgradePlanClient
+	// UpgradeWave is the client for interacting with the UpgradeWave builders.
+	UpgradeWave *UpgradeWaveClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
 	// UsageObservation is the client for interacting with the UsageObservation builders.
@@ -196,6 +210,10 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.AuditEvent = NewAuditEventClient(tx.config)
+	tx.BatchJob = NewBatchJobClient(tx.config)
+	tx.BatchJobItem = NewBatchJobItemClient(tx.config)
+	tx.ConfigTemplate = NewConfigTemplateClient(tx.config)
+	tx.DriftReport = NewDriftReportClient(tx.config)
 	tx.GateCommand = NewGateCommandClient(tx.config)
 	tx.GateDevice = NewGateDeviceClient(tx.config)
 	tx.Grant = NewGrantClient(tx.config)
@@ -217,6 +235,9 @@ func (tx *Tx) init() {
 	tx.ProbeTemplate = NewProbeTemplateClient(tx.config)
 	tx.RuntimeSetting = NewRuntimeSettingClient(tx.config)
 	tx.Site = NewSiteClient(tx.config)
+	tx.SiteTemplateBinding = NewSiteTemplateBindingClient(tx.config)
+	tx.UpgradePlan = NewUpgradePlanClient(tx.config)
+	tx.UpgradeWave = NewUpgradeWaveClient(tx.config)
 	tx.UsageCursor = NewUsageCursorClient(tx.config)
 	tx.UsageObservation = NewUsageObservationClient(tx.config)
 	tx.UsageSnapshot = NewUsageSnapshotClient(tx.config)

@@ -2,7 +2,8 @@ import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros} from "@/lib/money";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "@/schemas";
+import {type CenterSessionInfo} from "@/schemas";
+import {canActionAny, canActionAt} from "@/app/page-permissions";
 import {
   fleetSitesResponseSchema,
   type FleetSiteFilter, type FleetSiteItem,
@@ -72,8 +73,8 @@ export function SitesPage({
       .sort((a, b) => (HEALTH_ORDER[a.health] - HEALTH_ORDER[b.health]) || (b.profit_7d_micros - a.profit_7d_micros))
   ), [deployFilter, rawItems, regionFilter]);
 
-  const canPair = canOperatorAt(session, "gate.pair", "");
-  const canBatch = canOperatorAny(session, "batch.execute");
+  const canPair = canActionAt(session, "gate.pair", "");
+  const canBatch = canActionAny(session, "batch.execute");
 
   const columns = useMemo<Column<FleetSiteItem>[]>(() => [
     {

@@ -2,7 +2,8 @@ import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperatorAt, type CenterSessionInfo} from "@/schemas";
+import {type CenterSessionInfo} from "@/schemas";
+import {canActionAt} from "@/app/page-permissions";
 import {
   fleetSiteDetailSchema, fleetSiteItemSchema,
   type FleetSiteDetail,
@@ -342,9 +343,9 @@ export function SiteDetailDrawer({
   );
   const detail = detailRes?.value;
 
-  const canWrite = Boolean(siteKey) && canOperatorAt(session, "site.write", siteKey!);
-  const canBatch = Boolean(siteKey) && canOperatorAt(session, "batch.execute", siteKey!);
-  const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
+  const canWrite = Boolean(siteKey) && canActionAt(session, "site.write", siteKey!);
+  const canBatch = Boolean(siteKey) && canActionAt(session, "batch.execute", siteKey!);
+  const canUpgrade = canActionAt(session, "upgrade.execute", "");
 
   const tabs = useMemo<TabItem<DetailTab>[]>(() => [
     {value: "overview", label: "概览"},

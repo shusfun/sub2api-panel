@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Play, Plus, Settings2, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {compactTokens, smartMoney} from "@/lib/format";
+import {compactTokens, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, patrolRunDetailSchema} from "@/schemas";
 import {
@@ -165,7 +165,7 @@ export function PatrolPlansTable({
       render: row => (
         <Stack>
           <span className="weir-digits text-fine">
-            {smartMoney(row.daily_budget_cents / 100)} · {compactTokens(row.daily_token_limit)} Tok
+            {money(row.daily_budget_cents / 100)} · {compactTokens(row.daily_token_limit)} Tok
           </span>
           <span className="text-fine muted">
             {row.target_type === "account"

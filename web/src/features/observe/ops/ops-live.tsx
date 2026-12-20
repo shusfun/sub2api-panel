@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {Bell} from "lucide-react";
 import type {z} from "zod";
-import {compact, count, date, durationText, relativeUntil, smartMoney, uptimeText} from "@/lib/format";
+import {compact, count, date, durationText, money, relativeUntil, uptimeText} from "@/lib/format";
 import type {adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsOverviewSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
@@ -495,7 +495,7 @@ export function OpsLiveOverview({
                   label: g.group_name,
                   sub: `${count.format(g.requests)} 次`,
                   value: g.actual_cost,
-                  formatted: smartMoney(g.actual_cost),
+                  formatted: money(g.actual_cost),
                   color: palette.c1,
                   onClick: () => navigateTo("usage", {group: g.group_id}),
                 }))}
@@ -508,7 +508,7 @@ export function OpsLiveOverview({
                 label: u.email,
                 sub: `${compact.format(u.tokens)} Tok`,
                 value: u.actual_cost,
-                formatted: smartMoney(u.actual_cost),
+                formatted: money(u.actual_cost),
                 color: palette.c3,
                 onClick: () => navigateTo("users", siteKey ? {site: siteKey} : undefined),
               }))}

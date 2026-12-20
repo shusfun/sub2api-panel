@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {currencyMoney} from "@/lib/format";
+import {money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, paymentPlanSchema} from "@/schemas";
 import {
@@ -43,7 +43,7 @@ export function PaymentPlansPanel() {
   const columns: Column<PlanRow>[] = [
     {id: "name", title: "套餐名称", width: "primary", render: r => <strong>{r.name}</strong>},
     {id: "group", title: "绑定分组", width: "text", render: r => r.group_name || `#${r.group_id}`},
-    {id: "price", title: "售价", width: "number", align: "number", render: r => <span className="weir-digits">{currencyMoney(r.price, r.currency || "USD")}</span>},
+    {id: "price", title: "售价", width: "number", align: "number", render: r => <span className="weir-digits">{money(r.price)}</span>},
     {id: "validity", title: "有效期", width: "short", render: r => `${r.validity_days} ${r.validity_unit || "day"}`},
     {id: "sale", title: "状态", width: "status", align: "center", render: r => <Badge variant="soft" tone={r.for_sale ? "ok" : "neutral"}>{r.for_sale ? "在售" : "下架"}</Badge>},
     {

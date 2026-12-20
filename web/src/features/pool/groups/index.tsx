@@ -3,9 +3,10 @@ import {ArrowDown, ArrowUp, Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty, groupLiveCapabilitySchema} from "@/schemas";
-import {count, smartMoney, statusLabel} from "@/lib/format";
+import {count, money, statusLabel} from "@/lib/format";
 import {invalidateResourceCache, useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge,
   Button,
@@ -45,6 +46,7 @@ function healthBadge(row: GroupRow) {
 
 export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("groups", siteKey).can("write");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [platform, setPlatform] = useState(() => initial.get("platform") ?? "");
   const [search, setSearch] = useState(() => initial.get("search") ?? "");
@@ -222,23 +224,23 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       hideWhenCompact: true,
       render: row => (
         <span className="weir-digits">
-          {smartMoney(row.today_cost)} / {smartMoney(row.total_cost)}
+          {money(row.today_cost)} / {money(row.total_cost)}
         </span>
       ),
     },
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
-    {
+    ...(canWrite ? [{
       id: "sort",
       title: "排序",
-      width: "action",
-      align: "end",
-      render: row => (
+      width: "action" as const,
+      align: "end" as const,
+      render: (row: GroupRow) => (
         <RowActions>
           <Button size="icon-xs" variant="ghost" title="上移" aria-label={`上移 ${row.name}`} busy={reorderOp.busy} onClick={() => void moveGroup(row.id, -1)}><ArrowUp /></Button>
           <Button size="icon-xs" variant="ghost" title="下移" aria-label={`下移 ${row.name}`} busy={reorderOp.busy} onClick={() => void moveGroup(row.id, 1)}><ArrowDown /></Button>
         </RowActions>
       ),
-    },
+    }] : []),
   ];
 
   return (
@@ -259,7 +261,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
             )}
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新" onClick={refresh} />
-              <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>
+              {canWrite && <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>}
             </div>
           </div>
         </FilterBar>
@@ -279,7 +281,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
               navigateTo("groups", {...p, inspect: row.id});
             }}
             onItemsLoaded={setGroupRows}
-            empty={<EmptyState title="还没有调度分组" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button>} />}
+            empty={<EmptyState title="还没有调度分组" action={canWrite ? <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建分组</Button> : undefined} />}
           />
         </div>
       </WorkspaceStage>

@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, currencyMoney, enumLabel} from "@/lib/format";
+import {count, enumLabel, money} from "@/lib/format";
 import {useResource} from "@/lib/requests";
 import {paymentDashboardSchema} from "@/schemas";
 import {
@@ -23,8 +23,8 @@ type DashboardData = z.infer<typeof paymentDashboardSchema>;
 
 function formatCurrencyMap(m: Record<string, number>): string {
   const entries = Object.entries(m);
-  if (entries.length === 0) return currencyMoney(0, "USD");
-  return entries.map(([cur, val]) => currencyMoney(val, cur)).join(" · ");
+  if (entries.length === 0) return money(0);
+  return entries.map(([, val]) => money(val)).join(" · ");
 }
 
 const dayOptions = [
@@ -65,7 +65,7 @@ export function PaymentDashboardPanel() {
   const topUserCols: Column<{currency: string; user_id: number; email: string; amount: number}>[] = [
     {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={r.email || `用户 #${r.user_id}`} />},
     {id: "currency", title: "币种", width: "short", render: r => r.currency},
-    {id: "amount", title: "支付总额", width: "number", align: "number", render: r => <span className="weir-digits">{currencyMoney(r.amount, r.currency)}</span>},
+    {id: "amount", title: "支付总额", width: "number", align: "number", render: r => <span className="weir-digits">{money(r.amount)}</span>},
   ];
 
   return (

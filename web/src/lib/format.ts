@@ -1,7 +1,4 @@
 const usdStandard = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2});
-const usdPrecise = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", maximumFractionDigits: 6});
-const usdSubCent = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 4, maximumFractionDigits: 6});
-const usdSubDollar = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 3, maximumFractionDigits: 4});
 
 export const money = (value: number | null | undefined): string =>
   value == null || !Number.isFinite(value) ? "—" : usdStandard.format(value);
@@ -146,26 +143,9 @@ export function cents(value: string): number {
 
 export const percent = (value: number | null) => value === null ? "未知" : value.toFixed(0) + "%";
 export const count = new Intl.NumberFormat("zh-CN");
-export const preciseMoney = {
-  format: (value: number | null | undefined): string =>
-    value == null || !Number.isFinite(value) ? "—" : usdPrecise.format(value),
-};
 export const rate = new Intl.NumberFormat("zh-CN", {style: "percent", maximumFractionDigits: 1});
 export const compact = new Intl.NumberFormat("zh-CN", {notation: "compact", maximumFractionDigits: 1});
 export const compactEn = new Intl.NumberFormat("en-US", {notation: "compact", maximumFractionDigits: 1});
-
-export function smartMoney(value: number | null | undefined): string {
-  if (value == null || !Number.isFinite(value)) return "—";
-  if (value === 0) return "$0.00";
-  const abs = Math.abs(value);
-  if (abs < 0.01) return usdSubCent.format(value);
-  if (abs < 1) return usdSubDollar.format(value);
-  return usdStandard.format(value);
-}
-
-export function currencyMoney(value: number | null | undefined, _currency = "USD"): string {
-  return smartMoney(value);
-}
 
 export function compactTokens(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "未知";

@@ -6,6 +6,7 @@ import {proxyExportBundleSchema, proxyQuality, proxyRow, proxyTest} from "@/sche
 import {count, enumLabel, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge,
   BatchBar,
@@ -44,6 +45,7 @@ function parsePositiveID(raw: string | null): number | undefined {
 
 export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("proxies", siteKey).can("write");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [status, setStatus] = useState(() => initial.get("status") ?? "");
   const [protocol, setProtocol] = useState(() => initial.get("protocol") ?? "");
@@ -173,12 +175,12 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
         : <span className="muted">未检查</span>,
     },
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
-    {
+    ...(canWrite ? [{
       id: "ops",
       title: "",
-      width: "action",
-      align: "end",
-      render: row => (
+      width: "action" as const,
+      align: "end" as const,
+      render: (row: ProxyRow) => (
         <RowActions>
           <Button size="icon-sm" variant="ghost" title="测连通" aria-label={`测试 ${row.name}`} busy={action.busy}
             onClick={() => void action.run(async () => {
@@ -195,7 +197,7 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
           </MoreActions>
         </RowActions>
       ),
-    },
+    }] : []),
   ];
 
   async function exportProxies() {
@@ -267,45 +269,53 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
             <QuickPills label="状态筛选" value={status} options={statusPills} onChange={next => updateProxyQuery({status: next})} />
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新代理" onClick={refresh} />
-              <Menu trigger={<Button variant="outline" busy={action.busy}><FileUp aria-hidden />导入 / 导出</Button>}>
-                <MenuItem onSelect={() => setImportOpen(true)}><FileUp aria-hidden />导入代理</MenuItem>
-                <MenuItem onSelect={() => setPasteOpen(true)}>粘贴代理地址</MenuItem>
-                <MenuItem onSelect={() => void exportProxies()}><Download aria-hidden />导出为 JSON</MenuItem>
-              </Menu>
-              <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>
+              {canWrite ? (
+                <>
+                  <Menu trigger={<Button variant="outline" busy={action.busy}><FileUp aria-hidden />导入 / 导出</Button>}>
+                    <MenuItem onSelect={() => setImportOpen(true)}><FileUp aria-hidden />导入代理</MenuItem>
+                    <MenuItem onSelect={() => setPasteOpen(true)}>粘贴代理地址</MenuItem>
+                    <MenuItem onSelect={() => void exportProxies()}><Download aria-hidden />导出为 JSON</MenuItem>
+                  </Menu>
+                  <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>
+                </>
+              ) : (
+                <Button variant="outline" busy={action.busy} onClick={() => void exportProxies()}><Download aria-hidden />导出</Button>
+              )}
             </div>
           </div>
           <ErrorLine value={action.error || batchAction.error} />
         </FilterBar>
 
-        <BatchBar count={selected.length} onClear={() => setSelected([])}>
-          <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "active"});
-            toast(`已启用 ${selected.length} 个代理`);
-            setSelected([]);
-            refresh();
-          })}>批量启用</Button>
-          <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "inactive"});
-            toast(`已停用 ${selected.length} 个代理`);
-            setSelected([]);
-            refresh();
-          })}>批量停用</Button>
-          <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            let passed = 0;
-            for (const id of selected) {
-              if ((await api(withSiteKey(`/admin/proxies/${id}/test`, siteKey), proxyTest, "POST", {})).success) passed++;
-            }
-            toast(`${passed} / ${selected.length} 个代理连通正常`);
-            refresh();
-          })}>测连通</Button>
-          <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
-            for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}/quality-check`, siteKey), proxyQuality, "POST", {});
-            toast(`已检查 ${selected.length} 个代理的质量`);
-            refresh();
-          })}>检查质量</Button>
-          <Button size="xs" variant="destructive" onClick={() => { batchAction.clearError(); setConfirmDelete(true); }}><Trash2 aria-hidden />删除</Button>
-        </BatchBar>
+        {canWrite && (
+          <BatchBar count={selected.length} onClear={() => setSelected([])}>
+            <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
+              for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "active"});
+              toast(`已启用 ${selected.length} 个代理`);
+              setSelected([]);
+              refresh();
+            })}>批量启用</Button>
+            <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
+              for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}`, siteKey), proxyRow, "PUT", {status: "inactive"});
+              toast(`已停用 ${selected.length} 个代理`);
+              setSelected([]);
+              refresh();
+            })}>批量停用</Button>
+            <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
+              let passed = 0;
+              for (const id of selected) {
+                if ((await api(withSiteKey(`/admin/proxies/${id}/test`, siteKey), proxyTest, "POST", {})).success) passed++;
+              }
+              toast(`${passed} / ${selected.length} 个代理连通正常`);
+              refresh();
+            })}>测连通</Button>
+            <Button size="xs" variant="outline" busy={batchAction.busy} onClick={() => void batchAction.run(async () => {
+              for (const id of selected) await api(withSiteKey(`/admin/proxies/${id}/quality-check`, siteKey), proxyQuality, "POST", {});
+              toast(`已检查 ${selected.length} 个代理的质量`);
+              refresh();
+            })}>检查质量</Button>
+            <Button size="xs" variant="destructive" onClick={() => { batchAction.clearError(); setConfirmDelete(true); }}><Trash2 aria-hidden />删除</Button>
+          </BatchBar>
+        )}
 
         <div className="swift-pane-table">
           <RemoteTable
@@ -319,9 +329,9 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
             revision={revision}
             activeRowID={inspect}
             onRowClick={row => updateProxyQuery({inspect: row.id}, false)}
-            selection={{selected, onChange: setSelected}}
+            selection={canWrite ? {selected, onChange: setSelected} : undefined}
             onItemsLoaded={setRows}
-            empty={<EmptyState title="还没有代理" action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button>} />}
+            empty={<EmptyState title="还没有代理" action={canWrite ? <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />添加代理</Button> : undefined} />}
           />
         </div>
       </WorkspaceStage>

@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "@/schemas";
+import {type CenterSessionInfo} from "@/schemas";
+import {canActionAny, canActionAt} from "@/app/page-permissions";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetJobDetailSchema, fleetJobExecuteResponseSchema, fleetJobPlanResponseSchema,
@@ -49,16 +50,16 @@ export function JobsPage({
   const execAction = useAction();
   const retryAction = useAction();
 
-  const canBatchAny = canOperatorAny(session, "batch.execute");
+  const canBatchAny = canActionAny(session, "batch.execute");
   const canPlanSelected = selectedSites.length > 0 && selectedSites.every(sk =>
-    canOperatorAt(session, "batch.execute", sk),
+    canActionAt(session, "batch.execute", sk),
   );
   const canExecutePlan = Boolean(
     plan && plan.items.length > 0 && plan.items.every(item =>
-      canOperatorAt(session, "batch.execute", item.site_key),
+      canActionAt(session, "batch.execute", item.site_key),
     ),
   );
-  const canRetrySite = (siteKey: string) => canOperatorAt(session, "batch.execute", siteKey);
+  const canRetrySite = (siteKey: string) => canActionAt(session, "batch.execute", siteKey);
 
   const sitesPath = useMemo(
     () => buildFleetApiUrl("/fleet/sites", {filter: "all", ...scopeQueryEntries(scope)}),

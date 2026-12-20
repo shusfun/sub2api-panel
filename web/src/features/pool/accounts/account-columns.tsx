@@ -1,7 +1,7 @@
 import {type ReactNode} from "react";
 import {ExternalLink} from "lucide-react";
 import {type AccountModelDrift} from "@/schemas";
-import {count, currencyMoney, percent, smartMoney} from "@/lib/format";
+import {count, money, percent} from "@/lib/format";
 import {
   Badge,
   Button,
@@ -33,6 +33,7 @@ function runwayShort(hours: number | null | undefined) {
 }
 
 export function buildAccountColumns({
+  canWrite,
   results,
   quotaMap,
   balanceMap,
@@ -44,6 +45,7 @@ export function buildAccountColumns({
   rowActions,
   rowMore,
 }: {
+  canWrite: boolean;
   results: Record<number, EntityCardResult>;
   quotaMap: Record<number, QuotaInfo>;
   balanceMap: Record<number, BalanceInfo>;
@@ -139,21 +141,22 @@ export function buildAccountColumns({
         const ledger = row.ledger;
         const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
         const walletBalance = ledger?.balance_usd ?? (bal && bal.kind !== "subscription" ? bal.balance : null);
-        const currency = ledger?.balance_usd != null ? "USD" : bal?.currency ?? "USD";
         const runway = runwayShort(ledger?.runway_hours);
         if (walletBalance != null) {
           return (
             <span className="weir-digits" data-stale={ledger?.stale || bal?.stale || undefined}>
-              {currencyMoney(walletBalance, currency)}
+              {money(walletBalance)}
               {runway && <span className="muted"> · {runway}</span>}
             </span>
           );
         }
         if (row.type === "apikey" && !ledger?.provider) {
-          return (
+          return canWrite ? (
             <Button size="xs" variant="outline" onClick={event => { event.stopPropagation(); openAccount(row.id, "ledger"); }}>
-              未接入 · 一键接入
+              未接入 · 接入
             </Button>
+          ) : (
+            <span className="muted">未接入</span>
           );
         }
         const quota = quotaMap[row.id];
@@ -181,7 +184,7 @@ export function buildAccountColumns({
           <InlineStack density="compact">
             <span className="weir-digits">
               {row.today_requests != null ? `${count.format(row.today_requests)}次 · ` : ""}
-              {smartMoney(row.today_cost)}
+              {money(row.today_cost)}
             </span>
             {dev != null && (
               <Badge variant="soft" tone={Math.abs(dev) >= 10 ? "bad" : "neutral"}>
@@ -209,15 +212,15 @@ export function buildAccountColumns({
         const ledger = row.ledger;
         const mismatch = Boolean(ledger?.multiplier_mismatch && ledger.multiplier != null);
         return (
-          <InlineStack density="compact" onClick={event => event.stopPropagation()}>
-            <span className="weir-digits">P{row.priority} · ×{row.rate_multiplier}</span>
+          <div onClick={event => event.stopPropagation()}>
+            <div className="weir-digits">P{row.priority} · ×{row.rate_multiplier}</div>
             {mismatch && ledger?.multiplier != null && (
-              <>
-                <Badge variant="soft" tone="warn">本地倍率未同步</Badge>
+              <InlineStack density="compact" justify="end">
+                <Badge variant="soft" tone="warn">未同步</Badge>
                 {syncMultiplier(row, ledger.multiplier)}
-              </>
+              </InlineStack>
             )}
-          </InlineStack>
+          </div>
         );
       },
     },

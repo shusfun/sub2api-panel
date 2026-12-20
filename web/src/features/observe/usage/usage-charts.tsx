@@ -1,5 +1,5 @@
 import {memo, useMemo, useState} from "react";
-import {compact, count, rate, smartMoney} from "@/lib/format";
+import {compact, count, money, rate} from "@/lib/format";
 import {
   DonutChart, EmptyState, KpiStrip, MetricTrend, Panel, RankedBarList, Segmented,
   useChartPalette, type HeroChartTab,
@@ -59,10 +59,10 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
       cost: {
         id: "cost",
         label: "实际扣费趋势",
-        value: smartMoney(totals.actual_cost),
+        value: money(totals.actual_cost),
         accent: palette.c1,
         categories,
-        format: smartMoney,
+        format: money,
         onPointClick: clickBucket,
         series: [{name: "实际扣费", values: buckets.map(b => (b.pending ? null : b.actual_cost)), color: palette.c1, kind: "area"}],
       },
@@ -123,7 +123,7 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
           {
             id: "cost",
             label: "实际扣费",
-            value: smartMoney(totals.actual_cost),
+            value: money(totals.actual_cost),
             delta: "点击曲线点可下钻对应时段明细",
             tone: "accent",
             spark: buckets.map(b => (b.pending ? 0 : b.actual_cost)),
@@ -197,7 +197,7 @@ export const UsageModels = memo(function UsageModels({
   const [metric, setMetric] = useState<Metric>("actual_cost");
   const [view, setView] = useState<"rank" | "donut">("rank");
   const palette = useChartPalette();
-  const format = metric === "actual_cost" ? smartMoney : formatCount;
+  const format = metric === "actual_cost" ? money : formatCount;
 
   const ranked = useMemo(
     () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.model.localeCompare(b.model)),
@@ -308,7 +308,7 @@ export const UsageUsers = memo(function UsageUsers({
 }) {
   const [metric, setMetric] = useState<Metric>("actual_cost");
   const palette = useChartPalette();
-  const format = metric === "actual_cost" ? smartMoney : formatCount;
+  const format = metric === "actual_cost" ? money : formatCount;
 
   const ranked = useMemo(
     () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.user_id - b.user_id),

@@ -6,6 +6,7 @@ import {count, date, enumLabel, money, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {empty, redeemCodeRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, EmptyState, EntityLink, ErrorLine, FilterBar,
   FilterSlot, InlineStack, MetricStrip, Panel, PlanIdentity, QuickPills, RefreshButton,
@@ -28,6 +29,7 @@ const typeNames: Record<string, string> = {
 
 export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {}) {
   const siteKey = useSiteKey();
+  const canAdminWrite = usePageAccess("codes", siteKey).can("admin_write");
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [codeType, setCodeType] = useState("");
@@ -142,12 +144,12 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
         ),
     },
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
-    {
+    ...(canAdminWrite ? [{
       id: "ops",
       title: "",
-      width: "action",
-      align: "end",
-      render: row => (
+      width: "action" as const,
+      align: "end" as const,
+      render: (row: RedeemRow) => (
         <div className="row-actions">
           {(row.status === "unused" || row.status === "active" || row.status === "disabled") && (
             <Button
@@ -205,7 +207,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
           </Button>
         </div>
       ),
-    },
+    }] : []),
   ];
 
   function downloadGenerated(ext: "txt" | "csv") {
@@ -308,7 +310,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
               {codePoolMode !== "promo" && (
                 <RefreshButton iconOnly size="default" variant="ghost" label="刷新兑换码" onClick={refresh} />
               )}
-              {codePoolMode === "official" && (
+              {codePoolMode === "official" && canAdminWrite && (
                 <Button onClick={() => { setGeneratedCodes([]); setGenerateOpen(true); }}><Ticket aria-hidden />生成兑换码</Button>
               )}
             </div>
@@ -360,22 +362,24 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
                 }}
               />
             )}
-            <BatchBar count={selectedCodes.length} onClear={() => setSelectedCodes([])}>
-              <Button size="xs" variant="outline" onClick={() => editCodes(true)}>批量编辑</Button>
-              <Button
-                size="xs"
-                variant="destructive"
-                busy={batchAction.busy}
-                onClick={() => void batchAction.run(async () => {
-                  await api(withSiteKey("/admin/redeem-codes/batch-delete", siteKey), z.object({deleted: z.number()}), "POST", {ids: selectedCodes});
-                  setSelectedCodes([]);
-                  toast("已删除所选兑换码");
-                  refresh();
-                })}
-              >
-                <Trash2 aria-hidden />批量删除
-              </Button>
-            </BatchBar>
+            {canAdminWrite && (
+              <BatchBar count={selectedCodes.length} onClear={() => setSelectedCodes([])}>
+                <Button size="xs" variant="outline" onClick={() => editCodes(true)}>批量编辑</Button>
+                <Button
+                  size="xs"
+                  variant="destructive"
+                  busy={batchAction.busy}
+                  onClick={() => void batchAction.run(async () => {
+                    await api(withSiteKey("/admin/redeem-codes/batch-delete", siteKey), z.object({deleted: z.number()}), "POST", {ids: selectedCodes});
+                    setSelectedCodes([]);
+                    toast("已删除所选兑换码");
+                    refresh();
+                  })}
+                >
+                  <Trash2 aria-hidden />批量删除
+                </Button>
+              </BatchBar>
+            )}
 
             <div className="swift-pane-table">
               <RemoteTable
@@ -385,13 +389,13 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
                 columns={codeCols}
                 rowID={row => row.id}
                 label="兑换码"
-                pinActions
+                pinActions={canAdminWrite}
                 revision={revision}
-                selection={{selected: selectedCodes, onChange: setSelectedCodes}}
+                selection={canAdminWrite ? {selected: selectedCodes, onChange: setSelectedCodes} : undefined}
                 empty={
                   <EmptyState
                     title="没有符合条件的兑换码"
-                    action={<Button size="sm" variant="outline" onClick={() => setGenerateOpen(true)}><Ticket aria-hidden />生成兑换码</Button>}
+                    action={canAdminWrite ? <Button size="sm" variant="outline" onClick={() => setGenerateOpen(true)}><Ticket aria-hidden />生成兑换码</Button> : undefined}
                   />
                 }
               />

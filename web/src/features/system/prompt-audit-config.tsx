@@ -3,6 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow, MultiGroupSelect, Resource, SaveBar, Switch, toast, useSiteKey, withSiteKey,
 } from "@/ui";
@@ -54,6 +55,7 @@ export function PromptAuditConfig({revision, onSaved}: {revision: number; onSave
 
 function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("risk-control", siteKey).can("write");
   const [enabled, setEnabled] = useState(value.enabled);
   const [blocking, setBlocking] = useState(value.blocking_enabled);
   const [latestOnly, setLatestOnly] = useState(value.blocking_latest_turn_only);
@@ -112,26 +114,26 @@ function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
     >
       <InsetGroup title="提示词审计配置">
         <InsetRow label="启用提示词审计" hint={`配置版本 ${value.config_version} · 更新于 ${date(value.updated_at)}`}>
-          <Switch label="启用提示词审计" checked={enabled} onChange={mark(setEnabled)} />
+          <Switch label="启用提示词审计" disabled={!canWrite} checked={enabled} onChange={mark(setEnabled)} />
         </InsetRow>
-        <InsetRow label="命中后拦截请求"><Switch label="拦截请求" checked={blocking} onChange={mark(setBlocking)} /></InsetRow>
-        <InsetRow label="拦截只看最新一轮"><Switch label="只看最新一轮" checked={latestOnly} onChange={mark(setLatestOnly)} /></InsetRow>
-        <InsetRow label="保存放行事件"><Switch label="保存放行事件" checked={storePass} onChange={mark(setStorePass)} /></InsetRow>
-        <InsetRow label="覆盖全部调度分组"><Switch label="覆盖全部分组" checked={allGroups} onChange={mark(setAllGroups)} /></InsetRow>
-        {!allGroups && <InsetRow label="适用调度分组" vertical><MultiGroupSelect value={groups} onChange={mark(setGroups)} /></InsetRow>}
+        <InsetRow label="命中后拦截请求"><Switch label="拦截请求" disabled={!canWrite} checked={blocking} onChange={mark(setBlocking)} /></InsetRow>
+        <InsetRow label="拦截只看最新一轮"><Switch label="只看最新一轮" disabled={!canWrite} checked={latestOnly} onChange={mark(setLatestOnly)} /></InsetRow>
+        <InsetRow label="保存放行事件"><Switch label="保存放行事件" disabled={!canWrite} checked={storePass} onChange={mark(setStorePass)} /></InsetRow>
+        <InsetRow label="覆盖全部调度分组"><Switch label="覆盖全部分组" disabled={!canWrite} checked={allGroups} onChange={mark(setAllGroups)} /></InsetRow>
+        {!allGroups && <InsetRow label="适用调度分组" vertical><MultiGroupSelect value={groups} onChange={canWrite ? mark(setGroups) : () => {}} /></InsetRow>}
         <InsetRow label="检测策略与容量" vertical>
           <FormGrid>
-            <Field label="策略"><Input name="strategy" defaultValue={value.strategy} maxLength={64} required /></Field>
-            <Field label="工作线程"><Input name="worker_count" type="number" min={1} defaultValue={value.worker_count} required /></Field>
-            <Field label="队列容量"><Input name="queue_capacity" type="number" min={1} defaultValue={value.queue_capacity} required /></Field>
+            <Field label="策略"><Input name="strategy" disabled={!canWrite} defaultValue={value.strategy} maxLength={64} required /></Field>
+            <Field label="工作线程"><Input name="worker_count" type="number" min={1} disabled={!canWrite} defaultValue={value.worker_count} required /></Field>
+            <Field label="队列容量"><Input name="queue_capacity" type="number" min={1} disabled={!canWrite} defaultValue={value.queue_capacity} required /></Field>
           </FormGrid>
         </InsetRow>
         <InsetRow label="检测端点">
           {value.endpoints.length ? value.endpoints.map(e => `${e.name}（${e.enabled ? "启用" : "停用"}，令牌${e.has_token ? "已配置" : "未配置"}）`).join("；") : "无"}
         </InsetRow>
       </InsetGroup>
-      {missingGroups && <Feedback>请至少选择一个适用调度分组，或开启「覆盖全部调度分组」后再保存。</Feedback>}
-      <SaveBar dirty={dirty && !missingGroups} busy={action.busy} error={action.error} submitLabel="保存审计配置" onReset={reset} />
+      {canWrite && missingGroups && <Feedback>请至少选择一个适用调度分组，或开启「覆盖全部调度分组」后再保存。</Feedback>}
+      {canWrite && <SaveBar dirty={dirty && !missingGroups} busy={action.busy} error={action.error} submitLabel="保存审计配置" onReset={reset} />}
     </Form>
   );
 }

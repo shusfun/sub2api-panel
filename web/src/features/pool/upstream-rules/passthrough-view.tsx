@@ -5,6 +5,7 @@ import {api} from "@/lib/http";
 import {enumLabel} from "@/lib/format";
 import {empty, passthroughRuleSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
   RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, platformLabel, toast, useSiteKey, withSiteKey, type Column,
@@ -15,6 +16,7 @@ type Rule = z.infer<typeof passthroughRuleSchema>;
 
 export function PassthroughView({switcher}: {switcher: ReactNode}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("upstream-rules", siteKey).can("write");
   const [revision, revise] = useState(0);
   const [editing, setEditing] = useState<Rule | "new">();
   const [deleting, setDeleting] = useState<Rule>();
@@ -85,19 +87,19 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
       render: row => `${row.passthrough_code ? "透传状态码" : `状态码 ${row.response_code ?? "—"}`} · ${row.passthrough_body ? "透传正文" : "自定义正文"}`,
     },
     {id: "enabled", title: "状态", width: "status", align: "center", render: row => <Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "停用"}</Badge>},
-    {
+    ...(canWrite ? [{
       id: "actions",
       title: "操作",
-      width: "action",
-      align: "end",
-      render: row => (
+      width: "action" as const,
+      align: "end" as const,
+      render: (row: Rule) => (
         <RowActions>
           <Button size="xs" variant="outline" busy={toggleOp.busy} onClick={() => void toggleRule(row)}>{row.enabled ? "停用" : "启用"}</Button>
           <Button size="xs" variant="outline" onClick={() => setEditing(row)}>编辑</Button>
           <Button size="xs" variant="destructive" onClick={() => { del.clearError(); setDeleting(row); }}>删除</Button>
         </RowActions>
       ),
-    },
+    }] : []),
   ];
 
   return (
@@ -108,7 +110,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
             {switcher}
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新规则" onClick={refresh} />
-              <Button onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>
+              {canWrite && <Button onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>}
             </div>
           </div>
           <ErrorLine value={toggleOp.error} />
@@ -121,8 +123,8 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
             rowID={row => row.id}
             label="错误透传规则"
             revision={revision}
-            onRowClick={row => setEditing(row)}
-            empty={<EmptyState title="没有错误透传规则" description="未命中任何规则时，上游错误按默认方式处理。" action={<Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button>} />}
+            onRowClick={canWrite ? row => setEditing(row) : undefined}
+            empty={<EmptyState title="没有错误透传规则" description="未命中任何规则时，上游错误按默认方式处理。" action={canWrite ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建规则</Button> : undefined} />}
           />
         </div>
       </WorkspaceStage>

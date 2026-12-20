@@ -3,7 +3,7 @@ import {api} from "@/lib/http";
 import {account} from "@/schemas";
 import {ledgerAccountSeries, type LedgerAccountSeries} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
-import {date, smartMoney} from "@/lib/format";
+import {date, money} from "@/lib/format";
 import {Badge, Button, ErrorLine, HeroMetricChart, InlineStack, InsetGroup, InsetRow, Resource, Segmented, toast, useSiteKey, withSiteKey} from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountLedgerConnect} from "./account-ledger-connect";
@@ -33,14 +33,14 @@ function LedgerCurves({value, granularity}: {value: LedgerAccountSeries; granula
     {
       id: "ledger",
       label: "折算花费对比",
-      value: smartMoney(s.expected_today_usd),
+      value: money(s.expected_today_usd),
       categories,
       series: [
         {name: "上游倍率折算预计", kind: "line" as const, values: expectedSeries},
         {name: estimated ? "实际花费（估算）" : "实际花费", kind: "line" as const, values: actualSeries},
         ...(value.show_profit ? [{name: "收入", kind: "line" as const, values: value.points.map(point => point.revenue_usd ?? null)}] : []),
       ],
-      format: smartMoney,
+      format: money,
     },
     ...(s.balance_usd != null
       ? [{
@@ -116,13 +116,13 @@ export function AccountLedger({
               {!value.tracked && <InsetRow label="状态"><span className="muted">尚未接入上游账本</span></InsetRow>}
               <InsetRow label="上游余额 / 真实可撑">
                 <span className="weir-digits">
-                  {s.balance_usd != null ? smartMoney(s.balance_usd) : "未知"}
+                  {s.balance_usd != null ? money(s.balance_usd) : "未知"}
                   {s.runway_hours != null ? ` · ${formatRunway(s.runway_hours)}` : ""}
                 </span>
               </InsetRow>
               <InsetRow label="今日实际 / 折算预计">
                 <span className="weir-digits">
-                  {s.actual_today_usd != null ? smartMoney(s.actual_today_usd) : "未知"} / {smartMoney(s.expected_today_usd)}
+                  {s.actual_today_usd != null ? money(s.actual_today_usd) : "未知"} / {money(s.expected_today_usd)}
                   {s.estimated ? " · 估算" : ""}
                 </span>
               </InsetRow>
@@ -130,7 +130,7 @@ export function AccountLedger({
                 <InsetRow label="对账偏差">
                   <InlineStack density="compact">
                     <span className="weir-digits">
-                      {s.deviation_usd != null ? `${smartMoney(s.deviation_usd)} · ` : ""}
+                      {s.deviation_usd != null ? `${money(s.deviation_usd)} · ` : ""}
                       {(s.deviation_pct > 0 ? "+" : "") + s.deviation_pct.toFixed(1)}%
                     </span>
                     {Math.abs(s.deviation_pct) >= 10 && <Badge variant="soft" tone="bad">偏差偏大</Badge>}
@@ -166,7 +166,7 @@ export function AccountLedger({
               )}
               {value.show_profit && s.revenue_today_usd != null && s.profit_today_usd != null && (
                 <InsetRow label="今日收入 / 毛利">
-                  <span className="weir-digits">{smartMoney(s.revenue_today_usd)} / {smartMoney(s.profit_today_usd)}</span>
+                  <span className="weir-digits">{money(s.revenue_today_usd)} / {money(s.profit_today_usd)}</span>
                 </InsetRow>
               )}
               {s.sampled_at && <InsetRow label="最近采样"><span className="weir-digits">{date(s.sampled_at)}</span></InsetRow>}

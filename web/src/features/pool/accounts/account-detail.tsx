@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Boxes, ExternalLink, Wrench} from "lucide-react";
 import {api} from "@/lib/http";
 import {account, accountBalance, accountQuota, accountStatsSummary, empty} from "@/schemas";
-import {compactTokens, count, currencyMoney, percent, relativeUntil, smartMoney} from "@/lib/format";
+import {compactTokens, count, money, percent, relativeUntil} from "@/lib/format";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -151,11 +151,11 @@ function AccountDetailPage({
             ...(quota?.value?.thirty_day ? [{label: "30 天", win: quota.value.thirty_day}] : []),
           ];
           const balanceValue = acc.ledger?.balance_usd != null
-            ? smartMoney(acc.ledger.balance_usd)
+            ? money(acc.ledger.balance_usd)
             : acc.balance
               ? acc.balance.balances && acc.balance.balances.length > 1
-                ? acc.balance.balances.map(b => currencyMoney(b.balance, b.currency)).join(" · ")
-                : currencyMoney(acc.balance.balance, acc.balance.currency)
+                ? acc.balance.balances.map(b => money(b.balance)).join(" · ")
+                : money(acc.balance.balance)
               : null;
 
           return (
@@ -208,7 +208,7 @@ function AccountDetailPage({
                   {
                     id: "stats",
                     label: statsDays === "1" ? "今日消耗" : `近 ${statsDays} 天`,
-                    value: stats?.value ? smartMoney(stats.value.summary.total_cost) : null,
+                    value: stats?.value ? money(stats.value.summary.total_cost) : null,
                     hint: stats?.value ? `${count.format(stats.value.summary.total_requests)} 次 · ${compactTokens(stats.value.summary.total_tokens)}` : undefined,
                   },
                 ]}

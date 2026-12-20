@@ -1,7 +1,8 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperatorAt, type CenterSessionInfo} from "@/schemas";
+import {type CenterSessionInfo} from "@/schemas";
+import {canActionAt} from "@/app/page-permissions";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetReleasesResponseSchema, fleetUpgradeActionResponseSchema,
@@ -43,7 +44,7 @@ export function UpgradePage({
   const [detailRevision, setDetailRevision] = useState(0);
 
   const action = useAction();
-  const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
+  const canUpgrade = canActionAt(session, "upgrade.execute", "");
 
   const releasesRes = useResource(() => api("/fleet/upgrades/releases", fleetReleasesResponseSchema), "fleet-upgrades-releases", true, revision);
   const sitesPath = useMemo(

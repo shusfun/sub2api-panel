@@ -5,7 +5,8 @@ import {
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, empty, type CenterConfig, type CenterSessionInfo} from "@/schemas";
+import {empty, type CenterConfig, type CenterSessionInfo} from "@/schemas";
+import {canActionAny, canActionAt} from "./page-permissions";
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {CENTER_ADMIN_ROUTE_MAP} from "./admin-page-map";
@@ -152,8 +153,8 @@ export function Workspace({
       }));
   }, [allSites]);
 
-  const canBatch = canOperatorAny(session, "batch.execute");
-  const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
+  const canBatch = canActionAny(session, "batch.execute");
+  const canUpgrade = canActionAt(session, "upgrade.execute", "");
   const selectedSiteKey = singleSiteKey(scope);
   const sitesLoading = sitesRes?.value === undefined && !sitesRes?.error;
   const openSiteDetail = useCallback(

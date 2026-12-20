@@ -3,6 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast, useSiteKey, withSiteKey,
 } from "@/ui";
@@ -45,6 +46,7 @@ const modeLabels: Record<string, string> = {
 
 export function RiskStatusPanel() {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("risk-control", siteKey).can("write");
   const [revision, revise] = useState(0);
   const [tested, setTested] = useState<Test>();
   const [hashDialog, setHashDialog] = useState<"one" | "all">();
@@ -70,9 +72,13 @@ export function RiskStatusPanel() {
             title="运行状态"
             actions={
               <InlineStack density="compact" wrap>
-                <Button size="xs" variant="outline" busy={test.busy} onClick={runTest}>测试密钥</Button>
-                <Button size="xs" variant="outline" onClick={() => setHashDialog("one")}>删除哈希</Button>
-                <Button size="xs" variant="destructive" onClick={() => setHashDialog("all")}>清空哈希</Button>
+                {canWrite && (
+                  <>
+                    <Button size="xs" variant="outline" busy={test.busy} onClick={runTest}>测试密钥</Button>
+                    <Button size="xs" variant="outline" onClick={() => setHashDialog("one")}>删除哈希</Button>
+                    <Button size="xs" variant="destructive" onClick={() => setHashDialog("all")}>清空哈希</Button>
+                  </>
+                )}
                 <RefreshButton iconOnly size="xs" variant="ghost" label="刷新风控状态" onClick={() => revise(v => v + 1)} />
               </InlineStack>
             }

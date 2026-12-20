@@ -2,10 +2,11 @@ import {useMemo, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, date, relativeUntil, smartMoney, statusLabel} from "@/lib/format";
+import {count, date, money, relativeUntil, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {adminSubscriptionRow, empty, subscriptionProgressSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   BatchBar, Button, EmptyState, EntityLink, ErrorLine, FilterBar, FilterChips, FilterSlot,
   GroupSelect, InsetGroup, InsetRow, MeterBar, MetricStrip, Overlay, PlanIdentity, QuickPills,
@@ -20,6 +21,7 @@ const bulkResult = z.object({success_count: z.number(), failed_count: z.number()
 
 export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("subscriptions", siteKey).can("write");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [search, setSearch] = useState(initial.get("search") ?? "");
   const [status, setStatus] = useState(initial.get("status") ?? "");
@@ -81,7 +83,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       title: "日 / 周 / 月消耗",
       width: "number",
       align: "number",
-      render: row => `${smartMoney(row.daily_usage_usd)} / ${smartMoney(row.weekly_usage_usd)} / ${smartMoney(row.monthly_usage_usd)}`,
+      render: row => `${money(row.daily_usage_usd)} / ${money(row.weekly_usage_usd)} / ${money(row.monthly_usage_usd)}`,
     },
     {
       id: "exp",
@@ -101,16 +103,20 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       render: row => (
         <div className="row-actions">
           <Button size="xs" variant="ghost" onClick={() => setProgressTarget(row)}>进度</Button>
-          {row.status === "active" ? (
+          {canWrite && (
             <>
-              <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
-              <Button size="xs" variant="ghost" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零</Button>
-              <Button size="xs" variant="destructive" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销</Button>
+              {row.status === "active" ? (
+                <>
+                  <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
+                  <Button size="xs" variant="ghost" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零</Button>
+                  <Button size="xs" variant="destructive" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销</Button>
+                </>
+              ) : (
+                <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
+              )}
+              <Button size="xs" variant="danger-outline" onClick={() => { action.clearError(); setDeleting(row); }}>删除</Button>
             </>
-          ) : (
-            <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
           )}
-          <Button size="xs" variant="danger-outline" onClick={() => { action.clearError(); setDeleting(row); }}>删除</Button>
         </div>
       ),
     },
@@ -152,18 +158,20 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
             <FilterSlot><GroupSelect value={groupID} subscriptionOnly placeholder="全部订阅组" onChange={setGroupID} /></FilterSlot>
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新订阅" onClick={refresh} />
-              <Button onClick={() => setAssignOpen(true)}><Plus aria-hidden />分配订阅</Button>
+              {canWrite && <Button onClick={() => setAssignOpen(true)}><Plus aria-hidden />分配订阅</Button>}
             </div>
           </div>
           <FilterChips chips={chips} onReset={() => { setSearch(""); setStatus(""); setGroupID(""); }} />
           <ErrorLine value={action.error} />
         </FilterBar>
 
-        <BatchBar count={selected.length} onClear={() => setSelected([])}>
-          <Button size="xs" variant="outline" busy={action.busy} onClick={bulk({action: "extend", days: 30}, `已为 ${selected.length} 条订阅批量续期 30 天`)}>批量续期 +30 天</Button>
-          <Button size="xs" variant="outline" busy={action.busy} onClick={bulk({action: "reset_quota", daily: true, weekly: true, monthly: true}, "已批量重置所选订阅的日/周/月消耗进度")}>批量重置周期配额</Button>
-          <Button size="xs" variant="destructive" busy={action.busy} onClick={bulk({action: "revoke"}, "已批量撤销所选订阅")}>批量撤销</Button>
-        </BatchBar>
+        {canWrite && (
+          <BatchBar count={selected.length} onClear={() => setSelected([])}>
+            <Button size="xs" variant="outline" busy={action.busy} onClick={bulk({action: "extend", days: 30}, `已为 ${selected.length} 条订阅批量续期 30 天`)}>批量续期 +30 天</Button>
+            <Button size="xs" variant="outline" busy={action.busy} onClick={bulk({action: "reset_quota", daily: true, weekly: true, monthly: true}, "已批量重置所选订阅的日/周/月消耗进度")}>批量重置周期配额</Button>
+            <Button size="xs" variant="destructive" busy={action.busy} onClick={bulk({action: "revoke"}, "已批量撤销所选订阅")}>批量撤销</Button>
+          </BatchBar>
+        )}
 
         <div className="swift-pane-table">
           <RemoteTable
@@ -175,8 +183,8 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
             label="订阅总表"
             revision={revision}
             onTotalLoaded={setSubTotal}
-            selection={{selected, onChange: setSelected}}
-            empty={<EmptyState title="暂无订阅记录" action={<Button size="sm" variant="outline" onClick={() => setAssignOpen(true)}><Plus aria-hidden />分配订阅</Button>} />}
+            selection={canWrite ? {selected, onChange: setSelected} : undefined}
+            empty={<EmptyState title="暂无订阅记录" action={canWrite ? <Button size="sm" variant="outline" onClick={() => setAssignOpen(true)}><Plus aria-hidden />分配订阅</Button> : undefined} />}
           />
         </div>
       </WorkspaceStage>
@@ -255,8 +263,8 @@ function SubscriptionProgressOverlay({
               return (
                 <InsetGroup key={key} title={label}>
                   <InsetRow
-                    label={`${smartMoney(win.used_usd)} / ${smartMoney(win.limit_usd)}`}
-                    hint={`剩余 ${smartMoney(win.remaining_usd)} · 重置于 ${date(win.resets_at)}`}
+                    label={`${money(win.used_usd)} / ${money(win.limit_usd)}`}
+                    hint={`剩余 ${money(win.remaining_usd)} · 重置于 ${date(win.resets_at)}`}
                   >
                     <span className="code-mono text-fine weir-digits">{pct.toFixed(1)}%</span>
                   </InsetRow>

@@ -3,10 +3,11 @@ import {Boxes, Copy as DuplicateIcon, PanelRight, Plus, Trash2, Wrench, Zap} fro
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {account, empty, type adminOverview} from "@/schemas";
-import {count, smartMoney} from "@/lib/format";
+import {count, money} from "@/lib/format";
 import {type LedgerSummary} from "@/schemas/ledger";
 import {navigateTo} from "@/app/route";
 import {
+  Badge,
   BatchBar,
   Button,
   ErrorLine,
@@ -25,6 +26,7 @@ import {
   SearchInput,
   SecondaryTableAction,
   Select,
+  Status,
   Switch,
   toast,
   useSiteKey,
@@ -61,6 +63,7 @@ const accountTypeOptions = [
 type OverviewAccounts = z.infer<typeof adminOverview>["accounts"];
 
 export function AccountWorkspaceHeader({
+  canWrite,
   totals,
   ledgerTotals,
   showProfit = false,
@@ -93,6 +96,7 @@ export function AccountWorkspaceHeader({
   onBatchRun,
   onDeleteBatch,
 }: {
+  canWrite: boolean;
   totals?: OverviewAccounts;
   ledgerTotals?: LedgerSummary["totals"];
   showProfit?: boolean;
@@ -142,10 +146,10 @@ export function AccountWorkspaceHeader({
             tone: totals && totals.error > 0 ? "bad" : totals && (totals.rate_limited + totals.overloaded) > 0 ? "warn" : "ok",
             onClick: () => onSetStatus(totals && totals.error > 0 ? "error" : "rate_limited"),
           },
-          {id: "balance", label: "已接账本总余额", value: ledgerTotals ? smartMoney(ledgerTotals.balance_usd) : null},
-          {id: "upstream-cost", label: "今日上游成本", value: ledgerTotals ? smartMoney(ledgerTotals.upstream_cost_today_usd) : null},
+          {id: "balance", label: "已接账本总余额", value: ledgerTotals ? money(ledgerTotals.balance_usd) : null},
+          {id: "upstream-cost", label: "今日上游成本", value: ledgerTotals ? money(ledgerTotals.upstream_cost_today_usd) : null},
           ...(showProfit && ledgerTotals?.profit_today_usd != null
-            ? [{id: "profit", label: "今日毛利", value: smartMoney(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
+            ? [{id: "profit", label: "今日毛利", value: money(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
             : []),
         ]}
       />
@@ -155,15 +159,19 @@ export function AccountWorkspaceHeader({
           <Button size="sm" variant={attentionOnly ? "outline" : "ghost"} aria-pressed={attentionOnly} onClick={onToggleAttention}>需要处理</Button>
           <div className="obs-filter-spacer">
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新账号" onClick={onRefresh} />
-            <MoreActions label="导入导出与批量">
-              <MenuItem onSelect={onBatchCreateOpen}>批量创建账号</MenuItem>
-              <MenuItem onSelect={() => onAccountData("import")}>导入配置</MenuItem>
+            <MoreActions label={canWrite ? "导入导出与批量" : "导出"}>
+              {canWrite && <MenuItem onSelect={onBatchCreateOpen}>批量创建账号</MenuItem>}
+              {canWrite && <MenuItem onSelect={() => onAccountData("import")}>导入配置</MenuItem>}
               <MenuItem onSelect={() => onAccountData("export")}>导出配置</MenuItem>
-              <MenuSeparator />
-              <MenuItem onSelect={onCRSOpen}>同步 CRS</MenuItem>
-              <MenuItem disabled={batchBusy} onSelect={onBatchFiltered}>批量处理筛选结果</MenuItem>
+              {canWrite && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem onSelect={onCRSOpen}>同步 CRS</MenuItem>
+                  <MenuItem disabled={batchBusy} onSelect={onBatchFiltered}>批量处理筛选结果</MenuItem>
+                </>
+              )}
             </MoreActions>
-            <Button ref={addTrigger} onClick={onAddOpen}><Plus aria-hidden />添加账号</Button>
+            {canWrite && <Button ref={addTrigger} onClick={onAddOpen}><Plus aria-hidden />添加账号</Button>}
           </div>
         </div>
         <div className="obs-filter-row">
@@ -185,44 +193,47 @@ export function AccountWorkspaceHeader({
         <ErrorLine value={batchError} />
       </FilterBar>
 
-      <BatchBar count={selected.length} onClear={onClearSelected}>
-        <Button size="xs" variant="outline" onClick={onBulkBindOpen}>批量参数 / 分组</Button>
-        {(
-          [
-            ["batch-clear-error", "清错", {ids: selected}, "已清错"],
-            ["batch-refresh", "刷新凭据", {ids: selected}, "已刷新凭据"],
-            ["bulk-update", "暂停调度", {account_ids: selected, schedulable: false}, "已暂停调度"],
-            ["bulk-update", "恢复调度", {account_ids: selected, schedulable: true}, "已恢复调度"],
-            ["bulk-update", "批量启用", {account_ids: selected, status: "active"}, "已启用"],
-            ["bulk-update", "批量停用", {account_ids: selected, status: "inactive"}, "已停用"],
-          ] as const
-        ).map(([path, label, body, done]) => (
-          <Button
-            key={label}
-            size="xs"
-            variant="outline"
-            busy={batchBusy}
-            onClick={() =>
-              onBatchRun(async () => {
-                await api(withSiteKey(`/admin/accounts/${path}`, siteKey), z.object({success: z.number(), failed: z.number()}), "POST", body);
-                toast(`${selected.length} 个账号${done}`);
-                onRefresh();
-              })
-            }
-          >
-            {label}
+      {canWrite && (
+        <BatchBar count={selected.length} onClear={onClearSelected}>
+          <Button size="xs" variant="outline" onClick={onBulkBindOpen}>批量参数 / 分组</Button>
+          {(
+            [
+              ["batch-clear-error", "清错", {ids: selected}, "已清错"],
+              ["batch-refresh", "刷新凭据", {ids: selected}, "已刷新凭据"],
+              ["bulk-update", "暂停调度", {account_ids: selected, schedulable: false}, "已暂停调度"],
+              ["bulk-update", "恢复调度", {account_ids: selected, schedulable: true}, "已恢复调度"],
+              ["bulk-update", "批量启用", {account_ids: selected, status: "active"}, "已启用"],
+              ["bulk-update", "批量停用", {account_ids: selected, status: "inactive"}, "已停用"],
+            ] as const
+          ).map(([path, label, body, done]) => (
+            <Button
+              key={label}
+              size="xs"
+              variant="outline"
+              busy={batchBusy}
+              onClick={() =>
+                onBatchRun(async () => {
+                  await api(withSiteKey(`/admin/accounts/${path}`, siteKey), z.object({success: z.number(), failed: z.number()}), "POST", body);
+                  toast(`${selected.length} 个账号${done}`);
+                  onRefresh();
+                })
+              }
+            >
+              {label}
+            </Button>
+          ))}
+          <Button size="xs" variant="destructive" onClick={event => { deletionTrigger.current = event.currentTarget; onDeleteBatch(); }}>
+            <Trash2 aria-hidden />删除
           </Button>
-        ))}
-        <Button size="xs" variant="destructive" onClick={event => { deletionTrigger.current = event.currentTarget; onDeleteBatch(); }}>
-          <Trash2 aria-hidden />删除
-        </Button>
-      </BatchBar>
+        </BatchBar>
+      )}
     </>
   );
 }
 
 export function createAccountRowControls({
   siteKey = "",
+  canWrite,
   busyID,
   deletionTrigger,
   setRowMenuOpen,
@@ -237,6 +248,7 @@ export function createAccountRowControls({
   onChanged,
 }: {
   siteKey?: string;
+  canWrite: boolean;
   busyID?: number;
   deletionTrigger: MutableRefObject<HTMLElement | null>;
   setRowMenuOpen: (open: boolean) => void;
@@ -250,7 +262,7 @@ export function createAccountRowControls({
   onRequestDelete: (row: AccountRow) => void;
   onChanged?: () => void;
 }) {
-  const scheduleSwitch = (row: AccountRow) => (
+  const scheduleSwitch = (row: AccountRow) => canWrite ? (
     <Switch
       label={`${row.schedulable ? "暂停" : "开启"} ${row.name} 调度`}
       checked={row.schedulable}
@@ -261,15 +273,17 @@ export function createAccountRowControls({
         )
       }
     />
+  ) : (
+    <Status value={row.schedulable ? "active" : "suspended"} label={row.schedulable ? "开启" : "暂停"} />
   );
 
-  const accountRecovery = (row: AccountRow) => (
+  const accountRecovery = (row: AccountRow) => canWrite ? (
     <Button size="xs" variant="ghost" disabled={busyID !== undefined} onClick={() => recoverAccount(row)}>
       {recoveryLabel(row)}
     </Button>
-  );
+  ) : null;
 
-  const syncMultiplier = (row: AccountRow, multiplier: number) => (
+  const syncMultiplier = (row: AccountRow, multiplier: number) => canWrite ? (
     <Button
       size="xs"
       variant="outline"
@@ -282,9 +296,10 @@ export function createAccountRowControls({
     >
       同步 ×{multiplier}
     </Button>
-  );
+  ) : null;
 
   const rowActions = (row: AccountRow) => {
+    if (!canWrite) return null;
     const busy = busyID === row.id;
     const blocked = busyID !== undefined && !busy;
     return (
@@ -310,21 +325,29 @@ export function createAccountRowControls({
         }} label={`${row.name} 的更多操作`}>
           <MenuItem onSelect={() => openAccount(row.id)}><PanelRight aria-hidden />打开详情</MenuItem>
           <MenuItem onSelect={() => setModelsAccount(row)}><Boxes aria-hidden />查看模型</MenuItem>
-          <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshRowTelemetry(row)}>
-            <RefreshMorphIcon />{canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}
-          </MenuItem>
-          <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "凭据已刷新", () => post(row, "refresh"))}>刷新凭据</MenuItem>
-          {problem && problem.action !== "recover" && problem.action !== "edit" && <MenuItem disabled={busyID !== undefined} onSelect={() => recoverAccount(row)}>{recoveryLabel(row)}</MenuItem>}
-          <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "已清错并恢复", () => post(row, "recover"))}><Wrench aria-hidden />清错并恢复</MenuItem>
+          {canWrite && (
+            <>
+              <MenuItem disabled={busyID !== undefined} onSelect={() => void refreshRowTelemetry(row)}>
+                <RefreshMorphIcon />{canRefreshBalance(row) ? "刷新余额与用量" : "刷新配额与用量"}
+              </MenuItem>
+              <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "凭据已刷新", () => post(row, "refresh"))}>刷新凭据</MenuItem>
+              {problem && problem.action !== "recover" && problem.action !== "edit" && <MenuItem disabled={busyID !== undefined} onSelect={() => recoverAccount(row)}>{recoveryLabel(row)}</MenuItem>}
+              <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "已清错并恢复", () => post(row, "recover"))}><Wrench aria-hidden />清错并恢复</MenuItem>
+            </>
+          )}
           <MenuSeparator />
           <MenuItem onSelect={() => navigateTo("usage", {...(siteKey ? {site: siteKey} : {}), account: row.id})}>查看调用明细</MenuItem>
-          <MenuItem onSelect={() => void act(row, "已复制为新账号", () => post(row, "duplicate"))}><DuplicateIcon aria-hidden />复制账号</MenuItem>
-          <MenuItem onSelect={() => void act(row, "已清除限流", () => post(row, "clear-rate-limit"))}>清除限流</MenuItem>
-          <MenuItem onSelect={() => void act(row, "已重置配额", () => post(row, "reset-quota"))}>重置配额</MenuItem>
-          <AccountPrivacyAction accountId={row.id} onChanged={onChanged} />
-          <ShadowAccountAction accountId={row.id} platform={row.platform} type={row.type} onChanged={onChanged} />
-          <MenuSeparator />
-          <MenuItem tone="bad" onSelect={() => onRequestDelete(row)}><Trash2 aria-hidden />删除账号</MenuItem>
+          {canWrite && (
+            <>
+              <MenuItem onSelect={() => void act(row, "已复制为新账号", () => post(row, "duplicate"))}><DuplicateIcon aria-hidden />复制账号</MenuItem>
+              <MenuItem onSelect={() => void act(row, "已清除限流", () => post(row, "clear-rate-limit"))}>清除限流</MenuItem>
+              <MenuItem onSelect={() => void act(row, "已重置配额", () => post(row, "reset-quota"))}>重置配额</MenuItem>
+              <AccountPrivacyAction accountId={row.id} onChanged={onChanged} />
+              <ShadowAccountAction accountId={row.id} platform={row.platform} type={row.type} onChanged={onChanged} />
+              <MenuSeparator />
+              <MenuItem tone="bad" onSelect={() => onRequestDelete(row)}><Trash2 aria-hidden />删除账号</MenuItem>
+            </>
+          )}
         </MoreActions>
       </>
     );

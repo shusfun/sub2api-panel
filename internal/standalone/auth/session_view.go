@@ -78,6 +78,14 @@ type ChallengeEmailResponse struct {
 	ChallengeID   string `json:"challenge_id"`
 }
 
+// ChallengeBindResponse is returned when OAuth email completion finds an existing account
+// and requires binding via password login.
+type ChallengeBindResponse struct {
+	RequiresBind bool   `json:"requires_bind"`
+	ChallengeID  string `json:"challenge_id"`
+	Email        string `json:"email,omitempty"`
+}
+
 // OKResponse is the generic success envelope for logout/forgot/reset endpoints.
 type OKResponse struct {
 	OK bool `json:"ok"`

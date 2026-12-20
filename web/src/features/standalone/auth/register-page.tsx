@@ -6,7 +6,7 @@ import {
   standaloneRegisterResponseSchema,
   standaloneSendCodeResponseSchema,
   type StandaloneOAuthProvider,
-} from "@/schemas/standalone-auth";
+} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
 import {
   Button,

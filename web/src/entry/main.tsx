@@ -445,6 +445,7 @@ function StandaloneEntry({
             config={config}
             pending={pendingOAuthEmail}
             onClearPending={() => setPendingOAuthEmail(undefined)}
+            onAuthenticated={(session, dest) => finishAuth(session, dest)}
           />
         );
       case "setup":

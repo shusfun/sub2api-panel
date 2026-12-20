@@ -67,11 +67,20 @@ type resetPasswordRequest struct {
 	NewPassword string `json:"new_password"`
 }
 
+var (
+	rlLoginIP      = standalone.RateRule{Scope: "login:ip", Limit: 30, Window: time.Minute}
+	rlLoginEmail   = standalone.RateRule{Scope: "login:email", Limit: 10, Window: time.Minute}
+	rl2FAIP        = standalone.RateRule{Scope: "2fa:ip", Limit: 20, Window: time.Minute}
+	rlSendCodeIP   = standalone.RateRule{Scope: "sendcode:ip", Limit: 10, Window: time.Minute}
+	rlSendCodeMail = standalone.RateRule{Scope: "sendcode:email", Limit: 3, Window: time.Minute}
+	rlForgotIP     = standalone.RateRule{Scope: "forgot:ip", Limit: 10, Window: time.Minute}
+	rlForgotMail   = standalone.RateRule{Scope: "forgot:email", Limit: 3, Window: time.Minute}
+)
+
 type handler struct {
 	s          *core.Server
 	challenges *challengeStore
-	limiter    *rateLimiter
-	cfgCache   configCache
+	limiter    *standalone.RateLimiter
 	nowFn      func() time.Time
 }
 
@@ -102,7 +111,7 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server, opts ...Options) {
 	h := &handler{
 		s:          s,
 		challenges: newChallengeStore(kv, s.EnsureSecretBox(), nowFn),
-		limiter:    newRateLimiter(kv, nowFn),
+		limiter:    standalone.NewRateLimiter(kv, nowFn),
 		nowFn:      nowFn,
 	}
 	h.mount(mux, "GET /api/config", h.getConfig)
@@ -118,6 +127,7 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server, opts ...Options) {
 	h.mount(mux, "POST /api/session/passkey/finish", h.postPasskeyFinish)
 	h.mount(mux, "GET /api/session/oauth/{provider}/start", h.getOAuthStart)
 	h.mount(mux, "POST /api/session/oauth/complete", h.postOAuthComplete)
+	h.mount(mux, "POST /api/session/oauth/complete-email", h.postOAuthCompleteEmail)
 }
 
 func (h *handler) mount(mux *http.ServeMux, pattern string, fn func(http.ResponseWriter, *http.Request) error) {

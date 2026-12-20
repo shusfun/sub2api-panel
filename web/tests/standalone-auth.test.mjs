@@ -47,15 +47,13 @@ test.before(async () => {
   transpileFile(join(webDir, "src", "schemas", "fleet-id.ts"), "fleet-id");
   transpileFile(join(webDir, "src", "schemas", "common.ts"), "common");
   transpileFile(join(webDir, "src", "schemas", "auth.ts"), "auth");
-  transpileFile(join(webDir, "src", "schemas", "standalone-auth.ts"), "standalone-auth");
   transpileFile(join(webDir, "src", "app", "route-tables.ts"), "route-tables");
   transpileFile(join(webDir, "src", "features", "standalone", "auth", "logic.ts"), "logic", [
     [/from\s+"\.\.\/\.\.\/\.\.\/app\/route-tables"/g, 'from "./route-tables.mjs"'],
     [/from\s+"\.\.\/\.\.\/\.\.\/schemas\/auth"/g, 'from "./auth.mjs"'],
     [/from\s+"\.\.\/\.\.\/\.\.\/schemas\/common"/g, 'from "./common.mjs"'],
-    [/from\s+"\.\.\/\.\.\/\.\.\/schemas\/standalone-auth"/g, 'from "./standalone-auth.mjs"'],
   ]);
-  schemaMod = await import(pathToFileURL(join(tmpRoot, "standalone-auth.mjs")).href);
+  schemaMod = await import(pathToFileURL(join(tmpRoot, "auth.mjs")).href);
   logicMod = await import(pathToFileURL(join(tmpRoot, "logic.mjs")).href);
 });
 
@@ -138,7 +136,7 @@ test("getStandaloneAuthSwitches reflects official config flags and fails closed"
   assert.equal(backend.showForgotPassword, false);
   assert.equal(backend.showPasskey, true);
 
-  // Custom OIDC name and aliyun captcha unsupported marker.
+  // Custom OIDC name and aliyun captcha (supported via turnstile_token per official backend).
   const oidcAli = logicMod.getStandaloneAuthSwitches({
     ...base,
     captcha: {provider: "aliyun", key: "scene-1", prefix: "p1", region: "cn"},
@@ -148,8 +146,8 @@ test("getStandaloneAuthSwitches reflects official config flags and fails closed"
     {id: "dingtalk", label: "钉钉"},
     {id: "oidc", label: "企业单点登录"},
   ]);
-  assert.equal(oidcAli.supportedCaptcha, null);
-  assert.equal(oidcAli.unsupportedCaptchaProvider, "aliyun");
+  assert.equal(oidcAli.supportedCaptcha?.provider, "aliyun");
+  assert.equal(oidcAli.unsupportedCaptchaProvider, null);
 
   // Missing / dirty config fails closed.
   for (const dirty of [null, undefined, {}]) {
@@ -178,7 +176,7 @@ test("buildCaptchaPayload emits only contracted fields", () => {
   );
   assert.deepEqual(
     logicMod.buildCaptchaPayload({provider: "aliyun", key: "k"}, {token: "ali-tok", randstr: ""}),
-    {},
+    {turnstile_token: "ali-tok"},
   );
   assert.deepEqual(logicMod.buildCaptchaPayload(null, {token: "tok", randstr: ""}), {});
 });
@@ -215,6 +213,9 @@ test("reduceTwoFactorState handles complete 2FA state machine cleanly", () => {
 });
 
 test("filterOAuthCallbackPayload allowlists official keys and strips dirty/unsafe inputs", () => {
+  for (const requiredKey of ["mode", "wechat_bind_existing", "bind", "email"]) {
+    assert.equal(logicMod.OAUTH_CALLBACK_PAYLOAD_KEYS.has(requiredKey), true, `missing ${requiredKey}`);
+  }
   const res = logicMod.filterOAuthCallbackPayload(
     "?code=abc123&state=st456&unexpected=drop&__proto__=pollute&redirect=%2Fdashboard",
     "#pending_oauth_token=pot789&evil=1&redirect=https%3A%2F%2Fevil.com",
@@ -347,8 +348,25 @@ test("standalone-auth Zod schemas strictly enforce sb2-contract shapes", () => {
     false,
   );
   assert.equal(
+    schemaMod.standaloneOAuthCompleteEmailResponseSchema.safeParse({
+      requires_bind: true,
+      challenge_id: "ch-bind",
+      email: "bob@example.com",
+    }).success,
+    true,
+  );
+  assert.equal(
     schemaMod.standalonePublicKeyUsageSchema.safeParse({
       mode: "quota_limited",
+      is_valid: true,
+      balance_micros: 1_500_000,
+    }).success,
+    true,
+  );
+  assert.equal(
+    schemaMod.standalonePublicKeyUsageSchema.safeParse({
+      mode: "quota_limited",
+      is_valid: true,
       balance_micros: 1_500_000,
       extra: true,
     }).success,

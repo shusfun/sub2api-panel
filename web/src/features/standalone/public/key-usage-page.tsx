@@ -1,7 +1,7 @@
 import {useEffect, useState, type FormEvent} from "react";
 import {ArrowLeft} from "lucide-react";
 import type {StandaloneConfig} from "@/schemas";
-import {standalonePublicKeyUsageSchema, type StandalonePublicKeyUsage} from "@/schemas/standalone-auth";
+import {standalonePublicKeyUsageSchema, type StandalonePublicKeyUsage} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
 import {count, date, money} from "@/lib/format";
 import {useAction} from "@/lib/requests";
@@ -89,6 +89,9 @@ export function StandaloneKeyUsagePage({
       if (response.status === 401 || response.status === 403) {
         throw new Error("密钥无效或已被停用。");
       }
+      if (response.status === 429) {
+        throw new Error("查询过于频繁，请稍后再试。");
+      }
       if (!response.ok) {
         throw new Error("查询失败，请稍后重试。");
       }
@@ -145,8 +148,8 @@ export function StandaloneKeyUsagePage({
 
       {unavailable && (
         <EmptyState
-          title="暂不可用"
-          description="公开密钥用量查询接口（GET /api/public/key-usage）尚未就绪，请联系管理员或等待后端接入。"
+          title="查询服务暂不可用"
+          description="站点用量服务暂时无法响应，请稍后重试。"
         />
       )}
 
@@ -158,9 +161,19 @@ export function StandaloneKeyUsagePage({
               label={result.mode === "quota_limited" ? "限额" : "不限额"}
             />
           </InsetRow>
+          <InsetRow label="有效性">
+            <Status value={result.is_valid ? "valid" : "disabled"} label={result.is_valid ? "有效" : "无效"} />
+          </InsetRow>
+          {result.status && <InsetRow label="状态">{result.status}</InsetRow>}
           {result.plan_name && <InsetRow label="套餐">{result.plan_name}</InsetRow>}
           {result.balance_micros !== undefined && (
             <InsetRow label="余额">{formatMicros(result.balance_micros)}</InsetRow>
+          )}
+          {result.limit_micros !== undefined && (
+            <InsetRow label="总额度">{formatMicros(result.limit_micros)}</InsetRow>
+          )}
+          {result.used_micros !== undefined && (
+            <InsetRow label="已用额度">{formatMicros(result.used_micros)}</InsetRow>
           )}
           {result.remaining_micros !== undefined && (
             <InsetRow label="剩余额度">{formatMicros(result.remaining_micros)}</InsetRow>
@@ -178,6 +191,11 @@ export function StandaloneKeyUsagePage({
               {count.format(result.total.requests)} 次 · {count.format(result.total.total_tokens)} Tokens · {formatMicros(result.total.actual_cost_micros)}
             </InsetRow>
           )}
+          {result.rate_limits && result.rate_limits.length > 0 && result.rate_limits.map(rl => (
+            <InsetRow key={rl.window} label={`窗口限额 (${rl.window})`}>
+              已用 {formatMicros(rl.used_micros)} / {formatMicros(rl.limit_micros)} · 剩余 {formatMicros(rl.remaining_micros)}
+            </InsetRow>
+          ))}
         </InsetGroup>
       )}
     </StageCard>

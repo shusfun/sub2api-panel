@@ -1,8 +1,7 @@
 // Pure domain logic for standalone auth and public pages.
 // Zero React, DOM, or browser-global dependencies so Node unit tests import directly.
-import type {OfficialRole} from "../../../schemas/auth";
+import type {OfficialRole, StandaloneOAuthProvider} from "../../../schemas/auth";
 import type {StandaloneCaptcha, StandaloneConfig} from "../../../schemas/common";
-import type {StandaloneOAuthProvider} from "../../../schemas/standalone-auth";
 import {STANDALONE_ADMIN_PATHS, STANDALONE_USER_PATHS} from "../../../app/route-tables";
 
 export type OAuthProviderOption = {
@@ -35,7 +34,6 @@ const OAUTH_PROVIDER_ORDER: readonly StandaloneOAuthProvider[] = [
 export const OAUTH_CALLBACK_PAYLOAD_KEYS = new Set<string>([
   "code",
   "state",
-  "pending_oauth_token",
   "error",
   "error_description",
   "error_message",
@@ -44,6 +42,11 @@ export const OAUTH_CALLBACK_PAYLOAD_KEYS = new Set<string>([
   "refresh_token",
   "expires_in",
   "token_type",
+  "pending_oauth_token",
+  "mode",
+  "wechat_bind_existing",
+  "bind",
+  "email",
 ]);
 
 const MAX_OAUTH_VALUE_LENGTH = 8192;
@@ -139,7 +142,11 @@ export function getStandaloneAuthSwitches(
     }
   }
   const captcha = config?.captcha ?? null;
-  const isSupportedCaptcha = captcha !== null && (captcha.provider === "turnstile" || captcha.provider === "tencent");
+  const isSupportedCaptcha = captcha !== null && (
+    captcha.provider === "turnstile" ||
+    captcha.provider === "tencent" ||
+    captcha.provider === "aliyun"
+  );
   const agreement = config?.agreement;
   const showAgreement = Boolean(agreement?.enabled && Array.isArray(agreement.docs) && agreement.docs.length > 0);
 
@@ -167,14 +174,14 @@ export type CaptchaProof = {
 
 /**
  * Maps captcha proof into sb2-contract request fields.
- * Only turnstile_token and tencent_captcha_ticket/tencent_captcha_randstr are contracted.
+ * Official Wei-Shaw/sub2api reuses turnstile_token for both Turnstile and Aliyun captcha.
  */
 export function buildCaptchaPayload(
   captcha: StandaloneCaptcha | null | undefined,
   proof: CaptchaProof | null | undefined,
 ): Record<string, string> {
   if (!captcha || !proof || !proof.token) return {};
-  if (captcha.provider === "turnstile") {
+  if (captcha.provider === "turnstile" || captcha.provider === "aliyun") {
     return {turnstile_token: proof.token};
   }
   if (captcha.provider === "tencent") {

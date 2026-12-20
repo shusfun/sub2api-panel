@@ -1,4 +1,4 @@
-package auth
+package standalone
 
 import (
 	"context"
@@ -22,30 +22,21 @@ type counterKV interface {
 	IncrWindow(ctx context.Context, key string, window time.Duration) (int64, error)
 }
 
-type rateRule struct {
-	scope  string
-	limit  int64
-	window time.Duration
+// RateRule defines a fixed-window rate limit rule scoped by key prefix.
+type RateRule struct {
+	Scope  string
+	Limit  int64
+	Window time.Duration
 }
-
-var (
-	rlLoginIP      = rateRule{scope: "login:ip", limit: 30, window: time.Minute}
-	rlLoginEmail   = rateRule{scope: "login:email", limit: 10, window: time.Minute}
-	rl2FAIP        = rateRule{scope: "2fa:ip", limit: 20, window: time.Minute}
-	rlSendCodeIP   = rateRule{scope: "sendcode:ip", limit: 10, window: time.Minute}
-	rlSendCodeMail = rateRule{scope: "sendcode:email", limit: 3, window: time.Minute}
-	rlForgotIP     = rateRule{scope: "forgot:ip", limit: 10, window: time.Minute}
-	rlForgotMail   = rateRule{scope: "forgot:email", limit: 3, window: time.Minute}
-)
 
 type memRateBucket struct {
 	count   int64
 	expires time.Time
 }
 
-// rateLimiter enforces fixed-window limits using Redis atomic IncrWindow when
+// RateLimiter enforces fixed-window limits using Redis atomic IncrWindow when
 // available, falling back to a strictly bounded in-memory map otherwise.
-type rateLimiter struct {
+type RateLimiter struct {
 	kv    platform.KV
 	nowFn func() time.Time
 
@@ -53,36 +44,38 @@ type rateLimiter struct {
 	buckets map[string]memRateBucket
 }
 
-func newRateLimiter(kv platform.KV, nowFn func() time.Time) *rateLimiter {
+// NewRateLimiter constructs a shared standalone rate limiter.
+func NewRateLimiter(kv platform.KV, nowFn func() time.Time) *RateLimiter {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
-	return &rateLimiter{
+	return &RateLimiter{
 		kv:      kv,
 		nowFn:   nowFn,
 		buckets: make(map[string]memRateBucket),
 	}
 }
 
-func hashIdentifier(raw string) string {
+func hashRateIdentifier(raw string) string {
 	sum := sha256.Sum256([]byte(strings.ToLower(strings.TrimSpace(raw))))
 	return hex.EncodeToString(sum[:16])
 }
 
-func (l *rateLimiter) Allow(ctx context.Context, rule rateRule, identifier string) error {
-	if strings.TrimSpace(identifier) == "" {
+// Allow checks and increments the bucket for rule and identifier.
+func (l *RateLimiter) Allow(ctx context.Context, rule RateRule, identifier string) error {
+	if l == nil || strings.TrimSpace(identifier) == "" {
 		return nil
 	}
-	key := rateLimitKeyPrefix + rule.scope + ":" + hashIdentifier(identifier)
+	key := rateLimitKeyPrefix + rule.Scope + ":" + hashRateIdentifier(identifier)
 	if ck, ok := l.kv.(counterKV); ok && l.kv != nil {
 		kvCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		count, err := ck.IncrWindow(kvCtx, key, rule.window)
+		count, err := ck.IncrWindow(kvCtx, key, rule.Window)
 		if err != nil {
 			// Fail closed on limiter backend outage to avoid brute-force bypass.
 			return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
 		}
-		if count > rule.limit {
+		if count > rule.Limit {
 			return platform.Fail(http.StatusTooManyRequests, "rate_limited")
 		}
 		return nil
@@ -102,18 +95,19 @@ func (l *rateLimiter) Allow(ctx context.Context, rule rateRule, identifier strin
 				return platform.Fail(http.StatusTooManyRequests, "rate_limited")
 			}
 		}
-		l.buckets[key] = memRateBucket{count: 1, expires: now.Add(rule.window)}
+		l.buckets[key] = memRateBucket{count: 1, expires: now.Add(rule.Window)}
 		return nil
 	}
 	b.count++
 	l.buckets[key] = b
-	if b.count > rule.limit {
+	if b.count > rule.Limit {
 		return platform.Fail(http.StatusTooManyRequests, "rate_limited")
 	}
 	return nil
 }
 
-func (l *rateLimiter) CheckIPEmail(ctx context.Context, ipRule, emailRule rateRule, ip, email string) error {
+// CheckIPEmail enforces both IP-scoped and email-scoped rate limits.
+func (l *RateLimiter) CheckIPEmail(ctx context.Context, ipRule, emailRule RateRule, ip, email string) error {
 	if err := l.Allow(ctx, ipRule, ip); err != nil {
 		return err
 	}

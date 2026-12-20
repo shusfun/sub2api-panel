@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -44,6 +45,17 @@ var allowedOAuthPayloadKeys = map[string]bool{
 	"wechat_bind_existing": true,
 	"bind":                 true,
 	"email":                true,
+}
+
+// AllowedOAuthPayloadKeys returns the sorted whitelist of keys accepted in
+// POST /api/session/oauth/complete payload objects.
+func AllowedOAuthPayloadKeys() []string {
+	keys := make([]string, 0, len(allowedOAuthPayloadKeys))
+	for k := range allowedOAuthPayloadKeys {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 type passkeyFinishRequest struct {
@@ -426,11 +438,9 @@ func (h *handler) handleOAuthExchangeData(w http.ResponseWriter, r *http.Request
 }
 
 func (h *handler) saveOAuthChallenge(r *http.Request, provider, redirect string, cookies []*http.Cookie) (string, error) {
-	stored := make([]storedCookie, 0, len(cookies))
-	for _, ck := range cookies {
-		if ck == nil || ck.Name == "" || ck.Name == standalone.CookieName || ck.Name == platform.CookieName {
-			continue
-		}
+	merged := mergeOfficialCookies(filterOfficialCookies(r.Cookies()), cookies)
+	stored := make([]storedCookie, 0, len(merged))
+	for _, ck := range merged {
 		stored = append(stored, storedCookie{Name: ck.Name, Value: ck.Value})
 	}
 	return h.challenges.Save(r.Context(), challengePayload{

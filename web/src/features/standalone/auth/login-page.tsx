@@ -6,9 +6,9 @@ import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import {
   standaloneLoginResponseSchema,
   standalonePasskeyBeginResponseSchema,
+  standaloneSessionSchema,
   type StandaloneOAuthProvider,
-} from "@/schemas/standalone-auth";
-import {standaloneSessionSchema} from "@/schemas/auth";
+} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
 import {
   Button,

@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -134,7 +135,14 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 			Presence:        hubAdapter,
 			LatestReleaseFn: latestReleaseFn,
 		})
-		userproxy.Register(mux, userproxy.Deps{Enabled: s.IsStandalone(), Origin: s.Origin, Sessions: s.StandaloneSessions, Official: s.OfficialClient})
+		userproxy.Register(mux, userproxy.Deps{
+			Enabled:  s.IsStandalone(),
+			Origin:   s.Origin,
+			Sessions: s.StandaloneSessions,
+			Official: s.OfficialClient,
+			KV:       s.KV,
+			ClientIP: s.ClientIP,
+		})
 	}
 	if s != nil && s.IsStandalone() {
 		standaloneauth.RegisterRoutes(mux, s)
@@ -146,6 +154,12 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 	observe.RegisterRoutes(mux, s)
 	system.RegisterRoutes(mux, s)
 
+	isDocRoute := IsCenterDocumentRoute
+	standaloneMode := s != nil && s.IsStandalone()
+	if standaloneMode {
+		isDocRoute = IsStandaloneDocumentRoute
+	}
+
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		policy := "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'"
 		if r.URL.Path == "/verification.html" {
@@ -153,8 +167,14 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 			policy = "default-src 'none'; sandbox allow-scripts allow-forms allow-popups; script-src 'self'" + vendors +
 				"; style-src 'unsafe-inline'" + vendors + "; img-src data:" + vendors + "; connect-src" + vendors +
 				"; frame-src" + vendors + "; frame-ancestors " + s.Origin + "; base-uri 'none'; form-action 'none'"
-		} else if strings.HasPrefix(r.URL.Path, "/custom/") && IsPanelDocumentRoute(r.URL.Path) {
+		} else if strings.HasPrefix(r.URL.Path, "/custom/") && isDocRoute(r.URL.Path) {
 			policy = strings.Replace(policy, "frame-src 'self'", "frame-src https: http:", 1)
+		} else if standaloneMode && r.URL.Path == "/home" && s.OfficialClient != nil {
+			if snap, ok := s.OfficialClient.GetPublicSettings(r.Context()); ok {
+				if frameOrigin := externalFrameOrigin(snap.HomeContent); frameOrigin != "" {
+					policy = strings.Replace(policy, "frame-src 'self'", "frame-src 'self' "+frameOrigin, 1)
+				}
+			}
 		}
 		// The isolated verification document has an opaque origin and loads one public Vite module.
 		if strings.HasPrefix(r.URL.Path, "/assets/verification-") && r.Header.Get("Origin") == "null" {
@@ -168,6 +188,31 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 		}
 		mux.ServeHTTP(w, r)
 	})
+}
+
+func externalFrameOrigin(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" || strings.ContainsAny(trimmed, " \t\r\n;'\"\\") {
+		return ""
+	}
+	for i := 0; i < len(trimmed); i++ {
+		if trimmed[i] < 0x20 || trimmed[i] == 0x7f {
+			return ""
+		}
+	}
+	u, err := url.Parse(trimmed)
+	if err != nil || u.Opaque != "" || u.User != nil {
+		return ""
+	}
+	scheme := strings.ToLower(u.Scheme)
+	if (scheme != "https" && scheme != "http") || u.Host == "" || u.Hostname() == "" {
+		return ""
+	}
+	origin := scheme + "://" + u.Host
+	if strings.ContainsAny(origin, " \t\r\n;'\"\\") {
+		return ""
+	}
+	return origin
 }
 
 func withStandaloneSessionCtx(s *core.Server, next http.Handler) http.Handler {

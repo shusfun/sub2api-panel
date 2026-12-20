@@ -2,108 +2,258 @@ package observe
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
+	"strings"
 	"time"
 
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-type adminUsageSnapshotWire struct {
-	StartDate string `json:"start_date"`
-	EndDate   string `json:"end_date"`
-	Trend     []struct {
-		Date       string  `json:"date"`
-		Requests   int64   `json:"requests"`
-		Input      int64   `json:"input_tokens"`
-		Output     int64   `json:"output_tokens"`
-		CacheRead  int64   `json:"cache_read_tokens"`
-		CacheWrite int64   `json:"cache_creation_tokens"`
-		ActualCost float64 `json:"actual_cost"`
-	} `json:"trend"`
-	Models []struct {
-		Model      string  `json:"model"`
-		Requests   int64   `json:"requests"`
-		Tokens     int64   `json:"total_tokens"`
-		ActualCost float64 `json:"actual_cost"`
-	} `json:"models"`
-}
-
-func BuildAdminUsageSummary(s *core.Server, ctx context.Context, token string, query url.Values, page int) (UsageSummary, error) {
+// BuildAdminUsageSummary aggregates usage trend, totals, model ranking, and optional
+// user ranking strictly from center PostgreSQL rollup tables (UsageDay/UsageHour/UsageKeyHour).
+func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.OperatorPrincipal, query url.Values, page int) (UsageSummary, error) {
+	allSites, siteIDs, err := resolveObserveSiteScope(ctx, s, op, query)
+	if err != nil {
+		return UsageSummary{}, err
+	}
 	filter, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), !query.Has("model") || !query.Has("start_date") && !query.Has("period"))
 	if err != nil {
 		return UsageSummary{}, err
 	}
 	var userID int64
-	if rawUser := query.Get("user_id"); rawUser != "all" {
+	if rawUser := query.Get("user_id"); rawUser != "" && rawUser != "all" {
 		userID, err = strconv.ParseInt(rawUser, 10, 64)
 		if err != nil || userID < 1 || len(query["user_id"]) != 1 {
-			return UsageSummary{}, platform.Fail(400, "invalid_input")
+			return UsageSummary{}, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-	} else if len(query["user_id"]) != 1 {
-		return UsageSummary{}, platform.Fail(400, "invalid_input")
 	}
-	upstreamQuery := filter.Query()
-	if userID > 0 {
-		upstreamQuery.Set("user_id", strconv.FormatInt(userID, 10))
+	summary := UsageSummary{
+		Timezone:    filter.Timezone,
+		Start:       filter.Start.Format(UsageDateLayout),
+		End:         filter.End.Format(UsageDateLayout),
+		Granularity: filter.Granularity,
+		Buckets:     UsageWindows(filter),
+		Days:        []UsageDay{},
+		Models:      platform.PageResult[UsageModel]{Items: []UsageModel{}},
+		Ranking:     []UsageModel{},
+		ModelSeries: UsageModelSeries{Buckets: []UsageModelBucket{}},
+		expected:    make(map[string]UsageTotals),
 	}
-	upstreamQuery.Set("granularity", filter.Granularity)
-	upstreamQuery.Set("include_stats", "false")
-	upstreamQuery.Set("include_trend", "true")
-	upstreamQuery.Set("include_model_stats", "true")
-	upstreamQuery.Set("include_group_stats", "false")
-	snapshot, err := platform.Upstream[adminUsageSnapshotWire](ctx, s.Upstream, "GET", "/admin/dashboard/snapshot-v2?"+upstreamQuery.Encode(), token, "", "", nil)
-	if err != nil {
-		return UsageSummary{}, err
+	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+		return summary, nil
 	}
-	end := filter.End.Format(UsageDateLayout)
-	// Sub2API v0.2.23 subtracts 24 hours from the exclusive end when echoing the date.
-	echoedEnd := filter.End.AddDate(0, 0, 1).Add(-24 * time.Hour).Format(UsageDateLayout)
-	if snapshot.StartDate != filter.Start.Format(UsageDateLayout) || snapshot.EndDate != end && snapshot.EndDate != echoedEnd || snapshot.Trend == nil || snapshot.Models == nil {
-		return UsageSummary{}, platform.Fail(502, "invalid_upstream")
+
+	layout := UsageDateLayout
+	if filter.Granularity == "hour" {
+		layout = UsageHourLayout
 	}
-	converted := UsageSnapshotWire{
-		Trend:  make([]UsageTrendWire, 0, len(snapshot.Trend)),
-		Models: make([]UsageModelWire, 0, len(snapshot.Models)),
+	loc := filter.Start.Location()
+	byBucket := make(map[string]UsageTotals)
+	type modelAgg struct {
+		reqs, tokens, actualMicros int64
 	}
-	for _, row := range snapshot.Trend {
-		requests, input, output, cacheRead, cacheWrite, cost := row.Requests, row.Input, row.Output, row.CacheRead, row.CacheWrite, row.ActualCost
-		converted.Trend = append(converted.Trend, UsageTrendWire{Date: row.Date, Input: &input, Output: &output, CacheRead: &cacheRead, CacheWrite: &cacheWrite, Requests: &requests, Cost: &cost})
-	}
-	for _, row := range snapshot.Models {
-		requests, tokens, cost := row.Requests, row.Tokens, row.ActualCost
-		converted.Models = append(converted.Models, UsageModelWire{Model: row.Model, Requests: &requests, Tokens: &tokens, Cost: &cost})
-	}
-	summary, err := ProjectUsageSummary(filter, converted, page)
-	if err != nil {
-		return UsageSummary{}, err
-	}
-	if userID == 0 {
-		rankQuery := url.Values{
-			"start_date": {filter.Start.Format(UsageDateLayout)},
-			"end_date":   {filter.End.Format(UsageDateLayout)},
-			"limit":      {"12"},
+	byModel := make(map[string]*modelAgg)
+	byBucketModels := make(map[string]map[string]*modelAgg)
+
+	addEntry := func(bucketLabel, dayLabel, model string, reqs, inTok, outTok, cacheRead, cacheWrite, actualMicros int64) {
+		cost := microsToUSD(actualMicros)
+		pt := UsageTotals{
+			UsageTokens: UsageTokens{Input: inTok, Output: outTok, CacheRead: cacheRead, CacheWrite: cacheWrite},
+			Requests:    reqs,
+			Cost:        cost,
 		}
-		users := []UsageUserRank{}
-		if ranking, rankErr := platform.Upstream[struct {
-			Ranking []overviewUserRank `json:"ranking"`
-		}](ctx, s.Upstream, "GET", "/admin/dashboard/users-ranking?"+rankQuery.Encode(), token, "", "", nil); rankErr == nil {
-			for _, item := range ranking.Ranking {
-				if item.UserID > 0 && item.Email != "" && item.Requests >= 0 && item.Tokens >= 0 && item.Cost >= 0 {
-					users = append(users, UsageUserRank{
-						UserID:   item.UserID,
-						Email:    item.Email,
-						Requests: item.Requests,
-						Tokens:   item.Tokens,
-						Cost:     item.Cost,
-					})
+		cur := byBucket[bucketLabel]
+		cur.add(pt)
+		byBucket[bucketLabel] = cur
+
+		daily := summary.expected[dayLabel]
+		daily.add(pt)
+		summary.expected[dayLabel] = daily
+
+		summary.Totals.add(pt)
+		if model != "" {
+			tok := inTok + outTok + cacheRead + cacheWrite
+			ma := byModel[model]
+			if ma == nil {
+				ma = &modelAgg{}
+				byModel[model] = ma
+			}
+			ma.reqs += reqs
+			ma.tokens += tok
+			ma.actualMicros += actualMicros
+
+			if byBucketModels[bucketLabel] == nil {
+				byBucketModels[bucketLabel] = make(map[string]*modelAgg)
+			}
+			bma := byBucketModels[bucketLabel][model]
+			if bma == nil {
+				bma = &modelAgg{}
+				byBucketModels[bucketLabel][model] = bma
+			}
+			bma.reqs += reqs
+			bma.tokens += tok
+			bma.actualMicros += actualMicros
+		}
+	}
+
+	useKeyTable := filter.Key > 0 || userID > 0
+	if filter.Granularity == "hour" || useKeyTable || filter.Group > 0 {
+		startUnix := filter.Start.UTC().Truncate(time.Hour).Unix()
+		endUnix := filter.End.AddDate(0, 0, 1).UTC().Truncate(time.Hour).Unix()
+		if useKeyTable {
+			var kids []int64
+			if filter.Key > 0 {
+				kids = []int64{filter.Key}
+			} else if userID > 0 {
+				kq := s.Database.SiteAPIKey.Query().Where(siteapikey.UserIDEQ(userID))
+				if !allSites {
+					kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
+				}
+				keys, kErr := kq.Select(siteapikey.FieldKeyID).Limit(500).All(ctx)
+				if kErr == nil {
+					for _, k := range keys {
+						kids = append(kids, k.KeyID)
+					}
 				}
 			}
+			if len(kids) > 0 {
+				q := s.Database.UsageKeyHour.Query().Where(
+					usagekeyhour.KeyIDIn(kids...),
+					usagekeyhour.HourGTE(startUnix),
+					usagekeyhour.HourLT(endUnix),
+				)
+				if !allSites {
+					q = q.Where(usagekeyhour.SiteIDIn(siteIDs...))
+				}
+				if filter.Model != "" {
+					q = q.Where(usagekeyhour.ModelEQ(filter.Model))
+				}
+				rows, rErr := q.Limit(50000).All(ctx)
+				if rErr != nil {
+					return summary, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+				}
+				for _, r := range rows {
+					t := time.Unix(r.Hour, 0).In(loc)
+					addEntry(t.Format(layout), t.Format(UsageDateLayout), r.Model, r.Requests, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.ActualMicros)
+				}
+			}
+		} else {
+			q := s.Database.UsageHour.Query().Where(
+				usagehour.HourGTE(startUnix),
+				usagehour.HourLT(endUnix),
+			)
+			if !allSites {
+				q = q.Where(usagehour.SiteIDIn(siteIDs...))
+			}
+			if filter.Group > 0 {
+				q = q.Where(usagehour.GroupIDEQ(filter.Group))
+			}
+			if filter.Account > 0 {
+				q = q.Where(usagehour.AccountIDEQ(filter.Account))
+			}
+			if filter.Model != "" {
+				q = q.Where(usagehour.ModelEQ(filter.Model))
+			}
+			rows, rErr := q.Limit(50000).All(ctx)
+			if rErr != nil {
+				return summary, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+			}
+			for _, r := range rows {
+				t := time.Unix(r.Hour, 0).In(loc)
+				addEntry(t.Format(layout), t.Format(UsageDateLayout), r.Model, r.Requests, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.ActualMicros)
+			}
 		}
-		summary.UserRanking = users
+	} else {
+		q := s.Database.UsageDay.Query().Where(
+			usageday.DimensionEQ(usageday.DimensionAccount),
+			usageday.DayGTE(summary.Start),
+			usageday.DayLTE(summary.End),
+		)
+		if !allSites {
+			q = q.Where(usageday.SiteIDIn(siteIDs...))
+		}
+		if filter.Account > 0 {
+			q = q.Where(usageday.RefIDEQ(filter.Account))
+		}
+		if filter.Model != "" {
+			q = q.Where(usageday.ModelEQ(filter.Model))
+		}
+		rows, rErr := q.Limit(50000).All(ctx)
+		if rErr != nil {
+			return summary, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		for _, r := range rows {
+			addEntry(r.Day, r.Day, r.Model, r.Requests, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.ActualMicros)
+		}
+	}
+
+	for i, bucket := range summary.Buckets {
+		label := bucket.Start.Format(layout)
+		entry := byBucket[label]
+		if filter.Granularity != "hour" {
+			summary.Days = append(summary.Days, UsageDay{Date: label, UsageTokens: entry.UsageTokens, Requests: entry.Requests, Cost: entry.Cost})
+		}
+		summary.Buckets[i].UsageTotals = entry
+	}
+
+	models := make([]UsageModel, 0, len(byModel))
+	for name, ma := range byModel {
+		models = append(models, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, Cost: microsToUSD(ma.actualMicros)})
+	}
+	sort.Slice(models, func(i, j int) bool {
+		if models[i].Tokens == models[j].Tokens {
+			return models[i].Model < models[j].Model
+		}
+		return models[i].Tokens > models[j].Tokens
+	})
+	start := min((page-1)*platform.PageSize, len(models))
+	end := min(start+platform.PageSize, len(models))
+	totalPages := (len(models) + platform.PageSize - 1) / platform.PageSize
+	summary.Models = platform.PageResult[UsageModel]{Items: models[start:end], More: end < len(models), Pages: totalPages}
+	summary.Ranking = models
+
+	if query.Get("analysis") == "models" {
+		dayCount := 0
+		for d := filter.Start; !d.After(filter.End); d = d.AddDate(0, 0, 1) {
+			dayCount++
+		}
+		summary.ModelSeries.TotalDays = dayCount
+		summary.ModelSeries.ReadyDays = dayCount
+		for _, bucket := range summary.Buckets {
+			label := bucket.Start.Format(layout)
+			bm := byBucketModels[label]
+			list := make([]UsageModel, 0, len(bm))
+			for name, ma := range bm {
+				list = append(list, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, Cost: microsToUSD(ma.actualMicros)})
+			}
+			sort.Slice(list, func(i, j int) bool { return list[i].Model < list[j].Model })
+			summary.ModelSeries.Buckets = append(summary.ModelSeries.Buckets, UsageModelBucket{Start: bucket.Start, Models: list})
+		}
+	}
+
+	if userID == 0 {
+		if topUsers, uErr := computeTopUsers(ctx, s, allSites, siteIDs, summary.Start, summary.End, 12); uErr == nil {
+			users := make([]UsageUserRank, 0, len(topUsers))
+			for _, u := range topUsers {
+				users = append(users, UsageUserRank{
+					UserID:   u.UserID,
+					Email:    u.Email,
+					Requests: u.Requests,
+					Tokens:   u.Tokens,
+					Cost:     u.Cost,
+				})
+			}
+			summary.UserRanking = users
+		}
 	}
 	return summary, nil
 }
@@ -118,16 +268,17 @@ func adminUsageSummaryHandler(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		result, err := BuildAdminUsageSummary(s, r.Context(), a.Tokens.Access, query, page)
-		if err == nil {
-			err = readUsageModelSeries(s, r.Context(), a.User.ID, true, query, &result)
-		}
-		return platform.Send(w, 200, result, err)
+		result, err := BuildAdminUsageSummary(s, r.Context(), a.Operator, query, page)
+		return platform.Send(w, http.StatusOK, result, err)
 	}
 }
 
 func adminUsage(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, r.URL.Query())
+		if err != nil {
+			return err
+		}
 		page, err := platform.RequestedPage(r)
 		if err != nil {
 			return err
@@ -140,31 +291,8 @@ func adminUsage(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		query := filter.Query()
-		query.Set("user_id", strconv.FormatInt(id, 10))
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, "/admin/usage", page, query, func(row struct {
-			UsageView
-			UserID     int64               `json:"user_id"`
-			KeyID      int64               `json:"api_key_id"`
-			Key        *platform.NamedItem `json:"api_key"`
-			CacheRead  *int64              `json:"cache_read_tokens"`
-			CacheWrite *int64              `json:"cache_creation_tokens"`
-		}) (UsageRecord, error) {
-			if row.UserID != id || row.KeyID < 1 || filter.Key != 0 && row.KeyID != filter.Key ||
-				filter.Model != "" && row.Model != filter.Model || !filter.Start.IsZero() && (row.Created.Before(filter.Start) || !row.Created.Before(filter.End.AddDate(0, 0, 1))) {
-				return UsageRecord{}, platform.Fail(502, "invalid_upstream")
-			}
-			if row.CacheRead != nil && *row.CacheRead < 0 || row.CacheWrite != nil && *row.CacheWrite < 0 {
-				return UsageRecord{}, platform.Fail(502, "invalid_upstream")
-			}
-			name := fmt.Sprintf("Key #%d", row.KeyID)
-			if row.Key != nil && row.Key.ID == row.KeyID && row.Key.Name != "" {
-				name = row.Key.Name
-			}
-			row.Created = row.Created.In(s.UsageZone())
-			return UsageRecord{UsageView: row.UsageView, CacheRead: row.CacheRead, CacheWrite: row.CacheWrite, KeyName: name}, platform.RequiredID(row.ID)
-		})
-		return platform.Send(w, 200, rows, err)
+		rows, err := queryRollupRecords(r.Context(), s, allSites, siteIDs, id, filter, page)
+		return platform.Send(w, http.StatusOK, rows, err)
 	}
 }
 
@@ -175,19 +303,53 @@ type usageUserOption struct {
 
 func adminUsageUsers(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, r.URL.Query())
+		if err != nil {
+			return err
+		}
 		page, params, err := platform.ListQuery(r, "search")
 		if err != nil {
 			return err
 		}
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, "/admin/users", page, params, func(user struct {
-			ID    int64  `json:"id"`
-			Email string `json:"email"`
-		}) (usageUserOption, error) {
-			if user.Email == "" {
-				return usageUserOption{}, platform.Fail(502, "invalid_upstream")
+		out := platform.PageResult[usageUserOption]{Items: []usageUserOption{}}
+		if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+			platform.WriteJSON(w, http.StatusOK, out)
+			return nil
+		}
+		q := s.Database.SiteUser.Query().Where(siteuser.DeletedEQ(false))
+		if !allSites {
+			q = q.Where(siteuser.SiteIDIn(siteIDs...))
+		}
+		if search := strings.TrimSpace(params.Get("search")); search != "" {
+			q = q.Where(siteuser.Or(siteuser.EmailContainsFold(search), siteuser.UsernameContainsFold(search)))
+		}
+		total, err := q.Clone().Count(r.Context())
+		if err != nil {
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		offset := (page - 1) * platform.PageSize
+		rows, err := q.Order(siteuser.ByUserID()).Offset(offset).Limit(platform.PageSize + 1).All(r.Context())
+		if err != nil {
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		out.More = len(rows) > platform.PageSize
+		if out.More {
+			rows = rows[:platform.PageSize]
+		}
+		for _, u := range rows {
+			label := strings.TrimSpace(u.Email)
+			if label == "" {
+				label = strings.TrimSpace(u.Username)
 			}
-			return usageUserOption{user.ID, user.Email}, platform.RequiredID(user.ID)
-		})
-		return platform.Send(w, 200, rows, err)
+			if label == "" {
+				continue
+			}
+			out.Items = append(out.Items, usageUserOption{ID: u.UserID, Email: label})
+		}
+		t := int64(total)
+		out.Total = &t
+		out.Pages = (total + platform.PageSize - 1) / platform.PageSize
+		platform.WriteJSON(w, http.StatusOK, out)
+		return nil
 	}
 }

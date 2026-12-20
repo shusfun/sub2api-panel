@@ -6,9 +6,14 @@ import (
 	"math"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
+	"time"
 
+	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -122,7 +127,7 @@ func parseOpsScopeQuery(raw url.Values) (url.Values, error) {
 	out := url.Values{}
 	timeRange := strings.TrimSpace(raw.Get("time_range"))
 	if !validOpsTimeRange(timeRange) {
-		return nil, platform.Fail(400, "invalid_input")
+		return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if timeRange == "" {
 		timeRange = "1h"
@@ -130,16 +135,21 @@ func parseOpsScopeQuery(raw url.Values) (url.Values, error) {
 	out.Set("time_range", timeRange)
 	if plat := strings.TrimSpace(raw.Get("platform")); plat != "" {
 		if len(plat) > 50 {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		out.Set("platform", plat)
 	}
 	if groupRaw := strings.TrimSpace(raw.Get("group_id")); groupRaw != "" {
 		groupID, err := strconv.ParseInt(groupRaw, 10, 64)
 		if err != nil || groupID < 1 {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		out.Set("group_id", strconv.FormatInt(groupID, 10))
+	}
+	if siteRaw := strings.TrimSpace(raw.Get("site_id")); siteRaw != "" {
+		out.Set("site_id", siteRaw)
+	} else if siteRaw := strings.TrimSpace(raw.Get("site")); siteRaw != "" {
+		out.Set("site", siteRaw)
 	}
 	return out, nil
 }
@@ -150,61 +160,170 @@ func opsOverview(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		view, err := fetchOpsOverview(s, r.Context(), a.Tokens.Access, params)
-		return platform.Send(w, 200, view, err)
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, params)
+		if err != nil {
+			return err
+		}
+		view, err := fetchOpsOverview(s, r.Context(), allSites, siteIDs, params)
+		return platform.Send(w, http.StatusOK, view, err)
 	}
 }
 
-func fetchOpsOverview(s *core.Server, ctx context.Context, token string, params url.Values) (opsOverviewView, error) {
-	snap, err := platform.Upstream[struct {
-		GeneratedAt     string             `json:"generated_at"`
-		Overview        opsOverviewSummary `json:"overview"`
-		ThroughputTrend struct {
-			Points []opsThroughputPoint `json:"points"`
-		} `json:"throughput_trend"`
-		ErrorTrend struct {
-			Points []opsErrorTrendPoint `json:"points"`
-		} `json:"error_trend"`
-	}](ctx, s.Upstream, "GET", "/admin/ops/dashboard/snapshot-v2?"+params.Encode(), token, "", "", nil)
-	if err != nil {
-		return opsOverviewView{}, err
+// fetchOpsOverview constructs operational overview metrics strictly from center DB
+// tables (Site health snapshots, UsageHour rollups, and PatrolRun latency samples).
+func fetchOpsOverview(s *core.Server, ctx context.Context, allSites bool, siteIDs []int64, params url.Values) (opsOverviewView, error) {
+	now := time.Now().UTC()
+	timeRange := params.Get("time_range")
+	window := opsTimeWindow(timeRange)
+	start := now.Add(-window)
+	var groupFilter *int64
+	if raw := params.Get("group_id"); raw != "" {
+		if gid, err := strconv.ParseInt(raw, 10, 64); err == nil && gid > 0 {
+			groupFilter = &gid
+		}
 	}
+
 	view := opsOverviewView{
-		GeneratedAt:       snap.GeneratedAt,
-		Overview:          snap.Overview,
-		ThroughputPoints:  snap.ThroughputTrend.Points,
-		ErrorPoints:       snap.ErrorTrend.Points,
+		GeneratedAt: now.Format(time.RFC3339),
+		Overview: opsOverviewSummary{
+			StartTime: start.Format(time.RFC3339),
+			EndTime:   now.Format(time.RFC3339),
+			Platform:  params.Get("platform"),
+			GroupID:   groupFilter,
+		},
+		ThroughputPoints:  []opsThroughputPoint{},
+		ErrorPoints:       []opsErrorTrendPoint{},
 		LatencyBuckets:    []opsLatencyBucket{},
+		LLMLatencyBuckets: []opsLatencyBucket{},
+		TTFTBuckets:       []opsLatencyBucket{},
 		ErrorDistribution: []opsErrorDistributionItem{},
 	}
-	normalizeOpsOverviewRates(&view.Overview)
-	if view.ThroughputPoints == nil {
-		view.ThroughputPoints = []opsThroughputPoint{}
+	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+		return view, nil
 	}
-	if view.ErrorPoints == nil {
-		view.ErrorPoints = []opsErrorTrendPoint{}
+
+	// Site gateway health metrics from center Site snapshots.
+	sq := s.Database.Site.Query().Where(site.LastHealthAtGT(0))
+	if !allSites {
+		intIDs := make([]int, 0, len(siteIDs))
+		for _, id := range siteIDs {
+			intIDs = append(intIDs, int(id))
+		}
+		sq = sq.Where(site.IDIn(intIDs...))
 	}
-	if hist, histErr := platform.Upstream[struct {
-		Buckets []opsLatencyBucket `json:"buckets"`
-	}](ctx, s.Upstream, "GET", "/admin/ops/dashboard/latency-histogram?"+params.Encode(), token, "", "", nil); histErr == nil && hist.Buckets != nil {
-		view.LatencyBuckets = hist.Buckets
+	if sites, err := sq.Select(site.FieldGatewayErrorRatePpm, site.FieldGatewayLatencyMs).Limit(1000).All(ctx); err == nil && len(sites) > 0 {
+		var errPPMSum, latSum int64
+		for _, st := range sites {
+			errPPMSum += st.GatewayErrorRatePpm
+			latSum += st.GatewayLatencyMs
+		}
+		avgErrPct := float64(errPPMSum/int64(len(sites))) / 10000.0
+		view.Overview.ErrorRate = avgErrPct
+		view.Overview.SLA = max(0, 100.0-avgErrPct)
+		score := view.Overview.SLA
+		view.Overview.HealthScore = &score
+		if avgLat := float64(latSum) / float64(len(sites)); avgLat > 0 {
+			view.Overview.Duration.Avg = &avgLat
+		}
+		dbOK := true
+		view.Overview.SystemMetrics = &opsSystemMetricsView{DBOK: &dbOK}
 	}
-	if dist, distErr := platform.Upstream[struct {
-		Items []opsErrorDistributionItem `json:"items"`
-	}](ctx, s.Upstream, "GET", "/admin/ops/dashboard/error-distribution?"+params.Encode(), token, "", "", nil); distErr == nil && dist.Items != nil {
-		view.ErrorDistribution = dist.Items
+
+	// Throughput & totals from UsageHour rollups.
+	startHour := start.Truncate(time.Hour).Unix()
+	hq := s.Database.UsageHour.Query().Where(usagehour.HourGTE(startHour))
+	if !allSites {
+		hq = hq.Where(usagehour.SiteIDIn(siteIDs...))
 	}
-	llmBuckets, durPct := buildLLMLatencyBuckets(ctx, s, params, view.LatencyBuckets)
-	view.LLMLatencyBuckets = llmBuckets
-	if durPct != nil && view.Overview.Duration.P50 == nil && view.Overview.Duration.Avg == nil {
-		view.Overview.Duration = *durPct
+	if groupFilter != nil {
+		hq = hq.Where(usagehour.GroupIDEQ(*groupFilter))
+	}
+	if rows, err := hq.Limit(50000).All(ctx); err == nil {
+		byHour := make(map[int64]*opsThroughputPoint)
+		var totalReqs, totalTokens int64
+		for _, r := range rows {
+			tok := r.InputTokens + r.OutputTokens + r.CacheReadTokens + r.CacheWriteTokens
+			totalReqs += r.Requests
+			totalTokens += tok
+			pt := byHour[r.Hour]
+			if pt == nil {
+				pt = &opsThroughputPoint{BucketStart: time.Unix(r.Hour, 0).UTC().Format(time.RFC3339)}
+				byHour[r.Hour] = pt
+			}
+			pt.RequestCount += r.Requests
+			pt.TokenConsumed += tok
+		}
+		hours := make([]int64, 0, len(byHour))
+		for h := range byHour {
+			hours = append(hours, h)
+		}
+		sort.Slice(hours, func(i, j int) bool { return hours[i] < hours[j] })
+		var peakQPS, peakTPS float64
+		for _, h := range hours {
+			pt := byHour[h]
+			pt.QPS = float64(pt.RequestCount) / 3600.0
+			pt.TPS = float64(pt.TokenConsumed) / 3600.0
+			if pt.QPS > peakQPS {
+				peakQPS = pt.QPS
+			}
+			if pt.TPS > peakTPS {
+				peakTPS = pt.TPS
+			}
+			view.ThroughputPoints = append(view.ThroughputPoints, *pt)
+		}
+		view.Overview.RequestCountTotal = totalReqs
+		view.Overview.RequestCountSLA = totalReqs
+		view.Overview.SuccessCount = totalReqs
+		view.Overview.TokenConsumed = totalTokens
+		winSec := max(1.0, window.Seconds())
+		avgQPS := float64(totalReqs) / winSec
+		avgTPS := float64(totalTokens) / winSec
+		view.Overview.QPS = opsRateView{Current: avgQPS, Peak: peakQPS, Avg: avgQPS}
+		view.Overview.TPS = opsRateView{Current: avgTPS, Peak: peakTPS, Avg: avgTPS}
+	}
+
+	// Latency & TTFT percentiles from recent PatrolRun samples when present.
+	pq := s.Database.PatrolRun.Query().Where(patrolrun.CreatedAtGTE(start), patrolrun.VerdictNEQ("skipped_idle"))
+	if groupFilter != nil {
+		pq = pq.Where(patrolrun.GroupIDEQ(*groupFilter))
+	}
+	if runs, err := pq.Select(patrolrun.FieldDurationMs, patrolrun.FieldTtftMs).Limit(2000).All(ctx); err == nil && len(runs) > 0 {
+		durSamples := make([]float64, 0, len(runs))
+		ttftSamples := make([]float64, 0, len(runs))
+		durCounts := make([]int64, len(llmLatencyBucketDefs))
+		for _, run := range runs {
+			if run.DurationMs > 0 {
+				durSamples = append(durSamples, float64(run.DurationMs))
+				for i, def := range llmLatencyBucketDefs {
+					if def.HighMs < 0 || run.DurationMs < def.HighMs {
+						durCounts[i]++
+						break
+					}
+				}
+			}
+			if run.TtftMs > 0 {
+				ttftSamples = append(ttftSamples, float64(run.TtftMs))
+			}
+		}
+		if len(durSamples) > 0 {
+			view.Overview.Duration = computePercentiles(durSamples)
+			for i, def := range llmLatencyBucketDefs {
+				b := opsLatencyBucket{Range: def.Label, Count: durCounts[i]}
+				view.LatencyBuckets = append(view.LatencyBuckets, b)
+				view.LLMLatencyBuckets = append(view.LLMLatencyBuckets, b)
+			}
+		}
+		if len(ttftSamples) > 0 {
+			view.Overview.TTFT = computePercentiles(ttftSamples)
+		}
 	}
 	view.TTFT = view.Overview.TTFT
 	view.TTFTBuckets = buildTTFTBuckets(view.Overview.TTFT, view.Overview.SuccessCount, view.Overview.RequestCountTotal)
+	normalizeOpsOverviewRates(&view.Overview)
 	return view, nil
 }
 
-// normalizeOpsOverviewRates 在信任边界统一上游返回口径：部分官方版本返回 0~1 比率，部分返回 0~100 百分数。
+// normalizeOpsOverviewRates 在信任边界统一百分比口径（0~1 比率转 0~100 百分数）。
 func normalizeOpsOverviewRates(ov *opsOverviewSummary) {
 	if ov == nil {
 		return
@@ -230,29 +349,33 @@ func normalizeOpsOverviewRates(ov *opsOverviewSummary) {
 }
 
 func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {
-	return func(ctx context.Context, token, rawQuery string) ([]byte, error) {
+	return func(ctx context.Context, _ string, rawQuery string) ([]byte, error) {
 		query, err := url.ParseQuery(rawQuery)
 		if err != nil {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		actor, err := strconv.ParseInt(query.Get("actor"), 10, 64)
 		if err != nil || actor < 1 {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		current, err := platform.CurrentUser(ctx, s.Upstream, token)
+		op, err := platform.LoadOperatorPrincipal(ctx, s.Database, actor)
 		if err != nil {
 			return nil, err
 		}
-		if current.Role != "admin" || current.ID != actor {
-			return nil, platform.Fail(403, "not_allowed")
+		if !platform.CanAny(op, platform.ActionSiteRead) {
+			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
 		}
 		query.Del("actor")
-		result, err := fetchOpsConcurrency(s, ctx, token, query)
+		allSites, siteIDs, err := resolveObserveSiteScope(ctx, s, op, query)
+		if err != nil {
+			return nil, err
+		}
+		result, err := fetchOpsConcurrency(s, ctx, allSites, siteIDs, query)
 		if err != nil {
 			return nil, err
 		}
 		result.Timestamp = ""
-		charts, err := fetchOpsOverview(s, ctx, token, query)
+		charts, err := fetchOpsOverview(s, ctx, allSites, siteIDs, query)
 		if err != nil {
 			return nil, err
 		}
@@ -267,14 +390,17 @@ func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string, string
 func opsStream(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 		if s.OpsHub == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		params, err := parseOpsScopeQuery(r.URL.Query())
 		if err != nil {
 			return err
 		}
-		params.Set("actor", strconv.FormatInt(a.User.ID, 10))
-		scope := core.UsageScope(a.User.ID, "ops|"+s.Upstream.Base+"|"+params.Encode())
-		return core.ServeSnapshotStream(w, r, s.OpsHub, scope, a.Tokens.Access, params.Encode())
+		if _, _, err := resolveObserveSiteScope(r.Context(), s, a.Operator, params); err != nil {
+			return err
+		}
+		params.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
+		scope := core.UsageScope(a.Operator.ID, "ops|center|"+params.Encode())
+		return core.ServeSnapshotStream(w, r, s.OpsHub, scope, "", params.Encode())
 	}
 }

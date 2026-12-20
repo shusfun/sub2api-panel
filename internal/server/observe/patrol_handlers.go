@@ -2,7 +2,6 @@ package observe
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -17,28 +16,6 @@ import (
 
 const builtinCandyTemplateName = "内置 · 糖果推理快检"
 
-func ensureGroupPatrolKey(ctx context.Context, s *core.Server, adminToken string, pol *ent.PatrolPolicy) *ent.PatrolPolicy {
-	if pol == nil || pol.PatrolAPIKey != "" || pol.TargetType == "account" || pol.GroupID < 1 || adminToken == "" {
-		return pol
-	}
-	dailyUSD := float64(pol.DailyBudgetCents) / 100.0
-	if dailyUSD <= 0 {
-		dailyUSD = 2.0
-	}
-	created, err := platform.Upstream[mintedKeyWire](ctx, s.Upstream, "POST", "/keys", adminToken, "", "", map[string]any{
-		"name":          fmt.Sprintf("panel-patrol-plan-%d-group-%d", pol.ID, pol.GroupID),
-		"group_id":      pol.GroupID,
-		"rate_limit_1d": dailyUSD,
-	})
-	if err != nil || strings.TrimSpace(created.Key) == "" {
-		return pol
-	}
-	if updated, uErr := pol.Update().SetPatrolAPIKey(created.Key).SetUpdatedAt(time.Now().Unix()).Save(ctx); uErr == nil {
-		return updated
-	}
-	return pol
-}
-
 func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
 	if s.Database == nil {
 		return
@@ -49,14 +26,14 @@ func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
 	}
 	now := time.Now().Unix()
 	builtins := []struct {
-		Name       string
-		Protocol   string
-		System     string
-		Prompt     string
-		MatchKind  string
-		Expected   string
-		MaxTokens  int
-		Effort     string
+		Name      string
+		Protocol  string
+		System    string
+		Prompt    string
+		MatchKind string
+		Expected  string
+		MaxTokens int
+		Effort    string
 	}{
 		{
 			Name:      builtinCandyTemplateName,
@@ -66,7 +43,6 @@ func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
 			MatchKind: "exact_number",
 			Expected:  "14",
 			MaxTokens: 1024,
-			Effort:    "",
 		},
 		{
 			Name:      "内置 · 严格 JSON 格式遵从",
@@ -76,7 +52,6 @@ func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
 			MatchKind: "contains",
 			Expected:  `"sum":42`,
 			MaxTokens: 256,
-			Effort:    "",
 		},
 		{
 			Name:      "内置 · 逻辑推理与指令约束",
@@ -86,7 +61,6 @@ func ensureBuiltinProbeTemplates(ctx context.Context, s *core.Server) {
 			MatchKind: "contains",
 			Expected:  "混合",
 			MaxTokens: 512,
-			Effort:    "",
 		},
 	}
 	for _, b := range builtins {
@@ -140,55 +114,57 @@ type patrolPolicyInput struct {
 func validatePatrolPolicyInput(in *patrolPolicyInput) error {
 	in.Name = strings.TrimSpace(in.Name)
 	if len([]rune(in.Name)) > 100 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.TargetType == "" {
 		in.TargetType = "group"
 	}
 	if in.TargetType != "group" && in.TargetType != "account" {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.TargetType == "group" && in.GroupID < 1 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.TargetType == "account" && in.AccountID < 1 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.WindowMinutes < 1 || in.WindowMinutes > 1440 ||
 		in.IntervalMinutes < 1 || in.IntervalMinutes > 1440 ||
 		in.PeakIntervalMinutes < 1 || in.RecheckMinutes < 1 ||
 		in.MinActiveUsers < 0 || in.MinWindowRequests < 0 ||
 		in.DailyTokenLimit < 0 || in.DailyBudgetCents < 0 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.Engine != "lmfpd" && in.Engine != "template" && in.Engine != "custom" {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if in.TargetType == "account" {
-		// 账号级内部计划永不暴露到公开首页
 		in.PublicVisible = false
 	}
 	return nil
 }
 
 func adminListPatrolPolicies(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			platform.WriteJSON(w, 200, []patrolPolicyView{})
+			platform.WriteJSON(w, http.StatusOK, []patrolPolicyView{})
 			return nil
 		}
 		q := s.Database.PatrolPolicy.Query()
 		if rawAcc := strings.TrimSpace(r.URL.Query().Get("account_id")); rawAcc != "" {
 			aid, err := strconv.ParseInt(rawAcc, 10, 64)
 			if err != nil || aid < 1 {
-				return platform.Fail(400, "invalid_input")
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
 			}
 			q = q.Where(patrolpolicy.TargetTypeEQ("account"), patrolpolicy.AccountIDEQ(aid))
 		}
 		if rawGrp := strings.TrimSpace(r.URL.Query().Get("group_id")); rawGrp != "" {
 			gid, err := strconv.ParseInt(rawGrp, 10, 64)
 			if err != nil || gid < 1 {
-				return platform.Fail(400, "invalid_input")
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
 			}
 			q = q.Where(patrolpolicy.TargetTypeEQ("group"), patrolpolicy.GroupIDEQ(gid))
 		}
@@ -200,19 +176,22 @@ func adminListPatrolPolicies(s *core.Server) core.Task {
 		for _, row := range rows {
 			out = append(out, projectPatrolPolicy(row))
 		}
-		platform.WriteJSON(w, 200, out)
+		platform.WriteJSON(w, http.StatusOK, out)
 		return nil
 	}
 }
 
 func adminCreatePatrolPolicy(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		input, err := platform.DecodeBody[patrolPolicyInput](r)
 		if err != nil {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		if err := validatePatrolPolicyInput(&input); err != nil {
 			return err
@@ -262,16 +241,18 @@ func adminCreatePatrolPolicy(s *core.Server) core.Task {
 		if sErr != nil {
 			return sErr
 		}
-		saved = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, saved)
-		platform.WriteJSON(w, 201, projectPatrolPolicy(saved))
+		platform.WriteJSON(w, http.StatusCreated, projectPatrolPolicy(saved))
 		return nil
 	}
 }
 
 func adminUpdatePatrolPolicy(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
@@ -279,14 +260,14 @@ func adminUpdatePatrolPolicy(s *core.Server) core.Task {
 		}
 		input, err := platform.DecodeBody[patrolPolicyInput](r)
 		if err != nil {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		if err := validatePatrolPolicyInput(&input); err != nil {
 			return err
 		}
 		existing, qErr := s.Database.PatrolPolicy.Get(r.Context(), int(id))
 		if ent.IsNotFound(qErr) {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
 		if qErr != nil {
 			return qErr
@@ -332,16 +313,18 @@ func adminUpdatePatrolPolicy(s *core.Server) core.Task {
 		if sErr != nil {
 			return sErr
 		}
-		saved = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, saved)
-		platform.WriteJSON(w, 200, projectPatrolPolicy(saved))
+		platform.WriteJSON(w, http.StatusOK, projectPatrolPolicy(saved))
 		return nil
 	}
 }
 
 func adminDeletePatrolPolicy(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
@@ -349,56 +332,29 @@ func adminDeletePatrolPolicy(s *core.Server) core.Task {
 		}
 		err = s.Database.PatrolPolicy.DeleteOneID(int(id)).Exec(r.Context())
 		if ent.IsNotFound(err) {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		return platform.Send(w, 200, struct{}{}, err)
+		return platform.Send(w, http.StatusOK, struct{}{}, err)
 	}
 }
 
-func adminMintPatrolPolicyKey(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+// adminMintPatrolPolicyKey is disabled on center because key minting executes only on site Gate.
+func adminMintPatrolPolicyKey(_ *core.Server) core.Task {
+	return func(_ http.ResponseWriter, _ *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		id, err := platform.PathID(r, "id")
-		if err != nil {
-			return err
-		}
-		pol, err := s.Database.PatrolPolicy.Get(r.Context(), int(id))
-		if err != nil {
-			return platform.Fail(404, "not_found")
-		}
-		if pol.TargetType == "account" || pol.GroupID < 1 {
-			return platform.Fail(400, "operation_rejected")
-		}
-		dailyUSD := float64(pol.DailyBudgetCents) / 100.0
-		if dailyUSD <= 0 {
-			dailyUSD = 2.0
-		}
-		created, err := platform.Upstream[mintedKeyWire](r.Context(), s.Upstream, "POST", "/keys", a.Tokens.Access, "", "", map[string]any{
-			"name":          fmt.Sprintf("panel-patrol-plan-%d-group-%d", pol.ID, pol.GroupID),
-			"group_id":      pol.GroupID,
-			"rate_limit_1d": dailyUSD,
-		})
-		if err != nil || created.Key == "" {
-			if err == nil {
-				err = platform.Fail(502, "invalid_upstream")
-			}
-			return err
-		}
-		saved, err := pol.Update().SetPatrolAPIKey(created.Key).SetUpdatedAt(time.Now().Unix()).Save(r.Context())
-		if err != nil {
-			return err
-		}
-		platform.WriteJSON(w, 200, projectPatrolPolicy(saved))
-		return nil
+		return platform.Fail(http.StatusNotImplemented, "not_implemented")
 	}
 }
 
 func adminTriggerPatrolNow(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
@@ -406,22 +362,24 @@ func adminTriggerPatrolNow(s *core.Server) core.Task {
 		}
 		pol, err := s.Database.PatrolPolicy.Get(r.Context(), int(id))
 		if err != nil {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		pol = ensureGroupPatrolKey(r.Context(), s, a.Tokens.Access, pol)
-		run, err := executePatrolCycle(r.Context(), s, pol, true, a.Tokens.Access)
+		run, err := executePatrolCycle(r.Context(), s, pol, true)
 		if err != nil {
 			return err
 		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, true))
+		platform.WriteJSON(w, http.StatusOK, projectPatrolRunDetail(run, true))
 		return nil
 	}
 }
 
 func adminListProbeTemplates(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			platform.WriteJSON(w, 200, []probeTemplateView{})
+			platform.WriteJSON(w, http.StatusOK, []probeTemplateView{})
 			return nil
 		}
 		ensureBuiltinProbeTemplates(r.Context(), s)
@@ -433,19 +391,22 @@ func adminListProbeTemplates(s *core.Server) core.Task {
 		for _, row := range rows {
 			out = append(out, projectProbeTemplate(row))
 		}
-		platform.WriteJSON(w, 200, out)
+		platform.WriteJSON(w, http.StatusOK, out)
 		return nil
 	}
 }
 
 func adminCreateProbeTemplate(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		in, err := platform.DecodeBody[probeTemplateView](r)
 		if err != nil || in.Name == "" || in.UserPrompt == "" || len(in.Name) > 100 || len(in.UserPrompt) > 12000 {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		maxTok := in.MaxTokens
 		if maxTok < 32 || maxTok > 16384 {
@@ -468,15 +429,18 @@ func adminCreateProbeTemplate(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		platform.WriteJSON(w, 201, projectProbeTemplate(saved))
+		platform.WriteJSON(w, http.StatusCreated, projectProbeTemplate(saved))
 		return nil
 	}
 }
 
 func adminUpdateProbeTemplate(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
@@ -484,7 +448,7 @@ func adminUpdateProbeTemplate(s *core.Server) core.Task {
 		}
 		in, err := platform.DecodeBody[probeTemplateView](r)
 		if err != nil || in.Name == "" || in.UserPrompt == "" {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		maxTok := in.MaxTokens
 		if maxTok < 32 || maxTok > 16384 {
@@ -505,27 +469,29 @@ func adminUpdateProbeTemplate(s *core.Server) core.Task {
 			SetUpdatedAt(time.Now().Unix()).
 			Save(r.Context())
 		if err != nil {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		platform.WriteJSON(w, 200, projectProbeTemplate(saved))
+		platform.WriteJSON(w, http.StatusOK, projectProbeTemplate(saved))
 		return nil
 	}
 }
 
 func adminDeleteProbeTemplate(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(503, "service_unavailable")
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
 		}
-		err = s.Database.ProbeTemplate.DeleteOneID(int(id)).Exec(r.Context())
-		if err != nil {
-			return platform.Fail(404, "not_found")
+		if err := s.Database.ProbeTemplate.DeleteOneID(int(id)).Exec(r.Context()); err != nil {
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		platform.WriteJSON(w, 200, struct{}{})
+		platform.WriteJSON(w, http.StatusOK, struct{}{})
 		return nil
 	}
 }

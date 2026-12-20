@@ -1,13 +1,11 @@
 package observe
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"regexp"
 	"strings"
-	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -53,26 +51,6 @@ type probeStreamFrame struct {
 	Report  *probeReportView `json:"report,omitempty"`
 }
 
-type ephemeralPassView struct {
-	BaseURL      string `json:"base_url"`
-	APIKey       string `json:"api_key"`
-	ExpiresAt    int64  `json:"expires_at"`
-	QuotaUSD     string `json:"quota_usd"`
-	IkaleURL     string `json:"ikale_url"`
-	InspectorURL string `json:"inspector_url"`
-}
-
-type mintedKeyWire struct {
-	ID  int64  `json:"id"`
-	Key string `json:"key"`
-}
-
-type probeAccountWire struct {
-	Platform string               `json:"platform"`
-	GroupIDs []int64              `json:"group_ids"`
-	Groups   []platform.NamedItem `json:"groups"`
-}
-
 var secretScrubber = regexp.MustCompile(`(?i)(sk-[a-z0-9_-]{8,}|Bearer\s+[a-z0-9._-]{8,})`)
 
 func scrubText(raw string, maxLen int) string {
@@ -81,109 +59,6 @@ func scrubText(raw string, maxLen int) string {
 		return clean[:maxLen] + "…"
 	}
 	return clean
-}
-
-func gatewayBaseURL(ctx context.Context, s *core.Server) (loopbackOrInternal string, publicURL string) {
-	s.RuntimeMu.RLock()
-	base := strings.TrimRight(s.Upstream.Base, "/")
-	s.RuntimeMu.RUnlock()
-	pub := strings.TrimRight(s.Official, "/")
-	if settings, err := s.Settings(ctx); err == nil && strings.TrimSpace(settings.APIBaseURL) != "" {
-		pub = strings.TrimRight(strings.TrimSpace(settings.APIBaseURL), "/")
-	}
-	return base, pub
-}
-
-// mintGroupProbeKey 为指定分组签发一把短效限额临时 Key，返回明文密钥与销毁函数。
-func mintGroupProbeKey(ctx context.Context, s *core.Server, adminToken string, groupID int64, ttl time.Duration) (string, int64, func(), error) {
-	key, _, expUnix, cleanup, err := mintGroupProbeKeyWithID(ctx, s, adminToken, groupID, ttl)
-	return key, expUnix, cleanup, err
-}
-
-func mintGroupProbeKeyWithID(ctx context.Context, s *core.Server, adminToken string, groupID int64, ttl time.Duration) (string, int64, int64, func(), error) {
-	maybeSweepOrphanProbeResources(s, adminToken)
-	exp := time.Now().Add(ttl).UTC()
-	created, err := platform.Upstream[mintedKeyWire](ctx, s.Upstream, "POST", "/keys", adminToken, "", "", map[string]any{
-		"name":       fmt.Sprintf("panel-ephemeral-probe-%s", platform.RandomHex(4)),
-		"group_id":   groupID,
-		"quota":      0.35,
-		"expires_at": exp.Format(time.RFC3339),
-	})
-	if err != nil {
-		return "", 0, 0, func() {}, err
-	}
-	if created.ID < 1 || strings.TrimSpace(created.Key) == "" {
-		return "", 0, 0, func() {}, platform.Fail(502, "invalid_upstream")
-	}
-	cleanup := func() {
-		cctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
-		defer cancel()
-		_, _ = platform.Upstream[struct{}](cctx, s.Upstream, "DELETE", fmt.Sprintf("/keys/%d", created.ID), adminToken, "", "", nil)
-	}
-	return created.Key, created.ID, exp.Unix(), cleanup, nil
-}
-
-// mintAccountSandbox 为单个账号创建临时单号专属分组 + 短效限额 Key，测完自动恢复原分组并销毁临时资源。
-func mintAccountSandbox(ctx context.Context, s *core.Server, adminToken string, accountID int64, ttl time.Duration) (probeAccountWire, string, int64, func(), error) {
-	acc, err := platform.Upstream[probeAccountWire](ctx, s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d", accountID), adminToken, "", "", nil)
-	if err != nil {
-		return probeAccountWire{}, "", 0, func() {}, err
-	}
-	origGroups := append([]int64(nil), acc.GroupIDs...)
-	if len(origGroups) == 0 && len(acc.Groups) > 0 {
-		for _, g := range acc.Groups {
-			origGroups = append(origGroups, g.ID)
-		}
-	}
-	plat := acc.Platform
-	if plat == "" {
-		plat = "openai"
-	}
-	tempGroup, err := platform.Upstream[struct {
-		ID int64 `json:"id"`
-	}](ctx, s.Upstream, "POST", "/admin/groups", adminToken, "", "", map[string]any{
-		"name":              fmt.Sprintf("panel-probe-acc-%d-%s", accountID, platform.RandomHex(3)),
-		"description":       "面板单号隔离探测临时分组（自动销毁）",
-		"platform":          plat,
-		"rate_multiplier":   1.0,
-		"is_exclusive":      true,
-		"status":            "active",
-		"subscription_type": "standard",
-	})
-	if err != nil || tempGroup.ID < 1 {
-		if err == nil {
-			err = platform.Fail(502, "invalid_upstream")
-		}
-		return acc, "", 0, func() {}, err
-	}
-	nextGroups := append(append([]int64(nil), origGroups...), tempGroup.ID)
-	if _, err := platform.Upstream[probeAccountWire](ctx, s.Upstream, "PUT", fmt.Sprintf("/admin/accounts/%d", accountID), adminToken, "", "", map[string]any{
-		"group_ids":                  nextGroups,
-		"confirm_mixed_channel_risk": true,
-	}); err != nil {
-		_, _ = platform.Upstream[struct{}](ctx, s.Upstream, "DELETE", fmt.Sprintf("/admin/groups/%d", tempGroup.ID), adminToken, "", "", nil)
-		return acc, "", 0, func() {}, err
-	}
-	key, expUnix, revokeKey, err := mintGroupProbeKey(ctx, s, adminToken, tempGroup.ID, ttl)
-	if err != nil {
-		_, _ = platform.Upstream[probeAccountWire](ctx, s.Upstream, "PUT", fmt.Sprintf("/admin/accounts/%d", accountID), adminToken, "", "", map[string]any{
-			"group_ids":                  origGroups,
-			"confirm_mixed_channel_risk": true,
-		})
-		_, _ = platform.Upstream[struct{}](ctx, s.Upstream, "DELETE", fmt.Sprintf("/admin/groups/%d", tempGroup.ID), adminToken, "", "", nil)
-		return acc, "", 0, func() {}, err
-	}
-	cleanup := func() {
-		revokeKey()
-		cctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-		defer cancel()
-		_, _ = platform.Upstream[probeAccountWire](cctx, s.Upstream, "PUT", fmt.Sprintf("/admin/accounts/%d", accountID), adminToken, "", "", map[string]any{
-			"group_ids":                  origGroups,
-			"confirm_mixed_channel_risk": true,
-		})
-		_, _ = platform.Upstream[struct{}](cctx, s.Upstream, "DELETE", fmt.Sprintf("/admin/groups/%d", tempGroup.ID), adminToken, "", "", nil)
-	}
-	return acc, key, expUnix, cleanup, nil
 }
 
 func emitProbeSSE(w http.ResponseWriter, frame probeStreamFrame) {
@@ -199,125 +74,63 @@ func prepareProbeSSE(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(200)
+	w.WriteHeader(http.StatusOK)
 }
 
-func adminMintGroupProbePass(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
+func adminMintGroupProbePass(_ *core.Server) core.Task {
+	return func(_ http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
+		if _, err := platform.PathID(r, "id"); err != nil {
 			return err
 		}
-		key, expUnix, cleanup, err := mintGroupProbeKey(r.Context(), s, a.Tokens.Access, id, 10*time.Minute)
-		if err != nil {
-			return err
-		}
-		time.AfterFunc(10*time.Minute+5*time.Second, cleanup)
-		platform.WriteJSON(w, 200, buildPassView(r.Context(), s, key, expUnix))
-		return nil
+		return platform.Fail(http.StatusNotImplemented, "not_implemented")
 	}
 }
 
-func adminMintAccountProbePass(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
+func adminMintAccountProbePass(_ *core.Server) core.Task {
+	return func(_ http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
+		if _, err := platform.PathID(r, "id"); err != nil {
 			return err
 		}
-		_, key, expUnix, cleanup, err := mintAccountSandbox(r.Context(), s, a.Tokens.Access, id, 10*time.Minute)
-		if err != nil {
-			return err
-		}
-		time.AfterFunc(10*time.Minute+5*time.Second, cleanup)
-		platform.WriteJSON(w, 200, buildPassView(r.Context(), s, key, expUnix))
-		return nil
+		return platform.Fail(http.StatusNotImplemented, "not_implemented")
 	}
 }
 
-func buildPassView(ctx context.Context, s *core.Server, key string, expUnix int64) ephemeralPassView {
-	_, pub := gatewayBaseURL(ctx, s)
-	return ephemeralPassView{
-		BaseURL:      pub + "/v1",
-		APIKey:       key,
-		ExpiresAt:    expUnix,
-		QuotaUSD:     "$0.35",
-		IkaleURL:     "https://lm.ikale.io/#/?mode=api",
-		InspectorURL: "https://gpttest.xyz",
-	}
-}
-
-func adminProbeAccount(s *core.Server) core.Task {
+func adminProbeAccount(_ *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
+		if _, err := platform.PathID(r, "id"); err != nil {
 			return err
 		}
-		req, err := platform.DecodeBody[probeRequest](r)
-		if err != nil {
+		if _, err := platform.DecodeBody[probeRequest](r); err != nil {
 			return err
-		}
-		if req.Engine == "" {
-			req.Engine = "official"
 		}
 		prepareProbeSSE(w)
-		if req.Engine == "official" {
-			streamOfficialAccountProbe(r.Context(), s, w, a.Tokens.Access, id, req)
-			return nil
-		}
-		emitProbeSSE(w, probeStreamFrame{Type: "status", Message: "正在建立单账号临时隔离沙箱与短效限额通行证…"})
-		acc, key, _, cleanup, sErr := mintAccountSandbox(r.Context(), s, a.Tokens.Access, id, 5*time.Minute)
-		if sErr != nil {
-			emitProbeSSE(w, probeStreamFrame{Type: "error", Message: "无法创建单账号探测沙箱，请确认上游支持动态分组或改用原生快检。"})
-			return nil
-		}
-		defer cleanup()
-		if req.Model == "" {
-			req.Model = defaultModelForPlatform(acc.Platform)
-		}
-		if req.Protocol == "" {
-			req.Protocol = defaultProtocolForPlatform(acc.Platform)
-		}
-		report, runErr := executeGatewayProbe(r.Context(), s, key, req, func(frame probeStreamFrame) {
-			emitProbeSSE(w, frame)
-		})
-		if runErr != nil {
-			emitProbeSSE(w, probeStreamFrame{Type: "error", Message: scrubText(runErr.Error(), 260)})
-			return nil
-		}
-		emitProbeSSE(w, probeStreamFrame{Type: "complete", Report: &report})
+		emitProbeSSE(w, probeStreamFrame{Type: "error", Message: ErrProbeMovedToGate.Error()})
 		return nil
 	}
 }
 
-func adminProbeGroup(s *core.Server) core.Task {
+func adminProbeGroup(_ *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
+		if !platform.CanAny(a.Operator, platform.ActionPoolWrite) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
+		if _, err := platform.PathID(r, "id"); err != nil {
 			return err
 		}
-		req, err := platform.DecodeBody[probeRequest](r)
-		if err != nil {
+		if _, err := platform.DecodeBody[probeRequest](r); err != nil {
 			return err
-		}
-		if req.Engine == "" || req.Engine == "official" {
-			req.Engine = "custom"
 		}
 		prepareProbeSSE(w)
-		emitProbeSSE(w, probeStreamFrame{Type: "status", Message: "正在签发分组一次性限额探测 Key…"})
-		key, _, cleanup, kErr := mintGroupProbeKey(r.Context(), s, a.Tokens.Access, id, 5*time.Minute)
-		if kErr != nil {
-			emitProbeSSE(w, probeStreamFrame{Type: "error", Message: "签发探测密钥失败，请检查当前账号余额或分组状态。"})
-			return nil
-		}
-		defer cleanup()
-		report, runErr := executeGatewayProbe(r.Context(), s, key, req, func(frame probeStreamFrame) {
-			emitProbeSSE(w, frame)
-		})
-		if runErr != nil {
-			emitProbeSSE(w, probeStreamFrame{Type: "error", Message: scrubText(runErr.Error(), 260)})
-			return nil
-		}
-		emitProbeSSE(w, probeStreamFrame{Type: "complete", Report: &report})
+		emitProbeSSE(w, probeStreamFrame{Type: "error", Message: ErrProbeMovedToGate.Error()})
 		return nil
 	}
 }

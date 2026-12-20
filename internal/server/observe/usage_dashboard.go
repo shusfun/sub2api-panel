@@ -2,38 +2,64 @@ package observe
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
 	"time"
 
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-type usageKeyWire struct {
-	platform.NamedItem
-	Owner int64 `json:"user_id"`
-}
-
-func dashboardKeys(s *core.Server, ctx context.Context, token string, target int64, admin bool, page int) (platform.PageResult[platform.NamedItem], error) {
-	path := "/keys"
-	if admin {
-		path = fmt.Sprintf("/admin/users/%d/api-keys", target)
+func dashboardKeys(s *core.Server, ctx context.Context, allSites bool, siteIDs []int64, target int64, page int) (platform.PageResult[platform.NamedItem], error) {
+	out := platform.PageResult[platform.NamedItem]{Items: []platform.NamedItem{}}
+	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+		return out, nil
 	}
-	return core.QueryPage(ctx, s.Upstream, token, path, page, nil, func(row usageKeyWire) (platform.NamedItem, error) {
-		if row.Owner != target || row.ID < 1 {
-			return platform.NamedItem{}, platform.Fail(502, "invalid_upstream")
+	q := s.Database.SiteAPIKey.Query()
+	if !allSites {
+		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
+	}
+	if target > 0 {
+		q = q.Where(siteapikey.UserIDEQ(target))
+	}
+	total, err := q.Clone().Count(ctx)
+	if err != nil {
+		return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	offset := (page - 1) * platform.PageSize
+	rows, err := q.Order(siteapikey.ByKeyID()).Offset(offset).Limit(platform.PageSize + 1).All(ctx)
+	if err != nil {
+		return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	more := len(rows) > platform.PageSize
+	if more {
+		rows = rows[:platform.PageSize]
+	}
+	for _, r := range rows {
+		name := r.Name
+		if name == "" {
+			name = r.Mask
 		}
-		return row.NamedItem, nil
-	})
+		out.Items = append(out.Items, platform.NamedItem{ID: r.KeyID, Name: name})
+	}
+	t := int64(total)
+	out.Total = &t
+	out.More = more
+	out.Pages = (total + platform.PageSize - 1) / platform.PageSize
+	return out, nil
 }
 
 func adminDashboardKeys(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		target, err := usageTarget(r.URL.Query(), a.User.ID)
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, r.URL.Query())
+		if err != nil {
+			return err
+		}
+		target, err := usageTarget(r.URL.Query(), a.Operator.ID)
 		if err != nil {
 			return err
 		}
@@ -41,66 +67,47 @@ func adminDashboardKeys(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		if target == 0 {
-			platform.WriteJSON(w, 200, platform.PageResult[platform.NamedItem]{Items: []platform.NamedItem{}})
-			return nil
-		}
-		result, err := dashboardKeys(s, r.Context(), a.Tokens.Access, target, target != a.User.ID, page)
-		return platform.Send(w, 200, result, err)
+		result, err := dashboardKeys(s, r.Context(), allSites, siteIDs, target, page)
+		return platform.Send(w, http.StatusOK, result, err)
 	}
 }
 
-func verifyDashboardKey(s *core.Server, ctx context.Context, token string, target int64, admin bool, key int64) error {
-	if key == 0 || admin && target == 0 {
+func verifyDashboardKey(s *core.Server, ctx context.Context, allSites bool, siteIDs []int64, target int64, key int64) error {
+	if key == 0 {
 		return nil
 	}
-	if !admin {
-		row, err := platform.Upstream[usageKeyWire](ctx, s.Upstream, "GET", fmt.Sprintf("/keys/%d", key), token, "", "", nil)
-		// 官方对他人的 Key 返回 404；面板统一按无权处理，不区分「不存在」和「不是你的」。
-		var missing platform.UpstreamStatus
-		if errors.As(err, &missing) && missing.Status == 404 {
-			return platform.Fail(403, "not_allowed")
-		}
-		if err != nil {
-			return err
-		}
-		if row.Owner != target || row.ID != key {
-			return platform.Fail(403, "not_allowed")
-		}
-		return nil
+	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
 	}
-	query := url.Values{"page": {"1"}, "page_size": {"1000"}}
-	for page := 1; page <= 1000; page++ {
-		query.Set("page", strconv.Itoa(page))
-		rows, err := platform.Upstream[platform.WirePage[usageKeyWire]](ctx, s.Upstream, "GET",
-			fmt.Sprintf("/admin/users/%d/api-keys?%s", target, query.Encode()), token, "", "", nil)
-		if err != nil {
-			return err
-		}
-		if rows.Pages == nil || *rows.Pages < 0 || *rows.Pages > 1000 || len(rows.Items) > 1000 {
-			return platform.Fail(502, "invalid_upstream")
-		}
-		for _, row := range rows.Items {
-			if row.ID == key && row.Owner == target {
-				return nil
-			}
-			if row.ID < 1 || row.Owner != target {
-				return platform.Fail(502, "invalid_upstream")
-			}
-		}
-		if page >= *rows.Pages {
-			return platform.Fail(403, "not_allowed")
-		}
+	q := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDEQ(key))
+	if !allSites {
+		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
 	}
-	return platform.Fail(502, "invalid_upstream")
+	if target > 0 {
+		q = q.Where(siteapikey.UserIDEQ(target))
+	}
+	exists, err := q.Exist(ctx)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	if !exists {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
+	return nil
 }
 
+// AdminUsageQuery validates and normalizes usage query parameters against the
+// operator's authorized sites in center PostgreSQL.
 func AdminUsageQuery(s *core.Server, ctx context.Context, a core.SessionAuth, raw url.Values) (url.Values, error) {
 	query := make(url.Values, len(raw)+1)
 	for k, v := range raw {
 		query[k] = append([]string(nil), v...)
 	}
-	target, err := usageTarget(query, a.User.ID)
+	allSites, siteIDs, err := resolveObserveSiteScope(ctx, s, a.Operator, query)
+	if err != nil {
+		return nil, err
+	}
+	target, err := usageTarget(query, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -108,7 +115,7 @@ func AdminUsageQuery(s *core.Server, ctx context.Context, a core.SessionAuth, ra
 	if err != nil {
 		return nil, err
 	}
-	if err := verifyDashboardKey(s, ctx, a.Tokens.Access, target, target != a.User.ID, filter.Key); err != nil {
+	if err := verifyDashboardKey(s, ctx, allSites, siteIDs, target, filter.Key); err != nil {
 		return nil, err
 	}
 	if target == 0 {
@@ -121,109 +128,158 @@ func AdminUsageQuery(s *core.Server, ctx context.Context, a core.SessionAuth, ra
 
 func adminDashboardUsage(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		target, err := usageTarget(r.URL.Query(), a.User.ID)
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, r.URL.Query())
 		if err != nil {
 			return err
 		}
-		return dashboardUsageRecords(s, w, r, a, target, true)
-	}
-}
-
-func dashboardUsageRecords(s *core.Server, w http.ResponseWriter, r *http.Request, a core.SessionAuth, target int64, admin bool) error {
-	page, err := platform.RequestedPage(r)
-	if err != nil {
-		return err
-	}
-	query := r.URL.Query()
-	filter, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), false)
-	if err != nil {
-		return err
-	}
-	if !admin && (query.Has("user_id") || query.Has("group_id") || query.Has("account_id")) {
-		return platform.Fail(400, "invalid_input")
-	}
-	if err := verifyDashboardKey(s, r.Context(), a.Tokens.Access, target, admin && target != a.User.ID, filter.Key); err != nil {
-		return err
-	}
-	if query.Has("bucket_start") {
-		if filter.Start.IsZero() || len(query["bucket_start"]) != 1 {
-			return platform.Fail(400, "invalid_input")
-		}
-		start, err := time.Parse(time.RFC3339, query.Get("bucket_start"))
+		target, err := usageTarget(r.URL.Query(), 0)
 		if err != nil {
-			return platform.Fail(400, "invalid_input")
+			return err
 		}
-		for _, bucket := range UsageWindows(filter) {
-			if !bucket.Start.Equal(start) {
-				continue
+		page, err := platform.RequestedPage(r)
+		if err != nil {
+			return err
+		}
+		filter, err := ParseUsageFilter(r.URL.Query(), time.Now().In(s.UsageZone()), false)
+		if err != nil {
+			return err
+		}
+		if err := verifyDashboardKey(s, r.Context(), allSites, siteIDs, target, filter.Key); err != nil {
+			return err
+		}
+		result, err := queryRollupRecords(r.Context(), s, allSites, siteIDs, target, filter, page)
+		return platform.Send(w, http.StatusOK, result, err)
+	}
+}
+
+// queryRollupRecords serves paginated usage records derived strictly from center
+// rollup tables (UsageHour / UsageKeyHour), never storing or exposing raw request logs.
+func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, target int64, filter UsageFilter, page int) (platform.PageResult[UsageRecord], error) {
+	out := platform.PageResult[UsageRecord]{Items: []UsageRecord{}}
+	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
+		return out, nil
+	}
+	loc := timezoneLocation(filter.Timezone)
+	var startUnix, endUnix int64
+	if !filter.Start.IsZero() {
+		startUnix = filter.Start.UTC().Truncate(time.Hour).Unix()
+		endUnix = filter.End.AddDate(0, 0, 1).UTC().Truncate(time.Hour).Unix()
+	}
+
+	offset := (page - 1) * platform.PageSize
+	if filter.Key > 0 || target > 0 {
+		q := s.Database.UsageKeyHour.Query()
+		if !allSites {
+			q = q.Where(usagekeyhour.SiteIDIn(siteIDs...))
+		}
+		if filter.Key > 0 {
+			q = q.Where(usagekeyhour.KeyIDEQ(filter.Key))
+		} else if target > 0 {
+			keyRows, err := s.Database.SiteAPIKey.Query().
+				Where(siteapikey.UserIDEQ(target)).
+				Select(siteapikey.FieldKeyID).
+				Limit(500).
+				All(ctx)
+			if err != nil || len(keyRows) == 0 {
+				return out, err
 			}
-			if filter.Granularity == "hour" {
-				result, err := readHourlyUsage(s, r.Context(), DashboardScope(s, a.User.ID, query, admin), filter, bucket, page)
-				return platform.Send(w, 200, result, err)
+			kids := make([]int64, 0, len(keyRows))
+			for _, k := range keyRows {
+				kids = append(kids, k.KeyID)
 			}
-			filter.Start, filter.End = bucket.Start, bucket.Start
-			return sendUsageRecords(s, w, r, a, target, admin, filter, page)
+			q = q.Where(usagekeyhour.KeyIDIn(kids...))
 		}
-		return platform.Fail(400, "invalid_input")
+		if filter.Model != "" {
+			q = q.Where(usagekeyhour.ModelEQ(filter.Model))
+		}
+		if startUnix > 0 {
+			q = q.Where(usagekeyhour.HourGTE(startUnix), usagekeyhour.HourLT(endUnix))
+		}
+		total, err := q.Clone().Count(ctx)
+		if err != nil {
+			return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		rows, err := q.Order(usagekeyhour.ByHour()).Offset(offset).Limit(platform.PageSize + 1).All(ctx)
+		if err != nil {
+			return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		out.More = len(rows) > platform.PageSize
+		if out.More {
+			rows = rows[:platform.PageSize]
+		}
+		for _, r := range rows {
+			cost := microsToUSD(r.ActualMicros)
+			read, write := r.CacheReadTokens, r.CacheWriteTokens
+			out.Items = append(out.Items, UsageRecord{
+				UsageView: UsageView{
+					ID:      int64(r.ID),
+					Model:   r.Model,
+					Created: time.Unix(r.Hour, 0).In(loc),
+					Input:   r.InputTokens,
+					Output:  r.OutputTokens,
+					Cost:    &cost,
+				},
+				CacheRead:  &read,
+				CacheWrite: &write,
+				KeyID:      r.KeyID,
+				KeyName:    "Key #" + strconv.FormatInt(r.KeyID, 10),
+			})
+		}
+		t := int64(total)
+		out.Total = &t
+		out.Pages = (total + platform.PageSize - 1) / platform.PageSize
+		return out, nil
 	}
-	return sendUsageRecords(s, w, r, a, target, admin, filter, page)
-}
 
-func sendUsageRecords(s *core.Server, w http.ResponseWriter, r *http.Request, a core.SessionAuth, target int64, admin bool, filter UsageFilter, page int) error {
-	path, query := usageRecordsQuery(filter, target, admin)
-	result, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, path, page, query, func(row usageRecordWire) (UsageRecord, error) {
-		return projectUsageRecordWithRole(row, filter, target, admin)
-	})
-	return platform.Send(w, 200, result, err)
-}
-
-func usageRecordsQuery(filter UsageFilter, target int64, admin bool) (string, url.Values) {
-	query := filter.Query()
-	if admin {
-		if target > 0 {
-			query.Set("user_id", strconv.FormatInt(target, 10))
-		}
-		return "/admin/usage", query
+	q := s.Database.UsageHour.Query()
+	if !allSites {
+		q = q.Where(usagehour.SiteIDIn(siteIDs...))
 	}
-	return "/usage", query
-}
-
-func projectUsageRecord(row usageRecordWire, filter UsageFilter, target int64) (UsageRecord, error) {
-	return projectUsageRecordWithRole(row, filter, target, false)
-}
-
-func projectUsageRecordWithRole(row usageRecordWire, filter UsageFilter, target int64, admin bool) (UsageRecord, error) {
-	if row.ID < 1 || row.User < 1 || target > 0 && row.User != target || row.KeyID < 1 || filter.Key != 0 && row.KeyID != filter.Key ||
-		filter.Group != 0 && (row.GroupID == nil || *row.GroupID != filter.Group) ||
-		filter.Account != 0 && (row.AccountID == nil || *row.AccountID != filter.Account) ||
-		row.Model == "" || filter.Model != "" && row.Model != filter.Model || row.Created.IsZero() || row.Input < 0 || row.Output < 0 ||
-		row.CacheRead != nil && *row.CacheRead < 0 || row.CacheWrite != nil && *row.CacheWrite < 0 ||
-		!filter.Start.IsZero() && (row.Created.Before(filter.Start) || !row.Created.Before(filter.End.AddDate(0, 0, 1))) {
-		return UsageRecord{}, platform.Fail(502, "invalid_upstream")
+	if filter.Group > 0 {
+		q = q.Where(usagehour.GroupIDEQ(filter.Group))
 	}
-	name := fmt.Sprintf("Key #%d", row.KeyID)
-	if row.Key != nil && row.Key.ID == row.KeyID && row.Key.Name != "" {
-		name = row.Key.Name
+	if filter.Account > 0 {
+		q = q.Where(usagehour.AccountIDEQ(filter.Account))
 	}
-	row.Created = row.Created.In(timezoneLocation(filter.Timezone))
-	rec := UsageRecord{UsageView: row.UsageView, CacheRead: row.CacheRead, CacheWrite: row.CacheWrite, KeyName: name}
-	if admin {
-		rec.KeyID = row.KeyID
-		rec.UserID = row.User
-		if row.UserObj != nil {
-			rec.UserEmail = row.UserObj.Email
-		}
-		rec.GroupID = row.GroupID
-		if row.Group != nil {
-			rec.GroupName = row.Group.Name
-		}
-		rec.AccountID = row.AccountID
-		if row.Account != nil {
-			rec.AccountName = row.Account.Name
-		}
-		rec.DurationMs = row.DurationMs
-		rec.FirstTokenMs = row.FirstTokenMs
-		rec.Stream = row.Stream
+	if filter.Model != "" {
+		q = q.Where(usagehour.ModelEQ(filter.Model))
 	}
-	return rec, nil
+	if startUnix > 0 {
+		q = q.Where(usagehour.HourGTE(startUnix), usagehour.HourLT(endUnix))
+	}
+	total, err := q.Clone().Count(ctx)
+	if err != nil {
+		return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	rows, err := q.Order(usagehour.ByHour()).Offset(offset).Limit(platform.PageSize + 1).All(ctx)
+	if err != nil {
+		return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	out.More = len(rows) > platform.PageSize
+	if out.More {
+		rows = rows[:platform.PageSize]
+	}
+	for _, r := range rows {
+		cost := microsToUSD(r.ActualMicros)
+		read, write := r.CacheReadTokens, r.CacheWriteTokens
+		gid, aid := r.GroupID, r.AccountID
+		out.Items = append(out.Items, UsageRecord{
+			UsageView: UsageView{
+				ID:      int64(r.ID),
+				Model:   r.Model,
+				Created: time.Unix(r.Hour, 0).In(loc),
+				Input:   r.InputTokens,
+				Output:  r.OutputTokens,
+				Cost:    &cost,
+			},
+			CacheRead:  &read,
+			CacheWrite: &write,
+			GroupID:    &gid,
+			AccountID:  &aid,
+		})
+	}
+	t := int64(total)
+	out.Total = &t
+	out.Pages = (total + platform.PageSize - 1) / platform.PageSize
+	return out, nil
 }

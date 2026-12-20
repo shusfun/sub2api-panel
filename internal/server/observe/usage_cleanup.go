@@ -1,39 +1,17 @@
 package observe
 
 import (
-	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-const usageCleanupPath = "/admin/usage/cleanup-tasks"
-
-// 用量清理任务的响应白名单：只保留任务状态、筛选条件和删除行数，不下发创建人之外的操作者信息和原始错误细节。
-type usageCleanupFilters struct {
-	StartTime   time.Time `json:"start_time"`
-	EndTime     time.Time `json:"end_time"`
-	UserID      *int64    `json:"user_id,omitempty"`
-	APIKeyID    *int64    `json:"api_key_id,omitempty"`
-	AccountID   *int64    `json:"account_id,omitempty"`
-	GroupID     *int64    `json:"group_id,omitempty"`
-	Model       *string   `json:"model,omitempty"`
-	Stream      *bool     `json:"stream,omitempty"`
-	BillingType *int8     `json:"billing_type,omitempty"`
-}
-
-type usageCleanupTask struct {
-	ID          int64               `json:"id"`
-	Status      string              `json:"status"`
-	Filters     usageCleanupFilters `json:"filters"`
-	DeletedRows int64               `json:"deleted_rows"`
-	StartedAt   *time.Time          `json:"started_at,omitempty"`
-	FinishedAt  *time.Time          `json:"finished_at,omitempty"`
-	CreatedAt   time.Time           `json:"created_at"`
-}
+type usageCleanupTask = sitecall.UsageCleanupTaskView
 
 type usageCleanupInput struct {
 	StartDate   string  `json:"start_date"`
@@ -49,7 +27,6 @@ type usageCleanupInput struct {
 	OperationID string  `json:"operation_id"`
 }
 
-// 上游请求体不带 operation_id，幂等键走请求头。
 type usageCleanupBody struct {
 	StartDate   string  `json:"start_date"`
 	EndDate     string  `json:"end_date"`
@@ -86,17 +63,47 @@ func projectCleanupTask(t usageCleanupTask) (usageCleanupTask, error) {
 
 func listUsageCleanupTasks(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+		if err != nil {
+			return err
+		}
 		page, params, err := platform.ListQuery(r)
 		if err != nil {
 			return err
 		}
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, usageCleanupPath, page, params, projectCleanupTask)
-		return platform.Send(w, http.StatusOK, rows, err)
+		params.Set("page", strconv.Itoa(page))
+		params.Set("page_size", strconv.Itoa(platform.PageSize))
+		raw, err := siteQueryAs[sitecall.OfficialPageView[usageCleanupTask]](s, r.Context(), siteID, "observe.usage.cleanup.list", nil, params)
+		if err != nil {
+			return err
+		}
+		items := make([]usageCleanupTask, 0, len(raw.Items))
+		for _, item := range raw.Items {
+			proj, pErr := projectCleanupTask(item)
+			if pErr != nil {
+				return pErr
+			}
+			items = append(items, proj)
+		}
+		pages := 0
+		if raw.Pages != nil {
+			pages = *raw.Pages
+		}
+		return platform.Send(w, http.StatusOK, platform.PageResult[usageCleanupTask]{
+			Items: items,
+			More:  page < pages,
+			Pages: pages,
+			Total: raw.Total,
+		}, nil)
 	}
 }
 
 func createUsageCleanupTask(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := resolveSiteWrite(s, r, a.Operator)
+		if err != nil {
+			return err
+		}
 		input, err := platform.DecodeBody[usageCleanupInput](r)
 		if err != nil || !validUsageCleanup(input) {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
@@ -106,7 +113,7 @@ func createUsageCleanupTask(s *core.Server) core.Task {
 			APIKeyID: input.APIKeyID, AccountID: input.AccountID, GroupID: input.GroupID, Model: input.Model,
 			Stream: input.Stream, BillingType: input.BillingType, Timezone: input.Timezone,
 		}
-		row, err := platform.Upstream[usageCleanupTask](r.Context(), s.Upstream, http.MethodPost, usageCleanupPath, a.Tokens.Access, "", input.OperationID, body)
+		row, err := siteMutateAs[usageCleanupTask](s, r.Context(), siteID, "observe.usage.cleanup.create", nil, nil, body, input.OperationID)
 		if err == nil {
 			row, err = projectCleanupTask(row)
 		}
@@ -116,14 +123,15 @@ func createUsageCleanupTask(s *core.Server) core.Task {
 
 func cancelUsageCleanupTask(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := resolveSiteWrite(s, r, a.Operator)
+		if err != nil {
+			return err
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
 		}
-		row, err := platform.Upstream[struct {
-			ID     int64  `json:"id"`
-			Status string `json:"status"`
-		}](r.Context(), s.Upstream, http.MethodPost, fmt.Sprintf("%s/%d/cancel", usageCleanupPath, id), a.Tokens.Access, "", "", struct{}{})
+		row, err := siteMutateAs[sitecall.UsageCleanupCancelView](s, r.Context(), siteID, "observe.usage.cleanup.cancel", map[string]string{"id": strconv.FormatInt(id, 10)}, nil, struct{}{}, "")
 		return platform.Send(w, http.StatusOK, row, err)
 	}
 }

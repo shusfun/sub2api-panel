@@ -2,156 +2,100 @@ package observe
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-type opsRequestRow struct {
-	Kind         string `json:"kind"`
-	CreatedAt    string `json:"created_at"`
-	RequestID    string `json:"request_id"`
-	Platform     string `json:"platform"`
-	Model        string `json:"model"`
-	DurationMs   *int64 `json:"duration_ms"`
-	FirstTokenMs *int64 `json:"first_token_ms"`
-	StatusCode   *int   `json:"status_code"`
-	ErrorID      *int64 `json:"error_id"`
-	Phase        string `json:"phase"`
-	Severity     string `json:"severity"`
-	UserID       *int64 `json:"user_id"`
-	APIKeyID     *int64 `json:"api_key_id"`
-	AccountID    *int64 `json:"account_id"`
-	GroupID      *int64 `json:"group_id"`
-	Stream       bool   `json:"stream"`
-}
-
-type opsErrorRowWire struct {
-	ID                 int64   `json:"id"`
-	CreatedAt          string  `json:"created_at"`
-	Phase              string  `json:"phase"`
-	Type               string  `json:"type"`
-	ErrorOwner         string  `json:"error_owner"`
-	ErrorSource        string  `json:"error_source"`
-	Severity           string  `json:"severity"`
-	StatusCode         int     `json:"status_code"`
-	UpstreamStatusCode *int    `json:"upstream_status_code"`
-	Platform           string  `json:"platform"`
-	Model              string  `json:"model"`
-	RequestedModel     string  `json:"requested_model"`
-	UpstreamModel      string  `json:"upstream_model"`
-	InboundEndpoint    string  `json:"inbound_endpoint"`
-	UpstreamEndpoint   string  `json:"upstream_endpoint"`
-	Resolved           bool    `json:"resolved"`
-	ResolvedAt         *string `json:"resolved_at"`
-	IsBusinessLimited  bool    `json:"is_business_limited"`
-	ClientRequestID    string  `json:"client_request_id"`
-	RequestID          string  `json:"request_id"`
-	UserID             *int64  `json:"user_id"`
-	UserEmail          string  `json:"user_email"`
-	APIKeyID           *int64  `json:"api_key_id"`
-	APIKeyName         string  `json:"api_key_name"`
-	AccountID          *int64  `json:"account_id"`
-	AccountName        string  `json:"account_name"`
-	GroupID            *int64  `json:"group_id"`
-	GroupName          string  `json:"group_name"`
-	Stream             bool    `json:"stream"`
-	AuthLatencyMs      *int64  `json:"auth_latency_ms"`
-	RoutingLatencyMs   *int64  `json:"routing_latency_ms"`
-	UpstreamLatencyMs  *int64  `json:"upstream_latency_ms"`
-	ResponseLatencyMs  *int64  `json:"response_latency_ms"`
-	TTFTMs             *int64  `json:"time_to_first_token_ms"`
-}
-
-type opsErrorView struct {
-	ID                 int64   `json:"id"`
-	CreatedAt          string  `json:"created_at"`
-	Phase              string  `json:"phase"`
-	Type               string  `json:"type"`
-	ErrorOwner         string  `json:"error_owner"`
-	ErrorSource        string  `json:"error_source"`
-	Severity           string  `json:"severity"`
-	StatusCode         int     `json:"status_code"`
-	UpstreamStatusCode *int    `json:"upstream_status_code,omitempty"`
-	Platform           string  `json:"platform"`
-	Model              string  `json:"model"`
-	RequestedModel     string  `json:"requested_model,omitempty"`
-	UpstreamModel      string  `json:"upstream_model,omitempty"`
-	InboundEndpoint    string  `json:"inbound_endpoint,omitempty"`
-	UpstreamEndpoint   string  `json:"upstream_endpoint,omitempty"`
-	Resolved           bool    `json:"resolved"`
-	ResolvedAt         *string `json:"resolved_at,omitempty"`
-	IsBusinessLimited  bool    `json:"is_business_limited"`
-	ClientRequestID    string  `json:"client_request_id,omitempty"`
-	RequestID          string  `json:"request_id"`
-	UserID             *int64  `json:"user_id"`
-	UserEmail          string  `json:"user_email"`
-	APIKeyID           *int64  `json:"api_key_id"`
-	APIKeyName         string  `json:"api_key_name"`
-	AccountID          *int64  `json:"account_id"`
-	AccountName        string  `json:"account_name"`
-	GroupID            *int64  `json:"group_id"`
-	GroupName          string  `json:"group_name"`
-	Stream             bool    `json:"stream"`
-	AuthLatencyMs      *int64  `json:"auth_latency_ms"`
-	RoutingLatencyMs   *int64  `json:"routing_latency_ms"`
-	UpstreamLatencyMs  *int64  `json:"upstream_latency_ms"`
-	ResponseLatencyMs  *int64  `json:"response_latency_ms"`
-	TTFTMs             *int64  `json:"time_to_first_token_ms"`
-}
-
-func projectOpsError(row opsErrorRowWire) (opsErrorView, error) {
-	if row.ID < 1 || row.CreatedAt == "" {
-		return opsErrorView{}, platform.Fail(502, "invalid_upstream")
-	}
-	return opsErrorView(row), nil
-}
-
-func opsRequests(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		page, params, err := platform.ListQuery(r, "time_range", "kind", "platform", "group_id", "user_id", "api_key_id", "account_id", "model", "request_id", "q", "sort")
-		if err != nil {
-			return err
-		}
-		if !validOpsTimeRange(params.Get("time_range")) {
-			return platform.Fail(400, "invalid_input")
-		}
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, "/admin/ops/requests", page, params, func(item opsRequestRow) (opsRequestRow, error) {
-			if item.CreatedAt == "" {
-				return opsRequestRow{}, platform.Fail(502, "invalid_upstream")
-			}
-			return item, nil
-		})
-		return platform.Send(w, 200, rows, err)
-	}
-}
-
-func opsErrorList(s *core.Server, upstreamPath string) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		page, params, err := platform.ListQuery(r, "time_range", "platform", "group_id", "account_id", "user_id", "api_key_id", "model", "phase", "category", "error_owner", "resolved", "view", "q", "status_codes", "sort_by", "sort_order")
-		if err != nil {
-			return err
-		}
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, upstreamPath, page, params, projectOpsError)
-		return platform.Send(w, 200, rows, err)
-	}
-}
-
-type opsErrorDetailWire struct {
-	opsErrorRowWire
-	Message              string `json:"message"`
-	UpstreamErrorMessage string `json:"upstream_error_message"`
-	UpstreamErrorDetail  string `json:"upstream_error_detail"`
-}
+type opsRequestRow = sitecall.OpsRequestRowView
+type opsErrorView = sitecall.OpsErrorRowView
 
 type opsErrorDetailView struct {
 	opsErrorView
 	UpstreamErrorSummary string   `json:"upstream_error_summary,omitempty"`
 	SuggestedKeywords    []string `json:"suggested_keywords"`
+}
+
+func projectOpsError(row opsErrorView) (opsErrorView, error) {
+	if row.ID < 1 || row.CreatedAt == "" {
+		return opsErrorView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return row, nil
+}
+
+func opsRequests(s *core.Server) core.Task {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+		if err != nil {
+			return err
+		}
+		page, params, err := platform.ListQuery(r, "time_range", "kind", "platform", "group_id", "user_id", "api_key_id", "account_id", "model", "request_id", "q", "sort")
+		if err != nil {
+			return err
+		}
+		if !validOpsTimeRange(params.Get("time_range")) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		params.Set("page", strconv.Itoa(page))
+		params.Set("page_size", strconv.Itoa(platform.PageSize))
+		raw, err := siteQueryAs[sitecall.OfficialPageView[opsRequestRow]](s, r.Context(), siteID, "observe.ops.requests.list", nil, params)
+		if err != nil {
+			return err
+		}
+		items := make([]opsRequestRow, 0, len(raw.Items))
+		for _, item := range raw.Items {
+			if item.CreatedAt == "" {
+				return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+			}
+			items = append(items, item)
+		}
+		pages := 0
+		if raw.Pages != nil {
+			pages = *raw.Pages
+		}
+		return platform.Send(w, http.StatusOK, platform.PageResult[opsRequestRow]{
+			Items: items, More: page < pages, Pages: pages, Total: raw.Total,
+		}, nil)
+	}
+}
+
+func opsErrorList(s *core.Server, endpointID string) core.Task {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+		if err != nil {
+			return err
+		}
+		page, params, err := platform.ListQuery(r, "time_range", "platform", "group_id", "account_id", "user_id", "api_key_id", "model", "phase", "category", "error_owner", "resolved", "view", "q", "status_codes", "sort_by", "sort_order")
+		if err != nil {
+			return err
+		}
+		params.Set("page", strconv.Itoa(page))
+		params.Set("page_size", strconv.Itoa(platform.PageSize))
+		raw, err := siteQueryAs[sitecall.OfficialPageView[opsErrorView]](s, r.Context(), siteID, endpointID, nil, params)
+		if err != nil {
+			return err
+		}
+		items := make([]opsErrorView, 0, len(raw.Items))
+		for _, row := range raw.Items {
+			proj, pErr := projectOpsError(row)
+			if pErr != nil {
+				return pErr
+			}
+			items = append(items, proj)
+		}
+		pages := 0
+		if raw.Pages != nil {
+			pages = *raw.Pages
+		}
+		return platform.Send(w, http.StatusOK, platform.PageResult[opsErrorView]{
+			Items: items, More: page < pages, Pages: pages, Total: raw.Total,
+		}, nil)
+	}
 }
 
 var secretTokenPattern = regexp.MustCompile(`(?i)(bearer\s+[a-z0-9._\-]+|sk-[a-z0-9_\-]{8,}|https?://\S+|(api[_-]?key|token|secret|password)\s*[=:]\s*\S+)`)
@@ -212,17 +156,21 @@ func extractSuggestedKeywords(detail, upstreamMsg, msg string) []string {
 	return out
 }
 
-func opsErrorDetail(s *core.Server, upstreamPath string) core.Task {
+func opsErrorDetail(s *core.Server, endpointID string) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+		if err != nil {
+			return err
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
 		}
-		row, err := platform.Upstream[opsErrorDetailWire](r.Context(), s.Upstream, "GET", fmt.Sprintf("%s/%d", upstreamPath, id), a.Tokens.Access, "", "", nil)
+		row, err := siteQueryAs[sitecall.OpsErrorDetailRawView](s, r.Context(), siteID, endpointID, map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
 		if err != nil {
 			return err
 		}
-		base, err := projectOpsError(row.opsErrorRowWire)
+		base, err := projectOpsError(row.OpsErrorRowView)
 		if err != nil {
 			return err
 		}
@@ -235,12 +183,16 @@ func opsErrorDetail(s *core.Server, upstreamPath string) core.Task {
 			UpstreamErrorSummary: summary,
 			SuggestedKeywords:    extractSuggestedKeywords(row.UpstreamErrorDetail, row.UpstreamErrorMessage, row.Message),
 		}
-		return platform.Send(w, 200, view, nil)
+		return platform.Send(w, http.StatusOK, view, nil)
 	}
 }
 
 func opsRequestUpstreamErrors(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
+		if err != nil {
+			return err
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
@@ -249,13 +201,38 @@ func opsRequestUpstreamErrors(s *core.Server) core.Task {
 		if err != nil {
 			return err
 		}
-		rows, err := core.QueryPage(r.Context(), s.Upstream, a.Tokens.Access, fmt.Sprintf("/admin/ops/request-errors/%d/upstream-errors", id), page, nil, projectOpsError)
-		return platform.Send(w, 200, rows, err)
+		params := map[string][]string{
+			"page":      {strconv.Itoa(page)},
+			"page_size": {strconv.Itoa(platform.PageSize)},
+		}
+		raw, err := siteQueryAs[sitecall.OfficialPageView[opsErrorView]](s, r.Context(), siteID, "observe.ops.request_errors.upstream", map[string]string{"id": strconv.FormatInt(id, 10)}, params)
+		if err != nil {
+			return err
+		}
+		items := make([]opsErrorView, 0, len(raw.Items))
+		for _, row := range raw.Items {
+			proj, pErr := projectOpsError(row)
+			if pErr != nil {
+				return pErr
+			}
+			items = append(items, proj)
+		}
+		pages := 0
+		if raw.Pages != nil {
+			pages = *raw.Pages
+		}
+		return platform.Send(w, http.StatusOK, platform.PageResult[opsErrorView]{
+			Items: items, More: page < pages, Pages: pages, Total: raw.Total,
+		}, nil)
 	}
 }
 
-func opsErrorResolve(s *core.Server, upstreamPath string) core.Task {
+func opsErrorResolve(s *core.Server, endpointID string) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := resolveSiteWrite(s, r, a.Operator)
+		if err != nil {
+			return err
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
@@ -264,9 +241,9 @@ func opsErrorResolve(s *core.Server, upstreamPath string) core.Task {
 			Resolved *bool `json:"resolved"`
 		}](r)
 		if err != nil || input.Resolved == nil {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		_, err = platform.Upstream[struct{}](r.Context(), s.Upstream, "PUT", fmt.Sprintf("%s/%d/resolve", upstreamPath, id), a.Tokens.Access, "", "", input)
-		return platform.Send(w, 200, struct{}{}, err)
+		_, err = siteMutateAs[sitecall.AckView](s, r.Context(), siteID, endpointID, map[string]string{"id": strconv.FormatInt(id, 10)}, nil, input, "")
+		return platform.Send(w, http.StatusOK, struct{}{}, err)
 	}
 }

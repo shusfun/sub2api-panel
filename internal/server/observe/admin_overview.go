@@ -3,76 +3,39 @@ package observe
 import (
 	"context"
 	"net/http"
-	"net/url"
-	"sync"
+	"sort"
+	"strings"
 	"time"
 
+	"sub2api-panel/ent/issue"
+	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/sitegroup"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-type countPage struct {
-	Total *int64 `json:"total"`
-}
-
-func upstreamCount(s *core.Server, r *http.Request, token, path string, filters url.Values) (int64, error) {
-	return upstreamCountCtx(r.Context(), s, token, path, filters)
-}
-
-func upstreamCountCtx(ctx context.Context, s *core.Server, token, path string, filters url.Values) (int64, error) {
-	query := make(url.Values, len(filters)+2)
-	for key, values := range filters {
-		query[key] = append([]string(nil), values...)
-	}
-	query.Set("page", "1")
-	query.Set("page_size", "1")
-	result, err := platform.Upstream[countPage](ctx, s.Upstream, "GET", path+"?"+query.Encode(), token, "", "", nil)
-	if err != nil {
-		return 0, err
-	}
-	if result.Total == nil || *result.Total < 0 {
-		return 0, platform.Fail(502, "invalid_upstream")
-	}
-	return *result.Total, nil
-}
-
-type adminDashboardStatsWire struct {
-	Users          int64   `json:"total_users"`
-	NewUsers       int64   `json:"today_new_users"`
-	ActiveUsers    int64   `json:"active_users"`
-	Accounts       int64   `json:"total_accounts"`
-	NormalAccounts int64   `json:"normal_accounts"`
-	ErrorAccounts  int64   `json:"error_accounts"`
-	RateLimited    int64   `json:"ratelimit_accounts"`
-	Overloaded     int64   `json:"overload_accounts"`
-	Keys           int64   `json:"total_api_keys"`
-	ActiveKeys     int64   `json:"active_api_keys"`
-	TodayRequests  int64   `json:"today_requests"`
-	TotalRequests  int64   `json:"total_requests"`
-	TodayTokens    int64   `json:"today_tokens"`
-	TotalTokens    int64   `json:"total_tokens"`
-	TodayCost      float64 `json:"today_actual_cost"`
-	TotalCost      float64 `json:"total_actual_cost"`
-	AvgDurationMs  float64 `json:"average_duration_ms"`
-	Uptime         int64   `json:"uptime"`
-	RPM            float64 `json:"rpm"`
-	TPM            float64 `json:"tpm"`
-}
-
 type overviewGroupStat struct {
-	GroupID  int64   `json:"group_id"`
-	Name     string  `json:"group_name"`
-	Requests int64   `json:"requests"`
-	Tokens   int64   `json:"total_tokens"`
-	Cost     float64 `json:"actual_cost"`
+	GroupID    int64   `json:"group_id"`
+	Name       string  `json:"group_name"`
+	Requests   int64   `json:"requests"`
+	Tokens     int64   `json:"total_tokens"`
+	Cost       float64 `json:"actual_cost"`
+	CostMicros int64   `json:"actual_cost_micros"`
 }
 
 type overviewUserRank struct {
-	UserID   int64   `json:"user_id"`
-	Email    string  `json:"email"`
-	Requests int64   `json:"requests"`
-	Tokens   int64   `json:"tokens"`
-	Cost     float64 `json:"actual_cost"`
+	UserID     int64   `json:"user_id"`
+	Email      string  `json:"email"`
+	Requests   int64   `json:"requests"`
+	Tokens     int64   `json:"tokens"`
+	Cost       float64 `json:"actual_cost"`
+	CostMicros int64   `json:"actual_cost_micros"`
 }
 
 type adminOverviewView struct {
@@ -109,16 +72,18 @@ type adminOverviewView struct {
 		Active int64 `json:"active"`
 	} `json:"proxies"`
 	Traffic struct {
-		TodayRequests int64   `json:"today_requests"`
-		TotalRequests int64   `json:"total_requests"`
-		TodayTokens   int64   `json:"today_tokens"`
-		TotalTokens   int64   `json:"total_tokens"`
-		TodayCost     float64 `json:"today_cost"`
-		TotalCost     float64 `json:"total_cost"`
-		AvgDurationMs float64 `json:"average_duration_ms"`
-		Uptime        int64   `json:"uptime"`
-		RPM           float64 `json:"rpm"`
-		TPM           float64 `json:"tpm"`
+		TodayRequests   int64   `json:"today_requests"`
+		TotalRequests   int64   `json:"total_requests"`
+		TodayTokens     int64   `json:"today_tokens"`
+		TotalTokens     int64   `json:"total_tokens"`
+		TodayCost       float64 `json:"today_cost"`
+		TotalCost       float64 `json:"total_cost"`
+		TodayCostMicros int64   `json:"today_cost_micros"`
+		TotalCostMicros int64   `json:"total_cost_micros"`
+		AvgDurationMs   float64 `json:"average_duration_ms"`
+		Uptime          int64   `json:"uptime"`
+		RPM             float64 `json:"rpm"`
+		TPM             float64 `json:"tpm"`
 	} `json:"traffic"`
 	Trend     []UsageDay          `json:"trend"`
 	TopGroups []overviewGroupStat `json:"top_groups"`
@@ -128,159 +93,351 @@ type adminOverviewView struct {
 
 func adminOverview(s *core.Server) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		stats, err := platform.Upstream[adminDashboardStatsWire](r.Context(), s.Upstream, "GET", "/admin/dashboard/stats", a.Tokens.Access, "", "", nil)
+		allSites, siteIDs, err := resolveObserveSiteScope(r.Context(), s, a.Operator, r.URL.Query())
 		if err != nil {
 			return err
 		}
-		if stats.Users < 0 || stats.NewUsers < 0 || stats.ActiveUsers < 0 || stats.Accounts < 0 || stats.NormalAccounts < 0 ||
-			stats.ErrorAccounts < 0 || stats.RateLimited < 0 || stats.Overloaded < 0 || stats.Keys < 0 || stats.ActiveKeys < 0 ||
-			stats.TodayRequests < 0 || stats.TotalRequests < 0 || stats.TodayTokens < 0 || stats.TotalTokens < 0 ||
-			stats.TodayCost < 0 || stats.TotalCost < 0 || stats.AvgDurationMs < 0 || stats.Uptime < 0 || stats.RPM < 0 || stats.TPM < 0 {
-			return platform.Fail(502, "invalid_upstream")
-		}
-		result := adminOverviewView{
-			Trend:     []UsageDay{},
-			TopGroups: []overviewGroupStat{},
-			TopModels: []UsageModel{},
-			TopUsers:  []overviewUserRank{},
-		}
-		result.Users.Total, result.Users.NewToday, result.Users.Active = stats.Users, stats.NewUsers, stats.ActiveUsers
-		result.Accounts.Total, result.Accounts.Normal, result.Accounts.Error = stats.Accounts, stats.NormalAccounts, stats.ErrorAccounts
-		result.Accounts.RateLimited, result.Accounts.Overloaded = stats.RateLimited, stats.Overloaded
-		result.Keys.Total, result.Keys.Active = stats.Keys, stats.ActiveKeys
-		result.Traffic.TodayRequests, result.Traffic.TotalRequests = stats.TodayRequests, stats.TotalRequests
-		result.Traffic.TodayTokens, result.Traffic.TotalTokens = stats.TodayTokens, stats.TotalTokens
-		result.Traffic.TodayCost, result.Traffic.TotalCost = stats.TodayCost, stats.TotalCost
-		result.Traffic.AvgDurationMs, result.Traffic.Uptime = stats.AvgDurationMs, stats.Uptime
-		result.Traffic.RPM, result.Traffic.TPM = stats.RPM, stats.TPM
-
-		// 官方 /admin/redeem-codes/stats 为恒零模拟接口，改为 /admin/redeem-codes 分页计数汇总。
-		codeCtx, cancelCodes := context.WithCancel(r.Context())
-		defer cancelCodes()
-		codeTargets := []struct {
-			status string
-			dest   *int64
-		}{
-			{"", &result.Codes.Total},
-			{"unused", &result.Codes.Active},
-			{"used", &result.Codes.Used},
-			{"expired", &result.Codes.Expired},
-		}
-		var (
-			codeWG  sync.WaitGroup
-			codeMu  sync.Mutex
-			codeErr error
-		)
-		for _, target := range codeTargets {
-			codeWG.Add(1)
-			go func(status string, dest *int64) {
-				defer codeWG.Done()
-				var filters url.Values
-				if status != "" {
-					filters = url.Values{"status": {status}}
-				}
-				count, countErr := upstreamCountCtx(codeCtx, s, a.Tokens.Access, "/admin/redeem-codes", filters)
-				if countErr != nil {
-					codeMu.Lock()
-					if codeErr == nil {
-						codeErr = countErr
-						cancelCodes()
-					}
-					codeMu.Unlock()
-					return
-				}
-				*dest = count
-			}(target.status, target.dest)
-		}
-		codeWG.Wait()
-		if codeErr != nil {
-			return codeErr
-		}
-
-		if result.Subscriptions.Total, err = upstreamCount(s, r, a.Tokens.Access, "/admin/subscriptions", nil); err != nil {
-			return err
-		}
-		if result.Subscriptions.Active, err = upstreamCount(s, r, a.Tokens.Access, "/admin/subscriptions", url.Values{"status": {"active"}}); err != nil {
-			return err
-		}
-		if result.Announcements, err = upstreamCount(s, r, a.Tokens.Access, "/admin/announcements", nil); err != nil {
-			return err
-		}
-		if result.Groups, err = upstreamCount(s, r, a.Tokens.Access, "/admin/groups", nil); err != nil {
-			return err
-		}
-		if result.Proxies.Total, err = upstreamCount(s, r, a.Tokens.Access, "/admin/proxies", nil); err != nil {
-			return err
-		}
-		if result.Proxies.Active, err = upstreamCount(s, r, a.Tokens.Access, "/admin/proxies", url.Values{"status": {"active"}}); err != nil {
-			return err
-		}
-
-		now := time.Now().In(s.UsageZone())
-		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
-		start := today.AddDate(0, 0, -6).Format(UsageDateLayout)
-		end := today.Format(UsageDateLayout)
-		snapQuery := url.Values{
-			"start_date":          {start},
-			"end_date":            {end},
-			"timezone":            {now.Location().String()},
-			"granularity":         {"day"},
-			"include_stats":       {"false"},
-			"include_trend":       {"true"},
-			"include_model_stats": {"true"},
-			"include_group_stats": {"true"},
-		}
-		if snap, snapErr := platform.Upstream[struct {
-			Trend []struct {
-				Date       string  `json:"date"`
-				Requests   int64   `json:"requests"`
-				Input      int64   `json:"input_tokens"`
-				Output     int64   `json:"output_tokens"`
-				CacheRead  int64   `json:"cache_read_tokens"`
-				CacheWrite int64   `json:"cache_creation_tokens"`
-				ActualCost float64 `json:"actual_cost"`
-			} `json:"trend"`
-			Models []struct {
-				Model      string  `json:"model"`
-				Requests   int64   `json:"requests"`
-				Tokens     int64   `json:"total_tokens"`
-				ActualCost float64 `json:"actual_cost"`
-			} `json:"models"`
-			Groups []overviewGroupStat `json:"groups"`
-		}](r.Context(), s.Upstream, "GET", "/admin/dashboard/snapshot-v2?"+snapQuery.Encode(), a.Tokens.Access, "", "", nil); snapErr == nil {
-			for _, item := range snap.Trend {
-				if item.Date != "" && item.Requests >= 0 && item.ActualCost >= 0 {
-					result.Trend = append(result.Trend, UsageDay{
-						Date:        item.Date,
-						UsageTokens: UsageTokens{item.Input, item.Output, item.CacheRead, item.CacheWrite},
-						Requests:    item.Requests,
-						Cost:        item.ActualCost,
-					})
-				}
-			}
-			for _, item := range snap.Models {
-				if item.Model != "" && item.Requests >= 0 && item.ActualCost >= 0 {
-					result.TopModels = append(result.TopModels, UsageModel{item.Model, item.Requests, item.Tokens, item.ActualCost})
-				}
-			}
-			for _, item := range snap.Groups {
-				if item.GroupID > 0 && item.Requests >= 0 && item.Cost >= 0 {
-					result.TopGroups = append(result.TopGroups, item)
-				}
-			}
-		}
-		rankQuery := url.Values{"start_date": {start}, "end_date": {end}, "limit": {"8"}}
-		if ranking, rankErr := platform.Upstream[struct {
-			Ranking []overviewUserRank `json:"ranking"`
-		}](r.Context(), s.Upstream, "GET", "/admin/dashboard/users-ranking?"+rankQuery.Encode(), a.Tokens.Access, "", "", nil); rankErr == nil {
-			for _, item := range ranking.Ranking {
-				if item.UserID > 0 && item.Email != "" && item.Requests >= 0 && item.Cost >= 0 {
-					result.TopUsers = append(result.TopUsers, item)
-				}
-			}
-		}
-
-		platform.WriteJSON(w, 200, result)
-		return nil
+		result, err := buildAdminOverview(r.Context(), s, allSites, siteIDs)
+		return platform.Send(w, http.StatusOK, result, err)
 	}
+}
+
+func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64) (adminOverviewView, error) {
+	result := adminOverviewView{
+		Trend:     []UsageDay{},
+		TopGroups: []overviewGroupStat{},
+		TopModels: []UsageModel{},
+		TopUsers:  []overviewUserRank{},
+	}
+	if s == nil || s.Database == nil {
+		return result, nil
+	}
+	if !allSites && len(siteIDs) == 0 {
+		return result, nil
+	}
+
+	// Users snapshot counts.
+	uq := s.Database.SiteUser.Query().Where(siteuser.DeletedEQ(false))
+	if !allSites {
+		uq = uq.Where(siteuser.SiteIDIn(siteIDs...))
+	}
+	if total, err := uq.Clone().Count(ctx); err == nil {
+		result.Users.Total = int64(total)
+	}
+	if active, err := uq.Clone().Where(siteuser.StatusEQ("active")).Count(ctx); err == nil {
+		result.Users.Active = int64(active)
+	}
+
+	// Accounts snapshot breakdown.
+	aq := s.Database.SiteAccount.Query()
+	if !allSites {
+		aq = aq.Where(siteaccount.SiteIDIn(siteIDs...))
+	}
+	if accs, err := aq.Select(siteaccount.FieldStatus).Limit(10000).All(ctx); err == nil {
+		result.Accounts.Total = int64(len(accs))
+		for _, acc := range accs {
+			switch strings.ToLower(strings.TrimSpace(acc.Status)) {
+			case "active", "normal":
+				result.Accounts.Normal++
+			case "error", "disabled":
+				result.Accounts.Error++
+			case "rate_limit", "rate_limited", "ratelimit":
+				result.Accounts.RateLimited++
+			case "overload", "overloaded":
+				result.Accounts.Overloaded++
+			}
+		}
+	}
+
+	// API Keys snapshot counts.
+	kq := s.Database.SiteAPIKey.Query()
+	if !allSites {
+		kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
+	}
+	if total, err := kq.Clone().Count(ctx); err == nil {
+		result.Keys.Total = int64(total)
+	}
+	if active, err := kq.Clone().Where(siteapikey.StatusEQ("active")).Count(ctx); err == nil {
+		result.Keys.Active = int64(active)
+	}
+
+	// Groups snapshot counts & names.
+	gq := s.Database.SiteGroup.Query()
+	if !allSites {
+		gq = gq.Where(sitegroup.SiteIDIn(siteIDs...))
+	}
+	groupNames := make(map[fleetstore.KeyRef]string)
+	if grps, err := gq.Select(sitegroup.FieldSiteID, sitegroup.FieldGroupID, sitegroup.FieldName).Limit(5000).All(ctx); err == nil {
+		result.Groups = int64(len(grps))
+		for _, g := range grps {
+			groupNames[fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}] = g.Name
+		}
+	}
+
+	// Issue ledger stats (replaces forbidden mock /admin/redeem-codes/stats).
+	if issues, err := s.Database.Issue.Query().Select(issue.FieldState, issue.FieldRefunded).Limit(20000).All(ctx); err == nil {
+		result.Codes.Total = int64(len(issues))
+		for _, it := range issues {
+			switch strings.ToLower(strings.TrimSpace(it.State)) {
+			case "issued", "succeeded", "ok":
+				result.Codes.Used++
+			case "pending", "reserved":
+				result.Codes.Active++
+			case "expired", "failed", "rejected":
+				result.Codes.Expired++
+			}
+		}
+	}
+
+	// Site gateway latency average from center health snapshots.
+	sq := s.Database.Site.Query().Where(site.LastHealthAtGT(0))
+	if !allSites {
+		intIDs := make([]int, 0, len(siteIDs))
+		for _, id := range siteIDs {
+			intIDs = append(intIDs, int(id))
+		}
+		sq = sq.Where(site.IDIn(intIDs...))
+	}
+	if sites, err := sq.Select(site.FieldGatewayLatencyMs).Limit(1000).All(ctx); err == nil && len(sites) > 0 {
+		var sum int64
+		for _, st := range sites {
+			sum += st.GatewayLatencyMs
+		}
+		result.Traffic.AvgDurationMs = float64(sum) / float64(len(sites))
+	}
+
+	// 7-day trend & totals from UsageDay (account dimension avoids double counting with key dimension).
+	now := time.Now().In(s.UsageZone())
+	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	startDay := today.AddDate(0, 0, -6).Format(UsageDateLayout)
+	endDay := today.Format(UsageDateLayout)
+
+	dq := s.Database.UsageDay.Query().Where(
+		usageday.DimensionEQ(usageday.DimensionAccount),
+		usageday.DayGTE(startDay),
+		usageday.DayLTE(endDay),
+	)
+	if !allSites {
+		dq = dq.Where(usageday.SiteIDIn(siteIDs...))
+	}
+	dayRows, err := dq.Limit(50000).All(ctx)
+	if err != nil {
+		return result, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+
+	type dayAgg struct {
+		in, out, cacheRead, cacheWrite, reqs, actualMicros int64
+	}
+	byDay := make(map[string]*dayAgg, 7)
+	type modelAgg struct {
+		reqs, tokens, actualMicros int64
+	}
+	byModel := make(map[string]*modelAgg)
+
+	var totalReqs, totalTok, totalMicros int64
+	var todayReqs, todayTok, todayMicros int64
+	for _, row := range dayRows {
+		da := byDay[row.Day]
+		if da == nil {
+			da = &dayAgg{}
+			byDay[row.Day] = da
+		}
+		tok := row.InputTokens + row.OutputTokens + row.CacheReadTokens + row.CacheWriteTokens
+		da.in += row.InputTokens
+		da.out += row.OutputTokens
+		da.cacheRead += row.CacheReadTokens
+		da.cacheWrite += row.CacheWriteTokens
+		da.reqs += row.Requests
+		da.actualMicros += row.ActualMicros
+
+		totalReqs += row.Requests
+		totalTok += tok
+		totalMicros += row.ActualMicros
+		if row.Day == endDay {
+			todayReqs += row.Requests
+			todayTok += tok
+			todayMicros += row.ActualMicros
+		}
+
+		if row.Model != "" {
+			ma := byModel[row.Model]
+			if ma == nil {
+				ma = &modelAgg{}
+				byModel[row.Model] = ma
+			}
+			ma.reqs += row.Requests
+			ma.tokens += tok
+			ma.actualMicros += row.ActualMicros
+		}
+	}
+
+	for d := today.AddDate(0, 0, -6); !d.After(today); d = d.AddDate(0, 0, 1) {
+		label := d.Format(UsageDateLayout)
+		da := byDay[label]
+		if da == nil {
+			result.Trend = append(result.Trend, UsageDay{Date: label})
+			continue
+		}
+		result.Trend = append(result.Trend, UsageDay{
+			Date:        label,
+			UsageTokens: UsageTokens{Input: da.in, Output: da.out, CacheRead: da.cacheRead, CacheWrite: da.cacheWrite},
+			Requests:    da.reqs,
+			Cost:        microsToUSD(da.actualMicros),
+		})
+	}
+	result.Traffic.TodayRequests = todayReqs
+	result.Traffic.TotalRequests = totalReqs
+	result.Traffic.TodayTokens = todayTok
+	result.Traffic.TotalTokens = totalTok
+	result.Traffic.TodayCostMicros = todayMicros
+	result.Traffic.TotalCostMicros = totalMicros
+	result.Traffic.TodayCost = microsToUSD(todayMicros)
+	result.Traffic.TotalCost = microsToUSD(totalMicros)
+
+	minutesToday := max(1.0, time.Since(today).Minutes())
+	result.Traffic.RPM = float64(todayReqs) / minutesToday
+	result.Traffic.TPM = float64(todayTok) / minutesToday
+
+	for model, ma := range byModel {
+		result.TopModels = append(result.TopModels, UsageModel{
+			Model:    model,
+			Requests: ma.reqs,
+			Tokens:   ma.tokens,
+			Cost:     microsToUSD(ma.actualMicros),
+		})
+	}
+	sort.Slice(result.TopModels, func(i, j int) bool {
+		if result.TopModels[i].Tokens != result.TopModels[j].Tokens {
+			return result.TopModels[i].Tokens > result.TopModels[j].Tokens
+		}
+		return result.TopModels[i].Model < result.TopModels[j].Model
+	})
+	if len(result.TopModels) > 10 {
+		result.TopModels = result.TopModels[:10]
+	}
+
+	// Top groups from UsageHour (last 7 days).
+	startHour := today.AddDate(0, 0, -6).UTC().Truncate(time.Hour).Unix()
+	hq := s.Database.UsageHour.Query().Where(usagehour.HourGTE(startHour))
+	if !allSites {
+		hq = hq.Where(usagehour.SiteIDIn(siteIDs...))
+	}
+	if hourRows, hErr := hq.Limit(50000).All(ctx); hErr == nil {
+		byGrp := make(map[fleetstore.KeyRef]*overviewGroupStat)
+		for _, hr := range hourRows {
+			if hr.GroupID < 1 {
+				continue
+			}
+			ref := fleetstore.KeyRef{SiteID: hr.SiteID, KeyID: hr.GroupID}
+			gs := byGrp[ref]
+			if gs == nil {
+				gs = &overviewGroupStat{
+					GroupID: hr.GroupID,
+					Name:    groupNames[ref],
+				}
+				byGrp[ref] = gs
+			}
+			gs.Requests += hr.Requests
+			gs.Tokens += hr.InputTokens + hr.OutputTokens + hr.CacheReadTokens + hr.CacheWriteTokens
+			gs.CostMicros += hr.ActualMicros
+		}
+		for _, gs := range byGrp {
+			gs.Cost = microsToUSD(gs.CostMicros)
+			result.TopGroups = append(result.TopGroups, *gs)
+		}
+		sort.Slice(result.TopGroups, func(i, j int) bool {
+			if result.TopGroups[i].CostMicros != result.TopGroups[j].CostMicros {
+				return result.TopGroups[i].CostMicros > result.TopGroups[j].CostMicros
+			}
+			return result.TopGroups[i].GroupID < result.TopGroups[j].GroupID
+		})
+		if len(result.TopGroups) > 8 {
+			result.TopGroups = result.TopGroups[:8]
+		}
+	}
+
+	// Top users from UsageDay (key dimension) mapped via SiteAPIKey -> SiteUser.
+	if users, uErr := computeTopUsers(ctx, s, allSites, siteIDs, startDay, endDay, 8); uErr == nil {
+		result.TopUsers = users
+	}
+
+	return result, nil
+}
+
+func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, startDay, endDay string, limit int) ([]overviewUserRank, error) {
+	dq := s.Database.UsageDay.Query().Where(
+		usageday.DimensionEQ(usageday.DimensionKey),
+		usageday.DayGTE(startDay),
+		usageday.DayLTE(endDay),
+	)
+	if !allSites {
+		dq = dq.Where(usageday.SiteIDIn(siteIDs...))
+	}
+	keyDays, err := dq.Limit(50000).All(ctx)
+	if err != nil || len(keyDays) == 0 {
+		return []overviewUserRank{}, err
+	}
+	kq := s.Database.SiteAPIKey.Query()
+	if !allSites {
+		kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
+	}
+	keys, err := kq.Select(siteapikey.FieldSiteID, siteapikey.FieldKeyID, siteapikey.FieldUserID).Limit(20000).All(ctx)
+	if err != nil {
+		return []overviewUserRank{}, err
+	}
+	keyOwner := make(map[fleetstore.KeyRef]int64, len(keys))
+	for _, k := range keys {
+		keyOwner[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}] = k.UserID
+	}
+	uq := s.Database.SiteUser.Query()
+	if !allSites {
+		uq = uq.Where(siteuser.SiteIDIn(siteIDs...))
+	}
+	users, err := uq.Select(siteuser.FieldSiteID, siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).Limit(20000).All(ctx)
+	if err != nil {
+		return []overviewUserRank{}, err
+	}
+	userLabels := make(map[fleetstore.KeyRef]string, len(users))
+	for _, u := range users {
+		label := strings.TrimSpace(u.Email)
+		if label == "" {
+			label = strings.TrimSpace(u.Username)
+		}
+		userLabels[fleetstore.KeyRef{SiteID: u.SiteID, KeyID: u.UserID}] = label
+	}
+
+	byUser := make(map[fleetstore.KeyRef]*overviewUserRank)
+	for _, d := range keyDays {
+		uid := keyOwner[fleetstore.KeyRef{SiteID: d.SiteID, KeyID: d.RefID}]
+		if uid < 1 {
+			continue
+		}
+		uref := fleetstore.KeyRef{SiteID: d.SiteID, KeyID: uid}
+		item := byUser[uref]
+		if item == nil {
+			item = &overviewUserRank{
+				UserID: uid,
+				Email:  userLabels[uref],
+			}
+			byUser[uref] = item
+		}
+		item.Requests += d.Requests
+		item.Tokens += d.InputTokens + d.OutputTokens + d.CacheReadTokens + d.CacheWriteTokens
+		item.CostMicros += d.ActualMicros
+	}
+	out := make([]overviewUserRank, 0, len(byUser))
+	for _, item := range byUser {
+		item.Cost = microsToUSD(item.CostMicros)
+		out = append(out, *item)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CostMicros != out[j].CostMicros {
+			return out[i].CostMicros > out[j].CostMicros
+		}
+		return out[i].UserID < out[j].UserID
+	})
+	if limit > 0 && len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }

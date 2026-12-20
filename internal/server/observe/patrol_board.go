@@ -246,7 +246,6 @@ func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView 
 
 func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (patrolBoardOverview, error) {
 	enabled, _, _, _, _ := s.PatrolVisibility()
-
 	now := time.Now().UTC()
 	board := patrolBoardOverview{
 		Enabled:  enabled,
@@ -441,16 +440,22 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 }
 
 func adminPatrolBoard(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		board, err := buildPatrolBoard(s, r.Context(), false)
-		return platform.Send(w, 200, board, err)
+		return platform.Send(w, http.StatusOK, board, err)
 	}
 }
 
 func adminPatrolRunDetail(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+			return platform.Fail(http.StatusForbidden, "not_allowed")
+		}
 		if s.Database == nil {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
@@ -458,9 +463,9 @@ func adminPatrolRunDetail(s *core.Server) core.Task {
 		}
 		run, err := s.Database.PatrolRun.Get(r.Context(), int(id))
 		if err != nil {
-			return platform.Fail(404, "not_found")
+			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, true))
+		platform.WriteJSON(w, http.StatusOK, projectPatrolRunDetail(run, true))
 		return nil
 	}
 }

@@ -6,28 +6,15 @@ import (
 	"regexp"
 	"time"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-const scopedAdminKeysPath = "/admin/settings/admin-api-keys"
+var scopedAdminKeyID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-var scopedAdminKeyID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,100}$`)
-
-type adminAccessRule struct {
-	Permissions      []string `json:"permissions"`
-	GroupIDs         []int64  `json:"group_ids"`
-	AllGroups        bool     `json:"all_groups"`
-	IncludeUngrouped bool     `json:"include_ungrouped"`
-	AccountTypes     []string `json:"account_types"`
-	Platforms        []string `json:"platforms"`
-}
-
-type adminAccessPolicy struct {
-	FullAccess        bool              `json:"full_access,omitempty"`
-	Rules             []adminAccessRule `json:"rules"`
-	GlobalPermissions []string          `json:"global_permissions"`
-}
+type adminAccessRule = sitecall.ScopedAccessRuleView
+type adminAccessPolicy = sitecall.ScopedAccessPolicyView
 
 type adminAccessKeyInput struct {
 	Name              string            `json:"name"`
@@ -39,12 +26,7 @@ type adminAccessKeyInput struct {
 	ConfirmFullAccess bool              `json:"confirm_full_access,omitempty"`
 }
 
-type scopedAdminKeyView struct {
-	ID        string     `json:"id"`
-	Prefix    string     `json:"key_prefix"`
-	RevokedAt *time.Time `json:"revoked_at"`
-	adminAccessKeyInput
-}
+type scopedAdminKeyView = sitecall.ScopedAdminKeyView
 
 func validKeyIPRules(rules *[]string) bool {
 	if rules == nil {
@@ -67,86 +49,92 @@ func validKeyIPRules(rules *[]string) bool {
 }
 
 func (h *handler) scopedAdminKeys(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	switch r.Method {
-	case "GET":
-		result, err := platform.Upstream[struct {
-			Items       []scopedAdminKeyView `json:"items"`
-			Permissions []struct {
-				ID       string `json:"id"`
-				Label    string `json:"label"`
-				Category string `json:"category"`
-				Scope    string `json:"scope"`
-			} `json:"permissions"`
-		}](r.Context(), h.s.Upstream, "GET", scopedAdminKeysPath, a.Tokens.Access, "", "", nil)
-		if result.Items == nil {
-			result.Items = []scopedAdminKeyView{}
-		}
-		return platform.Send(w, 200, result, err)
-	default:
-		input, err := platform.DecodeBody[struct {
-			TOTP   string               `json:"totp"`
-			Config *adminAccessKeyInput `json:"config,omitempty"`
-		}](r)
+	if r.Method == http.MethodGet {
+		siteID, err := h.resolveSiteRead(r, a)
 		if err != nil {
 			return err
 		}
-		id := r.PathValue("id")
-		if id != "" && !scopedAdminKeyID.MatchString(id) {
-			return platform.Fail(400, "invalid_input")
+		result, err := siteQueryAs[sitecall.ScopedAdminKeysListView](h.s, r.Context(), siteID, "system.access_keys.list", nil, nil)
+		if err == nil && result.Items == nil {
+			result.Items = []scopedAdminKeyView{}
 		}
-		path := scopedAdminKeysPath
-		if id != "" {
-			path += "/" + id
+		return platform.Send(w, http.StatusOK, result, err)
+	}
+
+	siteID, err := h.resolveSiteWrite(r, a)
+	if err != nil {
+		return err
+	}
+	input, err := platform.DecodeBody[struct {
+		TOTP   string               `json:"totp"`
+		Config *adminAccessKeyInput `json:"config,omitempty"`
+	}](r)
+	if err != nil {
+		return err
+	}
+	id := r.PathValue("id")
+	if id != "" && !scopedAdminKeyID.MatchString(id) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	action := r.PathValue("action")
+	if action != "" && !(r.Method == http.MethodPost && action == "rotate" || r.Method == http.MethodDelete && action == "record") {
+		return platform.Fail(http.StatusNotFound, "not_found")
+	}
+	hasConfig := action == "" && r.Method != http.MethodDelete
+	if hasConfig {
+		if input.Config == nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		action := r.PathValue("action")
-		if action != "" {
-			if !(r.Method == "POST" && action == "rotate" || r.Method == "DELETE" && action == "record") {
-				return platform.Fail(404, "not_found")
-			}
-			path += "/" + action
+		fields := map[string]string{}
+		if len(input.Config.Name) < 1 || len(input.Config.Name) > 100 {
+			fields["name"] = "名称需在 1 到 100 个字符之间"
 		}
-		hasConfig := action == "" && r.Method != "DELETE"
-		if hasConfig {
-			if input.Config == nil {
-				return platform.Fail(400, "invalid_input")
-			}
-			fields := map[string]string{}
-			if len(input.Config.Name) < 1 || len(input.Config.Name) > 100 {
-				fields["name"] = "名称需在 1 到 100 个字符之间"
-			}
-			if !validKeyIPRules(&input.Config.AllowedIPs) {
-				fields["allowed_ips"] = "请填写合法的 IPv4 / IPv6 地址或 CIDR 网段"
-			}
-			if input.Config.Policy.FullAccess && !input.Config.ConfirmFullAccess {
-				fields["full_access"] = "授予全部管理权限前需明确确认"
-			}
-			if len(fields) > 0 {
-				return platform.FailFields(fields)
-			}
-		} else if input.Config != nil {
-			return platform.Fail(400, "invalid_input")
+		if !validKeyIPRules(&input.Config.AllowedIPs) {
+			fields["allowed_ips"] = "请填写合法的 IPv4 / IPv6 地址或 CIDR 网段"
 		}
-		if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
-			return err
+		if input.Config.Policy.FullAccess && !input.Config.ConfirmFullAccess {
+			fields["full_access"] = "授予全部管理权限前需明确确认"
 		}
-		if r.Method == "POST" {
-			result, err := platform.Upstream[struct {
-				Key  string             `json:"key"`
-				Item scopedAdminKeyView `json:"item"`
-			}](r.Context(), h.s.Upstream, "POST", path, a.Tokens.Access, "", "", input.Config)
-			if err == nil && (result.Key == "" || !scopedAdminKeyID.MatchString(result.Item.ID)) {
-				return platform.Fail(502, "invalid_upstream")
-			}
-			return platform.Send(w, 200, result, err)
+		if len(fields) > 0 {
+			return platform.FailFields(fields)
 		}
-		if r.Method == "PUT" {
-			result, err := platform.Upstream[scopedAdminKeyView](r.Context(), h.s.Upstream, "PUT", path, a.Tokens.Access, "", "", input.Config)
-			if err == nil && result.ID != id {
-				return platform.Fail(502, "invalid_upstream")
-			}
-			return platform.Send(w, 200, result, err)
+	} else if input.Config != nil {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
+		return err
+	}
+
+	var pathParams map[string]string
+	if id != "" {
+		pathParams = map[string]string{"id": id}
+	}
+	switch {
+	case r.Method == http.MethodPost && action == "rotate":
+		result, mErr := siteMutateAs[sitecall.ScopedAdminKeyCreatedView](h.s, r.Context(), siteID, "system.access_keys.rotate", pathParams, nil, nil, "")
+		if mErr == nil && (result.Key == "" || !scopedAdminKeyID.MatchString(result.Item.ID)) {
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
-		_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, "DELETE", path, a.Tokens.Access, "", "", nil)
-		return platform.Send(w, 200, struct{}{}, err)
+		w.Header().Set("Cache-Control", "no-store")
+		return platform.Send(w, http.StatusOK, result, mErr)
+	case r.Method == http.MethodPost:
+		result, mErr := siteMutateAs[sitecall.ScopedAdminKeyCreatedView](h.s, r.Context(), siteID, "system.access_keys.create", nil, nil, input.Config, "")
+		if mErr == nil && (result.Key == "" || !scopedAdminKeyID.MatchString(result.Item.ID)) {
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+		}
+		w.Header().Set("Cache-Control", "no-store")
+		return platform.Send(w, http.StatusOK, result, mErr)
+	case r.Method == http.MethodPut:
+		result, mErr := siteMutateAs[scopedAdminKeyView](h.s, r.Context(), siteID, "system.access_keys.update", pathParams, nil, input.Config, "")
+		if mErr == nil && result.ID != id {
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+		}
+		return platform.Send(w, http.StatusOK, result, mErr)
+	case r.Method == http.MethodDelete && action == "record":
+		_, mErr := siteMutateAs[sitecall.AckView](h.s, r.Context(), siteID, "system.access_keys.delete_record", pathParams, nil, nil, "")
+		return platform.Send(w, http.StatusOK, struct{}{}, mErr)
+	default:
+		_, mErr := siteMutateAs[sitecall.AckView](h.s, r.Context(), siteID, "system.access_keys.delete", pathParams, nil, nil, "")
+		return platform.Send(w, http.StatusOK, struct{}{}, mErr)
 	}
 }

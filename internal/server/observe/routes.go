@@ -1,25 +1,33 @@
 package observe
 
 import (
+	"context"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
+	"sub2api-panel/ent/site"
+	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
+const siteCallTimeout = 15 * time.Second
+
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	// Admin Usage
-	s.Route(mux, "GET /api/admin/usage/users", true, adminUsageUsers(s))
-	s.Route(mux, "GET /api/admin/usage", true, adminDashboardUsage(s))
-	s.Route(mux, "GET /api/admin/usage/keys", true, adminDashboardKeys(s))
-	s.Route(mux, "GET /api/admin/usage/summary", true, adminUsageSummaryHandler(s))
-	s.Route(mux, "GET /api/admin/usage/stream", true, adminUsageStream(s))
-	s.Route(mux, "GET /api/admin/usage/cleanup-tasks", true, listUsageCleanupTasks(s))
-	s.Route(mux, "POST /api/admin/usage/cleanup-tasks", true, createUsageCleanupTask(s))
-	s.Route(mux, "POST /api/admin/usage/cleanup-tasks/{id}/cancel", true, cancelUsageCleanupTask(s))
-	s.Route(mux, "GET /api/admin/users/{user}/usage", true, adminUsage(s))
+	s.Route(mux, "GET /api/admin/usage/users", false, adminUsageUsers(s))
+	s.Route(mux, "GET /api/admin/usage", false, adminDashboardUsage(s))
+	s.Route(mux, "GET /api/admin/usage/keys", false, adminDashboardKeys(s))
+	s.Route(mux, "GET /api/admin/usage/summary", false, adminUsageSummaryHandler(s))
+	s.Route(mux, "GET /api/admin/usage/stream", false, adminUsageStream(s))
+	s.Route(mux, "GET /api/admin/usage/cleanup-tasks", false, listUsageCleanupTasks(s))
+	s.Route(mux, "POST /api/admin/usage/cleanup-tasks", false, createUsageCleanupTask(s))
+	s.Route(mux, "POST /api/admin/usage/cleanup-tasks/{id}/cancel", false, cancelUsageCleanupTask(s))
+	s.Route(mux, "GET /api/admin/users/{user}/usage", false, adminUsage(s))
 
 	// Admin Overview
-	s.Route(mux, "GET /api/admin/overview", true, adminOverview(s))
+	s.Route(mux, "GET /api/admin/overview", false, adminOverview(s))
 
 	// Ops
 	registerOpsRoutes(mux, s)
@@ -32,49 +40,146 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 func registerOpsRoutes(mux *http.ServeMux, s *core.Server) {
-	s.Route(mux, "GET /api/admin/ops/overview", true, opsOverview(s))
-	s.Route(mux, "GET /api/admin/ops/concurrency", true, opsConcurrency(s))
-	s.Route(mux, "GET /api/admin/ops/stream", true, opsStream(s))
-	s.Route(mux, "GET /api/admin/ops/requests", true, opsRequests(s))
-	s.Route(mux, "GET /api/admin/ops/request-errors", true, opsErrorList(s, "/admin/ops/request-errors"))
-	s.Route(mux, "GET /api/admin/ops/request-errors/{id}", true, opsErrorDetail(s, "/admin/ops/request-errors"))
-	s.Route(mux, "GET /api/admin/ops/request-errors/{id}/upstream-errors", true, opsRequestUpstreamErrors(s))
-	s.Route(mux, "PUT /api/admin/ops/request-errors/{id}/resolve", true, opsErrorResolve(s, "/admin/ops/request-errors"))
-	s.Route(mux, "GET /api/admin/ops/upstream-errors", true, opsErrorList(s, "/admin/ops/upstream-errors"))
-	s.Route(mux, "GET /api/admin/ops/upstream-errors/{id}", true, opsErrorDetail(s, "/admin/ops/upstream-errors"))
-	s.Route(mux, "PUT /api/admin/ops/upstream-errors/{id}/resolve", true, opsErrorResolve(s, "/admin/ops/upstream-errors"))
-	s.Route(mux, "GET /api/admin/ops/alert-rules", true, listOpsAlertRules(s))
-	s.Route(mux, "POST /api/admin/ops/alert-rules", true, createOpsAlertRule(s))
-	s.Route(mux, "PUT /api/admin/ops/alert-rules/{id}", true, updateOpsAlertRule(s))
-	s.Route(mux, "DELETE /api/admin/ops/alert-rules/{id}", true, deleteOpsAlertRule(s))
-	s.Route(mux, "GET /api/admin/ops/alert-events", true, listOpsAlertEvents(s))
-	s.Route(mux, "PUT /api/admin/ops/alert-events/{id}/status", true, updateOpsAlertEventStatus(s))
-	s.Route(mux, "POST /api/admin/ops/alert-silences", true, createOpsAlertSilence(s))
-	s.Route(mux, "GET /api/admin/ops/settings", true, getOpsSettings(s))
-	s.Route(mux, "PUT /api/admin/ops/settings", true, updateOpsSettings(s))
-	s.Route(mux, "POST /api/admin/ops/runtime/logging/reset", true, resetOpsLogging(s))
+	s.Route(mux, "GET /api/admin/ops/overview", false, opsOverview(s))
+	s.Route(mux, "GET /api/admin/ops/concurrency", false, opsConcurrency(s))
+	s.Route(mux, "GET /api/admin/ops/stream", false, opsStream(s))
+	s.Route(mux, "GET /api/admin/ops/requests", false, opsRequests(s))
+	s.Route(mux, "GET /api/admin/ops/request-errors", false, opsErrorList(s, "observe.ops.request_errors.list"))
+	s.Route(mux, "GET /api/admin/ops/request-errors/{id}", false, opsErrorDetail(s, "observe.ops.request_errors.get"))
+	s.Route(mux, "GET /api/admin/ops/request-errors/{id}/upstream-errors", false, opsRequestUpstreamErrors(s))
+	s.Route(mux, "PUT /api/admin/ops/request-errors/{id}/resolve", false, opsErrorResolve(s, "observe.ops.request_errors.resolve"))
+	s.Route(mux, "GET /api/admin/ops/upstream-errors", false, opsErrorList(s, "observe.ops.upstream_errors.list"))
+	s.Route(mux, "GET /api/admin/ops/upstream-errors/{id}", false, opsErrorDetail(s, "observe.ops.upstream_errors.get"))
+	s.Route(mux, "PUT /api/admin/ops/upstream-errors/{id}/resolve", false, opsErrorResolve(s, "observe.ops.upstream_errors.resolve"))
+	s.Route(mux, "GET /api/admin/ops/alert-rules", false, listOpsAlertRules(s))
+	s.Route(mux, "POST /api/admin/ops/alert-rules", false, createOpsAlertRule(s))
+	s.Route(mux, "PUT /api/admin/ops/alert-rules/{id}", false, updateOpsAlertRule(s))
+	s.Route(mux, "DELETE /api/admin/ops/alert-rules/{id}", false, deleteOpsAlertRule(s))
+	s.Route(mux, "GET /api/admin/ops/alert-events", false, listOpsAlertEvents(s))
+	s.Route(mux, "PUT /api/admin/ops/alert-events/{id}/status", false, updateOpsAlertEventStatus(s))
+	s.Route(mux, "POST /api/admin/ops/alert-silences", false, createOpsAlertSilence(s))
+	s.Route(mux, "GET /api/admin/ops/settings", false, getOpsSettings(s))
+	s.Route(mux, "PUT /api/admin/ops/settings", false, updateOpsSettings(s))
+	s.Route(mux, "POST /api/admin/ops/runtime/logging/reset", false, resetOpsLogging(s))
 }
 
 func registerPatrolRoutes(mux *http.ServeMux, s *core.Server) {
-	s.Route(mux, "GET /api/patrol", true, adminPatrolBoard(s))
-	s.Route(mux, "GET /api/patrol/runs/{id}", true, adminPatrolRunDetail(s))
+	s.Route(mux, "GET /api/patrol", false, adminPatrolBoard(s))
+	s.Route(mux, "GET /api/patrol/runs/{id}", false, adminPatrolRunDetail(s))
 
-	s.Route(mux, "GET /api/admin/patrol/policies", true, adminListPatrolPolicies(s))
-	s.Route(mux, "POST /api/admin/patrol/policies", true, adminCreatePatrolPolicy(s))
-	s.Route(mux, "PUT /api/admin/patrol/policies/{id}", true, adminUpdatePatrolPolicy(s))
-	s.Route(mux, "DELETE /api/admin/patrol/policies/{id}", true, adminDeletePatrolPolicy(s))
-	s.Route(mux, "POST /api/admin/patrol/policies/{id}/mint-key", true, adminMintPatrolPolicyKey(s))
-	s.Route(mux, "POST /api/admin/patrol/policies/{id}/run", true, adminTriggerPatrolNow(s))
+	s.Route(mux, "GET /api/admin/patrol/policies", false, adminListPatrolPolicies(s))
+	s.Route(mux, "POST /api/admin/patrol/policies", false, adminCreatePatrolPolicy(s))
+	s.Route(mux, "PUT /api/admin/patrol/policies/{id}", false, adminUpdatePatrolPolicy(s))
+	s.Route(mux, "DELETE /api/admin/patrol/policies/{id}", false, adminDeletePatrolPolicy(s))
+	s.Route(mux, "POST /api/admin/patrol/policies/{id}/mint-key", false, adminMintPatrolPolicyKey(s))
+	s.Route(mux, "POST /api/admin/patrol/policies/{id}/run", false, adminTriggerPatrolNow(s))
 
-	s.Route(mux, "GET /api/admin/patrol/templates", true, adminListProbeTemplates(s))
-	s.Route(mux, "POST /api/admin/patrol/templates", true, adminCreateProbeTemplate(s))
-	s.Route(mux, "PUT /api/admin/patrol/templates/{id}", true, adminUpdateProbeTemplate(s))
-	s.Route(mux, "DELETE /api/admin/patrol/templates/{id}", true, adminDeleteProbeTemplate(s))
+	s.Route(mux, "GET /api/admin/patrol/templates", false, adminListProbeTemplates(s))
+	s.Route(mux, "POST /api/admin/patrol/templates", false, adminCreateProbeTemplate(s))
+	s.Route(mux, "PUT /api/admin/patrol/templates/{id}", false, adminUpdateProbeTemplate(s))
+	s.Route(mux, "DELETE /api/admin/patrol/templates/{id}", false, adminDeleteProbeTemplate(s))
 }
 
 func registerProbeRoutes(mux *http.ServeMux, s *core.Server) {
-	s.Route(mux, "POST /api/admin/accounts/{id}/probe", true, adminProbeAccount(s))
-	s.Route(mux, "POST /api/admin/accounts/{id}/probe-pass", true, adminMintAccountProbePass(s))
-	s.Route(mux, "POST /api/admin/groups/{id}/probe", true, adminProbeGroup(s))
-	s.Route(mux, "POST /api/admin/groups/{id}/probe-pass", true, adminMintGroupProbePass(s))
+	s.Route(mux, "POST /api/admin/accounts/{id}/probe", false, adminProbeAccount(s))
+	s.Route(mux, "POST /api/admin/accounts/{id}/probe-pass", false, adminMintAccountProbePass(s))
+	s.Route(mux, "POST /api/admin/groups/{id}/probe", false, adminProbeGroup(s))
+	s.Route(mux, "POST /api/admin/groups/{id}/probe-pass", false, adminMintGroupProbePass(s))
+}
+
+// resolveObserveSiteScope determines the authorized site IDs for a multi-site read query.
+// When allSites is true and no explicit site filter is given, returns (true, nil).
+// When an explicit site/site_id query param is present, strictly checks ActionSiteRead (403 on denial).
+func resolveObserveSiteScope(ctx context.Context, s *core.Server, op platform.OperatorPrincipal, query map[string][]string) (allSites bool, siteIDs []int64, err error) {
+	var raw string
+	var provided bool
+	if vals, ok := query["site"]; ok && len(vals) > 0 {
+		raw = vals[0]
+		provided = true
+	} else if vals, ok := query["site_id"]; ok && len(vals) > 0 {
+		raw = vals[0]
+		provided = true
+	}
+	if provided {
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" {
+			return false, nil, platform.FailField("site", "site 参数不能为空且必须为正整数")
+		}
+		sid, parseErr := strconv.ParseInt(trimmed, 10, 64)
+		if parseErr != nil || sid <= 0 {
+			return false, nil, platform.FailField("site", "site 参数必须为正整数")
+		}
+		if !platform.Can(op, platform.ActionSiteRead, sid) {
+			return false, nil, platform.Fail(http.StatusForbidden, "forbidden")
+		}
+		return false, []int64{sid}, nil
+	}
+	all, allowed := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
+	if !all && len(allowed) == 0 {
+		return false, nil, platform.Fail(http.StatusForbidden, "forbidden")
+	}
+	if all {
+		return true, nil, nil
+	}
+	// Intersect with existing sites only if DB is available; otherwise return allowed directly.
+	if s == nil || s.Database == nil {
+		return false, allowed, nil
+	}
+	intIDs := make([]int, 0, len(allowed))
+	for _, id := range allowed {
+		intIDs = append(intIDs, int(id))
+	}
+	rows, qErr := s.Database.Site.Query().Where(site.IDIn(intIDs...)).Select(site.FieldID).All(ctx)
+	if qErr != nil {
+		return false, allowed, nil
+	}
+	if len(rows) == 0 {
+		return false, []int64{}, nil
+	}
+	ids := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, int64(row.ID))
+	}
+	return false, ids, nil
+}
+
+func resolveSiteWrite(s *core.Server, r *http.Request, op platform.OperatorPrincipal) (int64, error) {
+	siteID, err := s.ResolveSiteID(r.Context(), r, op)
+	if err != nil {
+		return 0, err
+	}
+	if err := platform.CheckAccess(op, platform.ActionSiteWrite, siteID); err != nil {
+		return 0, err
+	}
+	return siteID, nil
+}
+
+func siteQueryAs[T any](s *core.Server, ctx context.Context, siteID int64, endpointID string, pathParams map[string]string, query map[string][]string) (T, error) {
+	var zero T
+	raw, err := s.SiteQuery(ctx, siteID, endpointID, pathParams, query, siteCallTimeout)
+	if err != nil {
+		return zero, err
+	}
+	out, ok := raw.(T)
+	if !ok {
+		return zero, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return out, nil
+}
+
+func siteMutateAs[T any](s *core.Server, ctx context.Context, siteID int64, endpointID string, pathParams map[string]string, query map[string][]string, body any, opID string) (T, error) {
+	var zero T
+	raw, err := s.SiteMutate(ctx, siteID, endpointID, pathParams, query, body, opID, siteCallTimeout)
+	if err != nil {
+		return zero, err
+	}
+	out, ok := raw.(T)
+	if !ok {
+		return zero, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return out, nil
+}
+
+func microsToUSD(micros int64) float64 {
+	return float64(micros) / 1_000_000.0
 }

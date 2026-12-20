@@ -5,7 +5,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -16,53 +15,28 @@ import (
 )
 
 func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {
-	return func(ctx context.Context, token, rawQuery string) ([]byte, error) {
+	return func(ctx context.Context, _ string, rawQuery string) ([]byte, error) {
 		query, err := url.ParseQuery(rawQuery)
 		if err != nil {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		filter, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), true)
-		if err != nil {
+		if _, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), true); err != nil {
 			return nil, err
 		}
 		actor, err := strconv.ParseInt(query.Get("actor"), 10, 64)
 		if err != nil || actor < 1 {
-			return nil, platform.Fail(400, "invalid_input")
+			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		target, err := usageTarget(query, actor)
+		op, err := platform.LoadOperatorPrincipal(ctx, s.Database, actor)
 		if err != nil {
 			return nil, err
 		}
-		if query.Get("admin") != "true" {
-			return nil, platform.Fail(403, "not_allowed")
+		if !platform.CanAny(op, platform.ActionSiteRead) {
+			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		current, err := platform.CurrentUser(ctx, s.Upstream, token)
+		summary, err := BuildAdminUsageSummary(s, ctx, op, query, 1)
 		if err != nil {
 			return nil, err
-		}
-		if current.Role != "admin" || current.ID != actor {
-			return nil, platform.Fail(403, "not_allowed")
-		}
-		if target == 0 {
-			query.Set("user_id", "all")
-		} else {
-			query.Set("user_id", strconv.FormatInt(target, 10))
-		}
-		if err := verifyDashboardKey(s, ctx, token, target, target != actor, filter.Key); err != nil {
-			return nil, err
-		}
-		summary, err := BuildAdminUsageSummary(s, ctx, token, query, 1)
-		if err != nil {
-			return nil, err
-		}
-		if query.Get("analysis") == "models" {
-			if err := populateObservedUsage(s, ctx, DashboardScope(s, actor, query, true), filter, &summary, token, target, true); err != nil {
-				if ctx.Err() != nil {
-					return nil, ctx.Err()
-				}
-				slog.Info("usage observations unavailable", "trace_id", platform.Meta(ctx).Trace, "error", err)
-				summary.ModelSeries.Unavailable = true
-			}
 		}
 		return json.Marshal(summary)
 	}
@@ -83,22 +57,22 @@ func adminUsageStream(s *core.Server) core.Task {
 
 func openUsageStream(s *core.Server, w http.ResponseWriter, r *http.Request, a core.SessionAuth, query url.Values, admin bool) error {
 	if s.UsageHub == nil {
-		return platform.Fail(503, "service_unavailable")
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
 	cursor := query.Get("cursor")
 	query.Del("cursor")
-	query.Set("actor", strconv.FormatInt(a.User.ID, 10))
+	query.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
 	query.Set("admin", strconv.FormatBool(admin))
-	scope := DashboardScope(s, a.User.ID, query, admin)
+	scope := DashboardScope(s, a.Operator.ID, query, admin)
 	previous, err := ResumeUsage(r.Context(), s, scope, cursor)
 	if err != nil {
 		return err
 	}
-	ch, unsubscribe := s.UsageHub.Subscribe(r.Context(), scope, a.Tokens.Access, query.Encode(), a.User.ID, platform.Meta(r.Context()))
+	ch, unsubscribe := s.UsageHub.Subscribe(r.Context(), scope, "", query.Encode(), a.Operator.ID, platform.Meta(r.Context()))
 	defer unsubscribe()
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		return platform.Fail(500, "service_unavailable")
+		return platform.Fail(http.StatusInternalServerError, "service_unavailable")
 	}
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache, no-store")

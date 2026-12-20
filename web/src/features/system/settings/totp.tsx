@@ -92,7 +92,10 @@ function TotpDialog({mode, onClose, onSaved}: {mode: "enable" | "disable"; onClo
           busy={save.busy}
           errors={save.fieldErrors}
           onSubmit={event => {
-            if (expired || Date.now() >= setup.expires) return;
+            if (expired || Date.now() >= setup.expires) {
+              setExpired(true);
+              return;
+            }
             const totp = String(new FormData(event.currentTarget).get("totp") ?? "").trim();
             void save.run(async () => {
               await api(path + "/enable", empty, "POST", {totp, setup_token: setup.token});

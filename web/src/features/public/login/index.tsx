@@ -6,7 +6,7 @@ import {empty, sessionSchema, type Config, type SessionInfo} from "@/schemas";
 import {Brand} from "@/app/appearance";
 import {navigatePublic, type PublicPageID} from "@/app/route";
 import {
-  Button, Checkbox, ErrorLine, Field, Form, FormSection, Input,
+  Button, Checkbox, ErrorLine, Feedback, Field, Form, FormSection, Input,
   OtpInput, PasswordInput, Select, Stack, ThemeControl,
 } from "@/ui";
 import {
@@ -61,6 +61,7 @@ export function Login({
 
   const [oauthPending, setOAuthPending] = useState<PendingOAuth>();
   const [oauthBindMode, setOAuthBindMode] = useState<"create" | "bind">("create");
+  const [oauthMissingParams, setOAuthMissingParams] = useState(false);
 
   const debouncedInvite = useDebouncedValue(inviteCode.trim(), 320);
   const debouncedPromo = useDebouncedValue(promoCode.trim(), 320);
@@ -96,8 +97,18 @@ export function Login({
     return () => { cancelled = true; };
   }, [config.promo_code, debouncedPromo, mode]);
 
+  const authPaths = new Set(["/login", "/register", "/email-verify", "/forgot-password", "/reset-password", "/auth/callback"]);
+  function finishAuthNavigate() {
+    if (authPaths.has(location.pathname)) {
+      window.history.replaceState(null, "", "/");
+    }
+  }
+
   useEffect(() => {
-    if (mode !== "oauth-callback") return;
+    if (mode !== "oauth-callback") {
+      setOAuthMissingParams(false);
+      return;
+    }
     const hashParams = new URLSearchParams(location.hash.replace(/^#/, ""));
     const accessToken = params?.get("access_token") || hashParams.get("access_token") || "";
     const refreshToken = params?.get("refresh_token") || hashParams.get("refresh_token") || "";
@@ -105,21 +116,25 @@ export function Login({
     window.history.replaceState(null, "", "/auth/callback");
 
     if (accessToken) {
+      setOAuthMissingParams(false);
       void action.run(async () => {
         await api("/session/oauth/complete", empty, "POST", {
           access_token: accessToken,
           refresh_token: refreshToken,
           remember,
         }, false);
-        window.history.replaceState(null, "", "/");
+        finishAuthNavigate();
         onLogin(await api("/session", sessionSchema));
       });
     } else if (sessionToken) {
+      setOAuthMissingParams(false);
       void action.run(async () => {
         const exchanged = await api("/session/oauth/pending/exchange", pendingExchangeSchema, "POST", {session_token: sessionToken}, false);
         setOAuthPending(exchanged);
         if (exchanged.email) setCredentials(prev => ({...prev, email: exchanged.email ?? ""}));
       });
+    } else {
+      setOAuthMissingParams(true);
     }
   }, [mode]);
 
@@ -173,7 +188,7 @@ export function Login({
           return;
         }
       }
-      window.history.replaceState(null, "", "/");
+      finishAuthNavigate();
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -198,7 +213,7 @@ export function Login({
         setPending({id: res.pending});
         return;
       }
-      window.history.replaceState(null, "", "/");
+      finishAuthNavigate();
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -252,7 +267,7 @@ export function Login({
       } finally {
         resetCaptcha();
       }
-      window.history.replaceState(null, "", "/");
+      finishAuthNavigate();
       onLogin(await api("/session", sessionSchema));
     });
   }
@@ -275,7 +290,7 @@ export function Login({
   );
 
   const heroTitle = pending ? "两步验证" : mode === "register" ? "创建账号" : mode === "email-verify" ? "验证邮箱" : mode === "forgot-password" ? "找回密码" : mode === "reset-password" ? "设置新密码" : mode === "oauth-callback" ? "第三方登录连接" : "欢迎回来";
-  const heroSubtitle = pending ? "输入验证器应用中的 6 位动态验证码" : mode === "register" ? config.site_subtitle || `加入 ${siteName} 开始使用统一网关` : mode === "email-verify" ? `验证码已发送至 ${credentials.email}` : mode === "forgot-password" ? "输入注册邮箱以接收密码重置链接" : mode === "reset-password" ? "验证重置凭证并更新账户密码" : mode === "oauth-callback" ? (oauthPending ? `完成 ${oauthLabels[oauthPending.provider] ?? oauthPending.provider} 账号关联` : "正在安全建立会话…") : config.site_subtitle || `登录 ${siteName} 控制台`;
+  const heroSubtitle = pending ? "输入验证器应用中的 6 位动态验证码" : mode === "register" ? config.site_subtitle || `加入 ${siteName} 开始使用统一网关` : mode === "email-verify" ? (credentials.email.trim() ? `验证码已发送至 ${credentials.email.trim()}` : "请先填写注册邮箱后再进行验证") : mode === "forgot-password" ? "输入注册邮箱以接收密码重置链接" : mode === "reset-password" ? "验证重置凭证并更新账户密码" : mode === "oauth-callback" ? (oauthPending ? `完成 ${oauthLabels[oauthPending.provider] ?? oauthPending.provider} 账号关联` : oauthMissingParams ? "未检测到有效的授权回调参数" : "正在安全建立会话…") : config.site_subtitle || `登录 ${siteName} 控制台`;
 
   return (
     <>
@@ -314,6 +329,7 @@ export function Login({
                   config={config}
                   action={action}
                   oauthPending={oauthPending}
+                  missingParams={oauthMissingParams}
                   oauthBindMode={oauthBindMode}
                   setOAuthBindMode={setOAuthBindMode}
                   credentials={credentials}
@@ -348,31 +364,38 @@ export function Login({
                   setResetDone={setResetDone}
                 />
               ) : mode === "email-verify" ? (
-                <Form className="login-form" busy={action.busy} errors={action.fieldErrors} onSubmit={submitRegister}>
-                  <Field label="6 位邮箱验证码">
-                    <OtpInput
-                      autoFocus
-                      placeholder=""
-                      value={verifyCode}
-                      onChange={e => setVerifyCode(e.target.value)}
-                      countdown={countdown}
-                      sendBusy={action.busy}
-                      onSendCode={() =>
-                        action.run(async () => {
-                          const sent = await api("/session/send-verify-code", countdownSchema, "POST", {
-                            email: credentials.email.trim(),
-                            ...buildCaptchaFields(config, proof),
-                          }, false);
-                          setCountdown(sent.countdown);
-                        })
-                      }
-                      required
-                    />
-                  </Field>
-                  <ErrorLine value={action.error} />
-                  <Button type="submit" size="lg" busy={action.busy}>验证并创建账号</Button>
-                  <Button variant="link" disabled={action.busy} onClick={() => navigatePublic("register")}>返回修改注册资料</Button>
-                </Form>
+                credentials.email.trim() ? (
+                  <Form className="login-form" busy={action.busy} errors={action.fieldErrors} onSubmit={submitRegister}>
+                    <Field label="6 位邮箱验证码">
+                      <OtpInput
+                        autoFocus
+                        placeholder=""
+                        value={verifyCode}
+                        onChange={e => setVerifyCode(e.target.value)}
+                        countdown={countdown}
+                        sendBusy={action.busy}
+                        onSendCode={() =>
+                          action.run(async () => {
+                            const sent = await api("/session/send-verify-code", countdownSchema, "POST", {
+                              email: credentials.email.trim(),
+                              ...buildCaptchaFields(config, proof),
+                            }, false);
+                            setCountdown(sent.countdown);
+                          })
+                        }
+                        required
+                      />
+                    </Field>
+                    <ErrorLine value={action.error} />
+                    <Button type="submit" size="lg" busy={action.busy}>验证并创建账号</Button>
+                    <Button variant="link" disabled={action.busy} onClick={() => navigatePublic("register")}>返回修改注册资料</Button>
+                  </Form>
+                ) : (
+                  <Stack>
+                    <Feedback tone="error">未检测到待验证的注册邮箱，请先返回注册页面填写资料。</Feedback>
+                    <Button size="lg" variant="outline" onClick={() => navigatePublic("register")}>前往注册</Button>
+                  </Stack>
+                )
               ) : mode === "register" ? (
                 <RegisterFormView
                   config={config}

@@ -344,6 +344,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
+	input.Email = strings.TrimSpace(input.Email)
 	if input.Email == "" || input.Password == "" {
 		return platform.Fail(400, "invalid_input")
 	}

@@ -91,7 +91,7 @@ export function PublicHome({
 
   const navActions = (
     <>
-      <Button size="sm" variant="ghost" render={<a href="/key-usage" />}>密钥用量</Button>
+      <Button size="sm" variant="ghost" onClick={() => navigatePublic("key-usage")}>密钥用量</Button>
       {config.model_plaza_enabled && <Button size="sm" variant="ghost" onClick={() => navigatePublic("model-plaza")}>模型广场</Button>}
       {config.patrol_home_visible && (
         <Button
@@ -241,7 +241,7 @@ export function PublicHome({
       {config.patrol_home_visible && <PublicPatrolSection publicMode />}
 
       {homePlugins.map(plug => (
-        <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} />
+        <PluginSandboxFrame key={plug.plugin_id} pluginId={plug.plugin_id} title={plug.title} permissions={plug.permissions} onReadScope={readPluginScope} />
       ))}
 
       <section className="public-feature-grid" aria-label="实时运行摘要">

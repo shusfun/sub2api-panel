@@ -1,5 +1,6 @@
 import type {FormEvent, ReactNode} from "react";
 import {api} from "@/lib/http";
+import {money} from "@/lib/format";
 import {empty, sessionSchema, type Config, type SessionInfo} from "@/schemas";
 import {navigatePublic} from "@/app/route";
 import {
@@ -22,6 +23,7 @@ export function OAuthCallbackView({
   config,
   action,
   oauthPending,
+  missingParams = false,
   oauthBindMode,
   setOAuthBindMode,
   credentials,
@@ -37,6 +39,7 @@ export function OAuthCallbackView({
   config: Config;
   action: ActionState;
   oauthPending?: PendingOAuth;
+  missingParams?: boolean;
   oauthBindMode: "create" | "bind";
   setOAuthBindMode: (next: "create" | "bind") => void;
   credentials: {email: string; password: string};
@@ -53,7 +56,11 @@ export function OAuthCallbackView({
     return (
       <Stack>
         <ErrorLine value={action.error} />
-        {!action.error && <Feedback>正在校验授权凭据…</Feedback>}
+        {!action.error && (missingParams ? (
+          <Feedback tone="error">缺少授权回调参数，请重新发起第三方登录。</Feedback>
+        ) : (
+          <Feedback>正在校验授权凭据…</Feedback>
+        ))}
         <Button variant="outline" onClick={() => navigatePublic("login")}>返回登录</Button>
       </Stack>
     );
@@ -200,6 +207,14 @@ export function PasswordRecoveryView({
   setResetDone: (v: boolean) => void;
 }) {
   if (mode === "forgot-password") {
+    if (!config.password_reset || config.backend_mode) {
+      return (
+        <Stack>
+          <Feedback tone="neutral">当前站点未开启自助找回密码，请联系管理员处理。</Feedback>
+          <Button size="lg" variant="outline" onClick={() => navigatePublic("login")}>返回登录</Button>
+        </Stack>
+      );
+    }
     return forgotDone ? (
       <Stack>
         <Feedback tone="success">如果该邮箱已注册，密码重置链接已发出，请查收邮件。</Feedback>
@@ -232,6 +247,17 @@ export function PasswordRecoveryView({
         <ErrorLine value={action.error} />
         <Button type="submit" size="lg" busy={action.busy}>发送重置邮件</Button>
       </Form>
+    );
+  }
+  if (!resetToken.trim()) {
+    return (
+      <Stack>
+        <Feedback tone="error">重置链接无效或缺少凭证，请重新申请密码重置邮件。</Feedback>
+        {config.password_reset && !config.backend_mode && (
+          <Button size="lg" onClick={() => navigatePublic("forgot-password")}>重新申请重置</Button>
+        )}
+        <Button size="lg" variant="outline" onClick={() => navigatePublic("login")}>返回登录</Button>
+      </Stack>
     );
   }
   return resetDone ? (
@@ -360,7 +386,7 @@ export function RegisterFormView({
         )}
         {promoState.status === "valid" && (
           <Badge variant="soft" tone="ok">
-            优惠码有效{promoState.bonus ? ` · 赠送 $${promoState.bonus.toFixed(2)}` : ""}
+            优惠码有效{promoState.bonus ? ` · 赠送 ${money(promoState.bonus)}` : ""}
           </Badge>
         )}
         {promoState.status === "invalid" && <Badge variant="soft" tone="bad">优惠码无效或已过期</Badge>}

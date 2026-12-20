@@ -54,11 +54,23 @@ export function PublicKeyUsage({config}: {config: Config}) {
           if (Boolean(start) !== Boolean(end) || start > end) throw new Error("请选择完整的模型统计日期范围");
           const query = new URLSearchParams({days: "30", timezone: Intl.DateTimeFormat().resolvedOptions().timeZone});
           if (start && end) {
-            if ((Date.parse(end) - Date.parse(start)) / 86400000 >= 90) throw new Error("模型统计日期最多查询 90 天");
+            const startMs = Date.parse(start);
+            const endMs = Date.parse(end);
+            if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || startMs > endMs) {
+              throw new Error("请选择有效的模型统计日期范围");
+            }
+            if ((endMs - startMs) / 86400000 >= 90) throw new Error("模型统计日期最多查询 90 天");
             query.set("start_date", start);
             query.set("end_date", end);
           }
-          const endpoint = new URL("/v1/usage", config.dev_accounts?.length ? location.origin : config.official);
+          let endpoint: URL;
+          try {
+            const base = config.dev_accounts?.length ? location.origin : config.official;
+            if (!base) throw new Error("missing");
+            endpoint = new URL("/v1/usage", base);
+          } catch {
+            throw new Error("未配置有效的官方网关地址。");
+          }
           endpoint.search = query.toString();
           let response: Response;
           try {

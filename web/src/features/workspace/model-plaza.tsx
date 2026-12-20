@@ -282,7 +282,7 @@ function ModelPriceDetail({row, item}: {row: Group; item: Model}) {
         </>
       )}
       {reference && <InsetRow label="官方参考输入 / 输出（百万 Token）" hint={usd(reference.input_price, 1e6) + " / " + usd(reference.output_price, 1e6)} />}
-      {row.peak_rate_enabled && <InsetRow label="分组高峰倍率" hint={row.peak_start + "–" + row.peak_end + " ×" + row.peak_rate_multiplier} />}
+      {row.peak_rate_enabled && row.peak_start && row.peak_end && <InsetRow label="分组高峰倍率" hint={row.peak_start + "–" + row.peak_end + " ×" + row.peak_rate_multiplier} />}
       {item.time_pricing?.periods.map(period => (
         <InsetRow
           key={period.start_time}

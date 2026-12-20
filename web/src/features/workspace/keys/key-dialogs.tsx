@@ -33,7 +33,12 @@ export function CreateKeyDialog({
   const [selectedGroup, setSelectedGroup] = useState(defaultGroupID);
 
   useEffect(() => {
-    if (open && !selectedGroup && defaultGroupID) setSelectedGroup(defaultGroupID);
+    if (open) {
+      createAction.clearError();
+      if (!selectedGroup && defaultGroupID) setSelectedGroup(defaultGroupID);
+    } else {
+      setCustomKey(false);
+    }
   }, [defaultGroupID, open, selectedGroup]);
 
   return (
@@ -59,17 +64,29 @@ export function CreateKeyDialog({
           const blacklist = parseKeyLines(String(fd.get("ip_blacklist") ?? ""));
           const expDays = Number(fd.get("expires_in_days") || 0);
           void createAction.run(async () => {
+            if (!name) throw new Error("请输入密钥名称");
+            if (customKey) {
+              const rawCustom = String(fd.get("custom_key") ?? "").trim();
+              if (rawCustom.length < 16) throw new Error("自定义密钥长度至少为 16 位");
+            }
+            const quota = Number(fd.get("quota") || 0);
+            const r5h = Number(fd.get("rate_limit_5h") || 0);
+            const r1d = Number(fd.get("rate_limit_1d") || 0);
+            const r7d = Number(fd.get("rate_limit_7d") || 0);
+            if (![expDays, quota, r5h, r1d, r7d].every(v => Number.isFinite(v) && v >= 0)) {
+              throw new Error("限额与有效天数必须为非负有效数字");
+            }
             const res = await api("/keys", keySecretSchema, "POST", {
               name,
               ...(customKey ? {custom_key: String(fd.get("custom_key") ?? "").trim()} : {}),
               ...(selectedGroup ? {group_id: Number(selectedGroup)} : {}),
               ip_whitelist: whitelist,
               ip_blacklist: blacklist,
-              quota: Number(fd.get("quota") || 0),
-              ...(expDays > 0 ? {expires_in_days: expDays} : {}),
-              rate_limit_5h: Number(fd.get("rate_limit_5h") || 0),
-              rate_limit_1d: Number(fd.get("rate_limit_1d") || 0),
-              rate_limit_7d: Number(fd.get("rate_limit_7d") || 0),
+              quota,
+              ...(expDays > 0 ? {expires_in_days: Math.trunc(expDays)} : {}),
+              rate_limit_5h: r5h,
+              rate_limit_1d: r1d,
+              rate_limit_7d: r7d,
             });
             setCustomKey(false);
             onCreated(res.key);
@@ -158,7 +175,13 @@ export function EditKeyBatch({ids, onClose, onApplied}: {ids: number[]; onClose:
                 updates.expires_at = dt.toISOString();
               }
             }
-            for (const [key] of batchKeyLimits) if (enabled.includes(key)) updates[key] = Number(form.get(key));
+            for (const [key, label] of batchKeyLimits) {
+              if (!enabled.includes(key)) continue;
+              const raw = String(form.get(key) ?? "").trim();
+              const num = Number(raw);
+              if (raw === "" || !Number.isFinite(num) || num < 0) throw new Error(`${label}必须为非负有效数字`);
+              updates[key] = num;
+            }
             for (const [key] of batchKeyIP) if (enabled.includes(key)) updates[key] = parseKeyLines(String(form.get(key) ?? ""));
             const failed: number[] = [];
             const messages: string[] = [];

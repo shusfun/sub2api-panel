@@ -32,13 +32,22 @@ export function KeyInspectorForm({row, admin, onSaved}: {row: KeyItem; admin: bo
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
+        const trimmedName = name.trim();
+        if (!trimmedName) throw new Error("请输入密钥名称");
+        const qVal = Number(quota || 0);
+        const l5h = Number(limit5h || 0);
+        const l1d = Number(limit1d || 0);
+        const l7d = Number(limit7d || 0);
+        if (![qVal, l5h, l1d, l7d].every(v => Number.isFinite(v) && v >= 0)) {
+          throw new Error("额度与窗口限额必须为非负有效数字");
+        }
         await api(`/keys/${row.id}`, empty, "PUT", {
-          name: name.trim(),
+          name: trimmedName,
           ...(groupID ? {group_id: Number(groupID)} : {clear_group: true}),
-          quota: Number(quota || 0),
-          rate_limit_5h: Number(limit5h || 0),
-          rate_limit_1d: Number(limit1d || 0),
-          rate_limit_7d: Number(limit7d || 0),
+          quota: qVal,
+          rate_limit_5h: l5h,
+          rate_limit_1d: l1d,
+          rate_limit_7d: l7d,
           ...(expiresAt ? {expires_at: `${expiresAt}T23:59:59Z`} : {clear_expires: true}),
           ...(resetQuota ? {reset_quota: true} : {}),
           ...(resetWindows ? {reset_rate_limit_usage: true} : {}),

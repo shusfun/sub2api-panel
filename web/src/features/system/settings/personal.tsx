@@ -7,7 +7,7 @@ import {date, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Badge, Button, ConfirmDialog, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow,
-  OtpInput, Overlay, PasswordInput, Resource, SaveBar, Segmented, Switch, toast,
+  OtpInput, Overlay, PasswordInput, RefreshButton, Resource, SaveBar, Segmented, Switch, toast,
 } from "@/ui";
 import {TotpRow} from "./totp";
 
@@ -57,6 +57,7 @@ function ActiveSessions() {
     <>
       <InsetGroup
         title="活跃登录设备"
+        actions={<RefreshButton size="sm" variant="ghost" busy={devices?.loading} label="刷新设备" onClick={() => revise(n => n + 1)} />}
         footer="会话默认 7 天滑动续期（勾选保持登录为 14 天），最长保持 30 天。服务重启或刷新不会退出登录。"
       >
         <Resource state={devices}>
@@ -64,6 +65,7 @@ function ActiveSessions() {
             const othersCount = value.items.filter(item => !item.current).length;
             return (
               <>
+                {value.items.length === 0 && <InsetRow label="暂无活跃登录设备" />}
                 {value.items.map(item => (
                   <InsetRow
                     key={item.id}
@@ -295,9 +297,13 @@ function Notify({profile, onChanged}: {profile: Profile; onChanged: () => void})
         onChange={next => run(() => api("/settings/profile", profileSchema, "PUT", {balance_notify_enabled: next}), next ? "已开启余额提醒" : "已关闭余额提醒")} /></InsetRow>
       {profile.notify_enabled && <Field label="阈值" hint="留空使用站点默认值">
         <InlineStack>
-          <div className="row-field"><Input aria-label="提醒阈值" type="number" min="0" step="any" suffix="USD" value={threshold} onChange={event => setThreshold(event.target.value)} /></div>
+          <div className="row-field"><Input aria-label="提醒阈值" type="number" min="0" step="any" prefix="$" value={threshold} onChange={event => setThreshold(event.target.value)} /></div>
           <Button size="sm" variant="outline" disabled={threshold === "" || Number(threshold) === profile.notify_threshold} busy={action.busy}
-            onClick={() => run(() => api("/settings/profile", profileSchema, "PUT", {balance_notify_threshold: Number(threshold)}), "提醒阈值已保存")}>保存</Button>
+            onClick={() => run(async () => {
+              const val = Number(threshold);
+              if (!Number.isFinite(val) || val < 0) throw new Error("提醒阈值必须为非负有效数字");
+              await api("/settings/profile", profileSchema, "PUT", {balance_notify_threshold: val});
+            }, "提醒阈值已保存")}>保存</Button>
         </InlineStack>
       </Field>}
     </FormSection>

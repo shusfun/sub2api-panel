@@ -93,10 +93,12 @@ func (h *handler) sendProfile(w http.ResponseWriter, r *http.Request, a core.Ses
 	if err != nil {
 		return err
 	}
+	emails := make([]notifyEmail, len(wire.Extra))
+	copy(emails, wire.Extra)
 	view := profileView{
 		Email: wire.Email, Username: wire.Username, Role: wire.Role, Balance: *wire.Balance, Concurrency: *wire.Concurrency,
 		RPM: wire.RPM, NotifySite: site.Notify, Notify: wire.Notify, Threshold: wire.Threshold,
-		Emails: append([]notifyEmail{}, wire.Extra...), Identities: []profileIdentity{},
+		Emails: emails, Identities: []profileIdentity{},
 	}
 	for _, provider := range identityOrder {
 		if state, ok := wire.Identities[provider]; ok && (state.Bound || state.Bind) {
@@ -160,6 +162,8 @@ func (h *handler) notifyEmailAction(method, suffix string, withCode bool) core.T
 			Email string `json:"email"`
 			Code  string `json:"code,omitempty"`
 		}](r)
+		input.Email = strings.TrimSpace(input.Email)
+		input.Code = strings.TrimSpace(input.Code)
 		if err != nil || !platform.ValidEmail(input.Email) || withCode != (input.Code != "") || withCode && !platform.OTPPattern.MatchString(input.Code) {
 			return platform.Fail(400, "invalid_input")
 		}
@@ -173,6 +177,7 @@ func (h *handler) toggleNotifyEmail(w http.ResponseWriter, r *http.Request, a co
 		Email    string `json:"email"`
 		Disabled *bool  `json:"disabled"`
 	}](r)
+	input.Email = strings.TrimSpace(input.Email)
 	if err != nil || !platform.ValidEmail(input.Email) || input.Disabled == nil {
 		return platform.Fail(400, "invalid_input")
 	}
@@ -287,7 +292,7 @@ func (h *handler) bindIdentity(w http.ResponseWriter, r *http.Request, a core.Se
 	}](r.Context(), h.s.Upstream, "POST", "/user/auth-identities/bind/start", a.Tokens.Access, "", "", struct {
 		Provider string `json:"provider"`
 		Redirect string `json:"redirect_to"`
-	}{provider, h.s.Origin + "/#settings?section=identities"})
+	}{provider, h.s.Origin + "/settings?section=identities"})
 	if err != nil {
 		return err
 	}

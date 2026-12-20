@@ -369,6 +369,9 @@ func (h *handler) publicOAuthPendingCreate(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
+	if strings.TrimSpace(input.PendingToken) == "" || len(input.PendingToken) > 2048 || len(input.Password) > 256 {
+		return platform.Fail(400, "invalid_input")
+	}
 	tokens, err := platform.Upstream[platform.Credentials](r.Context(), h.s.Upstream, "POST", "/auth/oauth/pending/create-account", "", "", "", map[string]any{
 		"pending_auth_token": strings.TrimSpace(input.PendingToken),
 		"email":              strings.TrimSpace(input.Email),
@@ -393,6 +396,10 @@ func (h *handler) publicOAuthPendingBind(w http.ResponseWriter, r *http.Request)
 	}](r)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(input.PendingToken) == "" || len(input.PendingToken) > 2048 ||
+		!platform.ValidEmail(strings.TrimSpace(input.Email)) || input.Password == "" || len(input.Password) > 256 {
+		return platform.Fail(400, "invalid_input")
 	}
 	result, err := platform.Upstream[struct {
 		platform.Credentials

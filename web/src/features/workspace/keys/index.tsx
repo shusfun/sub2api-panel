@@ -296,7 +296,9 @@ export function KeysWorkspace({config, admin, queryString = ""}: {config: Config
           <Form
             busy={redeemAction.busy}
             onSubmit={() => void redeemAction.run(async () => {
-              await api("/redeem", empty, "POST", {code: redeemCode});
+              const trimmed = redeemCode.trim();
+              if (!trimmed) throw new Error("请输入兑换码");
+              await api("/redeem", empty, "POST", {code: trimmed});
               setRedeemCode("");
               toast("兑换成功，账户余额与订阅状态已刷新");
               refresh();

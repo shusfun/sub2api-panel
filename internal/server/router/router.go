@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/auth"
 	"sub2api-panel/internal/server/billing"
@@ -32,6 +33,10 @@ func StartRuntime(ctx context.Context, s *core.Server) {
 }
 
 func NewHandler(s *core.Server, static http.Handler) http.Handler {
+	return NewHandlerWithGateHub(s, static, nil)
+}
+
+func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", static)
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
@@ -40,6 +45,7 @@ func NewHandler(s *core.Server, static http.Handler) http.Handler {
 		platform.WriteError(w, r, platform.Fail(404, "not_found"))
 	})
 
+	gatehub.RegisterRoutes(mux, hub)
 	auth.RegisterRoutes(mux, s)
 	pool.RegisterRoutes(mux, s)
 	users.RegisterRoutes(mux, s)

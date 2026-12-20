@@ -7,6 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sub2api-panel/ent/gatecommand"
+	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
@@ -22,6 +24,7 @@ import (
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
@@ -91,6 +94,8 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
+			gatecommand.Table:      gatecommand.ValidColumn,
+			gatedevice.Table:       gatedevice.ValidColumn,
 			grant.Table:            grant.ValidColumn,
 			grantaudit.Table:       grantaudit.ValidColumn,
 			issue.Table:            issue.ValidColumn,
@@ -106,6 +111,7 @@ func checkColumn(t, c string) error {
 			patrolrun.Table:        patrolrun.ValidColumn,
 			probetemplate.Table:    probetemplate.ValidColumn,
 			runtimesetting.Table:   runtimesetting.ValidColumn,
+			site.Table:             site.ValidColumn,
 			usagecursor.Table:      usagecursor.ValidColumn,
 			usageobservation.Table: usageobservation.ValidColumn,
 			usagesnapshot.Table:    usagesnapshot.ValidColumn,

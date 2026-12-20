@@ -11,6 +11,8 @@ import (
 
 	"sub2api-panel/ent/migrate"
 
+	"sub2api-panel/ent/gatecommand"
+	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
@@ -26,6 +28,7 @@ import (
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
@@ -41,6 +44,10 @@ type Client struct {
 	config
 	// Schema is the client for creating, migrating and dropping schema.
 	Schema *migrate.Schema
+	// GateCommand is the client for interacting with the GateCommand builders.
+	GateCommand *GateCommandClient
+	// GateDevice is the client for interacting with the GateDevice builders.
+	GateDevice *GateDeviceClient
 	// Grant is the client for interacting with the Grant builders.
 	Grant *GrantClient
 	// GrantAudit is the client for interacting with the GrantAudit builders.
@@ -71,6 +78,8 @@ type Client struct {
 	ProbeTemplate *ProbeTemplateClient
 	// RuntimeSetting is the client for interacting with the RuntimeSetting builders.
 	RuntimeSetting *RuntimeSettingClient
+	// Site is the client for interacting with the Site builders.
+	Site *SiteClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
 	// UsageObservation is the client for interacting with the UsageObservation builders.
@@ -90,6 +99,8 @@ func NewClient(opts ...Option) *Client {
 
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
+	c.GateCommand = NewGateCommandClient(c.config)
+	c.GateDevice = NewGateDeviceClient(c.config)
 	c.Grant = NewGrantClient(c.config)
 	c.GrantAudit = NewGrantAuditClient(c.config)
 	c.Issue = NewIssueClient(c.config)
@@ -105,6 +116,7 @@ func (c *Client) init() {
 	c.PatrolRun = NewPatrolRunClient(c.config)
 	c.ProbeTemplate = NewProbeTemplateClient(c.config)
 	c.RuntimeSetting = NewRuntimeSettingClient(c.config)
+	c.Site = NewSiteClient(c.config)
 	c.UsageCursor = NewUsageCursorClient(c.config)
 	c.UsageObservation = NewUsageObservationClient(c.config)
 	c.UsageSnapshot = NewUsageSnapshotClient(c.config)
@@ -201,6 +213,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	return &Tx{
 		ctx:              ctx,
 		config:           cfg,
+		GateCommand:      NewGateCommandClient(cfg),
+		GateDevice:       NewGateDeviceClient(cfg),
 		Grant:            NewGrantClient(cfg),
 		GrantAudit:       NewGrantAuditClient(cfg),
 		Issue:            NewIssueClient(cfg),
@@ -216,6 +230,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PatrolRun:        NewPatrolRunClient(cfg),
 		ProbeTemplate:    NewProbeTemplateClient(cfg),
 		RuntimeSetting:   NewRuntimeSettingClient(cfg),
+		Site:             NewSiteClient(cfg),
 		UsageCursor:      NewUsageCursorClient(cfg),
 		UsageObservation: NewUsageObservationClient(cfg),
 		UsageSnapshot:    NewUsageSnapshotClient(cfg),
@@ -239,6 +254,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	return &Tx{
 		ctx:              ctx,
 		config:           cfg,
+		GateCommand:      NewGateCommandClient(cfg),
+		GateDevice:       NewGateDeviceClient(cfg),
 		Grant:            NewGrantClient(cfg),
 		GrantAudit:       NewGrantAuditClient(cfg),
 		Issue:            NewIssueClient(cfg),
@@ -254,6 +271,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PatrolRun:        NewPatrolRunClient(cfg),
 		ProbeTemplate:    NewProbeTemplateClient(cfg),
 		RuntimeSetting:   NewRuntimeSettingClient(cfg),
+		Site:             NewSiteClient(cfg),
 		UsageCursor:      NewUsageCursorClient(cfg),
 		UsageObservation: NewUsageObservationClient(cfg),
 		UsageSnapshot:    NewUsageSnapshotClient(cfg),
@@ -264,7 +282,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 // Debug returns a new debug-client. It's used to get verbose logging on specific operations.
 //
 //	client.Debug().
-//		Grant.
+//		GateCommand.
 //		Query().
 //		Count(ctx)
 func (c *Client) Debug() *Client {
@@ -287,10 +305,11 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount, c.LedgerAlert, c.LedgerDay,
-		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
-		c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount,
+		c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample,
+		c.LedgerWallet, c.PanelSession, c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate,
+		c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -300,10 +319,11 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount, c.LedgerAlert, c.LedgerDay,
-		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
-		c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount,
+		c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample,
+		c.LedgerWallet, c.PanelSession, c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate,
+		c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -312,6 +332,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 // Mutate implements the ent.Mutator interface.
 func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
+	case *GateCommandMutation:
+		return c.GateCommand.mutate(ctx, m)
+	case *GateDeviceMutation:
+		return c.GateDevice.mutate(ctx, m)
 	case *GrantMutation:
 		return c.Grant.mutate(ctx, m)
 	case *GrantAuditMutation:
@@ -342,6 +366,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.ProbeTemplate.mutate(ctx, m)
 	case *RuntimeSettingMutation:
 		return c.RuntimeSetting.mutate(ctx, m)
+	case *SiteMutation:
+		return c.Site.mutate(ctx, m)
 	case *UsageCursorMutation:
 		return c.UsageCursor.mutate(ctx, m)
 	case *UsageObservationMutation:
@@ -352,6 +378,272 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.UsageVersion.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
+	}
+}
+
+// GateCommandClient is a client for the GateCommand schema.
+type GateCommandClient struct {
+	config
+}
+
+// NewGateCommandClient returns a client for the GateCommand from the given config.
+func NewGateCommandClient(c config) *GateCommandClient {
+	return &GateCommandClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `gatecommand.Hooks(f(g(h())))`.
+func (c *GateCommandClient) Use(hooks ...Hook) {
+	c.hooks.GateCommand = append(c.hooks.GateCommand, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `gatecommand.Intercept(f(g(h())))`.
+func (c *GateCommandClient) Intercept(interceptors ...Interceptor) {
+	c.inters.GateCommand = append(c.inters.GateCommand, interceptors...)
+}
+
+// Create returns a builder for creating a GateCommand entity.
+func (c *GateCommandClient) Create() *GateCommandCreate {
+	mutation := newGateCommandMutation(c.config, OpCreate)
+	return &GateCommandCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of GateCommand entities.
+func (c *GateCommandClient) CreateBulk(builders ...*GateCommandCreate) *GateCommandCreateBulk {
+	return &GateCommandCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *GateCommandClient) MapCreateBulk(slice any, setFunc func(*GateCommandCreate, int)) *GateCommandCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &GateCommandCreateBulk{err: fmt.Errorf("calling to GateCommandClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*GateCommandCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &GateCommandCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for GateCommand.
+func (c *GateCommandClient) Update() *GateCommandUpdate {
+	mutation := newGateCommandMutation(c.config, OpUpdate)
+	return &GateCommandUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *GateCommandClient) UpdateOne(_m *GateCommand) *GateCommandUpdateOne {
+	mutation := newGateCommandMutation(c.config, OpUpdateOne, withGateCommand(_m))
+	return &GateCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *GateCommandClient) UpdateOneID(id int) *GateCommandUpdateOne {
+	mutation := newGateCommandMutation(c.config, OpUpdateOne, withGateCommandID(id))
+	return &GateCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for GateCommand.
+func (c *GateCommandClient) Delete() *GateCommandDelete {
+	mutation := newGateCommandMutation(c.config, OpDelete)
+	return &GateCommandDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *GateCommandClient) DeleteOne(_m *GateCommand) *GateCommandDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *GateCommandClient) DeleteOneID(id int) *GateCommandDeleteOne {
+	builder := c.Delete().Where(gatecommand.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &GateCommandDeleteOne{builder}
+}
+
+// Query returns a query builder for GateCommand.
+func (c *GateCommandClient) Query() *GateCommandQuery {
+	return &GateCommandQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeGateCommand},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a GateCommand entity by its id.
+func (c *GateCommandClient) Get(ctx context.Context, id int) (*GateCommand, error) {
+	return c.Query().Where(gatecommand.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *GateCommandClient) GetX(ctx context.Context, id int) *GateCommand {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *GateCommandClient) Hooks() []Hook {
+	return c.hooks.GateCommand
+}
+
+// Interceptors returns the client interceptors.
+func (c *GateCommandClient) Interceptors() []Interceptor {
+	return c.inters.GateCommand
+}
+
+func (c *GateCommandClient) mutate(ctx context.Context, m *GateCommandMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&GateCommandCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&GateCommandUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&GateCommandUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&GateCommandDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown GateCommand mutation op: %q", m.Op())
+	}
+}
+
+// GateDeviceClient is a client for the GateDevice schema.
+type GateDeviceClient struct {
+	config
+}
+
+// NewGateDeviceClient returns a client for the GateDevice from the given config.
+func NewGateDeviceClient(c config) *GateDeviceClient {
+	return &GateDeviceClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `gatedevice.Hooks(f(g(h())))`.
+func (c *GateDeviceClient) Use(hooks ...Hook) {
+	c.hooks.GateDevice = append(c.hooks.GateDevice, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `gatedevice.Intercept(f(g(h())))`.
+func (c *GateDeviceClient) Intercept(interceptors ...Interceptor) {
+	c.inters.GateDevice = append(c.inters.GateDevice, interceptors...)
+}
+
+// Create returns a builder for creating a GateDevice entity.
+func (c *GateDeviceClient) Create() *GateDeviceCreate {
+	mutation := newGateDeviceMutation(c.config, OpCreate)
+	return &GateDeviceCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of GateDevice entities.
+func (c *GateDeviceClient) CreateBulk(builders ...*GateDeviceCreate) *GateDeviceCreateBulk {
+	return &GateDeviceCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *GateDeviceClient) MapCreateBulk(slice any, setFunc func(*GateDeviceCreate, int)) *GateDeviceCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &GateDeviceCreateBulk{err: fmt.Errorf("calling to GateDeviceClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*GateDeviceCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &GateDeviceCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for GateDevice.
+func (c *GateDeviceClient) Update() *GateDeviceUpdate {
+	mutation := newGateDeviceMutation(c.config, OpUpdate)
+	return &GateDeviceUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *GateDeviceClient) UpdateOne(_m *GateDevice) *GateDeviceUpdateOne {
+	mutation := newGateDeviceMutation(c.config, OpUpdateOne, withGateDevice(_m))
+	return &GateDeviceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *GateDeviceClient) UpdateOneID(id int) *GateDeviceUpdateOne {
+	mutation := newGateDeviceMutation(c.config, OpUpdateOne, withGateDeviceID(id))
+	return &GateDeviceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for GateDevice.
+func (c *GateDeviceClient) Delete() *GateDeviceDelete {
+	mutation := newGateDeviceMutation(c.config, OpDelete)
+	return &GateDeviceDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *GateDeviceClient) DeleteOne(_m *GateDevice) *GateDeviceDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *GateDeviceClient) DeleteOneID(id int) *GateDeviceDeleteOne {
+	builder := c.Delete().Where(gatedevice.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &GateDeviceDeleteOne{builder}
+}
+
+// Query returns a query builder for GateDevice.
+func (c *GateDeviceClient) Query() *GateDeviceQuery {
+	return &GateDeviceQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeGateDevice},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a GateDevice entity by its id.
+func (c *GateDeviceClient) Get(ctx context.Context, id int) (*GateDevice, error) {
+	return c.Query().Where(gatedevice.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *GateDeviceClient) GetX(ctx context.Context, id int) *GateDevice {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *GateDeviceClient) Hooks() []Hook {
+	return c.hooks.GateDevice
+}
+
+// Interceptors returns the client interceptors.
+func (c *GateDeviceClient) Interceptors() []Interceptor {
+	return c.inters.GateDevice
+}
+
+func (c *GateDeviceClient) mutate(ctx context.Context, m *GateDeviceMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&GateDeviceCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&GateDeviceUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&GateDeviceUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&GateDeviceDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown GateDevice mutation op: %q", m.Op())
 	}
 }
 
@@ -2350,6 +2642,139 @@ func (c *RuntimeSettingClient) mutate(ctx context.Context, m *RuntimeSettingMuta
 	}
 }
 
+// SiteClient is a client for the Site schema.
+type SiteClient struct {
+	config
+}
+
+// NewSiteClient returns a client for the Site from the given config.
+func NewSiteClient(c config) *SiteClient {
+	return &SiteClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `site.Hooks(f(g(h())))`.
+func (c *SiteClient) Use(hooks ...Hook) {
+	c.hooks.Site = append(c.hooks.Site, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `site.Intercept(f(g(h())))`.
+func (c *SiteClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Site = append(c.inters.Site, interceptors...)
+}
+
+// Create returns a builder for creating a Site entity.
+func (c *SiteClient) Create() *SiteCreate {
+	mutation := newSiteMutation(c.config, OpCreate)
+	return &SiteCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Site entities.
+func (c *SiteClient) CreateBulk(builders ...*SiteCreate) *SiteCreateBulk {
+	return &SiteCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteClient) MapCreateBulk(slice any, setFunc func(*SiteCreate, int)) *SiteCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteCreateBulk{err: fmt.Errorf("calling to SiteClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Site.
+func (c *SiteClient) Update() *SiteUpdate {
+	mutation := newSiteMutation(c.config, OpUpdate)
+	return &SiteUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteClient) UpdateOne(_m *Site) *SiteUpdateOne {
+	mutation := newSiteMutation(c.config, OpUpdateOne, withSite(_m))
+	return &SiteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteClient) UpdateOneID(id int) *SiteUpdateOne {
+	mutation := newSiteMutation(c.config, OpUpdateOne, withSiteID(id))
+	return &SiteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Site.
+func (c *SiteClient) Delete() *SiteDelete {
+	mutation := newSiteMutation(c.config, OpDelete)
+	return &SiteDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteClient) DeleteOne(_m *Site) *SiteDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteClient) DeleteOneID(id int) *SiteDeleteOne {
+	builder := c.Delete().Where(site.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteDeleteOne{builder}
+}
+
+// Query returns a query builder for Site.
+func (c *SiteClient) Query() *SiteQuery {
+	return &SiteQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSite},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Site entity by its id.
+func (c *SiteClient) Get(ctx context.Context, id int) (*Site, error) {
+	return c.Query().Where(site.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteClient) GetX(ctx context.Context, id int) *Site {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteClient) Hooks() []Hook {
+	return c.hooks.Site
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteClient) Interceptors() []Interceptor {
+	return c.inters.Site
+}
+
+func (c *SiteClient) mutate(ctx context.Context, m *SiteMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Site mutation op: %q", m.Op())
+	}
+}
+
 // UsageCursorClient is a client for the UsageCursor schema.
 type UsageCursorClient struct {
 	config
@@ -2885,15 +3310,15 @@ func (c *UsageVersionClient) mutate(ctx context.Context, m *UsageVersionMutation
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent,
-		LedgerHour, LedgerSample, LedgerWallet, PanelSession, PatrolPolicy, PatrolRun,
-		ProbeTemplate, RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
-		UsageVersion []ent.Hook
+		GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert,
+		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor,
+		UsageObservation, UsageSnapshot, UsageVersion []ent.Hook
 	}
 	inters struct {
-		Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent,
-		LedgerHour, LedgerSample, LedgerWallet, PanelSession, PatrolPolicy, PatrolRun,
-		ProbeTemplate, RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
-		UsageVersion []ent.Interceptor
+		GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert,
+		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor,
+		UsageObservation, UsageSnapshot, UsageVersion []ent.Interceptor
 	}
 )

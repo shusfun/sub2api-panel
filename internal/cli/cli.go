@@ -9,12 +9,14 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata"
 
+	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/issuer"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
@@ -28,7 +30,9 @@ const cliHelp = `Sub2API 管理面板
 
 用法：sub2api-panel <命令>
 
-  serve             启动面板
+  center            启动中控台
+  gate              启动站点 Gate 代理
+  standalone        同机启动中控台与本机 Gate（自动配对）
   issuer            启动发码进程
   migrate           执行 PostgreSQL 迁移
   --version         显示版本和构建信息
@@ -66,7 +70,7 @@ func loopback(name string) string {
 func handleSubcommand(args []string, version, commit string) (handled bool, code int) {
 	if len(args) == 1 {
 		switch args[0] {
-		case "serve", "issuer", "migrate":
+		case "center", "gate", "standalone", "issuer", "migrate":
 			return false, 0
 		case "--version", "version":
 			fmt.Printf("sub2api-panel %s (%s, %s/%s)\n", version, commit, runtime.GOOS, runtime.GOARCH)
@@ -108,6 +112,10 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 	}
 	ctx, stopSignal := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stopSignal()
+	if cmd == "gate" {
+		runGateRole(ctx, version)
+		return
+	}
 	secret := required("PANEL_ISSUER_SECRET")
 	if len(secret) < 32 {
 		slog.Error("invalid issuer secret")
@@ -131,6 +139,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 	up := platform.NewClient(upstreamURL)
 	var address string
 	var handler http.Handler
+	var onReady func(string)
 	if cmd == "issuer" {
 		address = loopback("PANEL_ISSUER_ADDR")
 		handler = (&issuer.Service{
@@ -174,6 +183,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			sessionSecret = secret
 		}
 		issuerClient := platform.NewClient("http://" + loopback("PANEL_ISSUER_ADDR")).WithTimeout(60 * time.Second)
+		dataDir := os.Getenv("PANEL_DATA_DIR")
 		app := &core.Server{
 			Origin:        origin,
 			Official:      official,
@@ -184,7 +194,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			Sessions:      platform.NewSessionsWithStores(db, kv, sessionSecret),
 			UsageLocation: location,
 			Database:      db,
-			DataDir:       os.Getenv("PANEL_DATA_DIR"),
+			DataDir:       dataDir,
 			Setup:         !configured,
 		}
 		if raw := os.Getenv("PANEL_OFFICIAL_DATABASE_URL"); raw != "" {
@@ -195,34 +205,46 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			}
 			app.OfficialDB = officialDB
 		}
+		var gateDataDir string
+		var localPairFile string
+		if cmd == "standalone" {
+			gateDataDir = strings.TrimSpace(os.Getenv("GATE_DATA_DIR"))
+			if gateDataDir == "" {
+				if strings.TrimSpace(dataDir) == "" {
+					slog.Error("standalone requires GATE_DATA_DIR or PANEL_DATA_DIR")
+					os.Exit(2)
+				}
+				gateDataDir = filepath.Join(dataDir, "gate")
+			}
+			localPairFile = filepath.Join(gateDataDir, "local-pair.sha256")
+		}
+		hub, err := gatehub.NewHub(gatehub.Options{
+			Store:         gatehub.NewEntStore(db),
+			KV:            kv,
+			DataDir:       dataDir,
+			Version:       version,
+			LocalPairFile: localPairFile,
+			PublicOrigin:  func() string { return origin },
+		})
+		if err != nil {
+			slog.Error("cannot initialize gatehub", "error", err)
+			os.Exit(2)
+		}
+		hub.StartCheckpoint(ctx)
 		router.StartRuntime(ctx, app)
-		handler = router.NewHandler(app, router.SPAFileServer(dist))
+		handler = router.NewHandlerWithGateHub(app, router.SPAFileServer(dist), hub)
+		if cmd == "standalone" {
+			onReady = func(boundAddr string) {
+				go func() {
+					if err := StartStandaloneLocalGate(ctx, hub, boundAddr, gateDataDir, version); err != nil && ctx.Err() == nil {
+						slog.Error("standalone local gate stopped", "error", err)
+					}
+				}()
+			}
+		}
 	}
 	if os.Getenv("PANEL_LOCAL_READINESS") == "1" {
 		handler = withReadiness(handler, db, cmd, version)
 	}
-	server := &http.Server{
-		Addr:              address,
-		Handler:           handler,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       20 * time.Second,
-		WriteTimeout:      85 * time.Second,
-		IdleTimeout:       60 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-	}
-	result := make(chan error, 1)
-	go func() { result <- server.ListenAndServe() }()
-	slog.Info("panel listening", "address", address, "service", cmd)
-	select {
-	case err := <-result:
-		slog.Error("listener stopped", "error", err)
-		os.Exit(1)
-	case <-ctx.Done():
-		shutdown, cancel := context.WithTimeout(context.Background(), 85*time.Second)
-		defer cancel()
-		if err := server.Shutdown(shutdown); err != nil {
-			slog.Error("graceful shutdown timed out", "error", err)
-			_ = server.Close()
-		}
-	}
+	listenAndServeRole(ctx, address, cmd, handler, onReady)
 }

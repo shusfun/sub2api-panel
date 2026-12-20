@@ -12,6 +12,10 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// GateCommand is the client for interacting with the GateCommand builders.
+	GateCommand *GateCommandClient
+	// GateDevice is the client for interacting with the GateDevice builders.
+	GateDevice *GateDeviceClient
 	// Grant is the client for interacting with the Grant builders.
 	Grant *GrantClient
 	// GrantAudit is the client for interacting with the GrantAudit builders.
@@ -42,6 +46,8 @@ type Tx struct {
 	ProbeTemplate *ProbeTemplateClient
 	// RuntimeSetting is the client for interacting with the RuntimeSetting builders.
 	RuntimeSetting *RuntimeSettingClient
+	// Site is the client for interacting with the Site builders.
+	Site *SiteClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
 	// UsageObservation is the client for interacting with the UsageObservation builders.
@@ -181,6 +187,8 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.GateCommand = NewGateCommandClient(tx.config)
+	tx.GateDevice = NewGateDeviceClient(tx.config)
 	tx.Grant = NewGrantClient(tx.config)
 	tx.GrantAudit = NewGrantAuditClient(tx.config)
 	tx.Issue = NewIssueClient(tx.config)
@@ -196,6 +204,7 @@ func (tx *Tx) init() {
 	tx.PatrolRun = NewPatrolRunClient(tx.config)
 	tx.ProbeTemplate = NewProbeTemplateClient(tx.config)
 	tx.RuntimeSetting = NewRuntimeSettingClient(tx.config)
+	tx.Site = NewSiteClient(tx.config)
 	tx.UsageCursor = NewUsageCursorClient(tx.config)
 	tx.UsageObservation = NewUsageObservationClient(tx.config)
 	tx.UsageSnapshot = NewUsageSnapshotClient(tx.config)
@@ -209,7 +218,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: Grant.QueryXXX(), the query will be executed
+// applies a query, for example: GateCommand.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

@@ -8,6 +8,30 @@ import (
 	"sub2api-panel/ent"
 )
 
+// The GateCommandFunc type is an adapter to allow the use of ordinary
+// function as GateCommand mutator.
+type GateCommandFunc func(context.Context, *ent.GateCommandMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f GateCommandFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.GateCommandMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.GateCommandMutation", m)
+}
+
+// The GateDeviceFunc type is an adapter to allow the use of ordinary
+// function as GateDevice mutator.
+type GateDeviceFunc func(context.Context, *ent.GateDeviceMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f GateDeviceFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.GateDeviceMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.GateDeviceMutation", m)
+}
+
 // The GrantFunc type is an adapter to allow the use of ordinary
 // function as Grant mutator.
 type GrantFunc func(context.Context, *ent.GrantMutation) (ent.Value, error)
@@ -186,6 +210,18 @@ func (f RuntimeSettingFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Val
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.RuntimeSettingMutation", m)
+}
+
+// The SiteFunc type is an adapter to allow the use of ordinary
+// function as Site mutator.
+type SiteFunc func(context.Context, *ent.SiteMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteMutation", m)
 }
 
 // The UsageCursorFunc type is an adapter to allow the use of ordinary

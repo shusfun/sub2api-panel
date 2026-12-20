@@ -10,7 +10,7 @@ import {clearResourceCache, useAction} from "@/lib/requests";
 import {empty, type StandaloneConfig, type StandaloneSessionInfo} from "@/schemas";
 import {
   AccountMenu, Brand, Button, EmptyState, ErrorLine, MenuToggle, RailNav,
-  SidebarToggleMorphIcon, SiteScopeGate, StageCard, ThemeControl,
+  SidebarToggleMorphIcon, SiteScopeGate, ThemeControl,
   WorkspaceContent, WorkspaceErrorBoundary, WorkspaceStage,
   type AccountMenuLink, type RailNavSection, type SiteScope,
 } from "@/ui";
@@ -83,46 +83,6 @@ function formatBadge(name: string): string {
 function standaloneRouteTitle(route: StandaloneRouteMatch): string {
   if (route.page === "ui-gallery") return "组件目录";
   return STANDALONE_PAGE_TITLES[route.page];
-}
-
-export function StandaloneUnauthShell({
-  config,
-  route,
-}: {
-  config: StandaloneConfig;
-  route: StandaloneRouteMatch;
-}) {
-  const siteName = config.site_name || "Sub2API";
-  const pageTitle = standaloneRouteTitle(route);
-  const isLogin = route.page === "login";
-
-  useEffect(() => {
-    document.title = `${pageTitle} · ${siteName}`;
-  }, [pageTitle, siteName]);
-
-  return (
-    <div className="auth-shell">
-      <header className="auth-topbar">
-        <Brand name={siteName} />
-        <ThemeControl />
-      </header>
-      <main className="auth-stage">
-        <StageCard title={isLogin ? `登录 ${siteName}` : pageTitle} subtitle={isLogin ? "使用官方站点账号登录" : route.path}>
-          <EmptyState
-            title="建设中"
-            description={
-              isLogin
-                ? "单站接管登录页建设中，后续接入官方账号登录、2FA、通行密钥、注册与第三方登录。"
-                : `页面 ${route.path} 正在建设中。`
-            }
-            action={!isLogin ? (
-              <Button variant="outline" onClick={() => navigatePath("/login")}>前往登录</Button>
-            ) : undefined}
-          />
-        </StageCard>
-      </main>
-    </div>
-  );
 }
 
 export function StandaloneForbiddenView({

@@ -1,4 +1,5 @@
 export {Button} from "./primitives/button";
+export {CountdownButton} from "./primitives/countdown-button";
 export {HoldButton} from "./primitives/hold-button";
 export {Checkbox} from "./primitives/checkbox";
 export {Badge} from "./primitives/badge";
@@ -33,6 +34,7 @@ export {ThemeIcon} from "./icons/theme-icon";
 
 export {AccountMenu, type AccountMenuLink} from "./patterns/account-menu";
 export {Brand, ThemeControl, themeNames, useTheme, type Theme} from "./patterns/appearance";
+export {CaptchaFrame, type CaptchaFrameConfig} from "./patterns/captcha-frame";
 export {ChoiceCards, type ChoiceOption} from "./patterns/choice-cards";
 export {SearchSelect, type SelectOption} from "./patterns/combobox";
 export {CommandPalette} from "./patterns/command-palette";

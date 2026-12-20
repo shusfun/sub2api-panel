@@ -139,6 +139,19 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		setup = true
 	}
+	var devAccounts []core.DevLoginAccount
+	if len(h.s.DevAccounts) > 0 {
+		now := time.Now()
+		devAccounts = make([]core.DevLoginAccount, len(h.s.DevAccounts))
+		for i, acc := range h.s.DevAccounts {
+			if acc.TOTPSecret != "" {
+				if liveOTP, otpErr := platform.ComputeTOTP(acc.TOTPSecret, now); otpErr == nil {
+					acc.OTP = liveOTP
+				}
+			}
+			devAccounts[i] = acc
+		}
+	}
 	platform.WriteJSON(w, http.StatusOK, struct {
 		SiteName      string                 `json:"site_name"`
 		SetupRequired bool                   `json:"setup_required"`
@@ -148,7 +161,7 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		SiteName:      "Sub2API 中控台",
 		SetupRequired: setup,
 		Platforms:     h.s.EnsurePlatforms().List(),
-		DevAccounts:   h.s.DevAccounts,
+		DevAccounts:   devAccounts,
 	})
 	return nil
 }

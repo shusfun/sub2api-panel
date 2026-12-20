@@ -44,11 +44,10 @@ type previewKeySpec struct {
 }
 
 func previewOperatorDevAccounts() []core.DevLoginAccount {
-	otp, _ := platform.ComputeTOTP(previewOperatorTOTPSecret, time.Now())
 	return []core.DevLoginAccount{
-		{Label: "站长", Email: "admin@example.test", Password: fixturePassword, OTP: otp},
-		{Label: "运营", Email: "ops@example.test", Password: fixturePassword, OTP: otp},
-		{Label: "只读", Email: "viewer@example.test", Password: fixturePassword, OTP: otp},
+		{Label: "站长", Email: "admin@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
+		{Label: "运营", Email: "ops@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
+		{Label: "只读", Email: "viewer@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
 	}
 }
 

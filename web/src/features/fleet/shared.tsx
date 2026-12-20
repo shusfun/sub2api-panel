@@ -93,6 +93,12 @@ export function siteHealthMeta(health: FleetSiteHealth): {
   }
 }
 
+export function siteIssueLabel(health: FleetSiteHealth, issue: string | null | undefined): string | undefined {
+  const trimmed = issue?.trim();
+  if (!trimmed) return undefined;
+  return trimmed === siteHealthMeta(health).label ? undefined : trimmed;
+}
+
 export function scopeQueryEntries(scope: SiteScope): Record<string, string | undefined> {
   if (scope.kind === "site") return {site: scope.id};
   if (scope.kind === "group") return {tag: scope.id};

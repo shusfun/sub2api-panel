@@ -177,11 +177,12 @@ export function UserSubscriptionsPane({userID, revision, onChanged}: {userID: nu
             rowID={r => r.id}
             empty={<EmptyState title="该用户暂无订阅套餐" />}
             columns={[
-              {id: "group", title: "订阅组 / 到期", render: r => <PlanIdentity item={{id: r.group_id, name: r.group || `分组 #${r.group_id}`, platform: r.platform, expires_at: r.expires_at}} />},
-              {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
+              {id: "group", title: "订阅组 / 到期", width: "primary", render: r => <PlanIdentity item={{id: r.group_id, name: r.group || `分组 #${r.group_id}`, platform: r.platform, expires_at: r.expires_at}} />},
+              {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
               {
                 id: "act",
                 title: "操作",
+                width: "action",
                 align: "end",
                 render: r => (
                   <div className="row-actions">
@@ -224,6 +225,7 @@ export function UserKeysPane({userID, revision, onChanged}: {userID: number; rev
           {
             id: "key",
             title: "Key / 消费",
+            width: "primary",
             render: r => (
               <div>
                 <strong>{r.name}</strong> <span className="muted code-mono text-fine">{r.masked}</span>
@@ -233,10 +235,11 @@ export function UserKeysPane({userID, revision, onChanged}: {userID: number; rev
               </div>
             ),
           },
-          {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
+          {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
           {
             id: "group",
             title: "绑定分组",
+            width: "text",
             render: r => (
               <GroupSelect
                 value={r.group_id ? String(r.group_id) : ""}
@@ -251,6 +254,7 @@ export function UserKeysPane({userID, revision, onChanged}: {userID: number; rev
           {
             id: "act",
             title: "操作",
+            width: "action",
             align: "end",
             render: r => (
               <div className="row-actions">

@@ -15,7 +15,7 @@ import {
 } from "@/ui";
 import {
   buildFleetApiUrl, FleetPageHeader, formatCount, formatPct, formatTimeAgo,
-  scopeQueryEntries, siteHealthMeta,
+  scopeQueryEntries, siteHealthMeta, siteIssueLabel,
 } from "../shared";
 import {SiteDetailDrawer} from "./site-detail-drawer";
 import {SitePairingDialog} from "./site-pairing-dialog";
@@ -104,10 +104,11 @@ export function SitesPage({
       width: "status",
       render: row => {
         const meta = siteHealthMeta(row.health);
+        const issue = siteIssueLabel(row.health, row.issue);
         return (
           <span className="fleet-status-cell">
             <Status value={row.health === "offline" ? "inactive" : row.health} label={meta.label} />
-            {row.issue && <span className="fleet-cell-sub">· {row.issue}</span>}
+            {issue && <span className="fleet-cell-sub">· {issue}</span>}
           </span>
         );
       },
@@ -297,43 +298,46 @@ export function SitesPage({
             />
           }
         >
-          {items.map(row => (
-            <MappedDataCard
-              key={row.site_key}
-              row={row}
-              columns={columns}
-              extras={{
-                onClick: () => openDetail(row.site_key),
-                chart: (
-                  <AreaTrend
-                    primary={row.trend_7d.map(pt => pt.revenue_micros)}
-                    secondary={row.trend_7d.map(pt => pt.cost_micros)}
-                    ariaLabel={`${row.name} 近 7 天收入与成本趋势`}
-                  />
-                ),
-                tags: (
-                  <div className="fleet-inline-tags">
-                    {!row.supported ? (
-                      <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>
-                    ) : row.upgrade_available === true ? (
-                      <Badge variant="soft" tone="info">{row.version} 可升级</Badge>
-                    ) : row.upgrade_available === null ? (
-                      <Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>
-                    ) : (
-                      <Badge variant="soft" tone="neutral">{row.version || "未知"}</Badge>
-                    )}
-                    {row.drift_count > 0 && <Badge variant="soft" tone="warn">{row.drift_count} 项偏差</Badge>}
-                    {row.issue && <Badge variant="soft" tone={row.health === "bad" ? "bad" : "warn"}>{row.issue}</Badge>}
-                  </div>
-                ),
-                actions: (
-                  <span className={row.gate.online ? "muted text-fine" : "fleet-tone-bad text-fine"}>
-                    {row.gate.online ? "Gate 在线" : `Gate ${formatTimeAgo(row.gate.last_seen)}`}
-                  </span>
-                ),
-              }}
-            />
-          ))}
+          {items.map(row => {
+            const issue = siteIssueLabel(row.health, row.issue);
+            return (
+              <MappedDataCard
+                key={row.site_key}
+                row={row}
+                columns={columns}
+                extras={{
+                  onClick: () => openDetail(row.site_key),
+                  chart: (
+                    <AreaTrend
+                      primary={row.trend_7d.map(pt => pt.revenue_micros)}
+                      secondary={row.trend_7d.map(pt => pt.cost_micros)}
+                      ariaLabel={`${row.name} 近 7 天收入与成本趋势`}
+                    />
+                  ),
+                  tags: (
+                    <div className="fleet-inline-tags">
+                      {!row.supported ? (
+                        <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>
+                      ) : row.upgrade_available === true ? (
+                        <Badge variant="soft" tone="info">{row.version} 可升级</Badge>
+                      ) : row.upgrade_available === null ? (
+                        <Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>
+                      ) : (
+                        <Badge variant="soft" tone="neutral">{row.version || "未知"}</Badge>
+                      )}
+                      {row.drift_count > 0 && <Badge variant="soft" tone="warn">{row.drift_count} 项偏差</Badge>}
+                      {issue && <Badge variant="soft" tone={row.health === "bad" ? "bad" : "warn"}>{issue}</Badge>}
+                    </div>
+                  ),
+                  actions: (
+                    <span className={row.gate.online ? "muted text-fine" : "fleet-tone-bad text-fine"}>
+                      {row.gate.online ? "Gate 在线" : `Gate ${formatTimeAgo(row.gate.last_seen)}`}
+                    </span>
+                  ),
+                }}
+              />
+            );
+          })}
         </DataCardGrid>
       ) : (
         <div className="fleet-card fleet-card-flush">

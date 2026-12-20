@@ -25,8 +25,8 @@ export function AccountCRS({onClose, onChanged}: {onClose: () => void; onChanged
     {outcome ? <>
       <Feedback>{["创建 " + outcome.created, "更新 " + outcome.updated, "跳过 " + outcome.skipped, "失败 " + outcome.failed].join(" · ")}</Feedback>
       <DataTable rows={outcome.items} rowID={item => item.crs_account_id} label="CRS 同步结果" columns={[
-        {id: "name", title: "账号", render: item => item.name},
-        {id: "status", title: "结果", align: "center", render: item => <Status value={item.action === "failed" ? "failed" : item.action === "skipped" ? "skip" : "ok"} label={status[item.action] ?? "未知"} />},
+        {id: "name", title: "账号", width: "primary", render: item => item.name},
+        {id: "status", title: "结果", width: "status", align: "center", render: item => <Status value={item.action === "failed" ? "failed" : item.action === "skipped" ? "skip" : "ok"} label={status[item.action] ?? "未知"} />},
       ]} />
     </> : preview && connection ? <Form busy={action.busy} errors={action.fieldErrors} onSubmit={() => void action.run(async () => {
       const result = await api(withSiteKey(base, siteKey), outcomeSchema, "POST", {...connection, sync_proxies: syncProxies, selected_account_ids: selected});

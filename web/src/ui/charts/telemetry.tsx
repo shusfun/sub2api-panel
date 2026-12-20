@@ -109,7 +109,20 @@ export type SegmentItem = {
   label: string;
   value: number;
   tone: TelemetryTone;
+  /** 可选：同一语义色阶内的区分档位（0 为主色，递增在明暗主题下向面板/文字色拉开深浅），避免同状态多条目撞色。 */
+  shade?: number;
 };
+
+function segmentColor(item: SegmentItem): string {
+  const base = toneColor[item.tone];
+  const shade = item.shade ?? 0;
+  if (!Number.isFinite(shade) || shade <= 0) return base;
+  const step = Math.floor(shade);
+  const tier = Math.floor((step + 1) / 2);
+  const weight = Math.max(24, 90 - tier * 24);
+  const target = step % 2 === 1 ? "var(--weir-panel)" : "var(--weir-ink)";
+  return `color-mix(in srgb, ${base} ${weight}%, ${target})`;
+}
 
 export function SegmentBar({
   segments,
@@ -133,7 +146,7 @@ export function SegmentBar({
           <span
             key={item.label}
             className="swift-segbar-piece"
-            style={{width: `${(item.value / total) * 100}%`, background: toneColor[item.tone]}}
+            style={{width: `${(item.value / total) * 100}%`, background: segmentColor(item)}}
             title={`${item.label}: ${item.value}`}
           />
         ))}
@@ -142,7 +155,7 @@ export function SegmentBar({
         <div className="swift-segbar-legend">
           {segments.map(item => (
             <span key={item.label} className="swift-segbar-key">
-              <i style={{background: toneColor[item.tone]}} aria-hidden />
+              <i style={{background: segmentColor(item)}} aria-hidden />
               <span>{item.label}</span>
               <strong className="weir-digits">{item.value}</strong>
             </span>

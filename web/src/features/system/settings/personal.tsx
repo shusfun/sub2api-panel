@@ -140,6 +140,7 @@ function Account({profile, onChanged}: {profile: OperatorProfile; onChanged: () 
     </InsetGroup>
     <Form busy={save.busy} errors={save.fieldErrors} onSubmit={() => void save.run(async () => {
       await api("/settings/profile", operatorProfileSchema, "PUT", {display_name: name.trim()});
+      window.dispatchEvent(new Event("panel-session-updated"));
       toast("个人资料已保存");
       onChanged();
     })}>

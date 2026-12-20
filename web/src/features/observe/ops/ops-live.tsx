@@ -327,6 +327,7 @@ export function OpsLiveOverview({
               {
                 id: "group",
                 title: "调度分组",
+                width: "primary",
                 grow: true,
                 render: row => (
                   <InlineStack density="compact" wrap>
@@ -338,14 +339,16 @@ export function OpsLiveOverview({
               {
                 id: "conc",
                 title: "并发占用",
+                width: "meter",
                 render: row => (
                   <MeterBar size="sm" value={row.max_capacity > 0 ? (row.current_in_use / row.max_capacity) * 100 : 0} label={`${row.current_in_use}/${row.max_capacity || "∞"}`} />
                 ),
               },
-              {id: "queue", title: "排队", align: "number", render: row => count.format(row.waiting_in_queue)},
+              {id: "queue", title: "排队", width: "number", align: "number", render: row => count.format(row.waiting_in_queue)},
               {
                 id: "accounts",
                 title: "可用 / 限流 / 异常",
+                width: "meter",
                 render: row => (
                   <SegmentBar
                     compact
@@ -371,6 +374,7 @@ export function OpsLiveOverview({
               {
                 id: "account",
                 title: "上游账号",
+                width: "primary",
                 grow: true,
                 render: row => (
                   <InlineStack density="compact" wrap>
@@ -383,6 +387,7 @@ export function OpsLiveOverview({
               {
                 id: "conc",
                 title: "并发",
+                width: "meter",
                 render: row => (
                   <InlineStack density="compact">
                     <MeterBar size="sm" value={row.max_capacity > 0 ? (row.current_in_use / row.max_capacity) * 100 : 0} label={`${row.current_in_use}/${row.max_capacity || "∞"}`} />
@@ -393,12 +398,14 @@ export function OpsLiveOverview({
               {
                 id: "traffic",
                 title: "流量占比",
+                width: "number",
                 align: "number",
                 render: row => <span className="weir-digits">{row.traffic_share_pct != null ? `${row.traffic_share_pct.toFixed(1)}%` : "—"}</span>,
               },
               {
                 id: "cooldown",
                 title: "限流 / 冷却恢复",
+                width: "text",
                 render: row => {
                   const rl = formatRemainingSec(row.rate_limit_remaining_sec);
                   const ol = formatRemainingSec(row.overload_remaining_sec);
@@ -416,6 +423,7 @@ export function OpsLiveOverview({
               {
                 id: "status",
                 title: "状态",
+                width: "status",
                 align: "center",
                 render: row => <Status value={row.has_error ? "error" : row.is_rate_limited || row.is_overloaded ? "warning" : row.status || "active"} />,
               },
@@ -433,17 +441,19 @@ export function OpsLiveOverview({
               {
                 id: "user",
                 title: "用户",
+                width: "primary",
                 grow: true,
                 render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || row.username || `用户 ${row.user_id}`} />,
               },
               {
                 id: "conc",
                 title: "并发占用",
+                width: "meter",
                 render: row => (
                   <MeterBar size="sm" value={row.max_capacity > 0 ? (row.current_in_use / row.max_capacity) * 100 : 0} label={`${row.current_in_use}/${row.max_capacity || "∞"}`} />
                 ),
               },
-              {id: "queue", title: "排队", align: "number", render: row => count.format(row.waiting_in_queue)},
+              {id: "queue", title: "排队", width: "number", align: "number", render: row => count.format(row.waiting_in_queue)},
             ]}
           />
         )}

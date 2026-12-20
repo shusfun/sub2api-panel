@@ -2,7 +2,7 @@ import {lazy, startTransition, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
-import {useResource} from "@/lib/requests";
+import {invalidateResourceCache, useResource} from "@/lib/requests";
 import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo} from "@/schemas";
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
@@ -81,6 +81,7 @@ function App() {
     return () => window.removeEventListener("scroll", onScroll, {capture: true});
   }, []);
   const setup = useResource(() => api("/setup", setupSchema, "GET", undefined, false), "setup");
+  const [sessionRevision, refreshSession] = useState(0);
   const current = useResource(() => api("/session", sessionProbeSchema).then(res => {
     if (!res.authenticated) {
       clearSessionState();
@@ -93,9 +94,25 @@ function App() {
       return null;
     }
     throw error;
-  }), "session");
+  }), "session", true, sessionRevision);
   const [changed, setChanged] = useState<SessionInfo | null>();
   const active = changed === undefined ? current?.value : changed;
+
+  useEffect(() => {
+    const refresh = () => {
+      invalidateResourceCache("session");
+      invalidateResourceCache("fleet-session");
+      refreshSession(value => value + 1);
+    };
+    window.addEventListener("panel-session-updated", refresh);
+    return () => window.removeEventListener("panel-session-updated", refresh);
+  }, []);
+
+  useEffect(() => {
+    if (sessionRevision > 0 && current && !current.loading && current.value !== undefined) {
+      setChanged(current.value);
+    }
+  }, [sessionRevision, current?.loading, current?.value]);
 
   useEffect(() => {
     setSession(active ?? undefined);

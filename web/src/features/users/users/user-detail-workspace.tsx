@@ -194,11 +194,11 @@ export function UserDetailWorkspace({
                     rowID={r => r.id}
                     empty={<EmptyState title="暂无余额流水记录" />}
                     columns={[
-                      {id: "type", title: "类型", render: r => <Badge variant="soft" tone="neutral">{balanceTypeLabels[r.type] ?? enumLabel(r.type)}</Badge>},
-                      {id: "value", title: "金额", align: "number", render: r => <strong className="weir-digits">{money(r.value)}</strong>},
-                      {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
-                      {id: "notes", title: "备注", render: r => r.notes || "—"},
-                      {id: "time", title: "时间", render: r => <span className="code-mono text-fine">{date(r.used_at || r.created_at)}</span>},
+                      {id: "type", title: "类型", width: "status", render: r => <Badge variant="soft" tone="neutral">{balanceTypeLabels[r.type] ?? enumLabel(r.type)}</Badge>},
+                      {id: "value", title: "金额", width: "number", align: "number", render: r => <strong className="weir-digits">{money(r.value)}</strong>},
+                      {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
+                      {id: "notes", title: "备注", width: "primary", render: r => r.notes || "—"},
+                      {id: "time", title: "时间", width: "time", render: r => <span className="code-mono text-fine">{date(r.used_at || r.created_at)}</span>},
                     ]}
                   />
                 </InsetGroup>

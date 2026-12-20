@@ -162,6 +162,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
               {
                 id: "rule",
                 title: "匹配规则 → 目标平台",
+                width: "primary",
                 render: (r: CompositeRoute) => (
                   <div className="code-mono text-fine">
                     <strong>{r.public_model}</strong>（{matchTypeLabel(r.match_type)}）→ {enumLabel(r.target_platform, platformLabel(r.target_platform))}
@@ -169,10 +170,11 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                   </div>
                 ),
               },
-              {id: "prio", title: "优先级", align: "number", render: r => r.priority},
+              {id: "prio", title: "优先级", width: "number", align: "number", render: r => r.priority},
               {
                 id: "enabled",
                 title: "启用",
+                width: "short",
                 align: "center",
                 render: r => (
                   <Switch
@@ -198,6 +200,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
               {
                 id: "del",
                 title: "",
+                width: "action",
                 align: "end",
                 render: r => (
                   <Button
@@ -331,12 +334,13 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
             rowID={r => r.user_id}
             empty={<EmptyState title="暂无专属用户倍率" />}
             columns={[
-              {id: "user", title: "用户", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
-              {id: "rate", title: "专属倍率", align: "number", render: r => r.rate_multiplier !== null ? `${r.rate_multiplier}×` : "默认"},
-              {id: "rpm", title: "RPM 覆写", align: "number", render: r => r.rpm_override != null ? `${r.rpm_override}` : "默认"},
+              {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
+              {id: "rate", title: "专属倍率", width: "number", align: "number", render: r => r.rate_multiplier !== null ? `${r.rate_multiplier}×` : "默认"},
+              {id: "rpm", title: "RPM 覆写", width: "number", align: "number", render: r => r.rpm_override != null ? `${r.rpm_override}` : "默认"},
               {
                 id: "del",
                 title: "",
+                width: "action",
                 align: "end",
                 render: r => (
                   <Button

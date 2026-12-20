@@ -366,7 +366,12 @@ export function UsersPage({
                             />
                           }
                           title={row.email}
-                          subtitle={`${row.site_count > 1 ? `${row.site_count} 个站点` : (row.site_name || "未知")} · 最近调用 ${row.last_used_at ? date(row.last_used_at) : "未知"}`}
+                          subtitle={
+                            <div className="fleet-cell-stack">
+                              <span className="truncate">{row.site_count > 1 ? `${row.site_count} 个站点` : (row.site_name || "未知")}</span>
+                              <span>最近调用 {row.last_used_at ? date(row.last_used_at) : "未知"}</span>
+                            </div>
+                          }
                           status={row.purpose === "user" ? undefined : purposeBadge(row.purpose)}
                           metricLabel="7 天消费"
                           metricValue={formatMicros(row.spend_7d_micros)}

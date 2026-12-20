@@ -82,6 +82,11 @@ function unwrapExpr(node) {
 function checkColumnArray(expr, ast, file) {
   const unwrapped = unwrapExpr(expr);
   if (!unwrapped) return;
+  if (ts.isConditionalExpression(unwrapped)) {
+    checkColumnArray(unwrapped.whenTrue, ast, file);
+    checkColumnArray(unwrapped.whenFalse, ast, file);
+    return;
+  }
   if (ts.isArrayLiteralExpression(unwrapped)) {
     for (const el of unwrapped.elements) {
       if (ts.isSpreadElement(el)) {
@@ -227,6 +232,15 @@ for (const {file, text} of sources) {
           checkColumnArray(fn.body, ast, file);
         }
       }
+    } else if (
+      isTsx &&
+      ts.isJsxAttribute(node) &&
+      node.name.getText(ast) === "columns" &&
+      node.initializer &&
+      ts.isJsxExpression(node.initializer) &&
+      node.initializer.expression
+    ) {
+      checkColumnArray(node.initializer.expression, ast, file);
     }
     if (ts.isIdentifier(node)) {
       if (node.text === "AuthParallaxShell") {

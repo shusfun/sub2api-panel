@@ -26,10 +26,10 @@ export function ChannelRules() {
   const saved = (message: string) => { select(undefined); remove(undefined); toast(message); revise(value => value + 1); };
   return <InsetGroup title="主动监控规则" actions={<Button size="sm" onClick={() => select(0)}>新增监控规则</Button>}>
     <RemoteTable path={base} schema={entry} rowID={row => row.id} label="主动监控规则" revision={revision} columns={[
-      {id: "name", title: "规则", render: row => row.name},
-      {id: "provider", title: "平台", render: row => <PlatformBadge platform={row.provider} />},
-      {id: "model", title: "探测模型", render: row => row.primary_model || "—"},
-      {id: "actions", title: "操作", align: "end", render: row => <InlineStack>
+      {id: "name", title: "规则", width: "primary", render: row => row.name},
+      {id: "provider", title: "平台", width: "status", render: row => <PlatformBadge platform={row.provider} />},
+      {id: "model", title: "探测模型", width: "text", render: row => row.primary_model || "—"},
+      {id: "actions", title: "操作", width: "action", align: "end", render: row => <InlineStack>
         <Button size="sm" variant="ghost" onClick={() => select(row.id)}>编辑</Button>
         <Button size="sm" variant="destructive" onClick={() => { action.clearError(); remove(row); }}>删除</Button>
       </InlineStack>},

@@ -16,7 +16,7 @@ import {
 } from "./route";
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
-  EmptyState, ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
+  ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
   SettingsSkeleton, SidebarToggleMorphIcon, ThemeControl, WorkspaceErrorBoundary,
   type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
@@ -240,26 +240,12 @@ export function Workspace({
     upgrade: upgradableCount,
   };
 
-  const disabledModule = (title: string) => (
-    <EmptyState
-      title={title}
-      description={canOperator(session, "system.settings") ? "该功能当前未开启。" : undefined}
-      action={
-        canOperator(session, "system.settings") ? (
-          <Button size="sm" variant="outline" onClick={() => navigatePath(buildHref("site-settings"))}>
-            前往站点设置
-          </Button>
-        ) : undefined
-      }
-    />
-  );
-
   return (
     <div className="workspace" data-collapsed={collapsed || undefined}>
       <aside className="rail" data-open={mobile} id="panel-nav">
         <div className="rail-head">
           <div className="rail-brand-row">
-            <Brand name={consoleName} logo={config.site_logo || undefined} />
+            <Brand name={consoleName} />
           </div>
           {!collapsed && allSites.length > 0 && (
             <span className="fleet-brand-sub weir-digits">{allSites.length} 个站点</span>
@@ -405,7 +391,7 @@ export function Workspace({
                   {route.page === "system" && <SystemPage session={session} params={route.params} />}
 
                   {route.page === "patrol" && (
-                    <PatrolWorkspace admin={session.admin} monitorEnabled={config.channel_monitor_enabled} queryString={route.queryString} />
+                    <PatrolWorkspace admin={session.admin} queryString={route.queryString} />
                   )}
                   {route.page === "usage" && (
                     <UsageDashboard keyID={route.params.get("key") ?? ""} queryString={route.queryString} admin={session.admin} />
@@ -417,17 +403,17 @@ export function Workspace({
                   )}
                   {route.page === "groups" && session.admin && <GroupsWorkspace queryString={route.queryString} />}
                   {route.page === "proxies" && session.admin && <ProxiesWorkspace queryString={route.queryString} />}
-                  {route.page === "codes" && session.admin && <CodesWorkspace config={config} />}
+                  {route.page === "codes" && session.admin && <CodesWorkspace />}
                   {route.page === "plugins" && session.admin && <PluginsWorkspace stepUpEnabled={session.step_up_enabled} />}
                   {route.page === "manage-announcements" && session.admin && <ManageAnnouncements onChanged={() => {}} />}
                   {route.page === "audit-logs" && session.admin && <AuditLogs />}
                   {route.page === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
-                  {route.page === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : disabledModule("站点暂未开启支付"))}
+                  {route.page === "payment-orders" && <PaymentOrders />}
                   {route.page === "risk-control" && session.admin && <RiskControl />}
                   {route.page === "subscriptions" && session.admin && <SubscriptionsWorkspace queryString={route.queryString} />}
                   {route.page === "channels" && session.admin && <ChannelsWorkspace queryString={route.queryString} />}
                   {route.page === "upstream-rules" && session.admin && <UpstreamRulesWorkspace queryString={route.queryString} />}
-                  {route.page === "affiliates" && session.admin && (config.affiliate ? <AffiliatesWorkspace queryString={route.queryString} /> : disabledModule("站点尚未开放推广返利"))}
+                  {route.page === "affiliates" && session.admin && <AffiliatesWorkspace queryString={route.queryString} />}
                   {(route.page === "settings" || route.page === "site-settings") && (
                     <SettingsWorkspace
                       scope={route.page === "site-settings" ? "site" : "personal"}

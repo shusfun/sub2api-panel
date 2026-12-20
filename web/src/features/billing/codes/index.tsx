@@ -4,7 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, date, enumLabel, money, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
-import {empty, redeemCodeRow, type Config} from "@/schemas";
+import {empty, redeemCodeRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, EmptyState, EntityLink, ErrorLine, FilterBar,
@@ -26,7 +26,7 @@ const typeNames: Record<string, string> = {
   invitation: "邀请码",
 };
 
-export function CodesWorkspace({config}: {config: Config}) {
+export function CodesWorkspace() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [codeType, setCodeType] = useState("");
@@ -385,7 +385,7 @@ export function CodesWorkspace({config}: {config: Config}) {
           </>
         ) : (
           <WorkspaceContent>
-            <IssuerAuditSection config={config} revision={revision} onChanged={refresh} />
+            <IssuerAuditSection revision={revision} onChanged={refresh} />
           </WorkspaceContent>
         )}
       </WorkspaceStage>

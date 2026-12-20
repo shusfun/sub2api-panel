@@ -1,0 +1,694 @@
+package fleetapi
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"sub2api-panel/internal/center/fleetstore"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/fleetproto"
+	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/server/core"
+)
+
+type fakeRepo struct {
+	sites         []SiteRow
+	devices       []GateDeviceRow
+	commands      map[string]CommandRow
+	accounts      []fleetstore.SiteAccountRecord
+	groups        []fleetstore.SiteGroupRecord
+	accountGroups []fleetstore.SiteAccountGroupRecord
+	users         []fleetstore.SiteUserRecord
+	apiKeys       []fleetstore.SiteAPIKeyRecord
+	purposes      []fleetstore.KeyPurposeRecord
+	suppliers     []fleetstore.SupplierRecord
+	usageDays     []fleetstore.UsageDayRecord
+	usageHours    []fleetstore.UsageHourRecord
+	usageKeyHours []fleetstore.UsageKeyHourRecord
+	runway        map[string]int
+}
+
+func (f *fakeRepo) SupplierRunwayDays() map[string]int { return f.runway }
+
+func (f *fakeRepo) ListSites(context.Context) ([]SiteRow, error) { return f.sites, nil }
+func (f *fakeRepo) GetSite(_ context.Context, id int64) (*SiteRow, error) {
+	for _, s := range f.sites {
+		if s.ID == id {
+			cp := s
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) GetSiteByKey(_ context.Context, key string) (*SiteRow, error) {
+	for _, s := range f.sites {
+		if s.SiteKey == key {
+			cp := s
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) UpdateSiteMeta(_ context.Context, id int64, patch SiteMetaPatch, nowUnix int64) (*SiteRow, error) {
+	for i := range f.sites {
+		if f.sites[i].ID == id {
+			if patch.Name != nil {
+				f.sites[i].Name = *patch.Name
+			}
+			if patch.Region != nil {
+				f.sites[i].Region = *patch.Region
+			}
+			if patch.Tags != nil {
+				f.sites[i].Tags = *patch.Tags
+			}
+			f.sites[i].UpdatedAt = nowUnix
+			cp := f.sites[i]
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) ListGateDevices(_ context.Context, siteKeys []string) ([]GateDeviceRow, error) {
+	var out []GateDeviceRow
+	for _, d := range f.devices {
+		if siteKeys == nil || containsStr(siteKeys, d.SiteKey) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) GetCommand(_ context.Context, id string) (*CommandRow, error) {
+	c, ok := f.commands[id]
+	if !ok {
+		return nil, ErrNotFound
+	}
+	return &c, nil
+}
+func (f *fakeRepo) ListAccounts(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error) {
+	var out []fleetstore.SiteAccountRecord
+	for _, a := range f.accounts {
+		if siteIDs == nil || containsInt64(siteIDs, a.SiteID) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) GetAccount(_ context.Context, siteID, accountID int64) (*fleetstore.SiteAccountRecord, error) {
+	for _, a := range f.accounts {
+		if a.SiteID == siteID && a.AccountID == accountID {
+			cp := a
+			return &cp, nil
+		}
+	}
+	return nil, ErrNotFound
+}
+func (f *fakeRepo) ListGroups(_ context.Context, siteIDs []int64) ([]fleetstore.SiteGroupRecord, error) {
+	var out []fleetstore.SiteGroupRecord
+	for _, g := range f.groups {
+		if siteIDs == nil || containsInt64(siteIDs, g.SiteID) {
+			out = append(out, g)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListAccountGroups(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAccountGroupRecord, error) {
+	var out []fleetstore.SiteAccountGroupRecord
+	for _, ag := range f.accountGroups {
+		if siteIDs == nil || containsInt64(siteIDs, ag.SiteID) {
+			out = append(out, ag)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListUsers(_ context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error) {
+	var out []fleetstore.SiteUserRecord
+	for _, u := range f.users {
+		if !u.Deleted && (siteIDs == nil || containsInt64(siteIDs, u.SiteID)) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListAPIKeys(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	var out []fleetstore.SiteAPIKeyRecord
+	for _, k := range f.apiKeys {
+		if siteIDs == nil || containsInt64(siteIDs, k.SiteID) {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListKeyPurposeRecords(_ context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error) {
+	var out []fleetstore.KeyPurposeRecord
+	for _, p := range f.purposes {
+		if siteIDs == nil || containsInt64(siteIDs, p.SiteID) {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) UpsertKeyPurpose(_ context.Context, rec fleetstore.KeyPurposeRecord, nowUnix int64) error {
+	rec.UpdatedAt = nowUnix
+	for i := range f.purposes {
+		if f.purposes[i].SiteID == rec.SiteID && f.purposes[i].KeyID == rec.KeyID {
+			f.purposes[i] = rec
+			return nil
+		}
+	}
+	f.purposes = append(f.purposes, rec)
+	return nil
+}
+func (f *fakeRepo) ListSuppliers(context.Context) ([]fleetstore.SupplierRecord, error) {
+	return f.suppliers, nil
+}
+func (f *fakeRepo) ListUsageDays(_ context.Context, siteIDs []int64, startDay, endDay, dim string) ([]fleetstore.UsageDayRecord, error) {
+	var out []fleetstore.UsageDayRecord
+	for _, d := range f.usageDays {
+		if d.Dimension == dim && d.Day >= startDay && d.Day <= endDay && (siteIDs == nil || containsInt64(siteIDs, d.SiteID)) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListUsageHours(_ context.Context, siteIDs []int64, startHour, endHour int64) ([]fleetstore.UsageHourRecord, error) {
+	var out []fleetstore.UsageHourRecord
+	for _, h := range f.usageHours {
+		if h.Hour >= startHour && h.Hour < endHour && (siteIDs == nil || containsInt64(siteIDs, h.SiteID)) {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListUsageKeyHours(_ context.Context, siteIDs []int64, startHour, endHour int64) ([]fleetstore.UsageKeyHourRecord, error) {
+	var out []fleetstore.UsageKeyHourRecord
+	for _, h := range f.usageKeyHours {
+		if h.Hour >= startHour && h.Hour < endHour && (siteIDs == nil || containsInt64(siteIDs, h.SiteID)) {
+			out = append(out, h)
+		}
+	}
+	return out, nil
+}
+
+type enqueuedCmd struct {
+	deviceID string
+	opID     string
+	kind     fleetproto.CommandKind
+}
+
+type fakeCommands struct {
+	pairToken string
+	enqueued  []enqueuedCmd
+}
+
+func (c *fakeCommands) CreatePairToken(context.Context, string, string, string, []string) (string, error) {
+	if c.pairToken == "" {
+		return "tok_test_1234567890", nil
+	}
+	return c.pairToken, nil
+}
+
+func (c *fakeCommands) EnqueueCommand(_ context.Context, deviceID, opID string, kind fleetproto.CommandKind, _ any, _ time.Duration) (*gatehub.CommandRecord, bool, error) {
+	c.enqueued = append(c.enqueued, enqueuedCmd{deviceID: deviceID, opID: opID, kind: kind})
+	return &gatehub.CommandRecord{CommandID: "cmd_" + opID, DeviceID: deviceID, Kind: kind, Status: fleetproto.CommandStatusPending}, true, nil
+}
+
+type auditCall struct {
+	target core.AuditTarget
+	err    error
+}
+
+type testEnv struct {
+	mux     *http.ServeMux
+	repo    *fakeRepo
+	cmds    *fakeCommands
+	audits  []auditCall
+	now     time.Time
+	op      platform.OperatorPrincipal
+	totpErr error
+}
+
+func newTestEnv(repo *fakeRepo) *testEnv {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC) // 2026-12-20 12:00 Asia/Shanghai
+	env := &testEnv{
+		mux:  http.NewServeMux(),
+		repo: repo,
+		cmds: &fakeCommands{},
+		now:  now,
+		op: platform.OperatorPrincipal{
+			ID:       1,
+			Email:    "owner@panel.test",
+			RoleCode: platform.RoleOwner,
+			Status:   platform.OperatorStatusActive,
+		},
+	}
+	srv := &core.Server{Origin: "https://panel.test"}
+	RegisterRoutes(env.mux, Config{
+		Server:          srv,
+		Repo:            repo,
+		Commands:        env.cmds,
+		LatestReleaseFn: func() string { return "0.2.25" },
+		NowFn:           func() time.Time { return env.now },
+		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
+			return core.SessionAuth{Operator: env.op}, nil
+		},
+		VerifyTOTP: func(_ context.Context, _ int64, code string, _ time.Time) error {
+			if env.totpErr != nil {
+				return env.totpErr
+			}
+			if code != "123456" {
+				return errors.New("bad totp")
+			}
+			return nil
+		},
+		RecordAudit: func(_ *http.Request, _ platform.OperatorPrincipal, target core.AuditTarget, reqErr error) {
+			env.audits = append(env.audits, auditCall{target: target, err: reqErr})
+		},
+	})
+	return env
+}
+
+func (e *testEnv) do(method, path string, body any) *httptest.ResponseRecorder {
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	if method != http.MethodGet {
+		req.Header.Set("Origin", "https://panel.test")
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+	}
+	rec := httptest.NewRecorder()
+	e.mux.ServeHTTP(rec, req)
+	return rec
+}
+
+func i64p(v int64) *int64   { return &v }
+func strp(v string) *string { return &v }
+func containsStr(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
+}
+func containsInt64(list []int64, v int64) bool {
+	for _, n := range list {
+		if n == v {
+			return true
+		}
+	}
+	return false
+}
+
+func TestOverviewProfitSelfCostAndInflatedCost(t *testing.T) {
+	today := "2026-12-20"
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s1", Name: "Alpha", Sub2APIVersion: "0.2.25", HealthStatus: "healthy", LastHealthAt: 1797739180},
+			{ID: 2, SiteKey: "s2", Name: "Beta", Sub2APIVersion: "0.2.25", HealthStatus: "healthy", LastHealthAt: 1797739180},
+		},
+		devices: []GateDeviceRow{
+			{DeviceID: "d1", SiteKey: "s1", Status: "active", LastSeenAt: time.Date(2026, 12, 20, 3, 59, 30, 0, time.UTC).Unix()},
+			{DeviceID: "d2", SiteKey: "s2", Status: "active", LastSeenAt: time.Date(2026, 12, 20, 3, 59, 30, 0, time.UTC).Unix()},
+		},
+		accounts: []fleetstore.SiteAccountRecord{
+			{SiteID: 1, AccountID: 10, Name: "Rel", RateMicros: 1_500_000, UpstreamRateMicros: i64p(1_000_000), Status: "active", Schedulable: true},
+			{SiteID: 2, AccountID: 20, Name: "Other", RateMicros: 1_000_000, Status: "active", Schedulable: true},
+		},
+		apiKeys: []fleetstore.SiteAPIKeyRecord{
+			{SiteID: 1, KeyID: 1, UserID: 101},
+			{SiteID: 1, KeyID: 2, UserID: 101},
+			{SiteID: 1, KeyID: 3, UserID: 102},
+		},
+		purposes: []fleetstore.KeyPurposeRecord{
+			{SiteID: 1, KeyID: 2, Purpose: "downstream", DownstreamName: "ResellerA"},
+			{SiteID: 1, KeyID: 3, Purpose: "self"},
+		},
+		users: []fleetstore.SiteUserRecord{
+			{SiteID: 1, UserID: 101, Email: "buyer@example.com", Status: "active"},
+		},
+		usageDays: []fleetstore.UsageDayRecord{
+			{SiteID: 1, Day: today, Dimension: "key", RefID: 1, ActualMicros: 5_000_000, AccountCostMicros: 2_000_000, Requests: 10},
+			{SiteID: 1, Day: today, Dimension: "key", RefID: 2, ActualMicros: 4_000_000, AccountCostMicros: 1_000_000, Requests: 8},
+			{SiteID: 1, Day: today, Dimension: "key", RefID: 3, ActualMicros: 999_000, AccountCostMicros: 500_000, Requests: 2},
+			{SiteID: 1, Day: today, Dimension: "account", RefID: 10, AccountCostMicros: 3_000_000},
+			// Site 2 data must never leak to site 1 scoped operator
+			{SiteID: 2, Day: today, Dimension: "key", RefID: 99, ActualMicros: 50_000_000, AccountCostMicros: 1_000_000, Requests: 100},
+		},
+	}
+	env := newTestEnv(repo)
+	env.op = platform.OperatorPrincipal{
+		ID: 2, Email: "viewer@panel.test", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+	}
+
+	// Default self_cost=1: revenue = 5M + 4M = 9M, cost = 3M, self_cost = 0.5M, profit = 5.5M
+	rec := env.do(http.MethodGet, "/api/fleet/overview?period=today", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var ov OverviewView
+	if err := json.Unmarshal(rec.Body.Bytes(), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if ov.Sites.Total != 1 || ov.Revenue.UsersMicros != 5_000_000 || ov.Revenue.DownstreamMicros != 4_000_000 || ov.Revenue.SelfMicros != 999_000 {
+		t.Fatalf("unexpected overview scope/revenue: %+v", ov)
+	}
+	if ov.ProfitMicros != 5_500_000 || ov.SelfCostMicros != 500_000 || ov.InflatedCostMicros != 1_000_000 || ov.MismatchAccounts != 1 {
+		t.Fatalf("unexpected profit/inflated_cost: %+v", ov)
+	}
+	if ov.DeltaPct != nil {
+		t.Fatalf("expected delta_pct=null without previous period data, got %v", *ov.DeltaPct)
+	}
+
+	// self_cost=0: profit = 9M - 3M = 6M
+	rec = env.do(http.MethodGet, "/api/fleet/overview?period=today&self_cost=0", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d", rec.Code)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &ov); err != nil {
+		t.Fatal(err)
+	}
+	if ov.ProfitMicros != 6_000_000 {
+		t.Fatalf("expected profit 6_000_000 with self_cost=0, got %d", ov.ProfitMicros)
+	}
+
+	// Unauthorized site query must return 403
+	if r := env.do(http.MethodGet, "/api/fleet/overview?site=2", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unauthorized site, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/sites/2", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for site 2 detail, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/accounts/2/20", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for site 2 account detail, got %d", r.Code)
+	}
+}
+
+func TestTodosAllEightRulesAndCleanState(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s1", Name: "S1", Sub2APIVersion: "0.2.23", HealthStatus: "error", ConfigDriftCount: 2},
+		},
+		devices: []GateDeviceRow{
+			{DeviceID: "d1", SiteKey: "s1", Status: "active", LastSeenAt: now.Add(-120 * time.Second).Unix()},
+		},
+		accounts: []fleetstore.SiteAccountRecord{
+			{SiteID: 1, AccountID: 1, Name: "Mismatch", Official: false, Status: "active", Schedulable: false, RateMicros: 1_500_000, UpstreamRateMicros: i64p(1_000_000), UpstreamHost: strp("relay.low")},
+			{SiteID: 1, AccountID: 2, Name: "OfficialSub", Official: true, Status: "active", Schedulable: false, RateMicros: 1_000_000, UpstreamHost: strp("api.anthropic.com")},
+		},
+		groups: []fleetstore.SiteGroupRecord{
+			{SiteID: 1, GroupID: 10, Name: "EmptyGroup", Status: "active"},
+		},
+		suppliers: []fleetstore.SupplierRecord{
+			{Host: "api.anthropic.com", Kind: "official", MonthlyFeeMicros: i64p(200_000_000)},
+			{Host: "relay.low", Kind: "relay"},
+		},
+		usageDays: []fleetstore.UsageDayRecord{
+			// effective = 200M / 100M = 2.0 (deviates >20% from 1.0)
+			{SiteID: 1, Day: "2026-12-20", Dimension: "account", RefID: 2, StdMicros: 100_000_000},
+		},
+		runway: map[string]int{"relay.low": 5},
+	}
+	env := newTestEnv(repo)
+	rec := env.do(http.MethodGet, "/api/fleet/todos", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var tv TodosView
+	if err := json.Unmarshal(rec.Body.Bytes(), &tv); err != nil {
+		t.Fatal(err)
+	}
+	wantIDs := []string{
+		"gate_offline",
+		"site_health_bad",
+		"group_no_usable_account",
+		"account_rate_mismatch",
+		"official_effective_rate_deviation",
+		"supplier_low_runway",
+		"config_drift",
+		"upgrade_available",
+	}
+	if len(tv.Items) != len(wantIDs) {
+		t.Fatalf("expected %d todos, got %d: %+v", len(wantIDs), len(tv.Items), tv.Items)
+	}
+	for i, id := range wantIDs {
+		if tv.Items[i].ID != id {
+			t.Fatalf("todo[%d] = %q, want %q", i, tv.Items[i].ID, id)
+		}
+	}
+
+	// Clean healthy state triggers zero todos.
+	cleanRepo := &fakeRepo{
+		sites:   []SiteRow{{ID: 1, SiteKey: "s1", Name: "S1", Sub2APIVersion: "0.2.25", HealthStatus: "healthy", ConfigDriftCount: 0}},
+		devices: []GateDeviceRow{{DeviceID: "d1", SiteKey: "s1", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()}},
+		accounts: []fleetstore.SiteAccountRecord{
+			{SiteID: 1, AccountID: 1, Name: "OK", Official: true, Status: "active", Schedulable: true, RateMicros: 1_000_000, UpstreamHost: strp("api.anthropic.com")},
+		},
+		groups:        []fleetstore.SiteGroupRecord{{SiteID: 1, GroupID: 10, Name: "Healthy", Status: "active"}},
+		accountGroups: []fleetstore.SiteAccountGroupRecord{{SiteID: 1, AccountID: 1, GroupID: 10}},
+		suppliers:     []fleetstore.SupplierRecord{{Host: "api.anthropic.com", Kind: "official", MonthlyFeeMicros: i64p(100_000_000)}},
+		usageDays:     []fleetstore.UsageDayRecord{{SiteID: 1, Day: "2026-12-20", Dimension: "account", RefID: 1, StdMicros: 100_000_000}},
+		runway:        map[string]int{"relay.ok": 30},
+	}
+	cleanEnv := newTestEnv(cleanRepo)
+	rec = cleanEnv.do(http.MethodGet, "/api/fleet/todos", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &tv); err != nil {
+		t.Fatal(err)
+	}
+	if len(tv.Items) != 0 {
+		t.Fatalf("expected 0 todos for healthy state, got %+v", tv.Items)
+	}
+}
+
+func TestUsersMergeAndNullVsZero(t *testing.T) {
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s1", Name: "Alpha"},
+			{ID: 2, SiteKey: "s2", Name: "Beta"},
+		},
+		users: []fleetstore.SiteUserRecord{
+			{SiteID: 1, UserID: 1, Email: "Alice@Example.com", BalanceMicros: 100, Status: "active", SiteUpdatedAt: 1797739000},
+			{SiteID: 2, UserID: 9, Email: "alice@example.com", BalanceMicros: 250, Status: "active", SiteUpdatedAt: 1797739100},
+			{SiteID: 1, UserID: 2, Email: "idle@example.com", BalanceMicros: 0, Status: "active"},
+		},
+		apiKeys: []fleetstore.SiteAPIKeyRecord{
+			{SiteID: 1, KeyID: 11, UserID: 1},
+			{SiteID: 2, KeyID: 22, UserID: 9},
+		},
+		purposes: []fleetstore.KeyPurposeRecord{
+			{SiteID: 2, KeyID: 22, Purpose: "downstream"},
+		},
+		usageDays: []fleetstore.UsageDayRecord{
+			{SiteID: 1, Day: "2026-12-20", Dimension: "key", RefID: 11, ActualMicros: 500, AccountCostMicros: 200},
+			{SiteID: 2, Day: "2026-12-19", Dimension: "key", RefID: 22, ActualMicros: 800, AccountCostMicros: 300},
+		},
+	}
+	env := newTestEnv(repo)
+	rec := env.do(http.MethodGet, "/api/fleet/users?merge=1", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var uv UsersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &uv); err != nil {
+		t.Fatal(err)
+	}
+	if uv.Total != 2 || len(uv.Items) != 2 {
+		t.Fatalf("expected 2 merged users, got %+v", uv)
+	}
+	alice := uv.Items[0]
+	if alice.SiteID != nil || alice.UserID != nil || alice.SiteCount != 2 || alice.BalanceMicros != 350 || alice.Spend7dMicros != 1300 || alice.Profit7dMicros == nil || *alice.Profit7dMicros != 800 || alice.Purpose != "downstream" {
+		t.Fatalf("unexpected merged alice: %+v", alice)
+	}
+	idle := uv.Items[1]
+	if idle.Profit7dMicros != nil || idle.Spend7dMicros != 0 {
+		t.Fatalf("idle user must have profit_7d_micros=null and spend_7d_micros=0, got %+v", idle)
+	}
+}
+
+func TestWriteHandlersTOTPFailClosedAndAudit(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites:    []SiteRow{{ID: 1, SiteKey: "s1", Name: "Alpha"}, {ID: 2, SiteKey: "s2", Name: "Beta"}},
+		devices:  []GateDeviceRow{{DeviceID: "d1", SiteKey: "s1", Status: "active", LastSeenAt: now.Unix()}},
+		commands: map[string]CommandRow{"cmd_12345678": {CommandID: "cmd_12345678", SiteKey: "s2", Kind: "account.action", Status: "succeeded", UpdatedAt: now.Unix()}},
+	}
+	env := newTestEnv(repo)
+
+	// Missing TOTP on sensitive account action fails closed (403) with audit and zero enqueue.
+	rec := env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable"})
+	if rec.Code != http.StatusForbidden || len(env.cmds.enqueued) != 0 {
+		t.Fatalf("expected 403 and no enqueue without TOTP, got %d enqueued=%d", rec.Code, len(env.cmds.enqueued))
+	}
+	// Wrong TOTP fails closed.
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable", "totp": "000000"})
+	if rec.Code != http.StatusForbidden || len(env.cmds.enqueued) != 0 {
+		t.Fatalf("expected 403 on wrong TOTP, got %d", rec.Code)
+	}
+	// Valid TOTP succeeds, enqueues command, and records audit.
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "disable", "totp": "123456"})
+	if rec.Code != http.StatusAccepted || len(env.cmds.enqueued) != 1 || env.cmds.enqueued[0].kind != fleetproto.CommandAccountAction {
+		t.Fatalf("expected 202 and account.action enqueue, got %d body=%s", rec.Code, rec.Body.String())
+	}
+	// sync_rate maps to account.probe_sync without requiring TOTP.
+	rec = env.do(http.MethodPost, "/api/fleet/accounts/1/10/actions", map[string]any{"action": "sync_rate"})
+	if rec.Code != http.StatusAccepted || env.cmds.enqueued[1].kind != fleetproto.CommandAccountProbeSync {
+		t.Fatalf("expected 202 and account.probe_sync, got %d", rec.Code)
+	}
+
+	// User action requires TOTP and rejects unauthorized target site cleanly.
+	env.op = platform.OperatorPrincipal{
+		ID: 3, Email: "op@panel.test", RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}},
+	}
+	rec = env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
+		"targets": []map[string]int64{{"site_id": 1, "user_id": 1}, {"site_id": 2, "user_id": 2}},
+		"action":  "disable",
+		"totp":    "123456",
+	})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 when target includes unauthorized site, got %d", rec.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/commands/cmd_12345678", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for unauthorized command site, got %d", r.Code)
+	}
+	if r := env.do(http.MethodPost, "/api/fleet/sites/pairing", nil); r.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for operator calling gate.pair, got %d", r.Code)
+	}
+
+	// Authorized user action succeeds and returns job_id.
+	beforeEnq := len(env.cmds.enqueued)
+	rec = env.do(http.MethodPost, "/api/fleet/users/actions", map[string]any{
+		"targets": []map[string]int64{{"site_id": 1, "user_id": 1}},
+		"action":  "disable",
+		"totp":    "123456",
+	})
+	if rec.Code != http.StatusAccepted || len(env.cmds.enqueued) != beforeEnq+1 {
+		t.Fatalf("expected 202 for authorized user action, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	// Key purpose upsert and site patch.
+	if r := env.do(http.MethodPut, "/api/fleet/keys/1/100/purpose", map[string]any{"purpose": "bogus"}); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 on invalid purpose, got %d", r.Code)
+	}
+	if r := env.do(http.MethodPut, "/api/fleet/keys/1/100/purpose", map[string]any{"purpose": "downstream", "downstream_name": "PartnerX"}); r.Code != http.StatusOK {
+		t.Fatalf("expected 200 on valid purpose, got %d: %s", r.Code, r.Body.String())
+	}
+	if r := env.do(http.MethodPatch, "/api/fleet/sites/1", map[string]any{"name": "Alpha-2", "region": "sg"}); r.Code != http.StatusOK {
+		t.Fatalf("expected 200 on patch site, got %d: %s", r.Code, r.Body.String())
+	}
+
+	// Owner can create pairing token.
+	env.op = platform.OperatorPrincipal{ID: 1, Email: "owner@panel.test", RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive}
+	rec = env.do(http.MethodPost, "/api/fleet/sites/pairing", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for owner pairing, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var pv PairingResultView
+	if err := json.Unmarshal(rec.Body.Bytes(), &pv); err != nil || pv.Command == "" || pv.ExpiresAt == "" {
+		t.Fatalf("unexpected pairing result: %+v err=%v", pv, err)
+	}
+	if len(env.audits) == 0 {
+		t.Fatalf("expected audit events recorded for write operations")
+	}
+}
+
+func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s1", Name: "Alpha", Tags: []string{"prod"}, Sub2APIVersion: "0.2.23", HealthStatus: "healthy", ConfigDriftCount: 1, LastHealthAt: now.Unix(), GatewayErrorRatePPM: 15000},
+			{ID: 2, SiteKey: "s2", Name: "Beta", Tags: []string{"staging"}, Sub2APIVersion: "0.2.25", HealthStatus: "healthy"},
+		},
+		devices: []GateDeviceRow{
+			{DeviceID: "d1", SiteKey: "s1", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()},
+			{DeviceID: "d2", SiteKey: "s2", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()},
+		},
+		accounts: []fleetstore.SiteAccountRecord{
+			{SiteID: 1, AccountID: 10, Name: "Rel1", Platform: "openai", Official: false, Status: "active", Schedulable: true, Priority: 1, Concurrency: 5, RateMicros: 1_500_000, UpstreamRateMicros: i64p(1_000_000), UpstreamHost: strp("relay-a.test")},
+			{SiteID: 2, AccountID: 20, Name: "Rel2", Platform: "openai", Official: false, Status: "active", Schedulable: true, Priority: 1, Concurrency: 5, RateMicros: 1_000_000, UpstreamHost: strp("secret-b.test")},
+		},
+		groups: []fleetstore.SiteGroupRecord{
+			{SiteID: 1, GroupID: 100, Name: "GPT", Platform: "openai", RateMicros: 1_200_000, Status: "active"},
+		},
+		accountGroups: []fleetstore.SiteAccountGroupRecord{
+			{SiteID: 1, AccountID: 10, GroupID: 100},
+		},
+		suppliers: []fleetstore.SupplierRecord{
+			{Host: "relay-a.test", DisplayName: "Relay A", Kind: "relay"},
+			{Host: "secret-b.test", DisplayName: "Secret B", Kind: "relay"},
+		},
+		usageDays: []fleetstore.UsageDayRecord{
+			{SiteID: 1, Day: "2026-12-20", Dimension: "account", RefID: 10, AccountCostMicros: 6_000_000},
+			{SiteID: 2, Day: "2026-12-20", Dimension: "account", RefID: 20, AccountCostMicros: 9_000_000},
+		},
+		usageHours: []fleetstore.UsageHourRecord{
+			{SiteID: 1, Hour: time.Date(2026, 12, 20, 2, 0, 0, 0, time.UTC).Unix(), GroupID: 100, AccountID: 10, Requests: 7, ActualMicros: 8_000_000, AccountCostMicros: 6_000_000},
+		},
+	}
+	env := newTestEnv(repo)
+	env.op = platform.OperatorPrincipal{
+		ID: 4, Email: "scoped@panel.test", RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+	}
+
+	// Suppliers must not leak secret-b.test owned only by unauthorized site 2.
+	rec := env.do(http.MethodGet, "/api/fleet/suppliers", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("suppliers status %d", rec.Code)
+	}
+	var sv SuppliersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &sv); err != nil {
+		t.Fatal(err)
+	}
+	if len(sv.Items) != 1 || sv.Items[0].Host != "relay-a.test" || sv.Items[0].BalanceMicros != nil || sv.Items[0].PatrolOKPct != nil || sv.Items[0].Window5hPct != nil || sv.Items[0].RunwayDays != nil {
+		t.Fatalf("unexpected suppliers view: %+v", sv.Items)
+	}
+
+	// Accounts filter returns only site 1 and computes synced cost.
+	rec = env.do(http.MethodGet, "/api/fleet/accounts?status=warn", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("accounts status %d", rec.Code)
+	}
+	var av AccountsListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &av); err != nil {
+		t.Fatal(err)
+	}
+	if len(av.Items) != 1 || av.Items[0].AccountID != 10 || av.Items[0].TodayCostSyncedMicros != 4_000_000 || av.Items[0].HourlyRequests[10] != 7 {
+		t.Fatalf("unexpected accounts view: %+v", av.Items)
+	}
+
+	// Groups view reports capacity and today revenue.
+	rec = env.do(http.MethodGet, "/api/fleet/groups?tag=prod", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("groups status %d", rec.Code)
+	}
+	var gv GroupsListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &gv); err != nil {
+		t.Fatal(err)
+	}
+	if len(gv.Items) != 1 || gv.Items[0].Health != "ok" || gv.Items[0].ConcurrencyCap != 5 || gv.Items[0].TodayRevenueMicros != 8_000_000 {
+		t.Fatalf("unexpected groups view: %+v", gv.Items)
+	}
+
+	// Sites filters: drift and upgradable match site 1; offline returns empty.
+	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=upgradable", nil)
+	var sl SitesListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 1 || sl.Items[0].TodayRevenueMicros != nil {
+		t.Fatalf("expected site 1 upgradable with null today_revenue_micros, got %+v err=%v", sl.Items, err)
+	}
+	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=offline", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 0 {
+		t.Fatalf("expected 0 offline sites, got %+v", sl.Items)
+	}
+}

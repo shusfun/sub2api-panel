@@ -16,7 +16,9 @@ import (
 	"time"
 	_ "time/tzdata"
 
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/ingest"
 	"sub2api-panel/internal/issuer"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
@@ -209,6 +211,9 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			}
 			localPairFile = filepath.Join(gateDataDir, "local-pair.sha256")
 		}
+		ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db), ingest.WithLocation(location))
+		// TODO(integration): pass ingestor as gatehub ReportSink once gatehub exposes it.
+		_ = ingestor
 		hub, err := gatehub.NewHub(gatehub.Options{
 			Store:         gatehub.NewEntStore(db),
 			KV:            kv,

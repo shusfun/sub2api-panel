@@ -1,0 +1,305 @@
+package fleetapi
+
+import (
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+
+	"sub2api-panel/internal/center/fleetstore"
+	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/server/core"
+)
+
+func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	scope, err := h.resolveScope(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	ctx := r.Context()
+	groups, err := h.repo.ListGroups(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	accounts, err := h.repo.ListAccounts(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	ags, err := h.repo.ListAccountGroups(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	startHour, endHour := h.todayUTCHourWindow()
+	todayHours, err := h.repo.ListUsageHours(ctx, scope.siteIDs, startHour, endHour)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+
+	accByRef := make(map[fleetstore.KeyRef]fleetstore.SiteAccountRecord, len(accounts))
+	for _, acc := range accounts {
+		accByRef[fleetstore.KeyRef{SiteID: acc.SiteID, KeyID: acc.AccountID}] = acc
+	}
+	groupAccCount := make(map[fleetstore.KeyRef]int)
+	groupUsableCount := make(map[fleetstore.KeyRef]int)
+	groupCap := make(map[fleetstore.KeyRef]int)
+	for _, ag := range ags {
+		acc, ok := accByRef[fleetstore.KeyRef{SiteID: ag.SiteID, KeyID: ag.AccountID}]
+		if !ok || acc.Status == "deleted" {
+			continue
+		}
+		gRef := fleetstore.KeyRef{SiteID: ag.SiteID, KeyID: ag.GroupID}
+		groupAccCount[gRef]++
+		if acc.Schedulable && strings.EqualFold(acc.Status, "active") {
+			groupUsableCount[gRef]++
+			groupCap[gRef] += acc.Concurrency
+		}
+	}
+	todayRev := make(map[fleetstore.KeyRef]int64)
+	for _, hr := range todayHours {
+		gRef := fleetstore.KeyRef{SiteID: hr.SiteID, KeyID: hr.GroupID}
+		todayRev[gRef] += hr.ActualMicros
+	}
+
+	items := make([]GroupView, 0, len(groups))
+	for _, g := range groups {
+		gRef := fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}
+		health := "ok"
+		if groupUsableCount[gRef] == 0 {
+			health = "bad"
+		}
+		siteRow := scope.siteByID[g.SiteID]
+		items = append(items, GroupView{
+			SiteID:             g.SiteID,
+			SiteName:           siteRow.Name,
+			GroupID:            g.GroupID,
+			Name:               g.Name,
+			Platform:           g.Platform,
+			RateMicros:         g.RateMicros,
+			AccountCount:       groupAccCount[gRef],
+			Health:             health,
+			TodayRevenueMicros: todayRev[gRef],
+			Concurrency:        0,
+			ConcurrencyCap:     groupCap[gRef],
+			HourlyConcurrency:  make([]int64, 24),
+			TemplateDrift:      siteRow.ConfigDriftCount > 0,
+		})
+	}
+	platform.WriteJSON(w, http.StatusOK, GroupsListView{Items: items})
+	return nil
+}
+
+func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	scope, err := h.resolveScope(r, a.Operator, platform.ActionUserRead)
+	if err != nil {
+		return err
+	}
+	q := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("q")))
+	merge := r.URL.Query().Get("merge") == "1" || strings.EqualFold(r.URL.Query().Get("merge"), "true")
+	sortBy := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("sort")))
+
+	ctx := r.Context()
+	users, err := h.repo.ListUsers(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	apiKeys, err := h.repo.ListAPIKeys(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	purposeRecords, err := h.repo.ListKeyPurposeRecords(ctx, scope.siteIDs)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	days7 := h.lastNDays(7)
+	dayIdx := make(map[string]int, 7)
+	for i, d := range days7 {
+		dayIdx[d] = i
+	}
+	keyDays, err := h.repo.ListUsageDays(ctx, scope.siteIDs, days7[0], days7[len(days7)-1], fleetstore.DimensionKey)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+
+	purposeByKey := make(map[fleetstore.KeyRef]string, len(purposeRecords))
+	for _, p := range purposeRecords {
+		purposeByKey[fleetstore.KeyRef{SiteID: p.SiteID, KeyID: p.KeyID}] = p.Purpose
+	}
+	userKeys := make(map[fleetstore.KeyRef][]fleetstore.SiteAPIKeyRecord)
+	keyOwner := make(map[fleetstore.KeyRef]fleetstore.KeyRef, len(apiKeys))
+	for _, k := range apiKeys {
+		uRef := fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.UserID}
+		userKeys[uRef] = append(userKeys[uRef], k)
+		keyOwner[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}] = uRef
+	}
+
+	type userUsage struct {
+		spend   int64
+		cost    int64
+		daily   [7]int64
+		hasData bool
+	}
+	usageByUser := make(map[fleetstore.KeyRef]*userUsage)
+	for _, d := range keyDays {
+		uRef, ok := keyOwner[fleetstore.KeyRef{SiteID: d.SiteID, KeyID: d.RefID}]
+		if !ok {
+			continue
+		}
+		uu, ok := usageByUser[uRef]
+		if !ok {
+			uu = &userUsage{}
+			usageByUser[uRef] = uu
+		}
+		uu.hasData = true
+		uu.spend += d.ActualMicros
+		uu.cost += d.AccountCostMicros
+		if idx, ok := dayIdx[d.Day]; ok {
+			uu.daily[idx] += d.ActualMicros
+		}
+	}
+
+	pickPurpose := func(cur, next string) string {
+		rank := map[string]int{fleetstore.PurposeUser: 0, fleetstore.PurposeSelf: 1, fleetstore.PurposeDownstream: 2}
+		if rank[next] > rank[cur] {
+			return next
+		}
+		return cur
+	}
+
+	rawItems := make([]UserView, 0, len(users))
+	if !merge {
+		for _, u := range users {
+			if q != "" && !strings.Contains(strings.ToLower(u.Email+" "+u.Username), q) {
+				continue
+			}
+			uRef := fleetstore.KeyRef{SiteID: u.SiteID, KeyID: u.UserID}
+			keys := userKeys[uRef]
+			purpose := fleetstore.PurposeUser
+			for _, k := range keys {
+				purpose = pickPurpose(purpose, fleetstore.EffectivePurpose(purposeByKey[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}]))
+			}
+			daily := make([]int64, 7)
+			var spend int64
+			var profit *int64
+			if uu := usageByUser[uRef]; uu != nil && uu.hasData {
+				spend = uu.spend
+				p := uu.spend - uu.cost
+				profit = &p
+				copy(daily, uu.daily[:])
+			}
+			sid := u.SiteID
+			sName := scope.siteByID[u.SiteID].Name
+			uid := u.UserID
+			rawItems = append(rawItems, UserView{
+				SiteID:           &sid,
+				SiteName:         &sName,
+				SiteCount:        1,
+				UserID:           &uid,
+				Email:            u.Email,
+				Purpose:          purpose,
+				BalanceMicros:    u.BalanceMicros,
+				Spend7dMicros:    spend,
+				Profit7dMicros:   profit,
+				DailySpend7dMicr: daily,
+				LastUsedAt:       formatUnixRFC3339Ptr(u.SiteUpdatedAt),
+				KeyCount:         len(keys),
+				Status:           u.Status,
+			})
+		}
+	} else {
+		type mergedAgg struct {
+			email       string
+			sites       map[int64]struct{}
+			purpose     string
+			balance     int64
+			spend       int64
+			cost        int64
+			hasData     bool
+			daily       [7]int64
+			lastUpdated int64
+			keyCount    int
+			status      string
+		}
+		merged := make(map[string]*mergedAgg)
+		order := make([]string, 0)
+		for _, u := range users {
+			if q != "" && !strings.Contains(strings.ToLower(u.Email+" "+u.Username), q) {
+				continue
+			}
+			normEmail := strings.ToLower(strings.TrimSpace(u.Email))
+			mergeKey := normEmail
+			if mergeKey == "" {
+				mergeKey = "__uid:" + scope.siteByID[u.SiteID].SiteKey + ":" + strconv.FormatInt(u.UserID, 10)
+			}
+			agg, ok := merged[mergeKey]
+			if !ok {
+				agg = &mergedAgg{
+					email:   u.Email,
+					sites:   make(map[int64]struct{}),
+					purpose: fleetstore.PurposeUser,
+					status:  u.Status,
+				}
+				merged[mergeKey] = agg
+				order = append(order, mergeKey)
+			}
+			agg.sites[u.SiteID] = struct{}{}
+			agg.balance += u.BalanceMicros
+			if u.SiteUpdatedAt > agg.lastUpdated {
+				agg.lastUpdated = u.SiteUpdatedAt
+			}
+			if strings.EqualFold(u.Status, "active") {
+				agg.status = u.Status
+			}
+			uRef := fleetstore.KeyRef{SiteID: u.SiteID, KeyID: u.UserID}
+			keys := userKeys[uRef]
+			agg.keyCount += len(keys)
+			for _, k := range keys {
+				agg.purpose = pickPurpose(agg.purpose, fleetstore.EffectivePurpose(purposeByKey[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}]))
+			}
+			if uu := usageByUser[uRef]; uu != nil && uu.hasData {
+				agg.hasData = true
+				agg.spend += uu.spend
+				agg.cost += uu.cost
+				for i := 0; i < 7; i++ {
+					agg.daily[i] += uu.daily[i]
+				}
+			}
+		}
+		for _, k := range order {
+			agg := merged[k]
+			daily := make([]int64, 7)
+			copy(daily, agg.daily[:])
+			var profit *int64
+			if agg.hasData {
+				p := agg.spend - agg.cost
+				profit = &p
+			}
+			rawItems = append(rawItems, UserView{
+				SiteID:           nil,
+				SiteName:         nil,
+				SiteCount:        len(agg.sites),
+				UserID:           nil,
+				Email:            agg.email,
+				Purpose:          agg.purpose,
+				BalanceMicros:    agg.balance,
+				Spend7dMicros:    agg.spend,
+				Profit7dMicros:   profit,
+				DailySpend7dMicr: daily,
+				LastUsedAt:       formatUnixRFC3339Ptr(agg.lastUpdated),
+				KeyCount:         agg.keyCount,
+				Status:           agg.status,
+			})
+		}
+	}
+
+	switch sortBy {
+	case "balance":
+		sort.Slice(rawItems, func(i, j int) bool { return rawItems[i].BalanceMicros > rawItems[j].BalanceMicros })
+	case "email":
+		sort.Slice(rawItems, func(i, j int) bool { return strings.ToLower(rawItems[i].Email) < strings.ToLower(rawItems[j].Email) })
+	default:
+		sort.Slice(rawItems, func(i, j int) bool { return rawItems[i].Spend7dMicros > rawItems[j].Spend7dMicros })
+	}
+
+	platform.WriteJSON(w, http.StatusOK, UsersListView{Items: rawItems, Total: len(rawItems)})
+	return nil
+}

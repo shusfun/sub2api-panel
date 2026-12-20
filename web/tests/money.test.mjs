@@ -113,3 +113,52 @@ test("moneyMicros converts micro-units through the exact same money formatter", 
     assert.notEqual(actual, "—");
   }
 });
+
+test("moneyPerMillion converts per-token unit prices to per-million token USD labels", () => {
+  const {moneyPerMillion} = moneyMod;
+  const cases = [
+    [0.000005, "$5.00 / 百万 Token"],
+    [0.000015, "$15.00 / 百万 Token"],
+    [0.000003, "$3.00 / 百万 Token"],
+    [0.00000014, "$0.14 / 百万 Token"],
+    [0.000000005, "$0.005 / 百万 Token"],
+    [0, "$0.00 / 百万 Token"],
+    [null, "未知"],
+    [undefined, "未知"],
+    [Number.NaN, "未知"],
+    [Number.POSITIVE_INFINITY, "未知"],
+  ];
+  for (const [input, expected] of cases) {
+    assert.equal(moneyPerMillion(input), expected, `moneyPerMillion(${String(input)}) expected ${expected}`);
+  }
+});
+
+test("formatModelPricing unifies token per-million and per-request pricing labels", () => {
+  const {formatModelPricing} = moneyMod;
+  assert.equal(formatModelPricing(null), "按分组费率计费");
+  assert.equal(formatModelPricing(undefined), "按分组费率计费");
+  assert.equal(
+    formatModelPricing({input_price: null, output_price: null, per_request_price: null}),
+    "按分组费率计费",
+  );
+  assert.equal(
+    formatModelPricing({input_price: 0.000005, output_price: 0.000015, per_request_price: null}),
+    "输入 $5.00 / 百万 Token · 输出 $15.00 / 百万 Token",
+  );
+  assert.equal(
+    formatModelPricing({input_price: 0.000003, output_price: 0.000015}),
+    "输入 $3.00 / 百万 Token · 输出 $15.00 / 百万 Token",
+  );
+  assert.equal(
+    formatModelPricing({input_price: 0.000005, output_price: null, per_request_price: null}),
+    "输入 $5.00 / 百万 Token · 输出 未知",
+  );
+  assert.equal(
+    formatModelPricing({input_price: 0.000005, output_price: 0.000015, per_request_price: 0.02}),
+    "$0.02 / 次",
+  );
+  assert.equal(
+    formatModelPricing({input_price: null, output_price: null, per_request_price: 0}),
+    "$0.00 / 次",
+  );
+});

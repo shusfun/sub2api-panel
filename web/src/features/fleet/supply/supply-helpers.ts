@@ -1,5 +1,5 @@
-import {useEffect, useState} from "react";
 import {MICROS} from "@/lib/money";
+import {useLocation} from "@/lib/use-location";
 import type {FleetHealth} from "@/schemas/fleet-supply";
 
 export type FleetScopeQuery = {
@@ -13,13 +13,9 @@ export function readUrlParams(): URLSearchParams {
 }
 
 export function useUrlSearchParams(): URLSearchParams {
-  const [search, setSearch] = useState(() => (typeof window === "undefined" ? "" : window.location.search));
-  useEffect(() => {
-    const sync = () => setSearch(window.location.search);
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-  return new URLSearchParams(search);
+  const locationKey = useLocation();
+  if (typeof window === "undefined") return new URLSearchParams();
+  return new URLSearchParams(new URL(locationKey, window.location.origin).search);
 }
 
 export function buildScopeParams(site?: string, tag?: string): Record<string, string | undefined> {

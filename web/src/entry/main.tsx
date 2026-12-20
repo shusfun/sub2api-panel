@@ -1,7 +1,8 @@
-import {lazy, startTransition, Suspense, useEffect, useState} from "react";
+import {lazy, Suspense, useEffect, useMemo, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
 import {setNavigationMode} from "@/lib/navigation";
+import {useLocation} from "@/lib/use-location";
 import {syncPlatforms} from "@/lib/platforms";
 import {invalidateResourceCache, useResource} from "@/lib/requests";
 import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo, type StandaloneConfig} from "@/schemas";
@@ -12,8 +13,6 @@ import {
   navigatePath,
   navigateTo,
   resolvePublicRoute,
-  STANDALONE_ADMIN_PATHS,
-  STANDALONE_USER_PATHS,
 } from "@/app/route";
 import {Workspace} from "@/app/workspace";
 import {
@@ -30,12 +29,11 @@ import {
   StandaloneOAuthCallbackPage,
   StandaloneRegisterPage,
   StandaloneResetPasswordPage,
-  canViewPublicRoute,
   resolvePostAuthDestination,
-  sanitizeInternalRedirect,
   type PendingOAuthEmailState,
   type PendingRegistrationDraft,
 } from "@/features/standalone/auth";
+import {resolveStandaloneRedirect} from "./standalone-redirect";
 import {
   StandaloneHomePage,
   StandaloneKeyUsagePage,
@@ -49,15 +47,11 @@ import "../styles.css";
 
 const UIGallery = lazy(() => import("@/features/dev/ui-gallery").then(module => ({default: module.UIGallery})));
 
-function useLocationTick(isStandalone: boolean) {
-  const [, bump] = useState(0);
+function useLinkInterceptor(isStandalone: boolean) {
   useEffect(() => {
-    const sync = () => startTransition(() => bump(v => v + 1));
     const onClick = isStandalone ? interceptStandaloneLinks : interceptWorkspaceLinks;
-    window.addEventListener("popstate", sync);
     document.addEventListener("click", onClick);
     return () => {
-      window.removeEventListener("popstate", sync);
       document.removeEventListener("click", onClick);
     };
   }, [isStandalone]);
@@ -87,10 +81,12 @@ function useOnDemandScrollbars() {
 
 function App() {
   useOnDemandScrollbars();
+  const locationKey = useLocation();
+  const parsedLocation = useMemo(() => new URL(locationKey, window.location.origin), [locationKey]);
   const [configRevision, refreshConfig] = useState(0);
   const config = useResource(() => api("/config", configSchema, "GET", undefined, false), "config", true, configRevision);
   const isStandalone = config?.value?.mode === "standalone";
-  useLocationTick(isStandalone);
+  useLinkInterceptor(isStandalone);
   useEffect(() => {
     const refresh = () => refreshConfig(value => value + 1);
     window.addEventListener("panel-site-settings-saved", refresh);
@@ -173,12 +169,12 @@ function App() {
     return () => window.removeEventListener("panel-session-ended", end);
   }, []);
 
-  const pub = resolvePublicRoute();
+  const pub = resolvePublicRoute(parsedLocation.pathname, parsedLocation.search);
 
   return (
     <TooltipProvider>
       <ToastViewport />
-      <WorkspaceErrorBoundary resetKey={location.pathname + location.search}>
+      <WorkspaceErrorBoundary resetKey={parsedLocation.pathname + parsedLocation.search}>
         <Resource state={config}>
           {value => {
             if (value.mode === "standalone") {
@@ -194,6 +190,9 @@ function App() {
                 <StandaloneEntry
                   config={value}
                   active={active}
+                  pathname={parsedLocation.pathname}
+                  search={parsedLocation.search}
+                  hash={parsedLocation.hash}
                   onLogin={next => setChanged(next)}
                   logout={() => setChanged(null)}
                 />
@@ -235,7 +234,7 @@ function App() {
                   config={value}
                   onLogin={next => {
                     setChanged(next);
-                    if (pub.page !== "workspace" || location.pathname === "/login") navigateTo("overview", undefined, true);
+                    if (pub.page !== "workspace" || parsedLocation.pathname === "/login") navigateTo("overview", undefined, true);
                   }}
                 />
               );
@@ -268,87 +267,41 @@ function App() {
 function StandaloneEntry({
   config,
   active,
+  pathname,
+  search,
+  hash,
   onLogin,
   logout,
 }: {
   config: StandaloneConfig;
   active: SessionInfo | null | undefined;
+  pathname: string;
+  search: string;
+  hash: string;
   onLogin: (session: SessionInfo) => void;
   logout: () => void;
 }) {
   const [pendingReg, setPendingReg] = useState<PendingRegistrationDraft>();
   const [pendingOAuthEmail, setPendingOAuthEmail] = useState<PendingOAuthEmailState>();
 
-  const matched = matchStandaloneRoute(location.pathname);
-  const searchParams = new URLSearchParams(location.search);
-  const redirectParam = searchParams.get("redirect");
+  const currentUrl = pathname + search + hash;
+  const matched = matchStandaloneRoute(pathname);
+  const redirectParam = new URLSearchParams(search).get("redirect");
   const standaloneSession = active && active.mode === "standalone" ? active : null;
-  const isAuthOnlyPage = Boolean(
-    matched && (
-      matched.page === "login" ||
-      matched.page === "register" ||
-      matched.page === "email-verify" ||
-      matched.page === "forgot-password" ||
-      matched.page === "reset-password" ||
-      matched.page === "setup" ||
-      matched.page === "auth-callback" ||
-      matched.page === "auth-oauth-callback" ||
-      matched.page === "auth-linuxdo-callback" ||
-      matched.page === "auth-wechat-callback" ||
-      matched.page === "auth-dingtalk-callback" ||
-      matched.page === "auth-dingtalk-email-completion" ||
-      matched.page === "auth-oidc-callback"
-    ),
-  );
-
-  const redirectTarget = (() => {
-    if (!matched || active === undefined) return undefined;
-    if (matched.page === "root") {
-      if (standaloneSession) {
-        if (standaloneSession.official_role === "admin") {
-          return STANDALONE_ADMIN_PATHS["admin-dashboard"];
-        }
-        return config.backend_mode_enabled ? STANDALONE_USER_PATHS.dashboard : "/home";
-      }
-      if (active === null) {
-        return config.backend_mode_enabled ? "/login" : "/home";
-      }
-    }
-    if (matched.redirectTo) {
-      return matched.redirectTo + location.search + location.hash;
-    }
-    if (standaloneSession) {
-      if (isAuthOnlyPage) {
-        return resolvePostAuthDestination(standaloneSession.official_role, redirectParam);
-      }
-      if (matched.page === "home") {
-        const homeAccess = canViewPublicRoute("home", config, true, standaloneSession.official_role);
-        if (!homeAccess.allowed && homeAccess.reason === "backend_mode_redirect") {
-          return STANDALONE_USER_PATHS.dashboard;
-        }
-      }
-      return undefined;
-    }
-    if (active === null) {
-      if (matched.page === "home") {
-        const homeAccess = canViewPublicRoute("home", config, false);
-        if (!homeAccess.allowed && homeAccess.reason === "backend_mode_redirect") {
-          return "/login";
-        }
-      }
-      if (matched.area === "user" || matched.area === "admin") {
-        const safeBack = sanitizeInternalRedirect(location.pathname + location.search);
-        return safeBack ? `/login?redirect=${encodeURIComponent(safeBack)}` : "/login";
-      }
-    }
-    return undefined;
-  })();
+  const redirectTarget = resolveStandaloneRedirect({
+    matched,
+    active,
+    config,
+    pathname,
+    search,
+    hash,
+  });
 
   useEffect(() => {
-    if (redirectTarget && redirectTarget !== location.pathname + location.search + location.hash) {
+    if (redirectTarget && redirectTarget !== currentUrl) {
       navigatePath(redirectTarget, true);
     }
-  }, [redirectTarget]);
+  }, [redirectTarget, currentUrl]);
 
   const finishAuth = (next: SessionInfo, overrideRedirect?: string) => {
     if (next.mode !== "standalone") return;
@@ -369,7 +322,7 @@ function StandaloneEntry({
   }
   if (active === undefined) return <PageSkeleton />;
   if (!matched) return <NotFoundState />;
-  if (redirectTarget && redirectTarget !== location.pathname + location.search + location.hash) {
+  if (redirectTarget && redirectTarget !== currentUrl) {
     return <PageSkeleton />;
   }
   if (active && active.mode !== "standalone") {

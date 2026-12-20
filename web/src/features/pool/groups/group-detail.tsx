@@ -4,7 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
 import {count, statusLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {money, moneyPerMillion} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {navigateTo} from "@/app/route";
@@ -301,7 +301,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
           <InsetRow
             key={idx}
             label={rule.models.join(", ")}
-            hint={`入 ${money((rule.input_price ?? 0) * 1_000_000)}/M · 出 ${money((rule.output_price ?? 0) * 1_000_000)}/M`}
+            hint={`输入 ${moneyPerMillion(rule.input_price)} · 输出 ${moneyPerMillion(rule.output_price)}`}
           >
             {canWrite && (
               <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}>

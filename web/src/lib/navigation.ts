@@ -5,6 +5,41 @@ export type NavigationMode = "center" | "standalone";
 const entityID = /^[1-9][0-9]{0,15}$/;
 let navigationMode: NavigationMode = "center";
 
+const locationListeners = new Set<() => void>();
+let lastLocationSnapshot = "";
+let historyBound = false;
+
+export function getLocationSnapshot(): string {
+  if (typeof window === "undefined" || !window.location) return "/";
+  return window.location.pathname + window.location.search + window.location.hash;
+}
+
+function notifyLocationListeners(next: string) {
+  lastLocationSnapshot = next;
+  for (const listener of [...locationListeners]) {
+    listener();
+  }
+}
+
+function handleBrowserLocationChange() {
+  const next = getLocationSnapshot();
+  if (next === lastLocationSnapshot) return;
+  notifyLocationListeners(next);
+}
+
+export function subscribeLocation(listener: () => void): () => void {
+  if (typeof window !== "undefined" && !historyBound) {
+    historyBound = true;
+    lastLocationSnapshot = getLocationSnapshot();
+    window.addEventListener("popstate", handleBrowserLocationChange);
+    window.addEventListener("hashchange", handleBrowserLocationChange);
+  }
+  locationListeners.add(listener);
+  return () => {
+    locationListeners.delete(listener);
+  };
+}
+
 export function setNavigationMode(mode?: NavigationMode) {
   navigationMode = mode === "standalone" ? "standalone" : "center";
 }
@@ -23,10 +58,11 @@ export function withQuery(path: string, params?: RouteParams) {
 }
 
 export function navigatePath(next: string, replace = false) {
-  if (location.pathname + location.search === next && !location.hash) return;
+  const before = getLocationSnapshot();
+  if (before === next) return;
   if (replace) window.history.replaceState(null, "", next);
   else window.history.pushState(null, "", next);
-  window.dispatchEvent(new PopStateEvent("popstate"));
+  notifyLocationListeners(getLocationSnapshot());
 }
 
 function entityPath(base: string, id: string | number, extra?: RouteParams) {

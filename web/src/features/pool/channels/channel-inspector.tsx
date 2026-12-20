@@ -3,7 +3,7 @@ import {Pencil, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {enumLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {money, moneyPerMillion} from "@/lib/money";
 import {channelRowSchema, empty} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
@@ -358,7 +358,7 @@ function ChannelEditForm({
           <InsetRow
             key={idx}
             label={`${enumLabel(rule.platform, platformLabel(rule.platform))}: ${rule.models.join(", ")}`}
-            hint={`入 ${money((rule.input_price ?? 0) * 1_000_000)}/M · 出 ${money((rule.output_price ?? 0) * 1_000_000)}/M${rule.per_request_price ? ` · 按次 ${money(rule.per_request_price)}` : ""}`}
+            hint={`输入 ${moneyPerMillion(rule.input_price)} · 输出 ${moneyPerMillion(rule.output_price)}${rule.per_request_price != null && Number.isFinite(rule.per_request_price) ? ` · 按次 ${money(rule.per_request_price)} / 次` : ""}`}
           >
             {canWrite && (
               <InlineStack density="compact">

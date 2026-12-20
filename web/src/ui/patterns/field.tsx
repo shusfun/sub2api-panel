@@ -59,12 +59,13 @@ function validationMessage(control: ValidationControl) {
   return "请检查此字段。";
 }
 
-export function Field({label, hint, error, name, id, className, children, ...props}: Omit<ComponentProps<"div">, "id" | "onInvalid"> & {
+export function Field({label, hint, error, name, id, width = "full", className, children, ...props}: Omit<ComponentProps<"div">, "id" | "onInvalid"> & {
   label: ReactNode;
   hint?: ReactNode;
   error?: ReactNode;
   name?: string;
   id?: string;
+  width?: "full" | "md";
 }) {
   const baseID = useId();
   const controlID = id ?? baseID;
@@ -95,7 +96,7 @@ export function Field({label, hint, error, name, id, className, children, ...pro
     setNativeError("");
     if (serverError) dismissErrors(errors);
   }
-  return <div {...props} className={cn("field", className)}
+  return <div {...props} className={cn("field", className)} data-width={width !== "full" ? width : undefined}
     onInput={event => {
       props.onInput?.(event);
       if (event.target instanceof HTMLElement && event.target.id === primaryID) clearError();

@@ -1,7 +1,7 @@
 import {useEffect, useState} from "react";
 import {ArrowLeft} from "lucide-react";
 import {api} from "@/lib/http";
-import {money} from "@/lib/money";
+import {formatModelPricing} from "@/lib/money";
 import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import {userModelPlazaSchema, type UserModelPlaza} from "@/schemas/user";
 import {navigatePath, STANDALONE_ADMIN_PATHS, STANDALONE_USER_PATHS} from "@/app/route";
@@ -119,11 +119,7 @@ export function ModelPlazaContent({
           ) : (
             group.models.map(model => (
               <InsetRow key={`${group.id}:${model.name}`} label={model.name}>
-                {model.pricing
-                  ? model.pricing.per_request_price !== null
-                    ? `${money(model.pricing.per_request_price)} / 次`
-                    : `输入 ${money(model.pricing.input_price)} · 输出 ${money(model.pricing.output_price)}`
-                  : "按分组费率计费"}
+                {formatModelPricing(model.pricing)}
               </InsetRow>
             ))
           )}

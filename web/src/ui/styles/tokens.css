@@ -267,6 +267,7 @@
   --weir-table-col-text-min: 145px;
   --weir-filter-column: 137px;
   --weir-field-column: 151px;
+  --weir-field-md-width: 365px;
   --weir-chart-primary-height: 275px;
   --weir-chart-secondary-height: 187px;
   --weir-focus-gutter: var(--weir-gap-5);

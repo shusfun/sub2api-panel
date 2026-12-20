@@ -13,7 +13,6 @@ import (
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	h := &handler{s: s}
 	h.registerKeyRoutes(mux)
-	h.registerMCPRoutes(mux)
 	h.registerUserAdminRoutes(mux)
 }
 

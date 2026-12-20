@@ -2,19 +2,14 @@ package observe
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
-	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/plugins/probelmfpd"
 )
@@ -109,7 +104,7 @@ func streamOfficialAccountProbe(ctx context.Context, s *core.Server, w http.Resp
 }
 
 func executeGatewayProbe(ctx context.Context, s *core.Server, apiKey string, req probeRequest, emit func(probeStreamFrame)) (probeReportView, error) {
-	internalBase, publicBase := gatewayBaseURL(ctx, s)
+	internalBase, _ := gatewayBaseURL(ctx, s)
 	model := strings.TrimSpace(req.Model)
 	if model == "" {
 		model = "gpt-5.4"
@@ -161,44 +156,9 @@ func executeGatewayProbe(ctx context.Context, s *core.Server, apiKey string, req
 			Candidates:     out.Candidates,
 		}, nil
 
-	case "gpt-relay-inspector":
-		_, ext := s.EnsurePlugins()
-		plug, ok := ext.FindReady("gpt-relay-inspector")
-		if !ok {
-			return probeReportView{}, errors.New("少点套路插件未启用，请先在「插件」页启用 gpt-relay-inspector")
-		}
-		inspectorEP := strings.TrimRight(plug.Options["endpoint"], "/")
-		if inspectorEP == "" {
-			inspectorEP = "https://gpttest.xyz"
-		}
-		targetBase := publicBase
-		if customGW := strings.TrimSpace(plug.Options["public_gateway_url"]); customGW != "" {
-			targetBase = strings.TrimRight(customGW, "/")
-		}
-		if strings.Contains(inspectorEP, "gpttest.xyz") && isLoopbackHost(targetBase) {
-			return probeReportView{}, errors.New("公网 gpttest.xyz 无法反向回调本机回环网关地址；请配置公网网关域名，或在插件设置中填入本机自建少点套路节点地址")
-		}
-		if strings.HasPrefix(inspectorEP, "http://127.0.0.1") || strings.HasPrefix(inspectorEP, "http://localhost") {
-			targetBase = internalBase
-		}
-		return runInspectorSSE(ctx, inspectorEP, targetBase, apiKey, model, req.Preset, req.Effort, emit)
-
 	default:
 		return runCustomGatewayRequest(ctx, internalBase, apiKey, req, emit)
 	}
-}
-
-func isLoopbackHost(rawURL string) bool {
-	u, err := url.Parse(rawURL)
-	if err != nil {
-		return true
-	}
-	h := u.Hostname()
-	if h == "localhost" || strings.HasSuffix(h, ".test") {
-		return true
-	}
-	ip := net.ParseIP(h)
-	return ip != nil && (ip.IsLoopback() || ip.IsPrivate())
 }
 
 func modelsAlign(requested, predicted string) bool {
@@ -211,107 +171,4 @@ func modelsAlign(requested, predicted string) bool {
 	norm := strings.NewReplacer("-", "", ".", "", "_", "")
 	rn, pn := norm.Replace(r), norm.Replace(p)
 	return strings.Contains(rn, pn) || strings.Contains(pn, rn)
-}
-
-func runInspectorSSE(ctx context.Context, inspectorEP, targetBase, apiKey, model, preset, effort string, emit func(probeStreamFrame)) (probeReportView, error) {
-	if preset != "full" {
-		preset = "fast"
-	}
-	payload, _ := json.Marshal(map[string]any{
-		"baseUrl":         targetBase,
-		"apiKey":          apiKey,
-		"model":           model,
-		"preset":          preset,
-		"reasoningEffort": effort,
-	})
-	cctx, cancel := context.WithTimeout(ctx, 110*time.Second)
-	defer cancel()
-	httpReq, err := http.NewRequestWithContext(cctx, http.MethodPost, inspectorEP+"/api/inspect", bytes.NewReader(payload))
-	if err != nil {
-		return probeReportView{}, err
-	}
-	httpReq.Header.Set("Content-Type", "application/json")
-	httpReq.Header.Set("Accept", "text/event-stream")
-	start := time.Now()
-	resp, err := (&http.Client{Timeout: 115 * time.Second}).Do(httpReq)
-	if err != nil {
-		return probeReportView{}, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		raw, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-		return probeReportView{}, fmt.Errorf("少点套路服务返回 HTTP %d：%s", resp.StatusCode, scrubText(string(raw), 180))
-	}
-	scanner := bufio.NewScanner(resp.Body)
-	scanner.Buffer(make([]byte, 4096), 512<<10)
-	var curEvent string
-	var finalScore float64
-	var finalGrade, finalVerdictText string
-	completed := false
-	for scanner.Scan() {
-		line := scanner.Text()
-		if after, ok := strings.CutPrefix(line, "event:"); ok {
-			curEvent = strings.TrimSpace(after)
-			continue
-		}
-		data, ok := strings.CutPrefix(line, "data:")
-		if !ok {
-			continue
-		}
-		data = strings.TrimSpace(data)
-		switch curEvent {
-		case "fatal_error":
-			var fe struct {
-				Message string `json:"message"`
-			}
-			_ = json.Unmarshal([]byte(data), &fe)
-			return probeReportView{}, errors.New(scrubText(fe.Message, 220))
-		case "complete":
-			var rep struct {
-				Evaluation struct {
-					Score   float64 `json:"score"`
-					Grade   string  `json:"grade"`
-					Summary string  `json:"summary"`
-					Verdict string  `json:"verdict"`
-				} `json:"evaluation"`
-			}
-			if json.Unmarshal([]byte(data), &rep) == nil {
-				completed = true
-				finalScore = rep.Evaluation.Score
-				finalGrade = rep.Evaluation.Grade
-				finalVerdictText = platform.FirstNonEmpty(rep.Evaluation.Summary, rep.Evaluation.Verdict, fmt.Sprintf("综合得分 %.0f（%s 级）", finalScore, finalGrade))
-			}
-		default:
-			if emit != nil {
-				var msg struct {
-					Title   string `json:"title"`
-					Message string `json:"message"`
-					ProbeID string `json:"probeId"`
-				}
-				if json.Unmarshal([]byte(data), &msg) == nil {
-					txt := platform.FirstNonEmpty(msg.Title, msg.Message, msg.ProbeID)
-					if txt != "" {
-						emit(probeStreamFrame{Type: "status", Message: scrubText(txt, 140)})
-					}
-				}
-			}
-		}
-	}
-	if !completed {
-		return probeReportView{}, errors.New("少点套路流连接未返回完整取证结论")
-	}
-	verdict := "ok"
-	if finalScore < 75 || finalGrade == "C" || finalGrade == "D" || finalGrade == "F" {
-		verdict = "degraded"
-	}
-	return probeReportView{
-		Verdict:        verdict,
-		Engine:         "gpt-relay-inspector",
-		Model:          model,
-		Effort:         effort,
-		DurationMs:     time.Since(start).Milliseconds(),
-		Summary:        scrubText(finalVerdictText, 240),
-		InspectorScore: &finalScore,
-		InspectorGrade: finalGrade,
-	}, nil
 }

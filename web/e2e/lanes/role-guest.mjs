@@ -1,25 +1,7 @@
 import {DEFAULT_BASE_URL, VIEWPORTS} from "../core/browser-pool.mjs";
 import {humanClick, humanFill} from "../core/human.mjs";
-import {assertPageInvariants, checkLoginCanvasFree, findVisibleCurrencyViolations} from "../core/invariants.mjs";
-import {applyTheme, assert, captureApiResponse, gotoRoute, scanJsonLeaks} from "./_helpers.mjs";
-
-const PUBLIC_PATROL_LEAK_RULES = {
-  forbiddenKeys: [
-    "routed_account_name",
-    "routed_account_id",
-    "account_breakdown",
-    "base_url",
-    "endpoint",
-    "upstream_url",
-    "api_key",
-    "probe_key",
-    "credentials",
-  ],
-  forbiddenValuePatterns: [
-    /^https?:\/\//i,
-    /\bsk-[a-zA-Z0-9_-]{8,}/,
-  ],
-};
+import {assertPageInvariants, checkLoginCanvasFree} from "../core/invariants.mjs";
+import {applyTheme, assert, gotoRoute} from "./_helpers.mjs";
 
 async function runGuestPass(handle, {baseUrl, theme, verifyInteractive}) {
   const {page, state} = handle;
@@ -61,33 +43,6 @@ async function runGuestPass(handle, {baseUrl, theme, verifyInteractive}) {
   // 4. /forgot-password
   await gotoRoute(page, baseUrl, "/forgot-password", {waitForSelector: ".auth-card h1"});
   await assertPageInvariants(page, state, {pathname: "/forgot-password"});
-
-  // 5. /patrol (topbar back-to-home arrow + zero leak in /api/patrol/public)
-  const patrolCapture = await captureApiResponse(
-    page,
-    res => res.url().includes("/api/patrol/public") && !res.url().includes("/runs/"),
-    () => gotoRoute(page, baseUrl, "/patrol", {waitForSelector: ".patrol-section-surface, .public-shell"}),
-    {method: "GET"},
-  );
-  assert(patrolCapture.status === 200, `Expected /api/patrol/public HTTP 200, got ${patrolCapture.status}`);
-  assert(patrolCapture.json && typeof patrolCapture.json === "object", "Expected JSON object from /api/patrol/public");
-
-  const leakHits = scanJsonLeaks(patrolCapture.json, PUBLIC_PATROL_LEAK_RULES);
-  assert(leakHits.length === 0, `Public patrol response leaked sensitive fields: ${leakHits.join("; ")}`);
-
-  const backHomeBtn = page.getByRole("button", {name: /返回首页/}).first();
-  await backHomeBtn.waitFor({state: "visible", timeout: 10_000});
-  assert((await backHomeBtn.locator("svg").count()) > 0, "Expected back-to-home arrow SVG icon in /patrol topbar");
-  await assertPageInvariants(page, state, {pathname: "/patrol"});
-
-  // 6. /key-usage
-  await gotoRoute(page, baseUrl, "/key-usage", {waitForSelector: 'button[type="submit"]'});
-  await assertPageInvariants(page, state, {pathname: "/key-usage"});
-
-  // 7. /model-plaza (0 US$)
-  await gotoRoute(page, baseUrl, "/model-plaza", {waitForSelector: ".public-shell, .auth-card"});
-  await findVisibleCurrencyViolations(page);
-  await assertPageInvariants(page, state, {pathname: "/model-plaza"});
 }
 
 /**

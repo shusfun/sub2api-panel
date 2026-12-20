@@ -19,22 +19,17 @@ import (
 func TestUsageDashboard(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
 	user := browserLogin(t, f.app, "user")
-	other := browserLogin(t, f.app, "other")
 	admin := browserLogin(t, f.app, "admin")
-	keys := user.expect("GET", "/usage/keys", "", 200)["items"].([]any)
-	if len(keys) != 3 || len(keys[0].(map[string]any)) != 2 {
-		t.Fatal("expected the user's Key IDs and names")
-	}
 	date := f.usageRows[0].created
 	day := date.Format(observe.UsageDateLayout)
-	summary := user.expect("GET", "/usage/summary?period=today", "", 200)
+	summary := admin.expect("GET", "/admin/usage/summary?user_id=2&period=today", "", 200)
 	totals := summary["totals"].(map[string]any)
 	if len(summary) != 10 || len(totals) != 6 || totals["requests"] != float64(2) || totals["input_tokens"] != float64(4100) ||
 		totals["output_tokens"] != float64(520) || totals["cache_read_tokens"] != float64(2280) || totals["cache_creation_tokens"] != float64(810) ||
 		math.Abs(totals["actual_cost"].(float64)-.41) > 1e-9 {
 		t.Fatal(summary)
 	}
-	filtered := user.expect("GET", "/usage/summary?api_key_id=4", "", 200)
+	filtered := admin.expect("GET", "/admin/usage/summary?user_id=2&api_key_id=4", "", 200)
 	days := filtered["days"].([]any)
 	models := filtered["models"].(map[string]any)["items"].([]any)
 	lastDay := days[6].(map[string]any)
@@ -44,52 +39,51 @@ func TestUsageDashboard(t *testing.T) {
 		filtered["totals"].(map[string]any)["requests"] != float64(platform.PageSize) {
 		t.Fatal(filtered)
 	}
-	if fourteen := user.expect("GET", "/usage/summary?period=14d", "", 200); len(fourteen["days"].([]any)) != 14 {
+	if fourteen := admin.expect("GET", "/admin/usage/summary?user_id=2&period=14d", "", 200); len(fourteen["days"].([]any)) != 14 {
 		t.Fatal(fourteen)
 	}
-	if ninety := user.expect("GET", "/usage/summary?period=90d", "", 200); len(ninety["days"].([]any)) != 90 {
+	if ninety := admin.expect("GET", "/admin/usage/summary?user_id=2&period=90d", "", 200); len(ninety["days"].([]any)) != 90 {
 		t.Fatal(ninety)
 	}
-	path := "/usage?api_key_id=4"
-	page := user.expect("GET", path, "", 200)
+	path := "/admin/usage?user_id=2&api_key_id=4"
+	page := admin.expect("GET", path, "", 200)
 	first := page["items"].([]any)[0].(map[string]any)
 	if len(first) != 9 || first["key_name"] != "Demo" || first["cache_read_tokens"] != float64(80) || page["more"] != true || page["pages"] != float64(2) {
 		t.Fatal(page)
 	}
-	byModel := user.expect("GET", path+"&model=claude-sonnet", "", 200)
+	byModel := admin.expect("GET", path+"&model=claude-sonnet", "", 200)
 	for _, entry := range byModel["items"].([]any) {
 		if entry.(map[string]any)["model"] != "claude-sonnet" {
 			t.Fatal(byModel)
 		}
 	}
-	user.expect("GET", "/usage/summary?model=claude-sonnet", "", 400)
-	user.expect("GET", "/usage?model=", "", 400)
-	next := user.expect("GET", path+"&page=2", "", 200)
+	admin.expect("GET", "/admin/usage/summary?user_id=2&model=claude-sonnet", "", 400)
+	admin.expect("GET", "/admin/usage?user_id=2&model=", "", 400)
+	next := admin.expect("GET", path+"&page=2", "", 200)
 	if len(next["items"].([]any)) != 1 || next["more"] != false {
 		t.Fatal(next)
 	}
-	if latest := user.expect("GET", path+"&period=today", "", 200); len(latest["items"].([]any)) != 1 || latest["more"] != false {
+	if latest := admin.expect("GET", path+"&period=today", "", 200); len(latest["items"].([]any)) != 1 || latest["more"] != false {
 		t.Fatal(latest)
 	}
-	empty := user.expect("GET", "/usage/summary?api_key_id=8", "", 200)
+	empty := admin.expect("GET", "/admin/usage/summary?user_id=2&api_key_id=8", "", 200)
 	if empty["totals"].(map[string]any)["requests"] != float64(0) || len(empty["models"].(map[string]any)["items"].([]any)) != 0 {
 		t.Fatal(empty)
 	}
-	for _, route := range []string{"/usage", "/usage/summary"} {
-		user.expect("GET", route+"?api_key_id=9", "", 403)
-		other.expect("GET", route+"?api_key_id=4", "", 403)
-		admin.expect("GET", route+"?api_key_id=4", "", 403)
-		user.expect("GET", route+"?api_key_id=0", "", 400)
+	for _, route := range []string{"/admin/usage", "/admin/usage/summary"} {
+		user.expect("GET", route+"?user_id=2&api_key_id=4", "", 403)
+		admin.expect("GET", route+"?user_id=2&api_key_id=9", "", 403)
+		admin.expect("GET", route+"?user_id=2&api_key_id=0", "", 400)
 	}
-	for _, path := range []string{"/usage", "/usage/summary"} {
+	for _, path := range []string{"/admin/usage", "/admin/usage/summary"} {
 		for _, length := range []int{90, 91} {
 			status := 200
 			if length == 91 {
 				status = 400
 			}
-			user.expect("GET", fmt.Sprintf("%s?start_date=%s&end_date=%s", path, date.AddDate(0, 0, 1-length).Format(observe.UsageDateLayout), day), "", status)
+			admin.expect("GET", fmt.Sprintf("%s?user_id=2&start_date=%s&end_date=%s", path, date.AddDate(0, 0, 1-length).Format(observe.UsageDateLayout), day), "", status)
 		}
-		user.expect("GET", path+"?start_date=2026-02-29&end_date="+day, "", 400)
+		admin.expect("GET", path+"?user_id=2&start_date=2026-02-29&end_date="+day, "", 400)
 	}
 	user.expect("GET", "/admin/users/3/usage", "", 403)
 	if rows := admin.expect("GET", "/admin/users/3/usage", "", 200)["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["model"] != "other-private-model" {
@@ -99,17 +93,17 @@ func TestUsageDashboard(t *testing.T) {
 
 func TestUsageSummaryUpstreamUnavailableIncludesRequestID(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
-	user := browserLogin(t, f.app, "user")
+	admin := browserLogin(t, f.app, "admin")
 	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/auth/me" {
-			officialSuccess(w, platform.Identity{ID: 2, Role: "user"})
+			officialSuccess(w, platform.Identity{ID: 1, Role: "admin"})
 			return
 		}
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	defer unavailable.Close()
 	f.panel.Upstream = platform.NewClient(unavailable.URL)
-	response := user.request("GET", "/usage/summary?period=7d", "")
+	response := admin.request("GET", "/admin/usage/summary?user_id=all&period=7d", "")
 	checkResponse(t, response, http.StatusBadGateway)
 	body := object(t, response.Body.Bytes())
 	if body["code"] != "upstream_unavailable" || body["hint"] != "上游服务暂时不可用或响应超时，请稍后再试。" ||
@@ -122,7 +116,6 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 	f := setupFixture(t, http.NotFoundHandler())
 	f.usageRows[0].created = f.usageRows[0].created.Add(17 * time.Minute)
 	admin := browserLogin(t, f.app, "admin")
-	user := browserLogin(t, f.app, "user")
 	const filters = "period=today&granularity=hour&analysis=models"
 	own := admin.expect("GET", "/admin/usage/summary?"+filters, "", 200)
 	if own["totals"].(map[string]any)["requests"] != float64(1) || len(own["buckets"].([]any)) != 24 ||
@@ -141,8 +134,7 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 	if rows := admin.expect("GET", "/admin/usage?api_key_id=10", "", 200)["items"].([]any); len(rows) != 1 {
 		t.Fatalf("expected the administrator's own Key record, got %d", len(rows))
 	}
-	user.expect("GET", "/usage/summary?"+filters+"&user_id=3", "", 400)
-	user.expect("GET", "/usage/summary?granularity=hour&period=14d", "", 400)
+	admin.expect("GET", "/admin/usage/summary?"+filters+"&granularity=hour&period=14d", "", 400)
 	ctx := platform.WithMeta(context.Background(), platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)})
 	query, _ := url.ParseQuery(filters + "&user_id=1&actor=1")
 	query.Set("admin", "true")

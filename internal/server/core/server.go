@@ -15,7 +15,6 @@ import (
 	"time"
 
 	"sub2api-panel/ent"
-	"sub2api-panel/internal/extplugin"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/platformcfg"
@@ -46,7 +45,6 @@ type Server struct {
 	LedgerCards        func(ctx context.Context, ids []int64) (map[int64]LedgerCardSummary, error)
 	DataDir            string
 	PluginRT           *pluginrt.Runtime
-	ExtPlugins         *extplugin.Manager
 	Platforms          *platformcfg.Registry
 	DevAccounts        []DevLoginAccount
 	Setup              bool
@@ -150,7 +148,7 @@ func UsageScope(userID int64, query string) string {
 	return hex.EncodeToString(hash[:])
 }
 
-func (s *Server) EnsurePlugins() (*pluginrt.Runtime, *extplugin.Manager) {
+func (s *Server) EnsurePlugins() *pluginrt.Runtime {
 	s.RuntimeMu.Lock()
 	defer s.RuntimeMu.Unlock()
 	if s.PluginRT == nil {
@@ -164,10 +162,7 @@ func (s *Server) EnsurePlugins() (*pluginrt.Runtime, *extplugin.Manager) {
 		s.DataDir = dir
 		s.PluginRT = pluginrt.New(dir, all.Manifests(), nil)
 	}
-	if s.ExtPlugins == nil {
-		s.ExtPlugins = extplugin.NewManager(s.DataDir, os.Getenv("PANEL_PLUGIN_MARKET"))
-	}
-	return s.PluginRT, s.ExtPlugins
+	return s.PluginRT
 }
 
 func (s *Server) EnsurePlatforms() *platformcfg.Registry {
@@ -188,7 +183,7 @@ func (s *Server) EnsurePlatforms() *platformcfg.Registry {
 }
 
 func (s *Server) PatrolVisibility() (enabled, homeVisible, userVisible, guestEnabled bool, retentionDays int) {
-	rt, _ := s.EnsurePlugins()
+	rt := s.EnsurePlugins()
 	on, cfg := rt.ConfigFor(patrolplugin.PatrolPluginID)
 	home, _ := cfg["home_visible"].(bool)
 	userVis, _ := cfg["user_visible"].(bool)
@@ -196,12 +191,11 @@ func (s *Server) PatrolVisibility() (enabled, homeVisible, userVisible, guestEna
 	if ret < 1 {
 		ret = 30
 	}
-	guestOn, _ := rt.ConfigFor(patrolplugin.GuestPluginID)
-	return on, on && home, on && userVis, guestOn, ret
+	return on, on && home, on && userVis, false, ret
 }
 
 func (s *Server) LMFPDService() *probelmfpd.Service {
-	rt, _ := s.EnsurePlugins()
+	rt := s.EnsurePlugins()
 	svc, _ := rt.Service(probelmfpd.ServiceName).(*probelmfpd.Service)
 	return svc
 }

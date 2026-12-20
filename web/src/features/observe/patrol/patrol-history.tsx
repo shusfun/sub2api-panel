@@ -52,13 +52,9 @@ export function PatrolAccountBreakdownStrip({items}: {items: readonly AccountBre
 
 export function PatrolHistorySection({
   bars,
-  admin,
-  publicMode,
   onOpenDetail,
 }: {
   bars: readonly PatrolBar[];
-  admin: boolean;
-  publicMode: boolean;
   onOpenDetail: (runID: number) => void;
 }) {
   const [page, setPage] = useState(1);
@@ -76,7 +72,7 @@ export function PatrolHistorySection({
     [expandedRunID, rows],
   );
 
-  const showRoutedAccount = admin && !publicMode;
+  const showRoutedAccount = true;
 
   const columns = useMemo<Column<PatrolBar>[]>(() => {
     const cols: Column<PatrolBar>[] = [

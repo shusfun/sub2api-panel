@@ -1,12 +1,10 @@
 package users
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -71,39 +69,5 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 	}
 	if got.Items[2].Group != "已删除分组 #18" {
 		t.Fatalf("expected physically deleted group 18 label, got %+v", got.Items[2])
-	}
-}
-
-func TestUserSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/groups/available":
-			writeUpstreamJSON(w, []map[string]any{
-				{"id": 22, "name": "Gemini 高速池", "platform": "gemini", "is_exclusive": false},
-			})
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer srv.Close()
-
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	now := time.Now().UTC()
-	rows := []subscriptionWire{
-		{ID: 1, GroupID: 22, Status: "active", Expires: now},
-		{ID: 2, GroupID: 99, Status: "expired", Expires: now},
-	}
-	views, err := h.projectSubscriptions(context.Background(), core.SessionAuth{
-		User:   platform.Identity{ID: 2, Role: "user"},
-		Tokens: platform.Credentials{Access: "user-tok"},
-	}, rows)
-	if err != nil {
-		t.Fatalf("projectSubscriptions error: %v", err)
-	}
-	if views[0].Group != "Gemini 高速池" || views[0].Platform != "gemini" {
-		t.Fatalf("expected group 22 resolved, got %+v", views[0])
-	}
-	if views[1].Group != "已删除分组 #99" {
-		t.Fatalf("expected deleted label for group 99, got %+v", views[1])
 	}
 }

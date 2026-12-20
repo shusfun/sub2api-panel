@@ -7,26 +7,15 @@
  */
 
 export const WORLD_ROUTES = Object.freeze([
-  // ── Domain 1: Auth, Public Pages & User Workspace ─────────────────────────
-  {path: "/", kind: "public", domain: "domain-1-auth-user", roles: ["guest", "user", "admin"]},
+  // ── Domain 1: Auth & Operator Settings ────────────────────────────────────
+  {path: "/", kind: "public", domain: "domain-1-auth-user", roles: ["guest", "admin"]},
   {path: "/login", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
   {path: "/register", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
   {path: "/email-verify", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
   {path: "/forgot-password", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
   {path: "/reset-password", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
   {path: "/auth/callback", kind: "public", domain: "domain-1-auth-user", roles: ["guest"]},
-  {path: "/patrol", kind: "public", domain: "domain-1-auth-user", roles: ["guest", "user", "admin"]},
-  {path: "/key-usage", kind: "public", domain: "domain-1-auth-user", roles: ["guest", "user", "admin"]},
-  {path: "/model-plaza", kind: "shared", domain: "domain-1-auth-user", roles: ["guest", "user", "admin"]},
-  {path: "/keys", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "subadmin", "admin"]},
-  {path: "/settings", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/purchase", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/payment/result", kind: "callback", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/affiliate", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/mcp", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/oauth/mcp/authorize", kind: "callback", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/batch-image", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
-  {path: "/announcements", kind: "workspace", domain: "domain-1-auth-user", roles: ["user", "admin"]},
+  {path: "/settings", kind: "workspace", domain: "domain-1-auth-user", roles: ["admin"]},
 
   // ── Domain 2: Pool, Routing & Scheduling Control Plane ────────────────────
   {path: "/admin/accounts", kind: "workspace", domain: "domain-2-pool-routing", roles: ["admin"]},

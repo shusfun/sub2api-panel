@@ -42,14 +42,9 @@ func TestPreviewAllWorkspaceAndSettingRoutes(t *testing.T) {
 		"/settings/profile",
 		"/settings/totp",
 		"/settings/passkeys",
-		"/mcp/config",
-		"/mcp/grants",
 		"/admin/user-attributes",
 		"/admin/users/2/attributes",
 		"/admin/users/2/platform-quotas",
-		"/affiliate",
-		"/channels/available",
-		"/model-plaza",
 	}
 	for _, ep := range endpoints {
 		checkResponse(t, admin.request("GET", ep, ""), http.StatusOK)
@@ -89,7 +84,7 @@ func TestPreviewUsageForAdditionalUsers(t *testing.T) {
 	}
 	admin.expect("GET", "/admin/usage/summary?user_id=11&api_key_id=1002", "", 403)
 	sample.expect("GET", "/admin/usage/summary?user_id=2", "", 403)
-	rows := sample.expect("GET", "/usage?api_key_id=1011", "", 200)["items"].([]any)
+	rows := admin.expect("GET", "/admin/usage?user_id=11&api_key_id=1011", "", 200)["items"].([]any)
 	if len(rows) != 1 || rows[0].(map[string]any)["id"] != float64(11) {
 		t.Fatal(rows)
 	}
@@ -191,13 +186,8 @@ func TestPreviewModelCatalog(t *testing.T) {
 				t.Fatal(row)
 			}
 		}
-		own := user.expect("GET", "/usage?model="+url.QueryEscape(model), "", 200)["items"].([]any)
-		if len(own) != 1 || own[0].(map[string]any)["id"] != details[1].(map[string]any)["id"] {
-			t.Fatal(model, own)
-		}
 	}
 	user.expect("GET", "/admin/usage/summary?user_id=all", "", 403)
-	user.expect("GET", "/usage?api_key_id=1003", "", 403)
 }
 
 func TestPreviewUsesStaticFallbackForHistoryRoutes(t *testing.T) {
@@ -316,22 +306,10 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 		t.Fatalf("expected subscriptions total=3, got %v", subs["total"])
 	}
 
-	// 4. Announcements & unread_only & promo codes
+	// 4. Announcements & promo codes
 	adminNotices := admin.expect("GET", "/admin/announcements", "", 200)
 	if adminNotices["total"] != float64(len(adminNotices["items"].([]any))) || adminNotices["total"] != float64(3) {
 		t.Fatalf("announcements total mismatch: %#v", adminNotices)
-	}
-	unreadRes := user.request("GET", "/announcements?unread_only=true", "")
-	checkResponse(t, unreadRes, 200)
-	var unread []map[string]any
-	if json.Unmarshal(unreadRes.Body.Bytes(), &unread) != nil || len(unread) != 1 {
-		t.Fatalf("expected 1 unread announcement, got %s", unreadRes.Body.String())
-	}
-	user.expect("POST", fmt.Sprintf("/announcements/%v/read", unread[0]["id"]), "", 200)
-	unreadAfter := user.request("GET", "/announcements?unread_only=true", "")
-	checkResponse(t, unreadAfter, 200)
-	if strings.TrimSpace(unreadAfter.Body.String()) != "[]" {
-		t.Fatalf("expected 0 unread announcements after mark read, got %s", unreadAfter.Body.String())
 	}
 	promos := admin.expect("GET", "/admin/promo-codes", "", 200)
 	if promos["total"] != float64(2) {
@@ -340,11 +318,7 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 	promoID := promos["items"].([]any)[0].(map[string]any)["id"]
 	admin.expect("GET", fmt.Sprintf("/admin/promo-codes/%v/usages", promoID), "", 200)
 
-	// 5. Payment user + admin retry/refund/cancel
-	user.expect("GET", "/payment/checkout", "", 200)
-	if orders := user.expect("GET", "/payment/orders", "", 200); orders["items"] == nil {
-		t.Fatalf("unexpected /payment/orders: %#v", orders)
-	}
+	// 5. Payment admin retry/refund/cancel
 	adminOrders := admin.expect("GET", adminOrderPath, "", 200)
 	if adminOrders["total"] != float64(3) {
 		t.Fatalf("expected 3 admin orders, got %#v", adminOrders)
@@ -383,9 +357,10 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 	// 8. Channel monitors (v2 + v1) & upstream plugins
 	admin.expect("GET", monitorRulesPath, "", 200)
 	admin.expect("GET", monitorRulesPath+"/1", "", 200)
-	user.expect("GET", "/channel-monitor", "", 200)
+	user.expect("GET", "/channel-monitor", "", 403)
+	admin.expect("GET", "/channel-monitor", "", 200)
 	admin.expect("PUT", "/admin/settings/features", `{"values":{"channel_monitor_enabled":true,"channel_monitor_mode":"v1"}}`, 200)
-	v1Mon := user.expect("GET", "/channel-monitor", "", 200)
+	v1Mon := admin.expect("GET", "/channel-monitor", "", 200)
 	if v1Mon["mode"] != "v1" || len(v1Mon["active"].([]any)) != 2 {
 		t.Fatalf("unexpected v1 channel monitor: %#v", v1Mon)
 	}
@@ -406,7 +381,8 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 	if !seenUsers[1] || !seenUsers[2] || !seenUsers[3] || !seenUsers[4] {
 		t.Fatalf("expected mixed self-use and external usage records, got users %v", seenUsers)
 	}
-	patrol := user.expect("GET", "/patrol", "", 200)
+	user.expect("GET", "/patrol", "", 403)
+	patrol := admin.expect("GET", "/patrol", "", 200)
 	if patrol["groups"].([]any)[0].(map[string]any)["group_name"] != "Example" {
 		t.Fatalf("expected patrol group 8 named Example: %#v", patrol["groups"])
 	}

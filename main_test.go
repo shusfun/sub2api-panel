@@ -195,20 +195,33 @@ func TestArchGuard(t *testing.T) {
 	}
 	for _, extra := range []string{
 		"/_ui",
-		"/oauth/mcp/authorize",
-		"/payment/result",
 		"/admin/accounts/12",
 		"/admin/groups/5",
 		"/admin/proxies/3",
 		"/admin/users/7",
-		"/keys/9",
 		"/custom/status-board",
 	} {
 		if !router.IsPanelDocumentRoute(extra) {
 			t.Errorf("expected document route %q to be served by SPA fallback", extra)
 		}
 	}
-	for _, removed := range []string{"/channels/available", "/channels/monitor", "/admin/promo-codes"} {
+	for _, removed := range []string{
+		"/channels/available",
+		"/channels/monitor",
+		"/admin/promo-codes",
+		"/patrol",
+		"/key-usage",
+		"/model-plaza",
+		"/oauth/mcp/authorize",
+		"/mcp",
+		"/purchase",
+		"/payment/result",
+		"/batch-image",
+		"/keys",
+		"/keys/9",
+		"/announcements",
+		"/affiliate",
+	} {
 		if router.IsPanelDocumentRoute(removed) {
 			t.Errorf("removed legacy route %q must not be served by router.IsPanelDocumentRoute", removed)
 		}

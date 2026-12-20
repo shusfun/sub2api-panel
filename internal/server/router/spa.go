@@ -10,8 +10,8 @@ import (
 
 func IsPanelDocumentRoute(p string) bool {
 	switch p {
-	case "/", "/index.html", "/_ui", "/login", "/register", "/email-verify", "/forgot-password", "/reset-password", "/auth/callback", "/patrol", "/key-usage", "/model-plaza", "/oauth/mcp/authorize", "/mcp", "/purchase", "/payment/result", "/batch-image",
-		"/keys", "/usage", "/settings", "/announcements", "/affiliate", "/channels/status", "/admin/ops", "/admin/accounts", "/admin/groups", "/admin/proxies", "/admin/users", "/admin/redeem", "/admin/plugins", "/admin/announcements", "/admin/audit-logs", "/admin/risk-control", "/admin/backups", "/admin/orders",
+	case "/", "/index.html", "/_ui", "/login", "/register", "/email-verify", "/forgot-password", "/reset-password", "/auth/callback",
+		"/usage", "/settings", "/channels/status", "/admin/ops", "/admin/accounts", "/admin/groups", "/admin/proxies", "/admin/users", "/admin/redeem", "/admin/plugins", "/admin/announcements", "/admin/audit-logs", "/admin/risk-control", "/admin/backups", "/admin/orders",
 		"/admin/subscriptions", "/admin/channels", "/admin/upstream-rules", "/admin/affiliates", "/admin/settings":
 		return true
 	default:
@@ -25,7 +25,7 @@ func IsPanelDocumentRoute(p string) bool {
 			}
 		} else if parent == "custom" {
 			return ok && platform.CustomSlugPattern.MatchString(id)
-		} else if parent != "keys" {
+		} else {
 			return false
 		}
 		if !ok || len(id) == 0 || len(id) > 16 || id[0] == '0' {

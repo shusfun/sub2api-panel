@@ -189,7 +189,7 @@ func TestHistoryDocumentRouting(t *testing.T) {
 		"/auth/callback":                  200,
 		"/admin/accounts/14?sort=activity": 200,
 		"/custom/docs":                    200,
-		"/keys/7":                         200,
+		"/keys/7":                         404,
 		"/api/nonexistent":                404,
 		"/assets/no.js":                   404,
 		"/admin/accounts/not-id":          404,
@@ -203,29 +203,6 @@ func TestHistoryDocumentRouting(t *testing.T) {
 		if out.Code != status {
 			t.Errorf("%s: got %d, want %d", route, out.Code, status)
 		}
-	}
-}
-
-func TestHostedCheckoutUsesTrustedPanelReturn(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	f.preview = &previewCatalog{}
-	user := browserLogin(t, f.app, "user")
-	other := browserLogin(t, f.app, "other")
-	user.expect("GET", "/payment/checkout", "", 200)
-	created := user.expect("POST", "/payment/orders", `{"amount":10,"order_type":"balance","payment_type":"alipay"}`, 200)
-	id := int64(created["order_id"].(float64))
-	path := fmt.Sprintf("/payment/orders/%d", id)
-	other.expect("GET", path, "", 404)
-	other.expect("POST", path+"/cancel", "", 404)
-	user.expect("GET", path, "", 200)
-	user.expect("POST", path+"/cancel", "", 200)
-	if got := user.expect("GET", path, "", 200); got["status"] != "CANCELLED" {
-		t.Fatal("cancelled order status did not persist")
-	}
-	user.expect("POST", "/payment/orders", `{"amount":10,"order_type":"balance","payment_type":"alipay","return_url":"https://external.example/payment/result"}`, 400)
-	resume := user.expect("POST", "/public/payment/result", `{"resume_token":"preview-payment-return"}`, 200)
-	if resume["id"] != float64(id) || resume["status"] != "CANCELLED" {
-		t.Fatal("callback did not resolve the known test order")
 	}
 }
 

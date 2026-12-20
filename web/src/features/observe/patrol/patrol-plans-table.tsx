@@ -288,7 +288,7 @@ export function PatrolPlansTable({
           });
         }}
       />
-      <PatrolRunDetailDialog runID={detailRunID} publicMode={false} onClose={() => setDetailRunID(undefined)} />
+      <PatrolRunDetailDialog runID={detailRunID} onClose={() => setDetailRunID(undefined)} />
     </Stack>
   );
 }

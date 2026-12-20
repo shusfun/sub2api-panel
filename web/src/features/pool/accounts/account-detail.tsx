@@ -28,7 +28,6 @@ import {
   WorkspaceContent,
   toast,
 } from "@/ui";
-import {PluginContextActions} from "@/features/system/plugins/plugin-actions";
 import {AddAccountDialog} from "./account-add-dialog";
 import {AccountConfigForm} from "./account-config";
 import {AccountPrivacyAction, ShadowAccountAction} from "./account-privacy";
@@ -266,7 +265,6 @@ function AccountDetailPage({
                 </InsetGroup>
               )}
 
-              <PluginContextActions target="account" entityId={acc.id} />
               <ErrorLine value={op.error} />
 
               <Tabs

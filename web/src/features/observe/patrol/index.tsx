@@ -3,10 +3,8 @@ import {navigateTo} from "@/app/route";
 import {FilterBar, Segmented, WorkspaceContent, WorkspaceStage} from "@/ui";
 import {ChannelMonitor} from "./channel-monitor";
 import {PatrolPolicyDialog, ProbeTemplatesDialog, type PatrolDialogTarget} from "./patrol-admin";
-import {PublicPatrolSection} from "./patrol-board";
+import {PatrolBoardSection} from "./patrol-board";
 import {PatrolPlansTable} from "./patrol-plans-table";
-
-export {PublicPatrolSection};
 
 type PatrolView = "patrol" | "plans" | "monitor";
 
@@ -93,9 +91,7 @@ export function PatrolWorkspace({
         </WorkspaceContent>
       ) : (
         <WorkspaceContent>
-          <PublicPatrolSection
-            publicMode={false}
-            admin={admin}
+          <PatrolBoardSection
             revision={revision}
             onEditPolicy={admin ? pid => setEditing(pid ? {mode: "edit", policyID: pid} : {mode: "new"}) : undefined}
             onOpenTemplates={admin ? () => setTemplatesOpen(true) : undefined}

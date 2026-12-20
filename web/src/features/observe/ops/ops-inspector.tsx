@@ -10,7 +10,6 @@ import {
   Badge, Button, EllipsisText, EntityLink, ErrorLine, Feedback, InlineStack, InsetGroup, InsetRow,
   Inspector, PlatformBadge, Resource, Status, Switch, TimingBar, TraceId, type Column,
 } from "@/ui";
-import {PluginContextActions} from "@/features/system/plugins/plugin-actions";
 import {OpsCooldownRuleDialog, OpsPassthroughRuleDialog} from "./ops-rule-dialogs";
 
 export type OpsErrorRow = z.infer<typeof opsErrorRowSchema>;
@@ -346,7 +345,6 @@ export function OpsErrorInspector({
               </InsetRow>
             )}
           </InsetGroup>
-          <PluginContextActions target="ops-error" entityId={errorRow.id} />
           <ErrorLine value={recovery.error} />
           {recoveryHint && <Feedback tone="success">{recoveryHint}</Feedback>}
           <OpsCooldownRuleDialog

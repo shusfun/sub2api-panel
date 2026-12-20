@@ -46,7 +46,7 @@ export function entityHref(kind: EntityKind, id: string | number, extra?: Record
       if (extra?.user_id) {
         return entityPath("/admin/users", extra.user_id, {tab: "keys"});
       }
-      return entityPath("/keys", id, extra);
+      return withQuery("/admin/users", extra);
     case "model":
       return withQuery("/usage", {model: id, ...extra});
     case "request":

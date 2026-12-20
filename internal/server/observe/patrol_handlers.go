@@ -161,7 +161,7 @@ func validatePatrolPolicyInput(in *patrolPolicyInput) error {
 		in.DailyTokenLimit < 0 || in.DailyBudgetCents < 0 {
 		return platform.Fail(400, "invalid_input")
 	}
-	if in.Engine != "lmfpd" && in.Engine != "gpt-relay-inspector" && in.Engine != "template" && in.Engine != "custom" {
+	if in.Engine != "lmfpd" && in.Engine != "template" && in.Engine != "custom" {
 		return platform.Fail(400, "invalid_input")
 	}
 	if in.TargetType == "account" {

@@ -15,13 +15,12 @@ import (
 )
 
 type probeRequest struct {
-	Engine       string `json:"engine"`                  // official | custom | lmfpd | gpt-relay-inspector
+	Engine       string `json:"engine"`                  // official | custom | lmfpd
 	Model        string `json:"model,omitempty"`         // target model id
 	Protocol     string `json:"protocol,omitempty"`      // responses | chat_completions | messages
 	SystemPrompt string `json:"system_prompt,omitempty"` // custom system prompt
 	Prompt       string `json:"prompt,omitempty"`        // custom user prompt
 	Effort       string `json:"effort,omitempty"`        // low | medium | high | xhigh
-	Preset       string `json:"preset,omitempty"`        // fast | full (for gpt-relay-inspector)
 	MatchKind    string `json:"match_kind,omitempty"`    // contains | exact_number | regex | status_ok
 	Expected     string `json:"expected,omitempty"`
 }
@@ -237,27 +236,13 @@ func adminMintAccountProbePass(s *core.Server) core.Task {
 
 func buildPassView(ctx context.Context, s *core.Server, key string, expUnix int64) ephemeralPassView {
 	_, pub := gatewayBaseURL(ctx, s)
-	ikaleURL := "https://lm.ikale.io/#/?mode=api"
-	inspectorURL := "https://gpttest.xyz"
-	_, ext := s.EnsurePlugins()
-	if comp, ok := ext.FindReady("lm-detector-companion"); ok && comp.Options["web_url"] != "" {
-		ikaleURL = comp.Options["web_url"]
-	}
-	if insp, ok := ext.FindReady("gpt-relay-inspector"); ok {
-		if insp.Options["endpoint"] != "" {
-			inspectorURL = insp.Options["endpoint"]
-		}
-		if insp.Options["public_gateway_url"] != "" {
-			pub = strings.TrimRight(insp.Options["public_gateway_url"], "/")
-		}
-	}
 	return ephemeralPassView{
 		BaseURL:      pub + "/v1",
 		APIKey:       key,
 		ExpiresAt:    expUnix,
 		QuotaUSD:     "$0.35",
-		IkaleURL:     ikaleURL,
-		InspectorURL: inspectorURL,
+		IkaleURL:     "https://lm.ikale.io/#/?mode=api",
+		InspectorURL: "https://gpttest.xyz",
 	}
 }
 

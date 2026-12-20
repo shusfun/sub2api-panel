@@ -4,9 +4,8 @@ import {
   assertPageInvariants,
   checkHorizontalOverflow,
   checkLoginCanvasFree,
-  findVisibleCurrencyViolations,
 } from "../core/invariants.mjs";
-import {assert, gotoRoute, scanJsonLeaks, visitAndAssert} from "./_helpers.mjs";
+import {assert, gotoRoute, visitAndAssert} from "./_helpers.mjs";
 
 const MOBILE_VIEWPORT = Object.freeze({width: 375, height: 812});
 
@@ -14,21 +13,6 @@ const DEVICE_TEST_ACCOUNT = Object.freeze({
   email: "sample03@example.test",
   password: "fixture-password",
 });
-
-const PUBLIC_PATROL_LEAK_RULES = {
-  forbiddenKeys: [
-    "routed_account_name",
-    "routed_account_id",
-    "account_breakdown",
-    "base_url",
-    "endpoint",
-    "upstream_url",
-    "api_key",
-    "probe_key",
-    "credentials",
-  ],
-  forbiddenValuePatterns: [/^https?:\/\//i, /\bsk-[a-zA-Z0-9_-]{8,}/],
-};
 
 async function holdButton(page, locator, holdMs = 1250) {
   await locator.waitFor({state: "visible", timeout: 10_000});
@@ -94,67 +78,18 @@ async function runGuestAuthSurface(handle, baseUrl) {
     waitForSelector: ".auth-card h1",
   });
   await page.locator('[role="alert"], .feedback[data-tone="error"]').first().waitFor({state: "visible", timeout: 10_000});
-
-  // 8. /patrol (public leak check + invariants)
-  await visitAndAssert(page, state, baseUrl, "/patrol", {waitForSelector: ".patrol-section-surface, .public-shell"});
-  const patrolJson = await page.evaluate(async () => {
-    const res = await fetch("/api/patrol/public");
-    return {status: res.status, body: await res.json()};
-  });
-  assert(patrolJson.status === 200, `Expected /api/patrol/public 200, got ${patrolJson.status}`);
-  const leakHits = scanJsonLeaks(patrolJson.body, PUBLIC_PATROL_LEAK_RULES);
-  assert(leakHits.length === 0, `Public patrol leaked fields: ${leakHits.join("; ")}`);
-
-  // 9. /key-usage
-  await visitAndAssert(page, state, baseUrl, "/key-usage", {waitForSelector: 'button[type="submit"]'});
-
-  // 10. /model-plaza (guest)
-  await visitAndAssert(page, state, baseUrl, "/model-plaza", {waitForSelector: ".public-shell, .auth-card"});
-  await findVisibleCurrencyViolations(page);
-
-  // 11. /payment/result (guest, missing & invalid order_id)
-  await visitAndAssert(page, state, baseUrl, "/payment/result", {waitForSelector: "main, .stage-card"});
-  await visitAndAssert(page, state, baseUrl, "/payment/result?order_id=invalid", {waitForSelector: "main, .stage-card"});
-
-  // 12. /oauth/mcp/authorize (guest redirects to login view cleanly)
-  await visitAndAssert(page, state, baseUrl, "/oauth/mcp/authorize?client_id=demo", {
-    waitForSelector: '.login-form input[name="email"]',
-  });
 }
 
 async function runUserWorkbenchSurface(handle, baseUrl) {
-  const {page, state} = handle;
+  const {page} = handle;
 
   // Session persists across reload
-  await gotoRoute(page, baseUrl, "/keys", {waitForSelector: 'table[aria-label="API Key"]'});
-  await page.reload({waitUntil: "domcontentloaded"});
-  await page.locator('table[aria-label="API Key"]').waitFor({state: "visible", timeout: 15_000});
-
-  // 13. /keys: create dialog Esc focus restore, whitespace validation, inspector open/close
-  const createKeyBtn = page.getByRole("button", {name: /新建 API Key/});
-  await humanClick(createKeyBtn);
-  const createDialog = page.locator('.overlay[role="dialog"]').filter({hasText: "新建 API Key"}).first();
-  await createDialog.waitFor({state: "visible", timeout: 10_000});
-  await humanFill(createDialog.locator('input[name="name"]'), "   ");
-  await humanClick(createDialog.getByRole("button", {name: "创建密钥"}));
-  await createDialog.locator('[role="alert"], .feedback[data-tone="error"]').first().waitFor({state: "visible", timeout: 5_000});
-  await pressEscapeAndCheckFocus(page, createKeyBtn, {overlayLocator: createDialog});
-
-  const firstEditBtn = page.locator('table[aria-label="API Key"] tbody tr').first().getByRole("button", {name: "编辑"});
-  if (await firstEditBtn.isVisible().catch(() => false)) {
-    await humanClick(firstEditBtn);
-    const inspector = page.locator("aside.swift-inspector, [role='dialog'].swift-sheet").first();
-    await inspector.waitFor({state: "visible", timeout: 10_000});
-    await humanClick(inspector.getByRole("button", {name: "关闭检查器"}));
-    await inspector.waitFor({state: "hidden", timeout: 10_000});
-  }
-  await assertPageInvariants(page, state, {pathname: "/keys"});
-
-  // 14. /settings: clean SaveBar, dirty SaveBar toggle, password modal, theme switch, all sections
-  await visitAndAssert(page, state, baseUrl, "/settings?section=account", {
+  await visitAndAssert(page, handle.state, baseUrl, "/settings?section=account", {
     waitForSelector: 'nav[aria-label="账户设置"]',
     expectCleanForm: true,
   });
+  await page.reload({waitUntil: "domcontentloaded"});
+  await page.locator('nav[aria-label="账户设置"]').waitFor({state: "visible", timeout: 15_000});
   const usernameInput = page.locator('input[aria-label="用户名"]');
   await usernameInput.waitFor({state: "visible", timeout: 10_000});
   const originalUsername = await usernameInput.inputValue();
@@ -175,28 +110,10 @@ async function runUserWorkbenchSurface(handle, baseUrl) {
   }
 
   for (const sec of ["sessions", "identities", "notify", "appearance"]) {
-    await visitAndAssert(page, state, baseUrl, `/settings?section=${sec}`, {
+    await visitAndAssert(page, handle.state, baseUrl, `/settings?section=${sec}`, {
       waitForSelector: 'nav[aria-label="账户设置"]',
     });
   }
-
-  // 15. /purchase
-  await visitAndAssert(page, state, baseUrl, "/purchase", {waitForSelector: "main.main-content"});
-  // 16. /payment/result (logged in)
-  await visitAndAssert(page, state, baseUrl, "/payment/result", {waitForSelector: "main, .stage-card"});
-  await visitAndAssert(page, state, baseUrl, "/payment/result?order_id=invalid", {waitForSelector: "main, .stage-card"});
-  // 17. /affiliate
-  await visitAndAssert(page, state, baseUrl, "/affiliate", {waitForSelector: "main.main-content"});
-  // 18. /mcp & /oauth/mcp/authorize
-  await visitAndAssert(page, state, baseUrl, "/mcp", {waitForSelector: "main.main-content"});
-  await visitAndAssert(page, state, baseUrl, "/oauth/mcp/authorize", {waitForSelector: "main, .stage-card"});
-  await visitAndAssert(page, state, baseUrl, "/oauth/mcp/authorize?response_type=code&client_id=bad", {
-    waitForSelector: "main, .stage-card",
-  });
-  // 19. /batch-image, /announcements, /model-plaza
-  await visitAndAssert(page, state, baseUrl, "/batch-image", {waitForSelector: "main.main-content"});
-  await visitAndAssert(page, state, baseUrl, "/announcements", {waitForSelector: "main.main-content"});
-  await visitAndAssert(page, state, baseUrl, "/model-plaza", {waitForSelector: "main.main-content"});
 }
 
 async function runMultiDeviceRevocationTest(pool, baseUrl) {
@@ -229,9 +146,9 @@ async function runMultiDeviceRevocationTest(pool, baseUrl) {
     await holdButton(ctxA.page, holdConfirmBtn);
     await confirmDialog.waitFor({state: "hidden", timeout: 10_000});
 
-    const statusA = await ctxA.page.evaluate(async () => (await fetch("/api/keys")).status);
+    const statusA = await ctxA.page.evaluate(async () => (await fetch("/api/session/devices")).status);
     ctxB.state.addAllowedErrors({status: 401, urlPattern: "/api/"});
-    const statusB = await ctxB.page.evaluate(async () => (await fetch("/api/keys")).status);
+    const statusB = await ctxB.page.evaluate(async () => (await fetch("/api/session/devices")).status);
 
     assert(statusA === 200, `Current session should remain authenticated (200), got ${statusA}`);
     assert(statusB === 401, `Revoked session in second context must return 401, got ${statusB}`);
@@ -245,7 +162,7 @@ async function runMobileOverflowSweep(pool, baseUrl) {
   await pool.withRoleContext(
     "guest",
     async ({page}) => {
-      for (const route of ["/", "/login", "/register", "/email-verify", "/forgot-password", "/reset-password", "/auth/callback", "/patrol", "/key-usage", "/model-plaza", "/payment/result"]) {
+      for (const route of ["/", "/login", "/register", "/email-verify", "/forgot-password", "/reset-password", "/auth/callback"]) {
         await gotoRoute(page, baseUrl, route);
         await checkHorizontalOverflow(page);
       }
@@ -254,14 +171,14 @@ async function runMobileOverflowSweep(pool, baseUrl) {
   );
 
   await pool.withRoleContext(
-    "user",
+    "admin",
     async ({page}) => {
-      for (const route of ["/keys", "/settings?section=sessions", "/purchase", "/affiliate", "/mcp", "/batch-image", "/announcements", "/model-plaza"]) {
+      for (const route of ["/settings?section=sessions"]) {
         await gotoRoute(page, baseUrl, route);
         await checkHorizontalOverflow(page);
       }
     },
-    {viewport: MOBILE_VIEWPORT, login: true, label: "d1-mobile-user"},
+    {viewport: MOBILE_VIEWPORT, login: true, label: "d1-mobile-admin"},
   );
 }
 
@@ -280,9 +197,9 @@ export async function runDomain1AuthUserLane(pool, options = {}) {
   );
 
   await pool.withRoleContext(
-    "user",
+    "admin",
     handle => runUserWorkbenchSurface(handle, baseUrl),
-    {viewport: VIEWPORTS.desktop, login: true, label: "d1-user-desktop"},
+    {viewport: VIEWPORTS.desktop, login: true, label: "d1-admin-settings-desktop"},
   );
 
   await runMultiDeviceRevocationTest(pool, baseUrl);

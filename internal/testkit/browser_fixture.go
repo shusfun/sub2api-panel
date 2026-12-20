@@ -207,7 +207,7 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 	}{
 		{8, "Example", "openai", 1.0, "lmfpd", "gpt-5.4", "low", 3},
 		{9, "Anthropic 编码直连池", "anthropic", 0.25, "lmfpd", "claude-sonnet-4-6", "medium", 3},
-		{10, "Gemini 轻量弹性组", "gemini", 0.12, "gpt-relay-inspector", "gemini-2.5-flash", "low", 5},
+		{10, "Gemini 轻量弹性组", "gemini", 0.12, "custom", "gemini-2.5-flash", "low", 5},
 	}
 	if n, err := app.Database.PatrolPolicy.Query().Count(ctx); err != nil {
 		return

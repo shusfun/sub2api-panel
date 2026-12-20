@@ -1,6 +1,6 @@
-import {useEffect, useState, type ComponentProps} from "react";
+import {type ComponentProps} from "react";
 import {cn} from "cn";
-import {Button} from "./button";
+import {CountdownButton} from "./countdown-button";
 import {Input} from "./input";
 
 export function OtpInput({
@@ -21,18 +21,8 @@ export function OtpInput({
   sendDisabled?: boolean;
   sendLabel?: string;
   resendLabel?: string;
-  onSendCode?: () => Promise<number | void> | number | void;
+  onSendCode?: () => Promise<number | void | false> | number | void | false;
 }) {
-  const [localCountdown, setLocalCountdown] = useState(0);
-  const [sentOnce, setSentOnce] = useState(false);
-  const seconds = externalCountdown ?? localCountdown;
-
-  useEffect(() => {
-    if (externalCountdown !== undefined || localCountdown <= 0) return;
-    const timer = window.setInterval(() => setLocalCountdown(v => Math.max(0, v - 1)), 1000);
-    return () => window.clearInterval(timer);
-  }, [externalCountdown, localCountdown > 0]);
-
   return (
     <Input
       {...props}
@@ -51,24 +41,16 @@ export function OtpInput({
       }}
       endAddon={
         onSendCode ? (
-          <Button
-            type="button"
+          <CountdownButton
             size="xs"
             variant="outline"
             busy={sendBusy}
-            disabled={props.disabled || sendDisabled || seconds > 0}
-            onClick={async () => {
-              const next = await onSendCode();
-              setSentOnce(true);
-              if (typeof next === "number" && next > 0) {
-                setLocalCountdown(next);
-              } else if (externalCountdown === undefined) {
-                setLocalCountdown(60);
-              }
-            }}
-          >
-            {seconds > 0 ? `${seconds}s` : sentOnce ? resendLabel : sendLabel}
-          </Button>
+            disabled={props.disabled || sendDisabled}
+            countdown={externalCountdown}
+            idleLabel={sendLabel}
+            resendLabel={resendLabel}
+            onTrigger={onSendCode}
+          />
         ) : undefined
       }
     />

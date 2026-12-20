@@ -15,9 +15,9 @@ import {
 } from "./route";
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
-  ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
-  SettingsSkeleton, SidebarToggleMorphIcon, SiteScopeGate, ThemeControl, WorkspaceErrorBoundary,
-  type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
+  ErrorLine, Feedback, MenuToggle, NoPermissionState, PageSkeleton, ScopeSelect, Segmented,
+  SettingsSkeleton, SidebarToggleMorphIcon, SiteScopeGate, ThemeControl, WorkspaceContent,
+  WorkspaceErrorBoundary, type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
 
 const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
@@ -173,6 +173,20 @@ export function Workspace({
 
   const canBatch = canOperatorAny(session, "batch.execute");
   const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
+  const canReadAudit = canOperatorAny(session, "audit.read");
+  const canManageSettings = canOperatorAt(session, "system.settings", "");
+  const sitesLoading = sitesRes?.value === undefined && !sitesRes?.error;
+  const openSiteDetail = useCallback(
+    (targetSiteKey: string) => navigatePath(buildScopedHref("sites", route.params, undefined, {siteKey: targetSiteKey})),
+    [route.params],
+  );
+  const gateProps = {
+    siteScope: scope,
+    sites: allSites,
+    sitesLoading,
+    onOpenSite: openSiteDetail,
+    wrapEmpty: true,
+  };
 
   const accountLinks: readonly AccountMenuLink[] = [
     {id: "settings", label: "账户设置", href: buildHref("settings"), icon: Settings},
@@ -379,76 +393,92 @@ export function Workspace({
                   {route.page === "system" && <SystemPage session={session} params={route.params} />}
 
                   {route.page === "patrol" && (
-                    <SiteScopeGate siteScope={scope} feature="渠道健康" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="渠道健康">
                       {() => <PatrolWorkspace admin={session.admin} queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "usage" && (
-                    <SiteScopeGate siteScope={scope} feature="用量分析" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="用量分析">
                       {() => <UsageDashboard keyID={route.params.get("key") ?? ""} queryString={route.queryString} admin={session.admin} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "accounts" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="旧上游账号" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="旧上游账号">
                       {() => legacyAccountDetail && /^[1-9][0-9]*$/.test(legacyAccountDetail) && Number.isSafeInteger(Number(legacyAccountDetail))
                         ? <AccountDetailWorkspace key={legacyAccountDetail} id={Number(legacyAccountDetail)} queryString={route.queryString} />
                         : <AccountsWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "groups" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="旧调度分组" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="旧调度分组">
                       {() => <GroupsWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "proxies" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="代理节点" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="代理节点">
                       {() => <ProxiesWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "codes" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="卡密与优惠" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="卡密与优惠">
                       {() => <CodesWorkspace />}
                     </SiteScopeGate>
                   )}
-                  {route.page === "plugins" && session.admin && <PluginsWorkspace />}
+                  {route.page === "plugins" && (
+                    canManageSettings ? (
+                      <PluginsWorkspace />
+                    ) : (
+                      <WorkspaceContent>
+                        <NoPermissionState description="内置插件配置仅限拥有系统设置权限（system.settings）的账号访问。" />
+                      </WorkspaceContent>
+                    )
+                  )}
                   {route.page === "manage-announcements" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="站点公告" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="站点公告">
                       {() => <ManageAnnouncements onChanged={() => {}} />}
                     </SiteScopeGate>
                   )}
-                  {route.page === "audit-logs" && session.admin && <AuditLogs />}
+                  {route.page === "audit-logs" && (
+                    canReadAudit ? (
+                      <AuditLogs />
+                    ) : (
+                      <WorkspaceContent>
+                        <NoPermissionState description="当前账号缺少操作审计查看权限（audit.read）。如需查阅，请联系站长调整授权。" />
+                      </WorkspaceContent>
+                    )
+                  )}
                   {route.page === "backups" && (
-                    <SiteScopeGate siteScope={scope} feature="备份与恢复" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="备份与恢复">
                       {() => <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "payment-orders" && (
-                    <SiteScopeGate siteScope={scope} feature="支付订单" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="支付订单">
                       {() => <PaymentOrders />}
                     </SiteScopeGate>
                   )}
                   {route.page === "risk-control" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="风控与审计" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="风控与审计">
                       {() => <RiskControl />}
                     </SiteScopeGate>
                   )}
                   {route.page === "subscriptions" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="订阅" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="订阅">
                       {() => <SubscriptionsWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "channels" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="渠道定价" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="渠道定价">
                       {() => <ChannelsWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "upstream-rules" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="上游规则" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="上游规则">
                       {() => <UpstreamRulesWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}
                   {route.page === "affiliates" && session.admin && (
-                    <SiteScopeGate siteScope={scope} feature="推广返利" wrapEmpty>
+                    <SiteScopeGate {...gateProps} feature="推广返利">
                       {() => <AffiliatesWorkspace queryString={route.queryString} />}
                     </SiteScopeGate>
                   )}

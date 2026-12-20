@@ -1,5 +1,5 @@
 import {Component, type ErrorInfo, type ReactNode} from "react";
-import {AlertTriangle, Inbox} from "lucide-react";
+import {AlertTriangle, Inbox, ShieldAlert} from "lucide-react";
 import {cn} from "cn";
 import {Button} from "../primitives/button";
 
@@ -227,6 +227,26 @@ export function EmptyState({
       {description && <p className="obs-empty-desc">{description}</p>}
       {action && <div className="obs-empty-action">{action}</div>}
     </div>
+  );
+}
+
+/** 统一的无权限空态，用于受权限保护但当前账号无权访问的页面。 */
+export function NoPermissionState({
+  title = "无权限访问此页面",
+  description = "当前账号缺少访问此页面所需的权限。如需操作，请联系站长调整授权。",
+  action,
+}: {
+  title?: string;
+  description?: string;
+  action?: ReactNode;
+}) {
+  return (
+    <EmptyState
+      icon={<ShieldAlert />}
+      title={title}
+      description={description}
+      action={action}
+    />
   );
 }
 

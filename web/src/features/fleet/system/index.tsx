@@ -2,7 +2,7 @@ import {
   Activity, ClipboardList, DatabaseBackup, Layers3, Megaphone, Network,
   Puzzle, Server, Settings, ShieldCheck, SlidersHorizontal, Tag, Ticket, Waypoints,
 } from "lucide-react";
-import type {SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, type SessionInfo} from "@/schemas";
 import {buildHref, navigatePath, type WorkspaceID} from "@/app/route";
 import {Button, Feedback} from "@/ui";
 import {FleetPageHeader, FleetSectionHead} from "../shared";
@@ -13,6 +13,7 @@ type SystemLinkItem = {
   desc: string;
   icon: typeof Settings;
   adminOnly?: boolean;
+  canAccess?: (session: SessionInfo) => boolean;
 };
 
 const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
@@ -26,7 +27,7 @@ const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
   {
     title: "安全与审计",
     items: [
-      {id: "audit-logs", label: "操作审计", desc: "中控台只追加操作记录", icon: ClipboardList, adminOnly: true},
+      {id: "audit-logs", label: "操作审计", desc: "中控台只追加操作记录", icon: ClipboardList, canAccess: s => canOperatorAny(s, "audit.read")},
       {id: "risk-control", label: "风控与审计", desc: "内容风控与提示词审计", icon: ShieldCheck, adminOnly: true},
       {id: "backups", label: "备份与恢复", desc: "数据备份、导出与恢复", icon: DatabaseBackup},
     ],
@@ -35,7 +36,7 @@ const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
     title: "平台与配置（旧入口过渡）",
     items: [
       {id: "site-settings", label: "站点设置", desc: "全局配置与更新器", icon: SlidersHorizontal, adminOnly: true},
-      {id: "plugins", label: "内置插件", desc: "内置探针与巡检插件配置", icon: Puzzle, adminOnly: true},
+      {id: "plugins", label: "内置插件", desc: "内置探针与巡检插件配置", icon: Puzzle, canAccess: s => canOperatorAt(s, "system.settings", "")},
       {id: "codes", label: "卡密与优惠", desc: "发码额度与历史记录", icon: Ticket, adminOnly: true},
       {id: "manage-announcements", label: "站点公告", desc: "公告管理与弹窗通知", icon: Megaphone, adminOnly: true},
       {id: "accounts", label: "旧上游账号", desc: "过渡期旧版账号工作区", icon: Server, adminOnly: true},
@@ -71,7 +72,9 @@ export function SystemPage({
       </Feedback>
 
       {GROUPS.map(group => {
-        const visible = group.items.filter(item => !item.adminOnly || session.admin);
+        const visible = group.items.filter(item =>
+          item.canAccess ? item.canAccess(session) : (!item.adminOnly || session.admin),
+        );
         if (!visible.length) return null;
         return (
           <section key={group.title} className="fleet-section">

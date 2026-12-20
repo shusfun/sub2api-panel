@@ -71,7 +71,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
           kind="user"
           id={row.user_id}
           label={row.user_email || `用户 #${row.user_id}`}
-          onClick={() => navigateTo("users", {inspect: row.user_id, tab: "subs"})}
+          onClick={() => navigateTo("users", siteKey ? {site: siteKey} : undefined)}
         />
       ),
     },

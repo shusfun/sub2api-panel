@@ -92,4 +92,18 @@ test("controls.css defines table width rules for every non-primary ColumnWidth s
   }
   assert.match(controlsCss, /text-wrap-mode:\s*nowrap/);
   assert.match(controlsCss, /overflow-wrap:\s*normal/);
+  assert.match(controlsCss, /--weir-table-col-text-min/);
+  assert.match(controlsCss, /\.plan-identity\s*>\s*strong[\s\S]*?white-space:\s*nowrap/);
+  assert.match(controlsCss, /\.weir-segmented\s*\{[\s\S]*?min-block-size:\s*max-content/);
+});
+
+test("fleet shell resets WorkspaceContent height and protects section scroll margin", () => {
+  const layoutCss = readFileSync(join(webDir, "src", "ui", "styles", "layout.css"), "utf8");
+  assert.match(
+    layoutCss,
+    /\.fleet-main-scroll\s+\.workspace-content-grid\s*\{[\s\S]*?height:\s*auto[\s\S]*?overflow:\s*visible/,
+  );
+  const formsCss = readFileSync(join(webDir, "src", "ui", "styles", "forms.css"), "utf8");
+  assert.match(formsCss, /\.swift-group\s*\{[\s\S]*?scroll-margin-top:/);
+  assert.match(formsCss, /\.swift-group-head\s*\{[\s\S]*?scroll-margin-top:/);
 });

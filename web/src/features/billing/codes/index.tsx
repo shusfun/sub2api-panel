@@ -406,10 +406,10 @@ export function CodesWorkspace() {
           setGeneratedCodes(codes);
           refresh();
         }}
-        onDirectRedeemed={uid => {
+        onDirectRedeemed={() => {
           setGenerateOpen(false);
           refresh();
-          navigateTo("users", {inspect: uid});
+          navigateTo("users", siteKey ? {site: siteKey} : undefined);
         }}
       />
       <ConfirmDialog

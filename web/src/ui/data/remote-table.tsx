@@ -6,7 +6,7 @@ import {page} from "@/schemas";
 import {PagedTable, type Column, type TableSelection, type TableSort} from "./data-table";
 import {DataCardGrid, MappedDataCard, type DataCardExtras} from "./data-card";
 import type {ListLayout} from "./view-layout";
-import {useSiteKey, withSiteKey} from "../domain/site-scope";
+import {buildLiveTableURL, mergeQueryParams, useSiteKey, withSiteKey} from "../domain/site-scope";
 
 const pageMemory = new Map<string, number>();
 onResourceCacheClear(() => {
@@ -65,10 +65,10 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   const scopedPath = siteKey ? withSiteKey(path, siteKey) : path;
   const [current, setPage] = useState(() => ({path: scopedPath, number: pageMemory.get(scopedPath) ?? 1}));
   const number = current.path === scopedPath ? current.number : (pageMemory.get(scopedPath) ?? 1);
-  const url = scopedPath + (scopedPath.includes("?") ? "&" : "?") + "page=" + number;
+  const url = mergeQueryParams(scopedPath, {page: String(number)});
   const data = useResource(() => api(url, page(schema)), url, true, revision);
 
-  const liveURL = livePath ? (siteKey ? withSiteKey(livePath, siteKey) : livePath) + url.slice(url.indexOf("?")) : undefined;
+  const liveURL = livePath ? buildLiveTableURL(livePath, url, siteKey) : undefined;
   const [incoming, setIncoming] = useState<{url: string; value: NonNullable<typeof data>["value"]}>();
   const [applied, setApplied] = useState<typeof incoming>();
   useEffect(() => {

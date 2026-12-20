@@ -118,9 +118,21 @@
     min-inline-size: var(--weir-table-col-action-min);
   }
   [data-slot="table"] [data-width="text"] {
+    min-inline-size: min(var(--weir-table-col-text-min), var(--weir-table-identity));
     max-inline-size: var(--weir-table-identity);
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  [data-slot="table"] [data-width]:not([data-width="primary"]) .plan-identity {
+    max-inline-size: 100%;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  [data-slot="table"] [data-width]:not([data-width="primary"]) .plan-identity > strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    overflow-wrap: normal;
   }
   [data-slot="table"] [data-pinned="actions"] {
     position: sticky;
@@ -237,7 +249,7 @@
   }
   .weir-segmented > .segmented-option:is(:hover, :focus-visible), .obs-pill-btn:hover { color: var(--weir-ink); }
   /* 不撑满时只占内容宽度：放在网格 / 纵向 flex 里也不会被拉成整行 */
-  .weir-segmented { justify-self: start; align-self: flex-start; }
+  .weir-segmented { justify-self: start; align-self: flex-start; flex-shrink: 0; min-block-size: max-content; }
   .weir-segmented > .weir-key::after { display: none; }
   /* 底座横向可滚动，外扩的焦点环会被裁：改为内描边 */
   .weir-segmented > .weir-key:focus-visible, .obs-pill-btn:focus-visible { outline-offset: -3px; }

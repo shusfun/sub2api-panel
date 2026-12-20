@@ -192,7 +192,8 @@
   gap: var(--weir-space-4);
   padding: var(--weir-space-4) var(--weir-space-5) var(--weir-space-6);
 }
-.swift-stage-main .workspace-content-grid { height: auto; overflow: visible; flex: none; }
+.swift-stage-main .workspace-content-grid,
+.fleet-main-scroll .workspace-content-grid { height: auto; overflow: visible; flex: none; }
 .swift-stage-main .workspace-section { overflow: visible; }
 .swift-pane-table [data-slot="table-container"] .weir-scroll-viewport { overflow-y: visible; }
 .overlay-body .group-card-grid[data-scrollable],

@@ -7,7 +7,7 @@ import {navigateTo} from "@/app/route";
 import {
   Badge, Button, DataTable, EmptyState, EntityLink, InlineStack, KpiStrip, MeterBar, MetricTrend,
   Panel, PlatformBadge, RankedBarList, SegmentBar, Segmented, Stack, Status, StatusBanner, StatusDot,
-  useChartPalette, type HeroChartTab,
+  useChartPalette, useSiteKey, type HeroChartTab,
 } from "@/ui";
 
 type ThroughputMetric = "requests" | "qps" | "tps";
@@ -69,6 +69,7 @@ export function OpsLiveOverview({
   onOpenTab: (tab: "live" | "errors" | "alerts") => void;
   onInspectStatus: (statusCode: number) => void;
 }) {
+  const siteKey = useSiteKey();
   const palette = useChartPalette();
   const [tpMetric, setTpMetric] = useState<ThroughputMetric>("requests");
   const [concView, setConcView] = useState<ConcurrencyView>("groups");
@@ -435,7 +436,7 @@ export function OpsLiveOverview({
             label="用户实时并发"
             rows={(conc?.users ?? []).slice(0, 10)}
             rowID={row => row.user_id}
-            onRowClick={row => navigateTo("users", {inspect: row.user_id})}
+            onRowClick={row => navigateTo("users", siteKey ? {site: siteKey} : undefined)}
             empty={<EmptyState title="当前暂无活跃并发用户" />}
             columns={[
               {
@@ -509,7 +510,7 @@ export function OpsLiveOverview({
                 value: u.actual_cost,
                 formatted: smartMoney(u.actual_cost),
                 color: palette.c3,
-                onClick: () => navigateTo("users", {inspect: u.user_id}),
+                onClick: () => navigateTo("users", siteKey ? {site: siteKey} : undefined),
               }))}
             />
           </Stack>

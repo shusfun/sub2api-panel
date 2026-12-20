@@ -216,7 +216,9 @@ func TestPresenceLifecycleMemKVAndRedisPrefix(t *testing.T) {
 		clock := &testClock{now: time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)}
 		kv := &recordingPrefixedKV{inner: newMemKV(clock.Now)}
 		hub, _, clock2, srv := newPresenceTestHub(t, kv)
-		*clock2 = *clock
+		clock2.mu.Lock()
+		clock2.now = clock.Now()
+		clock2.mu.Unlock()
 		pr, _, _ := pairAndHeartbeat(t, hub, srv.URL, clock2, "redis-site")
 
 		pres := hub.Presence(context.Background(), []string{pr.DeviceID})

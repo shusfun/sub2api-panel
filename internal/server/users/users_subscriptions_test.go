@@ -1,56 +1,387 @@
 package users
 
 import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/sitecall"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-func writeUpstreamJSON(w http.ResponseWriter, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": data})
+type fakeGateStore struct {
+	mu       sync.Mutex
+	nextID   int64
+	sites    map[string]gatehub.SiteRecord
+	siteByID map[int64]string
+	devices  map[string]gatehub.DeviceRecord
+	commands map[string]gatehub.CommandRecord
+	opIndex  map[string]string
+}
+
+func newFakeGateStore() *fakeGateStore {
+	return &fakeGateStore{
+		nextID:   1,
+		sites:    map[string]gatehub.SiteRecord{},
+		siteByID: map[int64]string{},
+		devices:  map[string]gatehub.DeviceRecord{},
+		commands: map[string]gatehub.CommandRecord{},
+		opIndex:  map[string]string{},
+	}
+}
+
+func (m *fakeGateStore) CreateSiteAndDevice(_ context.Context, s gatehub.SiteRecord, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.ID == 0 {
+		s.ID = m.nextID
+		m.nextID++
+	}
+	m.sites[s.SiteKey] = s
+	m.siteByID[s.ID] = s.SiteKey
+	m.devices[d.DeviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) GetSite(_ context.Context, siteKey string) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sites[siteKey]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetSiteByID(_ context.Context, siteID int64) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.siteByID[siteID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	s := m.sites[key]
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) UpdateSiteSnapshot(_ context.Context, s gatehub.SiteRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sites[s.SiteKey] = s
+	return nil
+}
+
+func (m *fakeGateStore) GetDevice(_ context.Context, deviceID string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := d
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.SiteKey != siteKey || d.Status != "active" {
+			continue
+		}
+		if best == nil || d.LastSeenAt > best.LastSeenAt {
+			cp := d
+			best = &cp
+		}
+	}
+	if best == nil {
+		return nil, gatehub.ErrNotFound
+	}
+	return best, nil
+}
+
+func (m *fakeGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.Status == "active" {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateDeviceSnapshot(_ context.Context, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.devices[d.DeviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) UpdateDeviceLastSeenIfOlder(_ context.Context, deviceID string, seenAt int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok || d.LastSeenAt >= seenAt {
+		return false, nil
+	}
+	d.LastSeenAt = seenAt
+	m.devices[deviceID] = d
+	return true, nil
+}
+
+func (m *fakeGateStore) RevokeDevice(_ context.Context, deviceID string, revokedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return gatehub.ErrNotFound
+	}
+	d.Status = "revoked"
+	d.RevokedAt = revokedAt
+	m.devices[deviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) CreateCommand(_ context.Context, cmd gatehub.CommandRecord) (*gatehub.CommandRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.opIndex[cmd.OpID]; ok {
+		ex := m.commands[id]
+		return &ex, false, nil
+	}
+	m.commands[cmd.CommandID] = cmd
+	m.opIndex[cmd.OpID] = cmd.CommandID
+	cp := cmd
+	return &cp, true, nil
+}
+
+func (m *fakeGateStore) GetCommand(_ context.Context, commandID string) (*gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.commands[commandID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := c
+	return &cp, nil
+}
+
+func (m *fakeGateStore) ListLeaseableCommands(_ context.Context, deviceID string, nowUnix int64, limit int) ([]gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.CommandRecord
+	for _, c := range m.commands {
+		if c.DeviceID != deviceID || c.ExpiresAt <= nowUnix {
+			continue
+		}
+		if c.Status == fleetproto.CommandStatusPending {
+			out = append(out, c)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateCommand(_ context.Context, cmd gatehub.CommandRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.commands[cmd.CommandID] = cmd
+	return nil
+}
+
+func postTestJSON(t *testing.T, url, bearer string, body any) *http.Response {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, func()) {
+	t.Helper()
+	store := newFakeGateStore()
+	now := time.Now().UTC().Truncate(time.Second)
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:            store,
+		DataDir:          t.TempDir(),
+		Version:          "test",
+		PollWait:         200 * time.Millisecond,
+		CallPollInterval: 10 * time.Millisecond,
+		NowFn:            func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	gatehub.RegisterRoutes(mux, hub)
+	srv := httptest.NewServer(mux)
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := hub.CreatePairToken(context.Background(), "Demo", "demo.example.com", "us", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := postTestJSON(t, srv.URL+"/api/v1/gate/pair", "", fleetproto.PairRequest{
+		Token:     tok,
+		PublicKey: base64.StdEncoding.EncodeToString(pub),
+	})
+	var pr fleetproto.PairResult
+	_ = json.NewDecoder(resp.Body).Decode(&pr)
+	resp.Body.Close()
+
+	resp = postTestJSON(t, srv.URL+"/api/v1/gate/challenge", "", fleetproto.ChallengeRequest{DeviceID: pr.DeviceID})
+	var ch fleetproto.ChallengeResponse
+	_ = json.NewDecoder(resp.Body).Decode(&ch)
+	resp.Body.Close()
+
+	resp = postTestJSON(t, srv.URL+"/api/v1/gate/auth", "", fleetproto.AuthRequest{
+		DeviceID:  pr.DeviceID,
+		Challenge: ch.Challenge,
+		Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(ch.Challenge))),
+	})
+	var ar fleetproto.AuthResponse
+	_ = json.NewDecoder(resp.Body).Decode(&ar)
+	resp.Body.Close()
+
+	hb := fleetproto.Heartbeat{
+		Protocol: fleetproto.HeartbeatProtocol,
+		Full:     true,
+		Version:  "1.0.0",
+		Arch:     "amd64",
+		Health:   &fleetproto.HealthSnapshot{Status: "healthy", ObservedAt: now},
+	}
+	hb.Digest, _ = fleetproto.HeartbeatDigest(hb)
+	postTestJSON(t, srv.URL+"/api/v1/gate/heartbeat", ar.Token, hb).Body.Close()
+
+	sr, err := store.GetSite(context.Background(), pr.SiteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		for {
+			select {
+			case <-stopCh:
+				return
+			default:
+			}
+			pResp := postTestJSON(t, srv.URL+"/api/v1/gate/poll", ar.Token, fleetproto.PollRequest{
+				Protocol:    fleetproto.ProtocolVersion,
+				Concurrency: 4,
+			})
+			var poll fleetproto.PollResponse
+			_ = json.NewDecoder(pResp.Body).Decode(&poll)
+			pResp.Body.Close()
+			for _, cmd := range poll.Commands {
+				ok, res, cmdErr := respond(cmd)
+				rResp := postTestJSON(t, srv.URL+"/api/v1/gate/commands/"+cmd.CommandID+"/result", ar.Token, fleetproto.CommandResultRequest{
+					Attempt:    cmd.Attempt,
+					LeaseToken: cmd.LeaseToken,
+					OK:         ok,
+					Result:     res,
+					Error:      cmdErr,
+					FinishedAt: now.Unix(),
+				})
+				rResp.Body.Close()
+			}
+		}
+	}()
+
+	cleanup := func() {
+		close(stopCh)
+		<-doneCh
+		srv.Close()
+	}
+	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry()}, sr.ID, cleanup
+}
+
+func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode string) {
+	t.Helper()
+	var prob *platform.Problem
+	if !errors.As(err, &prob) {
+		t.Fatalf("expected Problem(%d, %q), got %T (%v)", wantStatus, wantCode, err, err)
+	}
+	if prob.Status != wantStatus {
+		t.Fatalf("status = %d, want %d (code=%q)", prob.Status, wantStatus, prob.Code)
+	}
+	if wantCode != "" && prob.Code != wantCode {
+		t.Fatalf("code = %q, want %q", prob.Code, wantCode)
+	}
 }
 
 func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/subscriptions":
-			writeUpstreamJSON(w, map[string]any{
-				"items": []map[string]any{
-					{"id": 1, "user_id": 2, "group_id": 22, "status": "active", "expires_at": "2030-01-01T00:00:00Z"},
-					{"id": 2, "user_id": 2, "group_id": 20, "status": "active", "expires_at": "2030-01-01T00:00:00Z", "group": map[string]any{"id": 20, "name": "", "platform": ""}},
-					{"id": 3, "user_id": 2, "group_id": 18, "status": "expired", "expires_at": "2025-01-01T00:00:00Z"},
-				},
-				"pages": 1,
-				"total": 3,
-			})
-		case "/api/v1/admin/groups/all":
-			if r.URL.Query().Get("include_inactive") != "true" {
-				t.Fatalf("expected include_inactive=true, got %q", r.URL.RawQuery)
+	s, siteID, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		switch p.EndpointID {
+		case "subscriptions.list":
+			return true, json.RawMessage(`{"code":0,"data":{"items":[
+				{"id":1,"user_id":2,"group_id":22,"status":"active","expires_at":"2030-01-01T00:00:00Z"},
+				{"id":2,"user_id":2,"group_id":20,"status":"active","expires_at":"2030-01-01T00:00:00Z","group":{"id":20,"name":"","platform":""}},
+				{"id":3,"user_id":2,"group_id":18,"status":"expired","expires_at":"2025-01-01T00:00:00Z"}
+			],"pages":1,"total":3}}`), nil
+		case "groups.all":
+			if p.Query["include_inactive"] != "true" {
+				return false, nil, &fleetproto.CommandError{Code: "upstream_bad_request"}
 			}
-			writeUpstreamJSON(w, []map[string]any{
-				{"id": 22, "name": "Claude Pro 专线", "platform": "anthropic", "is_exclusive": false},
-			})
-		case "/api/v1/admin/groups/20":
-			writeUpstreamJSON(w, map[string]any{"id": 20, "name": "已归档订阅组", "platform": "openai", "is_exclusive": true})
-		case "/api/v1/admin/groups/18":
-			w.WriteHeader(http.StatusNotFound)
+			return true, json.RawMessage(`{"code":0,"data":[{"id":22,"name":"Claude Pro 专线","platform":"anthropic","is_exclusive":false}]}`), nil
+		case "groups.get":
+			if p.PathParams["id"] == "20" {
+				return true, json.RawMessage(`{"code":0,"data":{"id":20,"name":"已归档订阅组","platform":"openai","is_exclusive":true}}`), nil
+			}
+			return false, nil, &fleetproto.CommandError{Code: "upstream_not_found"}
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
 		}
-	}))
-	defer srv.Close()
-
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	rec := httptest.NewRecorder()
-	err := h.adminSubscriptionsList(rec, httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions", nil), core.SessionAuth{
-		User:   platform.Identity{ID: 1, Role: "admin"},
-		Tokens: platform.Credentials{Access: "admin-tok"},
 	})
+	defer cleanup()
+
+	h := &handler{s: s}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site=1", nil)
+	err := h.adminSubscriptionsList(rec, req, owner)
 	if err != nil {
 		t.Fatalf("adminSubscriptionsList error: %v", err)
 	}
@@ -62,12 +393,71 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 		t.Fatalf("expected 3 items, got %d", len(got.Items))
 	}
 	if got.Items[0].Group != "Claude Pro 专线" || got.Items[0].Platform != "anthropic" {
-		t.Fatalf("expected group 22 resolved from /admin/groups/all, got %+v", got.Items[0])
+		t.Fatalf("expected group 22 resolved from groups.all, got %+v", got.Items[0])
 	}
 	if got.Items[1].Group != "已归档订阅组" || got.Items[1].Platform != "openai" {
-		t.Fatalf("expected group 20 resolved from /admin/groups/20, got %+v", got.Items[1])
+		t.Fatalf("expected group 20 resolved from groups.get, got %+v", got.Items[1])
 	}
 	if got.Items[2].Group != "已删除分组 #18" {
 		t.Fatalf("expected physically deleted group 18 label, got %+v", got.Items[2])
+	}
+
+	// Verify unauthorized site returns 403 forbidden.
+	opOtherSite := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: siteID + 99}},
+	}}
+	err = h.adminSubscriptionsList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site=1", nil), opOtherSite)
+	assertProblemStatus(t, err, http.StatusForbidden, "forbidden")
+
+	// Verify Viewer cannot mutate (403 not_allowed).
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
+	}}
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/admin/users/2?site=1", nil)
+	reqDel.SetPathValue("user", "2")
+	err = h.deleteAdminUser(httptest.NewRecorder(), reqDel, viewer)
+	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+
+	// Verify dirty site params return 400.
+	for _, target := range []string{"/api/admin/subscriptions?site=0", "/api/admin/subscriptions?site=null", "/api/admin/subscriptions?site="} {
+		err = h.adminSubscriptionsList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil), owner)
+		assertProblemStatus(t, err, http.StatusBadRequest, "invalid_input")
+	}
+}
+
+func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
+	s, _, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		if p.EndpointID != "users.keys.list" {
+			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
+		}
+		return true, json.RawMessage(`{"code":0,"data":{"items":[
+			{"id":7,"name":"Primary","key":"sk-super-secret-value-9988","user_id":5,"status":"active","quota":10,"quota_used":2}
+		],"pages":1,"total":1}}`), nil
+	})
+	defer cleanup()
+
+	h := &handler{s: s}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/users/5/keys?site=1", nil)
+	req.SetPathValue("user", "5")
+	if err := h.adminUserKeys(rec, req, owner); err != nil {
+		t.Fatalf("adminUserKeys error: %v", err)
+	}
+	if strings.Contains(rec.Body.String(), "sk-super-secret-value") {
+		t.Fatalf("plaintext API key leaked: %s", rec.Body.String())
+	}
+	var got platform.PageResult[KeyView]
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Items) != 1 || got.Items[0].Masked != "••••••••9988" {
+		t.Fatalf("unexpected masked key view: %+v", got.Items)
 	}
 }

@@ -1,11 +1,12 @@
 package users
 
 import (
-	"fmt"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -14,22 +15,9 @@ const userAttributeTextLimit = 4000
 
 var quotaPlatformName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,63}$`)
 
-type userAttributeOption struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
-}
-
-type userAttributeDefinition struct {
-	platform.NamedItem
-	Key         string                `json:"key,omitempty"`
-	Label       string                `json:"label,omitempty"`
-	Type        string                `json:"type"`
-	Description string                `json:"description"`
-	Required    bool                  `json:"required"`
-	Enabled     bool                  `json:"enabled"`
-	SortOrder   int                   `json:"sort_order"`
-	Options     []userAttributeOption `json:"options"`
-}
+type userAttributeOption = sitecall.UserAttributeOptionView
+type userAttributeDefinition = sitecall.UserAttributeDefView
+type userAttributeValue = sitecall.UserAttributeValueView
 
 type userAttributeUpsertInput struct {
 	Key         string                `json:"key"`
@@ -46,13 +34,12 @@ func validAttributeType(kind string) bool {
 	return kind == "text" || kind == "number" || kind == "select" || kind == "boolean"
 }
 
-type userAttributeValue struct {
-	ID    int64  `json:"attribute_id"`
-	Value string `json:"value"`
-}
-
 func (h *handler) userAttributeDefinitions(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	result, err := platform.Upstream[[]userAttributeDefinition](r.Context(), h.s.Upstream, http.MethodGet, "/admin/user-attributes?enabled=true", a.Tokens.Access, "", "", nil)
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserRead)
+	if err != nil {
+		return err
+	}
+	result, err := siteQueryAs[[]userAttributeDefinition](r.Context(), h.s, siteID, "user_attrs.list", nil, url.Values{"enabled": {"true"}})
 	if result == nil {
 		result = []userAttributeDefinition{}
 	}
@@ -60,7 +47,11 @@ func (h *handler) userAttributeDefinitions(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *handler) allUserAttributeDefinitions(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	result, err := platform.Upstream[[]userAttributeDefinition](r.Context(), h.s.Upstream, http.MethodGet, "/admin/user-attributes", a.Tokens.Access, "", "", nil)
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserRead)
+	if err != nil {
+		return err
+	}
+	result, err := siteQueryAs[[]userAttributeDefinition](r.Context(), h.s, siteID, "user_attrs.list", nil, nil)
 	if result == nil {
 		result = []userAttributeDefinition{}
 	}
@@ -68,6 +59,10 @@ func (h *handler) allUserAttributeDefinitions(w http.ResponseWriter, r *http.Req
 }
 
 func (h *handler) createUserAttributeDefinition(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[userAttributeUpsertInput](r)
 	if err != nil || len(input.Key) == 0 || len(input.Key) > 64 || !validAttributeType(input.Type) ||
 		(len(input.Label) == 0 && len(input.Name) == 0) || len(input.Label) > 120 || len(input.Name) > 120 || len(input.Description) > 500 || len(input.Options) > 100 {
@@ -79,11 +74,16 @@ func (h *handler) createUserAttributeDefinition(w http.ResponseWriter, r *http.R
 	if input.Label == "" {
 		input.Label = input.Name
 	}
-	result, err := platform.Upstream[userAttributeDefinition](r.Context(), h.s.Upstream, http.MethodPost, "/admin/user-attributes", a.Tokens.Access, "", "", input)
+	result, err := siteMutateAs[userAttributeDefinition](r.Context(), h.s, siteID, "user_attrs.create", nil, nil, input, "")
+	h.auditWrite(r, a, platform.ActionUserWrite, siteID, "user_attr", input.Key, err)
 	return platform.Send(w, http.StatusCreated, result, err)
 }
 
 func (h *handler) updateUserAttributeDefinition(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -96,20 +96,30 @@ func (h *handler) updateUserAttributeDefinition(w http.ResponseWriter, r *http.R
 	if input.Name == "" && input.Label != "" {
 		input.Name = input.Label
 	}
-	result, err := platform.Upstream[userAttributeDefinition](r.Context(), h.s.Upstream, http.MethodPut, fmt.Sprintf("/admin/user-attributes/%d", id), a.Tokens.Access, "", "", input)
+	result, err := siteMutateAs[userAttributeDefinition](r.Context(), h.s, siteID, "user_attrs.update", idParam(id), nil, input, "")
+	h.auditWrite(r, a, platform.ActionUserWrite, siteID, "user_attr", errTargetID(id), err)
 	return platform.Send(w, http.StatusOK, result, err)
 }
 
 func (h *handler) deleteUserAttributeDefinition(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, http.MethodDelete, fmt.Sprintf("/admin/user-attributes/%d", id), a.Tokens.Access, "", "", nil)
+	_, err = siteMutateAs[sitecall.AckView](r.Context(), h.s, siteID, "user_attrs.delete", idParam(id), nil, nil, "")
+	h.auditWrite(r, a, platform.ActionUserWrite, siteID, "user_attr", errTargetID(id), err)
 	return platform.Send(w, http.StatusOK, struct{}{}, err)
 }
 
 func (h *handler) reorderUserAttributeDefinitions(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[struct {
 		IDs []int64 `json:"ids"`
 	}](r)
@@ -121,16 +131,24 @@ func (h *handler) reorderUserAttributeDefinitions(w http.ResponseWriter, r *http
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 	}
-	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, http.MethodPut, "/admin/user-attributes/reorder", a.Tokens.Access, "", "", input)
+	_, err = siteMutateAs[sitecall.AckView](r.Context(), h.s, siteID, "user_attrs.reorder", nil, nil, input, "")
+	h.auditWrite(r, a, platform.ActionUserWrite, siteID, "user_attr", "reorder", err)
 	return platform.Send(w, http.StatusOK, struct{}{}, err)
 }
 
 func (h *handler) userAttributes(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	action := platform.ActionUserRead
+	if r.Method == http.MethodPut {
+		action = platform.ActionUserWrite
+	}
+	siteID, err := h.authorizeSite(r, a, action)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "user")
 	if err != nil {
 		return err
 	}
-	var payload any
 	if r.Method == http.MethodPut {
 		input, err := platform.DecodeBody[struct {
 			Values map[int64]string `json:"values"`
@@ -143,9 +161,14 @@ func (h *handler) userAttributes(w http.ResponseWriter, r *http.Request, a core.
 				return platform.Fail(http.StatusBadRequest, "invalid_input")
 			}
 		}
-		payload = input
+		result, err := siteMutateAs[[]userAttributeValue](r.Context(), h.s, siteID, "users.attrs.update", idParam(id), nil, input, "")
+		if result == nil {
+			result = []userAttributeValue{}
+		}
+		h.auditWrite(r, a, platform.ActionUserWrite, siteID, "site_user_attrs", errTargetID(id), err)
+		return platform.Send(w, http.StatusOK, result, err)
 	}
-	result, err := platform.Upstream[[]userAttributeValue](r.Context(), h.s.Upstream, r.Method, fmt.Sprintf("/admin/users/%d/attributes", id), a.Tokens.Access, "", "", payload)
+	result, err := siteQueryAs[[]userAttributeValue](r.Context(), h.s, siteID, "users.attrs.get", idParam(id), nil)
 	if result == nil {
 		result = []userAttributeValue{}
 	}
@@ -159,20 +182,20 @@ type platformQuotaLimit struct {
 	Monthly  *float64 `json:"monthly_limit_usd"`
 }
 
-type platformQuotaView struct {
-	platformQuotaLimit
-	DailyUsage   float64 `json:"daily_usage_usd"`
-	WeeklyUsage  float64 `json:"weekly_usage_usd"`
-	MonthlyUsage float64 `json:"monthly_usage_usd"`
-}
-
 func (h *handler) userPlatformQuotas(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	action := platform.ActionUserRead
+	if r.Method == http.MethodPut || r.Method == http.MethodPost {
+		action = platform.ActionUserWrite
+	}
+	siteID, err := h.authorizeSite(r, a, action)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "user")
 	if err != nil {
 		return err
 	}
-	path := fmt.Sprintf("/admin/users/%d/platform-quotas", id)
-	var body any
+	var result sitecall.PlatformQuotasRespView
 	switch r.Method {
 	case http.MethodPut:
 		input, err := platform.DecodeBody[struct {
@@ -193,7 +216,11 @@ func (h *handler) userPlatformQuotas(w http.ResponseWriter, r *http.Request, a c
 				}
 			}
 		}
-		body = input
+		result, err = siteMutateAs[sitecall.PlatformQuotasRespView](r.Context(), h.s, siteID, "users.quotas.update", idParam(id), nil, input, "")
+		h.auditWrite(r, a, platform.ActionUserWrite, siteID, "site_user_quotas", errTargetID(id), err)
+		if err != nil {
+			return err
+		}
 	case http.MethodPost:
 		input, err := platform.DecodeBody[struct {
 			Platform string `json:"platform"`
@@ -202,14 +229,19 @@ func (h *handler) userPlatformQuotas(w http.ResponseWriter, r *http.Request, a c
 		if err != nil || !quotaPlatformName.MatchString(input.Platform) || !slices.Contains([]string{"daily", "weekly", "monthly"}, input.Window) {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		path += "/reset"
-		body = input
+		result, err = siteMutateAs[sitecall.PlatformQuotasRespView](r.Context(), h.s, siteID, "users.quotas.reset", idParam(id), nil, input, "")
+		h.auditWrite(r, a, platform.ActionUserWrite, siteID, "site_user_quotas", errTargetID(id), err)
+		if err != nil {
+			return err
+		}
+	default:
+		result, err = siteQueryAs[sitecall.PlatformQuotasRespView](r.Context(), h.s, siteID, "users.quotas.get", idParam(id), nil)
+		if err != nil {
+			return err
+		}
 	}
-	result, err := platform.Upstream[struct {
-		Quotas []platformQuotaView `json:"platform_quotas"`
-	}](r.Context(), h.s.Upstream, r.Method, path, a.Tokens.Access, "", "", body)
 	if result.Quotas == nil {
-		result.Quotas = []platformQuotaView{}
+		result.Quotas = []sitecall.PlatformQuotaView{}
 	}
-	return platform.Send(w, http.StatusOK, result, err)
+	return platform.Send(w, http.StatusOK, result, nil)
 }

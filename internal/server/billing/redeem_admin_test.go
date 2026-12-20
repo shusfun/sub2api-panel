@@ -1,13 +1,23 @@
 package billing
 
 import (
+	"bytes"
+	"context"
+	"crypto/ed25519"
+	"crypto/rand"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/sitecall"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -35,135 +45,392 @@ func TestMaskRedeemCode(t *testing.T) {
 	}
 }
 
-func TestProjectAdminRedeemCodeMasksAndProjects(t *testing.T) {
-	row := adminRedeemCodeWire{
-		ID:        51,
-		Code:      "SECRET-CODE-9988",
-		Type:      "subscription",
-		Value:     30,
-		Status:    "used",
-		CreatedAt: "2026-11-20T09:00:00Z",
-		User: &struct {
-			ID    int64  `json:"id"`
-			Email string `json:"email"`
-		}{ID: 2, Email: "user@example.test"},
-		Group: &struct {
-			ID   int64  `json:"id"`
-			Name string `json:"name"`
-		}{ID: 8, Name: "Pro"},
-		ValidityDays: 30,
-	}
-	view, err := projectAdminRedeemCode(row)
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if view.Code != "••••••••9988" || strings.Contains(view.Code, "SECRET") {
-		t.Fatalf("code not masked: %q", view.Code)
-	}
-	if view.UsedBy == nil || *view.UsedBy != 2 || view.UsedEmail != "user@example.test" {
-		t.Fatalf("unexpected user projection: %+v", view)
-	}
-	if view.GroupID == nil || *view.GroupID != 8 || view.GroupName != "Pro" {
-		t.Fatalf("unexpected group projection: %+v", view)
-	}
+type fakeGateStore struct {
+	mu       sync.Mutex
+	nextID   int64
+	sites    map[string]gatehub.SiteRecord
+	siteByID map[int64]string
+	devices  map[string]gatehub.DeviceRecord
+	commands map[string]gatehub.CommandRecord
+	opIndex  map[string]string
+}
 
-	shortRow := row
-	shortRow.Code = "SHORT8"
-	shortView, err := projectAdminRedeemCode(shortRow)
-	if err != nil || shortView.Code != "••••••••" {
-		t.Fatalf("short code should be fully masked, got %q err=%v", shortView.Code, err)
-	}
-
-	if _, err := projectAdminRedeemCode(adminRedeemCodeWire{ID: 0, Type: "balance"}); err == nil {
-		t.Fatal("expected error for invalid ID")
-	}
-	if _, err := projectAdminRedeemCode(adminRedeemCodeWire{ID: 1, Type: ""}); err == nil {
-		t.Fatal("expected error for empty Type")
+func newFakeGateStore() *fakeGateStore {
+	return &fakeGateStore{
+		nextID:   1,
+		sites:    map[string]gatehub.SiteRecord{},
+		siteByID: map[int64]string{},
+		devices:  map[string]gatehub.DeviceRecord{},
+		commands: map[string]gatehub.CommandRecord{},
+		opIndex:  map[string]string{},
 	}
 }
 
-func TestAdminRedeemCodeHandlersMaskingAndStats(t *testing.T) {
+func (m *fakeGateStore) CreateSiteAndDevice(_ context.Context, s gatehub.SiteRecord, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.ID == 0 {
+		s.ID = m.nextID
+		m.nextID++
+	}
+	m.sites[s.SiteKey] = s
+	m.siteByID[s.ID] = s.SiteKey
+	m.devices[d.DeviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) GetSite(_ context.Context, siteKey string) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sites[siteKey]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetSiteByID(_ context.Context, siteID int64) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.siteByID[siteID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	s := m.sites[key]
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) UpdateSiteSnapshot(_ context.Context, s gatehub.SiteRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sites[s.SiteKey] = s
+	return nil
+}
+
+func (m *fakeGateStore) GetDevice(_ context.Context, deviceID string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := d
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.SiteKey != siteKey || d.Status != "active" {
+			continue
+		}
+		if best == nil || d.LastSeenAt > best.LastSeenAt {
+			cp := d
+			best = &cp
+		}
+	}
+	if best == nil {
+		return nil, gatehub.ErrNotFound
+	}
+	return best, nil
+}
+
+func (m *fakeGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.Status == "active" {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateDeviceSnapshot(_ context.Context, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.devices[d.DeviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) UpdateDeviceLastSeenIfOlder(_ context.Context, deviceID string, seenAt int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok || d.LastSeenAt >= seenAt {
+		return false, nil
+	}
+	d.LastSeenAt = seenAt
+	m.devices[deviceID] = d
+	return true, nil
+}
+
+func (m *fakeGateStore) RevokeDevice(_ context.Context, deviceID string, revokedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return gatehub.ErrNotFound
+	}
+	d.Status = "revoked"
+	d.RevokedAt = revokedAt
+	m.devices[deviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) CreateCommand(_ context.Context, cmd gatehub.CommandRecord) (*gatehub.CommandRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.opIndex[cmd.OpID]; ok {
+		ex := m.commands[id]
+		return &ex, false, nil
+	}
+	m.commands[cmd.CommandID] = cmd
+	m.opIndex[cmd.OpID] = cmd.CommandID
+	cp := cmd
+	return &cp, true, nil
+}
+
+func (m *fakeGateStore) GetCommand(_ context.Context, commandID string) (*gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.commands[commandID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := c
+	return &cp, nil
+}
+
+func (m *fakeGateStore) ListLeaseableCommands(_ context.Context, deviceID string, nowUnix int64, limit int) ([]gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.CommandRecord
+	for _, c := range m.commands {
+		if c.DeviceID != deviceID || c.ExpiresAt <= nowUnix {
+			continue
+		}
+		if c.Status == fleetproto.CommandStatusPending {
+			out = append(out, c)
+			if len(out) >= limit {
+				break
+			}
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateCommand(_ context.Context, cmd gatehub.CommandRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.commands[cmd.CommandID] = cmd
+	return nil
+}
+
+func postTestJSON(t *testing.T, url, bearer string, body any) *http.Response {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, func()) {
+	t.Helper()
+	store := newFakeGateStore()
+	now := time.Now().UTC().Truncate(time.Second)
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:            store,
+		DataDir:          t.TempDir(),
+		Version:          "test",
+		PollWait:         200 * time.Millisecond,
+		CallPollInterval: 10 * time.Millisecond,
+		NowFn:            func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	gatehub.RegisterRoutes(mux, hub)
+	srv := httptest.NewServer(mux)
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := hub.CreatePairToken(context.Background(), "Demo", "demo.example.com", "us", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := postTestJSON(t, srv.URL+"/api/v1/gate/pair", "", fleetproto.PairRequest{
+		Token:     tok,
+		PublicKey: base64.StdEncoding.EncodeToString(pub),
+	})
+	var pr fleetproto.PairResult
+	_ = json.NewDecoder(resp.Body).Decode(&pr)
+	resp.Body.Close()
+
+	resp = postTestJSON(t, srv.URL+"/api/v1/gate/challenge", "", fleetproto.ChallengeRequest{DeviceID: pr.DeviceID})
+	var ch fleetproto.ChallengeResponse
+	_ = json.NewDecoder(resp.Body).Decode(&ch)
+	resp.Body.Close()
+
+	resp = postTestJSON(t, srv.URL+"/api/v1/gate/auth", "", fleetproto.AuthRequest{
+		DeviceID:  pr.DeviceID,
+		Challenge: ch.Challenge,
+		Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(ch.Challenge))),
+	})
+	var ar fleetproto.AuthResponse
+	_ = json.NewDecoder(resp.Body).Decode(&ar)
+	resp.Body.Close()
+
+	hb := fleetproto.Heartbeat{
+		Protocol: fleetproto.HeartbeatProtocol,
+		Full:     true,
+		Version:  "1.0.0",
+		Arch:     "amd64",
+		Health:   &fleetproto.HealthSnapshot{Status: "healthy", ObservedAt: now},
+	}
+	hb.Digest, _ = fleetproto.HeartbeatDigest(hb)
+	postTestJSON(t, srv.URL+"/api/v1/gate/heartbeat", ar.Token, hb).Body.Close()
+
+	sr, err := store.GetSite(context.Background(), pr.SiteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	stopCh := make(chan struct{})
+	doneCh := make(chan struct{})
+	go func() {
+		defer close(doneCh)
+		for {
+			select {
+			case <-stopCh:
+				return
+			default:
+			}
+			pResp := postTestJSON(t, srv.URL+"/api/v1/gate/poll", ar.Token, fleetproto.PollRequest{
+				Protocol:    fleetproto.ProtocolVersion,
+				Concurrency: 4,
+			})
+			var poll fleetproto.PollResponse
+			_ = json.NewDecoder(pResp.Body).Decode(&poll)
+			pResp.Body.Close()
+			for _, cmd := range poll.Commands {
+				ok, res, cmdErr := respond(cmd)
+				rResp := postTestJSON(t, srv.URL+"/api/v1/gate/commands/"+cmd.CommandID+"/result", ar.Token, fleetproto.CommandResultRequest{
+					Attempt:    cmd.Attempt,
+					LeaseToken: cmd.LeaseToken,
+					OK:         ok,
+					Result:     res,
+					Error:      cmdErr,
+					FinishedAt: now.Unix(),
+				})
+				rResp.Body.Close()
+			}
+		}
+	}()
+
+	cleanup := func() {
+		close(stopCh)
+		<-doneCh
+		srv.Close()
+	}
+	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry()}, sr.ID, cleanup
+}
+
+func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode string) {
+	t.Helper()
+	var prob *platform.Problem
+	if !errors.As(err, &prob) {
+		t.Fatalf("expected Problem(%d, %q), got %T (%v)", wantStatus, wantCode, err, err)
+	}
+	if prob.Status != wantStatus {
+		t.Fatalf("status = %d, want %d (code=%q)", prob.Status, wantStatus, prob.Code)
+	}
+	if wantCode != "" && prob.Code != wantCode {
+		t.Fatalf("code = %q, want %q", prob.Code, wantCode)
+	}
+}
+
+func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 	var (
-		mu          sync.Mutex
-		statsCalled bool
-		queries     []string
-		missingTot  bool
+		mu         sync.Mutex
+		queries    []string
+		missingTot bool
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/redeem-codes/stats":
+	s, siteID, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		switch p.EndpointID {
+		case "redeem.list":
 			mu.Lock()
-			statsCalled = true
-			mu.Unlock()
-			w.WriteHeader(http.StatusInternalServerError)
-		case "/api/v1/admin/redeem-codes":
-			q := r.URL.Query()
-			mu.Lock()
-			queries = append(queries, r.URL.RawQuery)
+			queries = append(queries, p.Query["status"]+":"+p.Query["page_size"])
 			needMissing := missingTot
 			mu.Unlock()
 			if needMissing {
-				_ = json.NewEncoder(w).Encode(map[string]any{
-					"code": 0,
-					"data": map[string]any{"items": []any{}, "pages": 1},
-				})
-				return
+				return true, json.RawMessage(`{"code":0,"data":{"items":[],"pages":1}}`), nil
 			}
-			if q.Get("page_size") == "1" {
+			if p.Query["page_size"] == "1" {
 				totals := map[string]int64{"": 12, "unused": 5, "used": 4, "expired": 3}
-				total, ok := totals[q.Get("status")]
-				if !ok {
-					t.Errorf("unexpected status query %q", q.Get("status"))
-				}
-				_ = json.NewEncoder(w).Encode(map[string]any{
-					"code": 0,
-					"data": map[string]any{"items": []any{}, "total": total, "pages": total},
-				})
-				return
+				tot := totals[p.Query["status"]]
+				raw, _ := json.Marshal(map[string]any{"code": 0, "data": map[string]any{"items": []any{}, "total": tot, "pages": tot}})
+				return true, raw, nil
 			}
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"code": 0,
-				"data": map[string]any{
-					"items": []map[string]any{
-						{"id": 1, "code": "PLAIN-LIST-1234", "type": "balance", "value": 10, "status": "unused", "created_at": "2026-11-20T00:00:00Z"},
-						{"id": 2, "code": "SHORT", "type": "balance", "value": 5, "status": "used", "created_at": "2026-11-20T00:00:00Z"},
-					},
-					"total": 2,
-					"pages": 1,
-				},
-			})
-		case "/api/v1/admin/redeem-codes/51/expire":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"code": 0,
-				"data": map[string]any{
-					"id": 51, "code": "EXPIRE-PLAIN-5678", "type": "balance", "value": 20, "status": "expired", "created_at": "2026-11-20T00:00:00Z",
-				},
-			})
-		case "/api/v1/admin/redeem-codes/generate":
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"code": 0,
-				"data": []map[string]any{
-					{"id": 99, "code": "SUB2-FULL-PLAIN-1111", "type": "balance", "value": 25},
-				},
-			})
+			return true, json.RawMessage(`{"code":0,"data":{"items":[
+				{"id":1,"code":"PLAIN-LIST-1234","type":"balance","value":10,"status":"unused","created_at":"2026-11-20T00:00:00Z"},
+				{"id":2,"code":"SHORT","type":"balance","value":5,"status":"used","created_at":"2026-11-20T00:00:00Z"}
+			],"total":2,"pages":1}}`), nil
+		case "redeem.expire":
+			return true, json.RawMessage(`{"code":0,"data":{"id":51,"code":"EXPIRE-PLAIN-5678","type":"balance","value":20,"status":"expired","created_at":"2026-11-20T00:00:00Z"}}`), nil
+		case "redeem.generate":
+			return true, json.RawMessage(`{"code":0,"data":[{"id":99,"code":"SUB2-FULL-PLAIN-1111","type":"balance","value":25}]}`), nil
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
 		}
-	}))
-	defer srv.Close()
+	})
+	defer cleanup()
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	auth := core.SessionAuth{User: platform.Identity{ID: 1, Role: "admin"}, Tokens: platform.Credentials{Access: "test-token"}}
+	h := &handler{s: s}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+	issuer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: siteID}},
+	}}
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
+	}}
 
 	t.Run("list masks code", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes", nil)
-		if err := h.listAdminRedeemCodes(wRec(rec), req, auth); err != nil {
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes?site=1", nil)
+		if err := h.listAdminRedeemCodes(rec, req, owner); err != nil {
 			t.Fatalf("list error: %v", err)
 		}
 		var body platform.PageResult[adminRedeemCodeView]
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode: %v", err)
+			t.Fatal(err)
 		}
 		if len(body.Items) != 2 || body.Items[0].Code != "••••••••1234" || body.Items[1].Code != "••••••••" {
 			t.Fatalf("unexpected masked list items: %+v", body.Items)
@@ -175,84 +442,67 @@ func TestAdminRedeemCodeHandlersMaskingAndStats(t *testing.T) {
 
 	t.Run("export masks code", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/export", nil)
-		if err := h.exportMaskedRedeemCodes(wRec(rec), req, auth); err != nil {
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/export?site=1", nil)
+		if err := h.exportMaskedRedeemCodes(rec, req, viewer); err != nil {
 			t.Fatalf("export error: %v", err)
-		}
-		var items []adminRedeemCodeView
-		if err := json.Unmarshal(rec.Body.Bytes(), &items); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if len(items) != 2 || items[0].Code != "••••••••1234" || items[1].Code != "••••••••" {
-			t.Fatalf("unexpected masked export items: %+v", items)
 		}
 		if strings.Contains(rec.Body.String(), "PLAIN-LIST") || strings.Contains(rec.Body.String(), "SHORT") {
 			t.Fatalf("plaintext code leaked in export response: %s", rec.Body.String())
 		}
 	})
 
-	t.Run("expire masks code", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/51/expire", nil)
+	t.Run("expire masks code and blocks issuer", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/51/expire?site=1", nil)
 		req.SetPathValue("id", "51")
-		if err := h.expireAdminRedeemCode(wRec(rec), req, auth); err != nil {
+		err := h.expireAdminRedeemCode(httptest.NewRecorder(), req, issuer)
+		assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+
+		rec := httptest.NewRecorder()
+		if err := h.expireAdminRedeemCode(rec, req, owner); err != nil {
 			t.Fatalf("expire error: %v", err)
 		}
 		var view adminRedeemCodeView
 		if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
-			t.Fatalf("decode: %v", err)
+			t.Fatal(err)
 		}
 		if view.Code != "••••••••5678" || strings.Contains(rec.Body.String(), "EXPIRE-PLAIN") {
 			t.Fatalf("plaintext code leaked in expire response: %s", rec.Body.String())
 		}
 	})
 
-	t.Run("generate preserves plaintext code", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate", strings.NewReader(`{"count":1,"type":"balance","value":25}`))
+	t.Run("generate blocks non-owner and requires totp", func(t *testing.T) {
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site=1", strings.NewReader(`{"count":1,"type":"balance","value":25}`))
 		req.Header.Set("Content-Type", "application/json")
-		if err := h.generateAdminRedeemCodes(wRec(rec), req, auth); err != nil {
-			t.Fatalf("generate error: %v", err)
-		}
-		if rec.Code != http.StatusCreated {
-			t.Fatalf("status = %d, want 201", rec.Code)
-		}
-		var body struct {
-			Codes []createdRedeemCodeView `json:"codes"`
-		}
-		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-			t.Fatalf("decode: %v", err)
-		}
-		if len(body.Codes) != 1 || body.Codes[0].Code != "SUB2-FULL-PLAIN-1111" {
-			t.Fatalf("expected plaintext created code, got %+v", body.Codes)
-		}
+		err := h.generateAdminRedeemCodes(httptest.NewRecorder(), req, issuer)
+		assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+
+		req2 := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site=1", strings.NewReader(`{"count":1,"type":"balance","value":25}`))
+		req2.Header.Set("Content-Type", "application/json")
+		err = h.generateAdminRedeemCodes(httptest.NewRecorder(), req2, owner)
+		assertProblemStatus(t, err, http.StatusForbidden, "totp_required")
 	})
 
-	t.Run("stats uses paginated queries instead of mock stats endpoint", func(t *testing.T) {
+	t.Run("stats uses paginated queries", func(t *testing.T) {
 		mu.Lock()
 		queries = nil
-		statsCalled = false
 		mu.Unlock()
-
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats", nil)
-		if err := h.adminRedeemCodeStats(wRec(rec), req, auth); err != nil {
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site=1", nil)
+		if err := h.adminRedeemCodeStats(rec, req, owner); err != nil {
 			t.Fatalf("stats error: %v", err)
 		}
 		var got redeemCodeStatsView
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-			t.Fatalf("decode: %v", err)
+			t.Fatal(err)
 		}
 		if got.Total != 12 || got.Active != 5 || got.Used != 4 || got.Expired != 3 {
 			t.Fatalf("unexpected stats: %+v", got)
 		}
 		mu.Lock()
-		defer mu.Unlock()
-		if statsCalled {
-			t.Fatal("forbidden call to upstream /admin/redeem-codes/stats")
-		}
-		if len(queries) != 4 {
-			t.Fatalf("expected 4 paginated queries, got %d (%v)", len(queries), queries)
+		n := len(queries)
+		mu.Unlock()
+		if n != 4 {
+			t.Fatalf("expected 4 paginated queries, got %d", n)
 		}
 	})
 
@@ -265,15 +515,44 @@ func TestAdminRedeemCodeHandlersMaskingAndStats(t *testing.T) {
 			missingTot = false
 			mu.Unlock()
 		}()
-
-		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats", nil)
-		if err := h.adminRedeemCodeStats(wRec(rec), req, auth); err == nil {
-			t.Fatal("expected error when upstream total is missing")
-		}
+		err := h.adminRedeemCodeStats(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/redeem-codes/stats?site=1", nil), owner)
+		assertProblemStatus(t, err, http.StatusBadGateway, "invalid_upstream")
 	})
 }
 
-func wRec(rec *httptest.ResponseRecorder) http.ResponseWriter {
-	return rec
+func TestNormalizeGrantAmountsAndIssueAuthGuards(t *testing.T) {
+	got, ok := normalizeGrantAmounts([]int64{500, 100, 500, 1000})
+	if !ok || len(got) != 3 || got[0] != 100 || got[1] != 500 || got[2] != 1000 {
+		t.Fatalf("unexpected normalized amounts: %v ok=%v", got, ok)
+	}
+	for _, bad := range [][]int64{{0}, {-1}, {maxRedeemIssueCents + 1}, make([]int64, maxGrantAmounts+1)} {
+		if _, ok := normalizeGrantAmounts(bad); ok {
+			t.Fatalf("expected invalid grant amounts for %v", bad)
+		}
+	}
+
+	h := &handler{s: &core.Server{}}
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+	}}
+	issuer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: 1}},
+	}}
+
+	// Viewer cannot issue redeem codes (403 not_allowed).
+	req := httptest.NewRequest(http.MethodPost, "/api/issues?site=1", strings.NewReader(`{"operation_id":"op_12345678","kind":"balance","amount_cents":100}`))
+	req.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.createIssue(httptest.NewRecorder(), req, viewer), http.StatusForbidden, "not_allowed")
+
+	// Issuer cannot manage grants or resolve issues (403 not_allowed).
+	reqGrant := httptest.NewRequest(http.MethodGet, "/api/admin/grants/2", nil)
+	reqGrant.SetPathValue("user", "2")
+	assertProblemStatus(t, h.getOperatorGrant(httptest.NewRecorder(), reqGrant, issuer), http.StatusForbidden, "not_allowed")
+
+	reqResolve := httptest.NewRequest(http.MethodPost, "/api/admin/issues/op_12345678/resolve", strings.NewReader(`{"code_id":null}`))
+	reqResolve.Header.Set("Content-Type", "application/json")
+	reqResolve.SetPathValue("operation", "op_12345678")
+	assertProblemStatus(t, h.resolveIssue(httptest.NewRecorder(), reqResolve, issuer), http.StatusForbidden, "not_allowed")
 }

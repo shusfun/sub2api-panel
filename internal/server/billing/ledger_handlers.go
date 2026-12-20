@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"math"
 	"net/http"
+	"sort"
 	"time"
 
 	"sub2api-panel/ent"
@@ -15,35 +16,36 @@ import (
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
 	"sub2api-panel/ent/runtimesetting"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/usagelog"
 )
 
 // 账本接口：路由、汇总、单账号序列与设置。事件与告警接口见 ledger_alert_handlers.go。
 // 响应结构只用 ledger_types.go 里定死的白名单类型。
 
 func (h *handler) registerLedgerRoutes(mux *http.ServeMux) {
-	h.s.Route(mux, "GET /api/admin/billing/profit", true, h.ledgerProfit)
-	h.s.Route(mux, "GET /api/admin/ledger/summary", true, h.ledgerSummary)
-	h.s.Route(mux, "GET /api/admin/ledger/accounts/{id}", true, h.ledgerAccountSeries)
-	h.s.Route(mux, "POST /api/admin/ledger/accounts/{id}/events", true, h.ledgerEventCreate)
-	h.s.Route(mux, "PATCH /api/admin/ledger/accounts/{id}/events/{event}", true, h.ledgerEventUpdate)
-	h.s.Route(mux, "DELETE /api/admin/ledger/accounts/{id}/events/{event}", true, h.ledgerEventVoid)
-	h.s.Route(mux, "GET /api/admin/ledger/alerts", true, h.ledgerAlertList)
-	h.s.Route(mux, "GET /api/admin/ledger/alerts/unread-count", true, h.ledgerAlertUnread)
-	h.s.Route(mux, "POST /api/admin/ledger/alerts/read-all", true, h.ledgerAlertReadAll)
-	h.s.Route(mux, "POST /api/admin/ledger/alerts/{id}/read", true, h.ledgerAlertRead)
-	h.s.Route(mux, "POST /api/admin/ledger/alerts/{id}/dismiss", true, h.ledgerAlertDismiss)
-	h.s.Route(mux, "GET /api/admin/ledger/settings", true, h.ledgerSettingsGet)
-	h.s.Route(mux, "PUT /api/admin/ledger/settings", true, h.ledgerSettingsPut)
-	h.s.Route(mux, "POST /api/admin/ledger/probe", true, h.ledgerProbe)
+	h.s.Route(mux, "GET /api/admin/billing/profit", false, h.ledgerProfit)
+	h.s.Route(mux, "GET /api/admin/ledger/summary", false, h.ledgerSummary)
+	h.s.Route(mux, "GET /api/admin/ledger/accounts/{id}", false, h.ledgerAccountSeries)
+	h.s.Route(mux, "POST /api/admin/ledger/accounts/{id}/events", false, h.ledgerEventCreate)
+	h.s.Route(mux, "PATCH /api/admin/ledger/accounts/{id}/events/{event}", false, h.ledgerEventUpdate)
+	h.s.Route(mux, "DELETE /api/admin/ledger/accounts/{id}/events/{event}", false, h.ledgerEventVoid)
+	h.s.Route(mux, "GET /api/admin/ledger/alerts", false, h.ledgerAlertList)
+	h.s.Route(mux, "GET /api/admin/ledger/alerts/unread-count", false, h.ledgerAlertUnread)
+	h.s.Route(mux, "POST /api/admin/ledger/alerts/read-all", false, h.ledgerAlertReadAll)
+	h.s.Route(mux, "POST /api/admin/ledger/alerts/{id}/read", false, h.ledgerAlertRead)
+	h.s.Route(mux, "POST /api/admin/ledger/alerts/{id}/dismiss", false, h.ledgerAlertDismiss)
+	h.s.Route(mux, "GET /api/admin/ledger/settings", false, h.ledgerSettingsGet)
+	h.s.Route(mux, "PUT /api/admin/ledger/settings", false, h.ledgerSettingsPut)
+	h.s.Route(mux, "POST /api/admin/ledger/probe", false, h.ledgerProbe)
 }
 
 func (h *handler) ledgerDB() (*ent.Client, error) {
-	if h.s.Database == nil {
-		return nil, platform.Fail(503, "service_unavailable")
+	if h.s == nil || h.s.Database == nil {
+		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
 	return h.s.Database, nil
 }
@@ -53,13 +55,20 @@ type ledgerCtx struct {
 	loc              *time.Location
 	now              time.Time
 	settings         LedgerSettings
-	official         bool
-	officialDB       *officialent.Client
-	localMultipliers map[int64]*float64
+	centerUsage      bool
+	siteID           int64
+	localMultipliers map[int64]*int64 // rate_micros (1e-6) from SiteAccount
 }
 
-func (h *handler) newLedgerCtx(ctx context.Context, db *ent.Client) ledgerCtx {
-	return ledgerCtx{db: db, loc: h.s.UsageZone(), now: time.Now(), settings: LoadLedgerSettings(ctx, db), official: h.s.OfficialDB != nil, officialDB: h.s.OfficialDB}
+func (h *handler) newLedgerCtx(ctx context.Context, db *ent.Client, siteID int64) ledgerCtx {
+	return ledgerCtx{
+		db:          db,
+		loc:         h.s.UsageZone(),
+		now:         time.Now(),
+		settings:    LoadLedgerSettings(ctx, db),
+		centerUsage: db != nil,
+		siteID:      siteID,
+	}
 }
 
 func ledgerReconcilable(provider string) bool {
@@ -71,27 +80,43 @@ func ledgerTime(unix int64, loc *time.Location) string {
 }
 
 func ledgerRevenueToday(ctx context.Context, lc ledgerCtx, accountID int64) (float64, error) {
-	rows, err := lc.db.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketGTE(ledgerDayStart(lc.now, lc.loc).Unix())).All(ctx)
+	dayStart := ledgerDayStart(lc.now, lc.loc).Unix()
+	rows, err := lc.db.LedgerHour.Query().Where(ledgerhour.AccountIDEQ(accountID), ledgerhour.BucketGTE(dayStart)).All(ctx)
 	if err != nil {
 		return 0, err
 	}
-	var sum float64
-	for _, r := range rows {
-		sum += r.RevenueUsd
+	if len(rows) > 0 {
+		var sumMicros int64
+		for _, r := range rows {
+			sumMicros += usdToMicros(r.RevenueUsd)
+		}
+		return microsToUSD(sumMicros), nil
 	}
-	return sum, nil
+	q := lc.db.UsageHour.Query().Where(usagehour.AccountIDEQ(accountID), usagehour.HourGTE(dayStart))
+	if lc.siteID > 0 {
+		q = q.Where(usagehour.SiteIDEQ(lc.siteID))
+	}
+	usageRows, err := q.All(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var sumMicros int64
+	for _, r := range usageRows {
+		sumMicros += r.ActualMicros
+	}
+	return microsToUSD(sumMicros), nil
 }
 
-// ledgerCard 拼一个账号的卡片摘要。open 是该账号当前开启的告警。
+// ledgerCard builds an account card summary from center DB tables.
 func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wallet *ent.LedgerWallet, open []*ent.LedgerAlert) (LedgerCardSummary, error) {
 	card := LedgerCardSummary{Currency: "USD", Granularity: "day", Alerts: []LedgerAlertBadge{}}
-	if lc.official {
+	if lc.centerUsage {
 		card.Granularity = "hour"
 	}
 	if wallet != nil {
 		provider := wallet.Provider
 		card.Provider = &provider
-		card.Reconcile = lc.official && ledgerReconcilable(provider)
+		card.Reconcile = lc.centerUsage && ledgerReconcilable(provider)
 	}
 	for _, al := range open {
 		card.Alerts = append(card.Alerts, LedgerAlertBadge{Kind: al.Kind, Severity: al.Severity, Label: ledgerAlertLabel(al.Kind, al.Value)})
@@ -125,28 +150,44 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 	if latestMultiplier != nil {
 		card.Multiplier = latestMultiplier.Multiplier
 	}
-	if lc.officialDB != nil {
-		local := lc.localMultipliers[acct.AccountID]
-		if lc.localMultipliers == nil {
-			latest, err := lc.officialDB.UsageLog.Query().Where(usagelog.AccountIDEQ(acct.AccountID), usagelog.AccountRateMultiplierNotNil()).
-				Order(ent.Desc(usagelog.FieldCreatedAt), ent.Desc(usagelog.FieldID)).First(ctx)
-			if err != nil && !officialent.IsNotFound(err) {
-				return card, err
-			}
-			if latest != nil {
-				local = latest.AccountRateMultiplier
-			}
+	localMicros := lc.localMultipliers[acct.AccountID]
+	if lc.localMultipliers == nil && lc.db != nil {
+		q := lc.db.SiteAccount.Query().Where(siteaccount.AccountIDEQ(acct.AccountID))
+		if lc.siteID > 0 {
+			q = q.Where(siteaccount.SiteIDEQ(lc.siteID))
 		}
-		if local != nil {
-			card.LocalMultiplier = local
-			if card.Multiplier != nil {
-				card.MultiplierMismatch = math.Abs(*card.Multiplier-*local) > 1e-9
-			}
+		sa, saErr := q.Order(ent.Desc(siteaccount.FieldUpdatedAt), ent.Desc(siteaccount.FieldID)).First(ctx)
+		if saErr != nil && !ent.IsNotFound(saErr) {
+			return card, saErr
+		}
+		if sa != nil {
+			m := sa.RateMicros
+			localMicros = &m
+		}
+	}
+	if localMicros != nil {
+		local := microsToUSD(*localMicros)
+		card.LocalMultiplier = &local
+		if card.Multiplier != nil {
+			card.MultiplierMismatch = math.Abs(*card.Multiplier-local) > 1e-9
 		}
 	}
 	today, err := ledgerTodayOf(ctx, lc.db, acct.AccountID, lc.now, lc.loc)
 	if err != nil {
 		return card, err
+	}
+	if today.expected == 0 && lc.centerUsage {
+		q := lc.db.UsageHour.Query().Where(usagehour.AccountIDEQ(acct.AccountID), usagehour.HourGTE(ledgerDayStart(lc.now, lc.loc).Unix()))
+		if lc.siteID > 0 {
+			q = q.Where(usagehour.SiteIDEQ(lc.siteID))
+		}
+		if usageRows, uErr := q.All(ctx); uErr == nil && len(usageRows) > 0 {
+			var expMicros int64
+			for _, u := range usageRows {
+				expMicros += u.AccountCostMicros
+			}
+			today.expected = microsToUSD(expMicros)
+		}
 	}
 	card.ExpectedTodayUSD = today.expected
 	if today.hasActual {
@@ -174,12 +215,20 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 }
 
 func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	allSites, siteIDs, err := h.resolveOptionalSites(r, a, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
 	}
+	var scopedSiteID int64
+	if !allSites && len(siteIDs) == 1 {
+		scopedSiteID = siteIDs[0]
+	}
 	ctx := r.Context()
-	lc := h.newLedgerCtx(ctx, db)
+	lc := h.newLedgerCtx(ctx, db, scopedSiteID)
 	accounts, err := db.LedgerAccount.Query().Where(ledgeraccount.DeletedAtIsNil()).
 		Order(ent.Asc(ledgeraccount.FieldAccountID)).Limit(core.BalanceConfigLimit).All(ctx)
 	if err != nil {
@@ -201,12 +250,12 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 	for _, row := range openRows {
 		open[row.AccountID] = append(open[row.AccountID], row)
 	}
-	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, h.s.OfficialDB, accounts)
+	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, db, scopedSiteID, accounts)
 	if err != nil {
 		return err
 	}
 	view := LedgerSummaryView{ShowProfit: lc.settings.ShowProfit, Accounts: make([]LedgerAccountCard, 0, len(accounts))}
-	var revenue, profit float64
+	var balMicros, costMicros, revMicros, profitMicros int64
 	for _, acct := range accounts {
 		card, err := ledgerCard(ctx, lc, acct, wallets[acct.WalletID], open[acct.AccountID])
 		if err != nil {
@@ -214,16 +263,16 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 		}
 		view.Accounts = append(view.Accounts, LedgerAccountCard{AccountID: acct.AccountID, LedgerCardSummary: card})
 		if card.BalanceUSD != nil {
-			view.Totals.BalanceUSD += *card.BalanceUSD
+			balMicros += usdToMicros(*card.BalanceUSD)
 		}
 		if card.ActualTodayUSD != nil {
-			view.Totals.UpstreamCostTodayUSD += *card.ActualTodayUSD
+			costMicros += usdToMicros(*card.ActualTodayUSD)
 		} else {
-			view.Totals.UpstreamCostTodayUSD += card.ExpectedTodayUSD
+			costMicros += usdToMicros(card.ExpectedTodayUSD)
 		}
 		if card.RevenueTodayUSD != nil && card.ProfitTodayUSD != nil {
-			revenue += *card.RevenueTodayUSD
-			profit += *card.ProfitTodayUSD
+			revMicros += usdToMicros(*card.RevenueTodayUSD)
+			profitMicros += usdToMicros(*card.ProfitTodayUSD)
 		}
 		for _, al := range card.Alerts {
 			if al.Severity == "warn" || al.Severity == "bad" {
@@ -232,10 +281,14 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 			}
 		}
 	}
+	view.Totals.BalanceUSD = microsToUSD(balMicros)
+	view.Totals.UpstreamCostTodayUSD = microsToUSD(costMicros)
 	if lc.settings.ShowProfit {
-		view.Totals.RevenueTodayUSD, view.Totals.ProfitTodayUSD = &revenue, &profit
+		rev := microsToUSD(revMicros)
+		prof := microsToUSD(profitMicros)
+		view.Totals.RevenueTodayUSD, view.Totals.ProfitTodayUSD = &rev, &prof
 	}
-	return platform.Send(w, 200, view, nil)
+	return platform.Send(w, http.StatusOK, view, nil)
 }
 
 func parseLedgerTime(raw string, loc *time.Location) (time.Time, bool) {
@@ -251,12 +304,16 @@ func parseLedgerTime(raw string, loc *time.Location) (time.Time, bool) {
 func (h *handler) ledgerAccountOf(ctx context.Context, db *ent.Client, id int64) (*ent.LedgerAccount, error) {
 	acct, err := db.LedgerAccount.Query().Where(ledgeraccount.AccountIDEQ(id)).Only(ctx)
 	if ent.IsNotFound(err) {
-		return nil, platform.Fail(404, "not_found")
+		return nil, platform.Fail(http.StatusNotFound, "not_found")
 	}
 	return acct, err
 }
 
 func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	allSites, siteIDs, err := h.resolveOptionalSites(r, a, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -265,9 +322,12 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	if err != nil {
 		return err
 	}
+	var scopedSiteID int64
+	if !allSites && len(siteIDs) == 1 {
+		scopedSiteID = siteIDs[0]
+	}
 	ctx := r.Context()
-	lc := h.newLedgerCtx(ctx, db)
-	// 账本记录在首次采样时才建立（ledger_record.go）；未接入的账号返回空视图（tracked=false），前端据此显示接入引导。
+	lc := h.newLedgerCtx(ctx, db, scopedSiteID)
 	acct, err := db.LedgerAccount.Query().Where(ledgeraccount.AccountIDEQ(id)).Only(ctx)
 	if err != nil && !ent.IsNotFound(err) {
 		return err
@@ -276,7 +336,7 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	if !tracked {
 		acct = &ent.LedgerAccount{AccountID: id}
 	}
-	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, h.s.OfficialDB, []*ent.LedgerAccount{acct})
+	lc.localMultipliers, err = ledgerLocalMultipliers(ctx, db, scopedSiteID, []*ent.LedgerAccount{acct})
 	if err != nil {
 		return err
 	}
@@ -286,7 +346,7 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 		gran = "hour"
 	}
 	if gran != "hour" && gran != "day" {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	end, span := lc.now, 24*time.Hour
 	maxSpan := 7 * 24 * time.Hour
@@ -296,7 +356,7 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	if raw := q.Get("end"); raw != "" {
 		t, ok := parseLedgerTime(raw, lc.loc)
 		if !ok {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		end = t
 		if len(raw) == 10 {
@@ -307,12 +367,12 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	if raw := q.Get("start"); raw != "" {
 		t, ok := parseLedgerTime(raw, lc.loc)
 		if !ok {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		start = t
 	}
 	if end.Before(start) || end.Sub(start) > maxSpan {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	wallet, err := db.LedgerWallet.Query().Where(ledgerwallet.IDEQ(int(acct.WalletID))).Only(ctx)
 	if err != nil && !ent.IsNotFound(err) {
@@ -346,6 +406,9 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 		for _, row := range rows {
 			view.Points = append(view.Points, point(row.Bucket, row.Requests, row.RevenueUsd, row.ExpectedBalanceCostUsd, row.ExpectedSubscriptionCostUsd, row.ActualCostUsd, row.ActualSource))
 		}
+		if len(view.Points) == 0 {
+			view.Points = ledgerPointsFromUsageHour(ctx, db, siteIDs, allSites, id, ledgerHourStart(start, lc.loc), end.Unix(), lc.loc, lc.settings.ShowProfit)
+		}
 	} else {
 		rows, err := db.LedgerDay.Query().Where(ledgerday.AccountIDEQ(id), ledgerday.BucketGTE(ledgerDayStart(start, lc.loc).Unix()), ledgerday.BucketLTE(end.Unix())).
 			Order(ent.Asc(ledgerday.FieldBucket)).All(ctx)
@@ -355,6 +418,9 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 		for _, row := range rows {
 			view.Points = append(view.Points, point(row.Bucket, row.Requests, row.RevenueUsd, row.ExpectedBalanceCostUsd, row.ExpectedSubscriptionCostUsd, row.ActualCostUsd, row.ActualSource))
 		}
+		if len(view.Points) == 0 {
+			view.Points = ledgerPointsFromUsageDay(ctx, db, siteIDs, allSites, id, ledgerDayStart(start, lc.loc), ledgerDayStart(end, lc.loc), lc.loc, lc.settings.ShowProfit)
+		}
 	}
 	if tracked {
 		events, err := ledgerEventViews(ctx, db, acct.WalletID, lc.loc)
@@ -362,11 +428,6 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 			return err
 		}
 		view.Events = events
-	}
-	if gran == "day" && !lc.official && len(view.Points) == 0 {
-		if points := h.ledgerDailyFallback(ctx, a.Tokens.Access, id, start, end, lc.loc, lc.settings.ShowProfit); points != nil {
-			view.Points = points
-		}
 	}
 	view.Connection = LedgerConnectionView{}
 	if _, config, err := h.s.FindBalanceConfig(ctx, id); err == nil {
@@ -379,7 +440,121 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 		view.Connection.AccessTokenConfigured = config.AccessToken != ""
 		view.Connection.APIKeyFromAccount = false
 	}
-	return platform.Send(w, 200, view, nil)
+	return platform.Send(w, http.StatusOK, view, nil)
+}
+
+func ledgerPointsFromUsageHour(ctx context.Context, db *ent.Client, siteIDs []int64, allSites bool, accountID, startUnix, endUnix int64, loc *time.Location, showProfit bool) []LedgerPointView {
+	q := db.UsageHour.Query().Where(
+		usagehour.AccountIDEQ(accountID),
+		usagehour.HourGTE(startUnix),
+		usagehour.HourLTE(endUnix),
+	)
+	if !allSites {
+		if len(siteIDs) == 0 {
+			return []LedgerPointView{}
+		}
+		q = q.Where(usagehour.SiteIDIn(siteIDs...))
+	}
+	rows, err := q.All(ctx)
+	if err != nil || len(rows) == 0 {
+		return []LedgerPointView{}
+	}
+	type bucketAgg struct {
+		reqs      int64
+		revMicros int64
+		expMicros int64
+	}
+	buckets := make(map[int64]*bucketAgg)
+	for _, r := range rows {
+		b := ledgerHourStart(time.Unix(r.Hour, 0), loc)
+		agg := buckets[b]
+		if agg == nil {
+			agg = &bucketAgg{}
+			buckets[b] = agg
+		}
+		agg.reqs += r.Requests
+		agg.revMicros += r.ActualMicros
+		agg.expMicros += r.AccountCostMicros
+	}
+	keys := make([]int64, 0, len(buckets))
+	for b := range buckets {
+		keys = append(keys, b)
+	}
+	sort.Slice(keys, func(i, j int) bool { return keys[i] < keys[j] })
+	out := make([]LedgerPointView, 0, len(keys))
+	for _, b := range keys {
+		agg := buckets[b]
+		p := LedgerPointView{
+			Bucket:                 ledgerTime(b, loc),
+			Requests:               agg.reqs,
+			ExpectedBalanceCostUSD: microsToUSD(agg.expMicros),
+		}
+		if showProfit {
+			rev := microsToUSD(agg.revMicros)
+			p.RevenueUSD = &rev
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+func ledgerPointsFromUsageDay(ctx context.Context, db *ent.Client, siteIDs []int64, allSites bool, accountID int64, startDay, endDay time.Time, loc *time.Location, showProfit bool) []LedgerPointView {
+	q := db.UsageDay.Query().Where(
+		usageday.DimensionEQ(usageday.DimensionAccount),
+		usageday.RefIDEQ(accountID),
+		usageday.DayGTE(startDay.Format("2006-01-02")),
+		usageday.DayLTE(endDay.Format("2006-01-02")),
+	)
+	if !allSites {
+		if len(siteIDs) == 0 {
+			return []LedgerPointView{}
+		}
+		q = q.Where(usageday.SiteIDIn(siteIDs...))
+	}
+	rows, err := q.All(ctx)
+	if err != nil || len(rows) == 0 {
+		return []LedgerPointView{}
+	}
+	type dayAgg struct {
+		reqs      int64
+		revMicros int64
+		expMicros int64
+	}
+	days := make(map[string]*dayAgg)
+	for _, r := range rows {
+		agg := days[r.Day]
+		if agg == nil {
+			agg = &dayAgg{}
+			days[r.Day] = agg
+		}
+		agg.reqs += r.Requests
+		agg.revMicros += r.ActualMicros
+		agg.expMicros += r.AccountCostMicros
+	}
+	keys := make([]string, 0, len(days))
+	for d := range days {
+		keys = append(keys, d)
+	}
+	sort.Strings(keys)
+	out := make([]LedgerPointView, 0, len(keys))
+	for _, d := range keys {
+		t, err := time.ParseInLocation("2006-01-02", d, loc)
+		if err != nil {
+			continue
+		}
+		agg := days[d]
+		p := LedgerPointView{
+			Bucket:                 ledgerTime(t.Unix(), loc),
+			Requests:               agg.reqs,
+			ExpectedBalanceCostUSD: microsToUSD(agg.expMicros),
+		}
+		if showProfit {
+			rev := microsToUSD(agg.revMicros)
+			p.RevenueUSD = &rev
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 func validLedgerSettings(s LedgerSettings) bool {
@@ -392,14 +567,20 @@ func validLedgerSettings(s LedgerSettings) bool {
 }
 
 func (h *handler) ledgerSettingsGet(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
 	}
-	return platform.Send(w, 200, LoadLedgerSettings(r.Context(), db), nil)
+	return platform.Send(w, http.StatusOK, LoadLedgerSettings(r.Context(), db), nil)
 }
 
 func (h *handler) ledgerSettingsPut(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if err := platform.CheckAccess(a.Operator, platform.ActionSystemSettings, 0); err != nil {
+		return err
+	}
 	db, err := h.ledgerDB()
 	if err != nil {
 		return err
@@ -409,7 +590,7 @@ func (h *handler) ledgerSettingsPut(w http.ResponseWriter, r *http.Request, a co
 		return err
 	}
 	if !validLedgerSettings(input) {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	input.ExcludedSelfUserIDs = uniqueLedgerUserIDs(input.ExcludedSelfUserIDs)
 	raw, err := json.Marshal(input)
@@ -422,10 +603,11 @@ func (h *handler) ledgerSettingsPut(w http.ResponseWriter, r *http.Request, a co
 	case ent.IsNotFound(err):
 		err = db.RuntimeSetting.Create().SetKey(LedgerSettingsKey).SetValue(string(raw)).SetUpdated(now).Exec(ctx)
 		if ent.IsConstraintError(err) {
-			return platform.Fail(409, "invalid_input")
+			return platform.Fail(http.StatusConflict, "invalid_input")
 		}
 	case err == nil:
 		err = row.Update().SetValue(string(raw)).SetUpdated(now).Exec(ctx)
 	}
-	return platform.Send(w, 200, input, err)
+	h.auditWrite(r, a, "ledger.settings_update", 0, "runtime_setting", LedgerSettingsKey, err)
+	return platform.Send(w, http.StatusOK, input, err)
 }

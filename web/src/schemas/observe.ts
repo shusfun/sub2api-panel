@@ -468,8 +468,6 @@ export const patrolGroupBoardSchema = z.object({
 
 export const patrolBoardSchema = z.object({
   enabled: z.boolean(),
-  guest_check_enabled: z.boolean(),
-  guest_default_model: z.string().optional(),
   synced_at: z.string(),
   next_countdown_sec: z.number(),
   group_count: z.number(),

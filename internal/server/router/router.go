@@ -56,10 +56,6 @@ func NewHandler(s *core.Server, static http.Handler) http.Handler {
 				"; frame-src" + vendors + "; frame-ancestors " + s.Origin + "; base-uri 'none'; form-action 'none'"
 		} else if strings.HasPrefix(r.URL.Path, "/custom/") && IsPanelDocumentRoute(r.URL.Path) {
 			policy = strings.Replace(policy, "frame-src 'self'", "frame-src https: http:", 1)
-		} else if strings.HasPrefix(r.URL.Path, "/api/plugins/frame/") {
-			policy = "default-src 'none'; sandbox allow-scripts; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors " + s.Origin + "; base-uri 'none'; form-action 'none'"
-		} else if (r.URL.Path == "/key-usage" || r.URL.Path == "/batch-image") && platform.CheckOrigin(s.Official, false) && !strings.ContainsAny(s.Official, ";, ") {
-			policy = strings.Replace(policy, "connect-src 'self'", "connect-src 'self' "+s.Official, 1)
 		}
 		// The isolated verification document has an opaque origin and loads one public Vite module.
 		if strings.HasPrefix(r.URL.Path, "/assets/verification-") && r.Header.Get("Origin") == "null" {

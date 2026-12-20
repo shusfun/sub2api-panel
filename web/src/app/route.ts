@@ -13,16 +13,9 @@ export type WorkspaceID =
   | "users"
   | "codes"
   | "plugins"
-  | "keys"
   | "settings"
-  | "announcements"
   | "manage-announcements"
-  | "affiliate"
-  | "model-plaza"
   | "audit-logs"
-  | "mcp"
-  | "purchase"
-  | "batch-image"
   | "risk-control"
   | "backups"
   | "payment-orders"
@@ -33,41 +26,27 @@ export type WorkspaceID =
   | "site-settings";
 
 export type PublicPageID =
-  | "home"
   | "login"
   | "register"
   | "email-verify"
   | "forgot-password"
   | "reset-password"
-  | "oauth-callback"
-  | "public-patrol"
-  | "key-usage"
-  | "model-plaza";
+  | "oauth-callback";
 
 const adminPages: readonly WorkspaceID[] = [
   "ops", "patrol", "usage", "accounts", "groups", "proxies", "users", "codes",
-  "plugins", "keys", "settings", "announcements", "manage-announcements", "affiliate",
-  "model-plaza", "audit-logs", "mcp", "purchase", "batch-image", "risk-control",
+  "plugins", "settings", "manage-announcements", "audit-logs", "risk-control",
   "backups", "payment-orders", "subscriptions", "channels", "upstream-rules",
   "affiliates", "site-settings",
 ];
 
-const userPages: readonly WorkspaceID[] = [
-  "keys", "usage", "patrol", "batch-image", "model-plaza", "purchase",
-  "settings", "affiliate", "mcp", "announcements",
-];
-
 const publicPaths: Record<PublicPageID, string> = {
-  home: "/",
   login: "/login",
   register: "/register",
   "email-verify": "/email-verify",
   "forgot-password": "/forgot-password",
   "reset-password": "/reset-password",
   "oauth-callback": "/auth/callback",
-  "public-patrol": "/patrol",
-  "key-usage": "/key-usage",
-  "model-plaza": "/model-plaza",
 };
 
 const workspacePaths: Record<WorkspaceID, string> = {
@@ -80,16 +59,9 @@ const workspacePaths: Record<WorkspaceID, string> = {
   users: "/admin/users",
   codes: "/admin/redeem",
   plugins: "/admin/plugins",
-  keys: "/keys",
   settings: "/settings",
-  announcements: "/announcements",
   "manage-announcements": "/admin/announcements",
-  affiliate: "/affiliate",
-  "model-plaza": "/model-plaza",
   "audit-logs": "/admin/audit-logs",
-  mcp: "/mcp",
-  purchase: "/purchase",
-  "batch-image": "/batch-image",
   "risk-control": "/admin/risk-control",
   backups: "/admin/backups",
   "payment-orders": "/admin/orders",
@@ -100,7 +72,7 @@ const workspacePaths: Record<WorkspaceID, string> = {
   "site-settings": "/admin/settings",
 };
 
-const routesWithEntity = new Set<WorkspaceID>(["accounts", "users", "groups", "proxies", "keys"]);
+const routesWithEntity = new Set<WorkspaceID>(["accounts", "users", "groups", "proxies"]);
 const entityID = /^[1-9][0-9]{0,15}$/;
 
 export function customPageSlug(path = location.pathname) {
@@ -108,12 +80,11 @@ export function customPageSlug(path = location.pathname) {
 }
 
 export function resolvePublicRoute(): {
-  page: PublicPageID | "workspace" | "missing" | "mcp-consent" | "payment-result" | "ui-gallery";
+  page: PublicPageID | "workspace" | "missing" | "ui-gallery";
   params: URLSearchParams;
 } {
   if (location.pathname === "/_ui") return {page: "ui-gallery", params: new URLSearchParams(location.search)};
-  if (location.pathname === "/oauth/mcp/authorize") return {page: "mcp-consent", params: new URLSearchParams(location.search)};
-  if (location.pathname === "/payment/result") return {page: "payment-result", params: new URLSearchParams(location.search)};
+  if (location.pathname === "/") return {page: "workspace", params: new URLSearchParams(location.search)};
   const page = (Object.keys(publicPaths) as PublicPageID[]).find(id => publicPaths[id] === location.pathname);
   return {page: page ?? ((matchWorkspace(location.pathname) || customPageSlug()) ? "workspace" : "missing"), params: new URLSearchParams(location.search)};
 }
@@ -136,11 +107,10 @@ function matchWorkspace(path: string): {page: WorkspaceID; id?: string} | undefi
 function readRoute(url: string, admin: boolean) {
   const {pathname, search} = new URL(url, location.origin);
   const match = matchWorkspace(pathname);
-  const allowed = admin ? adminPages : userPages;
-  const page = match?.page ?? allowed[0];
+  const page = match?.page ?? adminPages[0];
   const params = new URLSearchParams(search);
   if (match?.id) params.set(page === "accounts" ? "detail" : "inspect", match.id);
-  return {page, params, queryString: params.toString(), forbidden: !allowed.includes(page)};
+  return {page, params, queryString: params.toString(), forbidden: !admin};
 }
 
 export function buildHref(page: WorkspaceID, params?: RouteParams): string {

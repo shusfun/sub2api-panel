@@ -33,35 +33,30 @@ func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, stri
 		if err != nil {
 			return nil, err
 		}
-		admin := query.Get("admin") == "true"
-		if admin {
-			current, err := platform.CurrentUser(ctx, s.Upstream, token)
-			if err != nil {
-				return nil, err
-			}
-			if current.Role != "admin" || current.ID != actor {
-				return nil, platform.Fail(403, "not_allowed")
-			}
-			if target == 0 {
-				query.Set("user_id", "all")
-			} else {
-				query.Set("user_id", strconv.FormatInt(target, 10))
-			}
-			if err := verifyDashboardKey(s, ctx, token, target, target != actor, filter.Key); err != nil {
-				return nil, err
-			}
+		if query.Get("admin") != "true" {
+			return nil, platform.Fail(403, "not_allowed")
 		}
-		var summary UsageSummary
-		if admin {
-			summary, err = BuildAdminUsageSummary(s, ctx, token, query, 1)
+		current, err := platform.CurrentUser(ctx, s.Upstream, token)
+		if err != nil {
+			return nil, err
+		}
+		if current.Role != "admin" || current.ID != actor {
+			return nil, platform.Fail(403, "not_allowed")
+		}
+		if target == 0 {
+			query.Set("user_id", "all")
 		} else {
-			summary, err = fetchSelfUsageSummary(s, ctx, token, filter, 1)
+			query.Set("user_id", strconv.FormatInt(target, 10))
 		}
+		if err := verifyDashboardKey(s, ctx, token, target, target != actor, filter.Key); err != nil {
+			return nil, err
+		}
+		summary, err := BuildAdminUsageSummary(s, ctx, token, query, 1)
 		if err != nil {
 			return nil, err
 		}
 		if query.Get("analysis") == "models" {
-			if err := populateObservedUsage(s, ctx, DashboardScope(s, actor, query, admin), filter, &summary, token, target, admin); err != nil {
+			if err := populateObservedUsage(s, ctx, DashboardScope(s, actor, query, true), filter, &summary, token, target, true); err != nil {
 				if ctx.Err() != nil {
 					return nil, ctx.Err()
 				}
@@ -70,23 +65,6 @@ func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, stri
 			}
 		}
 		return json.Marshal(summary)
-	}
-}
-
-func usageStream(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		query := r.URL.Query()
-		if query.Has("user_id") || query.Has("group_id") || query.Has("account_id") {
-			return platform.Fail(400, "invalid_input")
-		}
-		filter, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), true)
-		if err != nil {
-			return err
-		}
-		if err := verifyDashboardKey(s, r.Context(), a.Tokens.Access, a.User.ID, false, filter.Key); err != nil {
-			return err
-		}
-		return openUsageStream(s, w, r, a, query, false)
 	}
 }
 

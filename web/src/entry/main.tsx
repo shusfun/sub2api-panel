@@ -7,14 +7,9 @@ import {configSchema, empty, sessionProbeSchema, setupCandidatesSchema, setupSch
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
 import {Button, EmptyState, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
-import {PublicHome} from "@/features/public/home";
 import {Login} from "@/features/public/login";
-import {PublicKeyUsage} from "@/features/public/public-key-usage";
 import "../styles.css";
 
-const PublicModelPlaza = lazy(() => import("@/features/workspace/model-plaza").then(module => ({default: module.PublicModelPlaza})));
-const MCPConsent = lazy(() => import("@/features/workspace/mcp").then(module => ({default: module.MCPConsent})));
-const PaymentResult = lazy(() => import("@/features/billing/payment").then(module => ({default: module.PaymentResult})));
 const UIGallery = lazy(() => import("@/features/dev/ui-gallery").then(module => ({default: module.UIGallery})));
 
 function useLocationTick() {
@@ -121,7 +116,6 @@ function App() {
     throw error;
   }), "session");
   const [changed, setChanged] = useState<SessionInfo | null>();
-  const [browsingPublic, setBrowsingPublic] = useState(false);
   const active = changed === undefined ? current?.value : changed;
 
   useEffect(() => {
@@ -156,14 +150,6 @@ function App() {
               );
             }
             if (setup?.value?.required) return <SetupWizard />;
-            if (pub.page === "key-usage") return <PublicKeyUsage config={value} />;
-            if (pub.page === "payment-result") {
-              return (
-                <Suspense fallback={<PageSkeleton />}>
-                  <PaymentResult config={value} session={active} params={pub.params} />
-                </Suspense>
-              );
-            }
             if (current?.error && changed === undefined) {
               return (
                 <StageCard title="读不到登录状态">
@@ -174,38 +160,15 @@ function App() {
             }
             if (active === undefined) return <PageSkeleton />;
             if (pub.page === "missing") return <NotFoundState />;
-            if (pub.page === "mcp-consent" && active) {
-              return <Suspense fallback={<PageSkeleton />}><MCPConsent config={value} admin={active.admin} query={pub.params.toString()} /></Suspense>;
-            }
             if (active === null) {
-              if (pub.page === "model-plaza" && (!value.model_plaza_enabled || !value.model_plaza_require_auth)) {
-                return <Suspense fallback={<PageSkeleton />}><PublicModelPlaza config={value} /></Suspense>;
-              }
-              if (pub.page === "home" || pub.page === "public-patrol") {
-                return <PublicHome config={value} session={null} page={pub.page} onEnterWorkspace={() => {}} />;
-              }
               return (
                 <Login
                   config={value}
-                  mode={pub.page === "workspace" || pub.page === "model-plaza" || pub.page === "mcp-consent" ? "login" : pub.page}
+                  mode={pub.page === "workspace" ? "login" : pub.page}
                   params={pub.params}
                   onLogin={next => {
-                    setBrowsingPublic(false);
                     setChanged(next);
-                    if (pub.page !== "workspace" && pub.page !== "model-plaza" && pub.page !== "mcp-consent") navigateTo(next.admin ? "ops" : "keys", undefined, true);
-                  }}
-                />
-              );
-            }
-            if ((browsingPublic && pub.page !== "model-plaza") || pub.page === "public-patrol") {
-              return (
-                <PublicHome
-                  config={value}
-                  session={active}
-                  page={pub.page === "public-patrol" ? "public-patrol" : "home"}
-                  onEnterWorkspace={() => {
-                    setBrowsingPublic(false);
-                    navigateTo(active.admin ? "ops" : "keys");
+                    if (pub.page !== "workspace" || location.pathname === "/") navigateTo("ops", undefined, true);
                   }}
                 />
               );
@@ -214,10 +177,6 @@ function App() {
               <Workspace
                 config={value}
                 session={active}
-                onOpenPublicHome={() => {
-                  setBrowsingPublic(true);
-                  navigatePath("/");
-                }}
                 logout={() => setChanged(null)}
               />
             );

@@ -9,7 +9,7 @@ import {
   Badge, Button, ChevronMorphIcon, EmptyState, ErrorLine, FilterSlot, InlineStack, KpiStrip,
   PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, type KpiItem,
 } from "@/ui";
-import {GuestSelfCheckSection, PatrolRunDetailDialog} from "./patrol-details";
+import {PatrolRunDetailDialog} from "./patrol-details";
 import {PatrolAccountBreakdownStrip, PatrolHistorySection, patrolVerdictBadge} from "./patrol-history";
 
 type PatrolBoard = z.infer<typeof patrolBoardSchema>;
@@ -21,8 +21,6 @@ export function engineLabel(engine: string) {
   switch (engine) {
     case "lmfpd":
       return "LM 指纹";
-    case "gpt-relay-inspector":
-      return "少点套路";
     case "template":
       return "自定义模板";
     default:
@@ -56,27 +54,22 @@ function formatCountdown(sec: number) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-export function PublicPatrolSection({
-  publicMode,
-  admin = false,
+export function PatrolBoardSection({
   revision = 0,
   onRefresh,
   onEditPolicy,
   onOpenTemplates,
 }: {
-  publicMode: boolean;
-  admin?: boolean;
   revision?: number;
   onRefresh?: () => void;
   onEditPolicy?: (groupID?: number) => void;
   onOpenTemplates?: () => void;
 }) {
-  const endpoint = publicMode ? "/patrol/public" : "/patrol";
   const [localRev, bump] = useState(0);
   const mergedRev = revision + localRev;
   const boardState = useResource(
-    () => api(endpoint, patrolBoardSchema, "GET", undefined, publicMode ? false : undefined),
-    `patrol-board:${endpoint}`,
+    () => api("/patrol", patrolBoardSchema, "GET"),
+    "patrol-board:/patrol",
     true,
     mergedRev,
   );
@@ -107,7 +100,7 @@ export function PublicPatrolSection({
   return (
     <Resource state={boardState}>
       {board => {
-        const isAdminView = admin && !publicMode;
+        const isAdminView = true;
         const visibleGroups = groupScope === "all"
           ? board.groups
           : board.groups.filter(g => String(g.policy_id) === groupScope);
@@ -289,8 +282,6 @@ export function PublicPatrolSection({
                       {historyOpen && row.bars.length > 0 && (
                         <PatrolHistorySection
                           bars={row.bars}
-                          admin={admin}
-                          publicMode={publicMode}
                           onOpenDetail={setDetailRunID}
                         />
                       )}
@@ -300,8 +291,7 @@ export function PublicPatrolSection({
               )}
             </section>
 
-            {publicMode && board.guest_check_enabled && <GuestSelfCheckSection defaultModel={board.guest_default_model || "gpt-5.4"} />}
-            <PatrolRunDetailDialog runID={detailRunID} publicMode={publicMode} onClose={() => setDetailRunID(undefined)} />
+            <PatrolRunDetailDialog runID={detailRunID} onClose={() => setDetailRunID(undefined)} />
           </Stack>
         );
       }}

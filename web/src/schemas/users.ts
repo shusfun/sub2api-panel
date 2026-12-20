@@ -1,17 +1,6 @@
 import {z} from "zod";
 import {id, named} from "./common";
 
-export const keyGroup = z.object({
-  id,
-  name: z.string(),
-  platform: z.string(),
-  rate_multiplier: z.number(),
-  status: z.string(),
-  subscription_type: z.string(),
-  health: z.enum(["healthy", "warning", "critical", "unknown", "unavailable"]),
-  health_score: z.number().nullable(),
-});
-
 export const keyRow = named.extend({
   masked: z.string(),
   status: z.string(),
@@ -32,15 +21,6 @@ export const keyRow = named.extend({
   usage_7d: z.number(),
   today_actual_cost: z.number().nullable(),
   total_actual_cost: z.number().nullable(),
-});
-
-export const subscriptions = z.object({
-  id,
-  group: z.string(),
-  status: z.string(),
-  expires_at: z.string(),
-  platform: z.string().optional(),
-  is_exclusive: z.boolean().optional(),
 });
 
 export const userRow = z.object({

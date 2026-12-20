@@ -35,10 +35,9 @@ export function AccountProbeSection({
   runAction: (work: (trace: string) => Promise<void>) => Promise<void>;
 }) {
   const [testModel, setTestModel] = useState("");
-  const [testEngine, setTestEngine] = useState<"official" | "custom" | "lmfpd" | "gpt-relay-inspector">("official");
+  const [testEngine, setTestEngine] = useState<"official" | "custom" | "lmfpd">("official");
   const [testProtocol, setTestProtocol] = useState("responses");
   const [testEffort, setTestEffort] = useState("");
-  const [testPreset, setTestPreset] = useState("fast");
   const [testSysPrompt, setTestSysPrompt] = useState("");
   const [testPrompt, setTestPrompt] = useState("");
   const [probeStatus, setProbeStatus] = useState("");
@@ -57,7 +56,6 @@ export function AccountProbeSection({
             ["official", "原生快检"],
             ["custom", "自定义输入"],
             ["lmfpd", "LM 指纹"],
-            ["gpt-relay-inspector", "少点套路"],
           ] as const}
         />
       </Field>
@@ -83,14 +81,6 @@ export function AccountProbeSection({
               <option value="high">High</option>
             </Select>
           </Field>
-          {testEngine === "gpt-relay-inspector" && (
-            <Field label="取证档位">
-              <Select value={testPreset} onChange={e => setTestPreset(e.target.value)}>
-                <option value="fast">极速快检</option>
-                <option value="full">19 针深测</option>
-              </Select>
-            </Field>
-          )}
         </InlineStack>
       )}
 
@@ -121,7 +111,6 @@ export function AccountProbeSection({
                   model: testModel.trim(),
                   protocol: testProtocol,
                   effort: testEffort,
-                  preset: testPreset,
                   system_prompt: testSysPrompt,
                   prompt: testPrompt,
                 },

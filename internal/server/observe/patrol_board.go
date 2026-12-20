@@ -63,8 +63,6 @@ type patrolGroupBoardRow struct {
 
 type patrolBoardOverview struct {
 	Enabled             bool                  `json:"enabled"`
-	GuestCheckEnabled   bool                  `json:"guest_check_enabled"`
-	GuestDefaultModel   string                `json:"guest_default_model,omitempty"`
 	SyncedAt            string                `json:"synced_at"`
 	NextCountdownSec    int64                 `json:"next_countdown_sec"`
 	GroupCount          int                   `json:"group_count"`
@@ -247,18 +245,13 @@ func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView 
 }
 
 func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (patrolBoardOverview, error) {
-	enabled, _, _, guestOn, _ := s.PatrolVisibility()
-	rt, _ := s.EnsurePlugins()
-	_, gCfg := rt.ConfigFor("guest-self-check")
-	guestModel, _ := gCfg["default_model"].(string)
+	enabled, _, _, _, _ := s.PatrolVisibility()
 
 	now := time.Now().UTC()
 	board := patrolBoardOverview{
-		Enabled:           enabled,
-		GuestCheckEnabled: guestOn,
-		GuestDefaultModel: guestModel,
-		SyncedAt:          now.Format(time.RFC3339),
-		Groups:            []patrolGroupBoardRow{},
+		Enabled:  enabled,
+		SyncedAt: now.Format(time.RFC3339),
+		Groups:   []patrolGroupBoardRow{},
 	}
 	if s.Database == nil {
 		return board, nil
@@ -447,58 +440,15 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 	return board, nil
 }
 
-func publicPatrolBoard(s *core.Server) func(http.ResponseWriter, *http.Request) error {
-	return func(w http.ResponseWriter, r *http.Request) error {
-		_, homeVisible, _, _, _ := s.PatrolVisibility()
-		if !homeVisible {
-			return platform.Fail(403, "not_allowed")
-		}
-		board, err := buildPatrolBoard(s, r.Context(), true)
+func adminPatrolBoard(s *core.Server) core.Task {
+	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
+		board, err := buildPatrolBoard(s, r.Context(), false)
 		return platform.Send(w, 200, board, err)
 	}
 }
 
-func userPatrolBoard(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		_, _, userVisible, _, _ := s.PatrolVisibility()
-		if a.User.Role != "admin" && !userVisible {
-			return platform.Fail(403, "not_allowed")
-		}
-		board, err := buildPatrolBoard(s, r.Context(), a.User.Role != "admin")
-		return platform.Send(w, 200, board, err)
-	}
-}
-
-func publicPatrolRunDetail(s *core.Server) func(http.ResponseWriter, *http.Request) error {
-	return func(w http.ResponseWriter, r *http.Request) error {
-		_, homeVisible, _, _, _ := s.PatrolVisibility()
-		if !homeVisible || s.Database == nil {
-			return platform.Fail(403, "not_allowed")
-		}
-		id, err := platform.PathID(r, "id")
-		if err != nil {
-			return err
-		}
-		run, err := s.Database.PatrolRun.Get(r.Context(), int(id))
-		if err != nil {
-			return platform.Fail(404, "not_found")
-		}
-		pol, err := resolvePatrolRunPolicy(r.Context(), s.Database, run, true)
-		if err != nil || !pol.PublicVisible || !pol.Enabled || pol.TargetType == "account" {
-			return platform.Fail(404, "not_found")
-		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, false))
-		return nil
-	}
-}
-
-func userPatrolRunDetail(s *core.Server) core.Task {
-	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-		_, _, userVisible, _, _ := s.PatrolVisibility()
-		admin := a.User.Role == "admin"
-		if !admin && !userVisible {
-			return platform.Fail(403, "not_allowed")
-		}
+func adminPatrolRunDetail(s *core.Server) core.Task {
+	return func(w http.ResponseWriter, r *http.Request, _ core.SessionAuth) error {
 		if s.Database == nil {
 			return platform.Fail(404, "not_found")
 		}
@@ -510,13 +460,7 @@ func userPatrolRunDetail(s *core.Server) core.Task {
 		if err != nil {
 			return platform.Fail(404, "not_found")
 		}
-		if !admin {
-			pol, pErr := resolvePatrolRunPolicy(r.Context(), s.Database, run, false)
-			if pErr != nil || !pol.PublicVisible || pol.TargetType == "account" {
-				return platform.Fail(404, "not_found")
-			}
-		}
-		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, admin))
+		platform.WriteJSON(w, 200, projectPatrolRunDetail(run, true))
 		return nil
 	}
 }

@@ -172,62 +172,6 @@ func (h *handler) projectAdminSubscriptions(ctx context.Context, a core.SessionA
 	return out, nil
 }
 
-func (h *handler) projectSubscriptions(ctx context.Context, a core.SessionAuth, rows []subscriptionWire) ([]subscriptionView, error) {
-	missingIDs := make([]int64, 0)
-	for _, s := range rows {
-		if err := platform.RequiredID(s.ID); err != nil {
-			return nil, err
-		}
-		gid := s.GroupID
-		if s.Group != nil && s.Group.ID > 0 && gid == 0 {
-			gid = s.Group.ID
-		}
-		if gid > 0 && (s.Group == nil || s.Group.Name == "") {
-			missingIDs = append(missingIDs, gid)
-		}
-	}
-	resolved := h.resolveGroupMeta(ctx, a, missingIDs)
-	out := make([]subscriptionView, 0, len(rows))
-	for _, s := range rows {
-		gid := s.GroupID
-		if s.Group != nil && s.Group.ID > 0 && gid == 0 {
-			gid = s.Group.ID
-		}
-		groupName := ""
-		plat := ""
-		var priv *bool
-		if s.Group != nil {
-			groupName = s.Group.Name
-			plat = s.Group.Platform
-			priv = s.Group.Private
-		}
-		if rg, ok := resolved[gid]; ok {
-			if groupName == "" && rg.Name != "" {
-				groupName = rg.Name
-			}
-			if plat == "" && rg.Platform != "" {
-				plat = rg.Platform
-			}
-			if priv == nil {
-				p := rg.IsExclusive
-				priv = &p
-			}
-		}
-		if groupName == "" {
-			if gid > 0 {
-				groupName = fmt.Sprintf("已删除分组 #%d", gid)
-			} else {
-				groupName = "已删除分组"
-			}
-		}
-		out = append(out, subscriptionView{
-			ID: s.ID, Group: groupName, Status: s.Status, Expires: s.Expires,
-			Platform: plat, Private: priv,
-		})
-	}
-	return out, nil
-}
-
 func (h *handler) adminSubscriptionsList(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 	page, params, err := platform.ListQuery(r, "search", "status", "user_id", "group_id", "platform", "sort_by", "sort_order")
 	if err != nil {

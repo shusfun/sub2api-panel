@@ -173,15 +173,7 @@ func RunOfficialCompatibility(t *testing.T) {
 		}
 		return profile
 	})
-	u.expect("GET", "/model-plaza", "", 200)
-	guest := httptest.NewRecorder()
-	web.ServeHTTP(guest, httptest.NewRequest("GET", "/api/public/model-plaza", nil))
-	checkResponse(t, guest, 200)
 	call("PUT", "/admin/settings", initial.Access, map[string]bool{"model_plaza_require_auth": true, "invitation_code_enabled": true}, 200)
-	checkResponse(t, u.request("GET", "/model-plaza", ""), 200)
-	guest = httptest.NewRecorder()
-	web.ServeHTTP(guest, httptest.NewRequest("GET", "/api/public/model-plaza", nil))
-	checkResponse(t, guest, 401)
 	quotaPath := fmt.Sprintf("/admin/users/%d/platform-quotas", user.ID)
 	u.expect("GET", quotaPath, "", 403)
 	quota := a.expect("PUT", quotaPath, `{"quotas":[{"platform":"openai","daily_limit_usd":10,"weekly_limit_usd":0,"monthly_limit_usd":null}]}`, 200)["platform_quotas"].([]any)

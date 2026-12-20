@@ -86,7 +86,6 @@ export function PatrolPolicyDialog({
   const [model, setModel] = useState("gpt-5.4");
   const [protocol, setProtocol] = useState("responses");
   const [effort, setEffort] = useState("low");
-  const [preset, setPreset] = useState("fast");
   const [patrolKey, setPatrolKey] = useState("");
   const [windowMin, setWindowMin] = useState("15");
   const [minUsers, setMinUsers] = useState("3");
@@ -119,7 +118,6 @@ export function PatrolPolicyDialog({
       setModel(existing.model);
       setProtocol(existing.protocol);
       setEffort(existing.effort);
-      setPreset(existing.inspector_preset || "fast");
       setPatrolKey("");
       setWindowMin(String(existing.window_minutes));
       setMinUsers(String(existing.min_active_users));
@@ -144,7 +142,6 @@ export function PatrolPolicyDialog({
       setModel("gpt-5.4");
       setProtocol("responses");
       setEffort("low");
-      setPreset("fast");
       setPatrolKey("");
       setWindowMin("15");
       setMinUsers(nextType === "account" ? "0" : "3");
@@ -261,7 +258,7 @@ export function PatrolPolicyDialog({
               model: model.trim(),
               protocol,
               effort,
-              inspector_preset: preset,
+              inspector_preset: existing?.inspector_preset || "fast",
               ...(patrolKey.trim() ? {patrol_api_key: patrolKey.trim()} : {}),
               window_minutes: parsedWindow,
               min_active_users: parsedMinUsers,
@@ -320,7 +317,6 @@ export function PatrolPolicyDialog({
                 onChange={setEngine}
                 options={[
                   ["lmfpd", "LM 指纹"],
-                  ["gpt-relay-inspector", "少点套路"],
                   ["custom", "内置糖果题"],
                   ["template", "自定义模板"],
                 ] as const}
@@ -355,14 +351,6 @@ export function PatrolPolicyDialog({
                   <option value="high">高</option>
                 </Select>
               </Field>
-              {engine === "gpt-relay-inspector" && (
-                <Field label="取证编排档位">
-                  <Select value={preset} onChange={e => setPreset(e.target.value)}>
-                    <option value="fast">极速快检</option>
-                    <option value="full">19 针全维深测</option>
-                  </Select>
-                </Field>
-              )}
             </FormGrid>
           </FormSection>
 
@@ -419,9 +407,6 @@ export function PatrolPolicyDialog({
 
           <InsetGroup title="开关、可见性与无人值守凭据">
             <InsetRow label="启用此巡检计划"><Switch label="启用此巡检计划" checked={enabled} onChange={setEnabled} /></InsetRow>
-            {targetType === "group" && (
-              <InsetRow label="在公开首页及用户端展示此计划"><Switch label="公开展示此计划" checked={publicVisible} onChange={setPublicVisible} /></InsetRow>
-            )}
             {targetType === "group" && (
               <InsetRow label="巡检专用受限 Key" hint={existing?.has_patrol_key ? "已绑定本计划限额巡检密钥" : "保存计划后可一键签发绑定本组且带日限额的专用密钥"}>
                 {isEdit && (

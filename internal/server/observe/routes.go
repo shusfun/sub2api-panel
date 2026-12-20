@@ -7,12 +7,7 @@ import (
 )
 
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
-	// User & Admin Usage
-	s.Route(mux, "GET /api/usage", false, usageRecords(s))
-	s.Route(mux, "GET /api/usage/summary", false, usageSummaryHandler(s))
-	s.Route(mux, "GET /api/usage/keys", false, usageKeys(s))
-	s.Route(mux, "GET /api/usage/stream", false, usageStream(s))
-	s.Route(mux, "POST /api/keys/usage", false, keyUsageBatch(s))
+	// Admin Usage
 	s.Route(mux, "GET /api/admin/usage/users", true, adminUsageUsers(s))
 	s.Route(mux, "GET /api/admin/usage", true, adminDashboardUsage(s))
 	s.Route(mux, "GET /api/admin/usage/keys", true, adminDashboardKeys(s))
@@ -61,10 +56,8 @@ func registerOpsRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 func registerPatrolRoutes(mux *http.ServeMux, s *core.Server) {
-	s.Public(mux, "GET /api/patrol/public", publicPatrolBoard(s))
-	s.Public(mux, "GET /api/patrol/public/runs/{id}", publicPatrolRunDetail(s))
-	s.Route(mux, "GET /api/patrol", false, userPatrolBoard(s))
-	s.Route(mux, "GET /api/patrol/runs/{id}", false, userPatrolRunDetail(s))
+	s.Route(mux, "GET /api/patrol", true, adminPatrolBoard(s))
+	s.Route(mux, "GET /api/patrol/runs/{id}", true, adminPatrolRunDetail(s))
 
 	s.Route(mux, "GET /api/admin/patrol/policies", true, adminListPatrolPolicies(s))
 	s.Route(mux, "POST /api/admin/patrol/policies", true, adminCreatePatrolPolicy(s))
@@ -84,5 +77,4 @@ func registerProbeRoutes(mux *http.ServeMux, s *core.Server) {
 	s.Route(mux, "POST /api/admin/accounts/{id}/probe-pass", true, adminMintAccountProbePass(s))
 	s.Route(mux, "POST /api/admin/groups/{id}/probe", true, adminProbeGroup(s))
 	s.Route(mux, "POST /api/admin/groups/{id}/probe-pass", true, adminMintGroupProbePass(s))
-	s.Public(mux, "POST /api/patrol/guest-probe", publicGuestProbe(s))
 }

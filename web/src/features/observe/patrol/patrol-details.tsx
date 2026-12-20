@@ -1,26 +1,22 @@
-import {useState} from "react";
 import {api} from "@/lib/http";
 import {count, date} from "@/lib/format";
-import {useAction, useResource} from "@/lib/requests";
-import {patrolRunDetailSchema, probeReportSchema, type ProbeReport} from "@/schemas";
+import {useResource} from "@/lib/requests";
+import {patrolRunDetailSchema} from "@/schemas";
 import {
-  Button, CopyButton, EmptyState, ErrorLine, Field, Form, FormGrid, FormSection, InlineStack,
-  Input, InsetGroup, InsetRow, Overlay, PasswordInput, Resource, Select, Stack,
+  Button, CopyButton, InlineStack, InsetGroup, InsetRow, Overlay, Resource, Stack,
 } from "@/ui";
 import {engineLabel, verdictBadge} from "./patrol-board";
 
 export function PatrolRunDetailDialog({
   runID,
-  publicMode,
   onClose,
 }: {
   runID: number | undefined;
-  publicMode: boolean;
   onClose: () => void;
 }) {
-  const path = runID ? (publicMode ? `/patrol/public/runs/${runID}` : `/patrol/runs/${runID}`) : "";
+  const path = runID ? `/patrol/runs/${runID}` : "";
   const detail = useResource(
-    () => api(path, patrolRunDetailSchema, "GET", undefined, publicMode ? false : undefined),
+    () => api(path, patrolRunDetailSchema, "GET"),
     `patrol-run:${path}`,
     Boolean(runID),
   );
@@ -82,88 +78,5 @@ export function PatrolRunDetailDialog({
         </Resource>
       )}
     </Overlay>
-  );
-}
-
-export function GuestSelfCheckSection({defaultModel}: {defaultModel: string}) {
-  const [baseURL, setBaseURL] = useState("");
-  const [apiKey, setAPIKey] = useState("");
-  const [model, setModel] = useState(defaultModel);
-  const [protocol, setProtocol] = useState("chat_completions");
-  const [effort, setEffort] = useState("medium");
-  const [result, setResult] = useState<ProbeReport>();
-  const act = useAction();
-
-  return (
-    <section className="patrol-section-surface" aria-label="自助检测">
-      <div className="stage-body">
-        <div className="auth-inline-row">
-          <h2>访客自带接口自助验证</h2>
-          <span className="muted text-fine">密钥仅当次内存直发，服务端零日志零留存</span>
-        </div>
-        <div className="split-grid-2">
-          <Form
-            id="guest-self-probe"
-            busy={act.busy}
-            onSubmit={e => {
-              e.preventDefault();
-              void act.run(async () => {
-                const rep = await api("/patrol/guest-probe", probeReportSchema, "POST", {
-                  base_url: baseURL,
-                  api_key: apiKey,
-                  model,
-                  protocol,
-                  effort,
-                }, false);
-                setAPIKey("");
-                setResult(rep);
-              });
-            }}
-          >
-            <FormSection>
-              <FormGrid>
-                <Field label="网关地址 (HTTPS)"><Input value={baseURL} onChange={e => setBaseURL(e.target.value)} placeholder="https://api.example.com" required /></Field>
-                <Field label="模型名称"><Input value={model} onChange={e => setModel(e.target.value)} placeholder="gpt-5.4" required /></Field>
-              </FormGrid>
-              <Field label="一次性 API Key（测完自动清空）">
-                <PasswordInput toggleLabel="探测密钥" autoComplete="off" value={apiKey} onChange={e => setAPIKey(e.target.value)} placeholder="sk-..." required />
-              </Field>
-              <FormGrid>
-                <Field label="协议">
-                  <Select value={protocol} onChange={e => setProtocol(e.target.value)}>
-                    <option value="chat_completions">对话补全</option>
-                    <option value="responses">响应接口</option>
-                    <option value="messages">Anthropic 消息接口</option>
-                  </Select>
-                </Field>
-                <Field label="推理强度">
-                  <Select value={effort} onChange={e => setEffort(e.target.value)}>
-                    <option value="">默认</option>
-                    <option value="low">低</option>
-                    <option value="medium">中</option>
-                    <option value="high">高</option>
-                  </Select>
-                </Field>
-              </FormGrid>
-              <ErrorLine value={act.error} />
-              <Button type="submit" busy={act.busy}>发起一次性验证</Button>
-            </FormSection>
-          </Form>
-
-          <div>
-            {result ? (
-              <InsetGroup title="本次验证结果">
-                <InsetRow label="判定结论">{verdictBadge(result.verdict)}</InsetRow>
-                <InsetRow label="模型与耗时"><span className="weir-digits">{`${result.model} · ${(result.duration_ms / 1000).toFixed(1)}s（首字 ${result.ttft_ms}ms）`}</span></InsetRow>
-                <InsetRow label="Token 用量"><span className="weir-digits">{`输入 ${count.format(result.input_tokens)} · 输出 ${count.format(result.output_tokens)}`}</span></InsetRow>
-                <InsetRow label="说明"><span>{result.summary}</span></InsetRow>
-              </InsetGroup>
-            ) : (
-              <EmptyState title="等待发起验证" description="在左侧填写外部网关 HTTPS 地址与临时密钥即可实测糖果推理判定。" />
-            )}
-          </div>
-        </div>
-      </div>
-    </section>
   );
 }

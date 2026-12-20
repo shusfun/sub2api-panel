@@ -37,19 +37,6 @@ func TestPanelSmoke(t *testing.T) {
 	if _, exists := u.expect("GET", "/config", "", 200)["dev_accounts"]; exists {
 		t.Fatal("development accounts leaked outside the browser fixture")
 	}
-	if data := u.expect("GET", "/balance", "", 200); len(data) != 1 || data["balance"] != 12.5 {
-		t.Fatal(data)
-	}
-	if u.expect("GET", "/referral", "", 200)["url"] != fixtureOrigin+"/register?aff=AFF2" {
-		t.Fatal("referral link")
-	}
-	res := u.request("GET", "/subscriptions", "")
-	checkResponse(t, res, 200)
-	u.expect("GET", "/usage", "", 200)
-	u.expect("POST", "/keys", `{"name":"Example"}`, 201)
-	u.expect("GET", "/keys", "", 200)
-	u.expect("PUT", "/keys/4", `{"name":"Renamed"}`, 200)
-	u.expect("DELETE", "/keys/4", "", 200)
 	a.expect("GET", "/admin/users", "", 200)
 	a.expect("PUT", "/admin/grants/2", `{"invites":1,"budget_cents":500,"amounts_cents":[500],"totp":"123456"}`, 200)
 	if result := u.expect("POST", "/issues", issueBody(1, "invitation", 0), 201); len(result) != 1 || result["code"] == nil {
@@ -58,7 +45,6 @@ func TestPanelSmoke(t *testing.T) {
 	if result := u.expect("POST", "/issues", issueBody(2, "balance", 500), 201); len(result) != 1 || result["code"] == nil {
 		t.Fatal(result)
 	}
-	u.expect("POST", "/redeem", `{"code":"fixture-code-2"}`, 200)
 	userHistory := u.expect("GET", "/issues", "", 200)["items"].([]any)[0].(map[string]any)
 	adminHistory := a.expect("GET", "/issues", "", 200)["items"].([]any)[0].(map[string]any)
 	if userHistory["actor_id"] != nil || userHistory["code"] != nil || adminHistory["actor_id"] != float64(2) {
@@ -72,7 +58,7 @@ func TestPanelSmoke(t *testing.T) {
 	if len(quota) != 2 || quota["percent_used"] != float64(25) {
 		t.Fatal(quota)
 	}
-	res = a.request("POST", "/admin/accounts/5/test", `{}`)
+	res := a.request("POST", "/admin/accounts/5/test", `{}`)
 	checkResponse(t, res, 200)
 	if res.Body.String() != "data: {\"state\":\"running\"}\n\ndata: {\"state\":\"passed\"}\n\n" {
 		t.Fatal(res.Body.String())
@@ -95,26 +81,26 @@ func TestSessionAndRoleBoundaries(t *testing.T) {
 		t.Fatalf("expected authenticated=false for anonymous /session, got %s", anonProbe.Body.String())
 	}
 	// Protected endpoints without cookie must be rejected with 401.
-	for _, path := range []string{"/balance", "/issues", "/session/devices"} {
+	for _, path := range []string{"/issues", "/session/devices"} {
 		r := httptest.NewRequest("GET", fixtureOrigin+"/api"+path, nil)
 		checkResponse(t, u.send(r), 401)
 	}
 	// Mutating requests without CSRF token or with wrong Origin must be rejected with 403.
-	for _, path := range []string{"/redeem", "/session/logout"} {
+	for _, path := range []string{"/issues", "/session/logout"} {
 		r := httptest.NewRequest("POST", fixtureOrigin+"/api"+path, nil)
 		r.AddCookie(u.cookie)
 		r.Header.Set("Origin", fixtureOrigin)
 		checkResponse(t, u.send(r), 403)
 	}
-	r := u.signRequest("POST", "/redeem", `{"code":"expected"}`)
+	r := u.signRequest("POST", "/issues", issueBody(99, "invitation", 0))
 	r.Header.Set("Origin", "https://other.example.test")
 	checkResponse(t, u.send(r), 403)
-	r = u.signRequest("POST", "/redeem", `{"code":"expected"}`)
+	r = u.signRequest("POST", "/issues", issueBody(99, "invitation", 0))
 	r.Header.Del("X-CSRF-Token")
 	checkResponse(t, u.send(r), 403)
 	// Repeated GET requests with the same valid session cookie work seamlessly.
-	checkResponse(t, u.send(u.signRequest("GET", "/balance", "")), 200)
-	checkResponse(t, u.send(u.signRequest("GET", "/balance", "")), 200)
+	checkResponse(t, u.send(u.signRequest("GET", "/grant", "")), 200)
+	checkResponse(t, u.send(u.signRequest("GET", "/grant", "")), 200)
 	// Cross-user session device revocation must be rejected with 403.
 	other := browserLogin(t, f.app, "other")
 	uDevices := u.expect("GET", "/session/devices", "", 200)
@@ -133,7 +119,6 @@ func TestSessionAndRoleBoundaries(t *testing.T) {
 		t.Fatal("unmanaged panel should report online updates disabled")
 	}
 	u.expect("PUT", "/admin/grants/2", `{}`, 403)
-	u.expect("DELETE", "/keys/9", "", 403)
 	u.expect("POST", "/issues", issueBody(10, "invitation", 0), 403)
 	a.expect("PUT", "/admin/grants/2", `{"invites":1,"budget_cents":500,"amounts_cents":[500],"totp":"000000"}`, 403)
 	a.expect("PUT", "/admin/grants/2", `{"invites":1,"budget_cents":500,"amounts_cents":[500],"totp":"123456"}`, 200)
@@ -148,7 +133,7 @@ func TestSessionAndRoleBoundaries(t *testing.T) {
 	if afterLogout := u.expect("GET", "/session", "", 200); afterLogout["authenticated"] != false {
 		t.Fatalf("expected authenticated=false after logout, got %v", afterLogout)
 	}
-	u.expect("GET", "/balance", "", 401)
+	u.expect("GET", "/grant", "", 401)
 	// Logout on an already-revoked session clears cookie cleanly and stays idempotent.
 	u.expect("POST", "/session/logout", "", 200)
 }

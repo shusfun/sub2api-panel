@@ -170,7 +170,6 @@ func executePatrolCycle(ctx context.Context, s *core.Server, pol *ent.PatrolPoli
 		Model:    platform.FirstNonEmpty(pol.Model, defaultModelForPlatform(pol.Platform)),
 		Protocol: platform.FirstNonEmpty(pol.Protocol, defaultProtocolForPlatform(pol.Platform)),
 		Effort:   pol.Effort,
-		Preset:   pol.InspectorPreset,
 	}
 	if pol.Engine == "template" && pol.TemplateID != nil {
 		if tpl, tErr := s.Database.ProbeTemplate.Get(ctx, int(*pol.TemplateID)); tErr == nil {

@@ -40,18 +40,18 @@ func normalizeAccountLink(raw string) (string, error) {
 	return trimmed, nil
 }
 
-func accountLinkKey(id int64) string {
-	return accountLinkPrefix + strconv.FormatInt(id, 10)
+func accountLinkKey(siteID, id int64) string {
+	return accountLinkPrefix + strconv.FormatInt(siteID, 10) + "/" + strconv.FormatInt(id, 10)
 }
 
-func (h *handler) applyAccountLinks(ctx context.Context, items []AccountAdminView) {
-	if h.s.Database == nil || len(items) == 0 {
+func (h *handler) applyAccountLinks(ctx context.Context, siteID int64, items []AccountAdminView) {
+	if h.s.Database == nil || len(items) == 0 || siteID <= 0 {
 		return
 	}
 	keys := make([]string, 0, len(items))
 	byKey := make(map[string][]int, len(items))
 	for i := range items {
-		k := accountLinkKey(items[i].ID)
+		k := accountLinkKey(siteID, items[i].ID)
 		if _, seen := byKey[k]; !seen {
 			keys = append(keys, k)
 		}
@@ -70,15 +70,15 @@ func (h *handler) applyAccountLinks(ctx context.Context, items []AccountAdminVie
 	}
 }
 
-func (h *handler) saveAccountLink(ctx context.Context, id int64, raw string) (string, error) {
+func (h *handler) saveAccountLink(ctx context.Context, siteID, id int64, raw string) (string, error) {
 	normalized, err := normalizeAccountLink(raw)
 	if err != nil {
 		return "", err
 	}
-	if h.s.Database == nil {
+	if h.s.Database == nil || siteID <= 0 {
 		return normalized, nil
 	}
-	key := accountLinkKey(id)
+	key := accountLinkKey(siteID, id)
 	if normalized == "" {
 		_, err = h.s.Database.RuntimeSetting.Delete().Where(runtimesetting.KeyEQ(key)).Exec(ctx)
 		return "", err
@@ -102,9 +102,9 @@ func (h *handler) saveAccountLink(ctx context.Context, id int64, raw string) (st
 	return normalized, err
 }
 
-func (h *handler) deleteAccountLink(ctx context.Context, id int64) {
-	if h.s.Database == nil {
+func (h *handler) deleteAccountLink(ctx context.Context, siteID, id int64) {
+	if h.s.Database == nil || siteID <= 0 {
 		return
 	}
-	_, _ = h.s.Database.RuntimeSetting.Delete().Where(runtimesetting.KeyEQ(accountLinkKey(id))).Exec(ctx)
+	_, _ = h.s.Database.RuntimeSetting.Delete().Where(runtimesetting.KeyEQ(accountLinkKey(siteID, id))).Exec(ctx)
 }

@@ -2,20 +2,15 @@ package pool
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
-	"time"
 
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/opserrorlog"
-	"sub2api-panel/official/usagelog"
 )
 
 type crsAccountInput struct {
@@ -26,14 +21,11 @@ type crsAccountInput struct {
 	NewIDs  []string `json:"selected_account_ids,omitempty"`
 }
 
-type crsAccountCandidate struct {
-	ID       string `json:"crs_account_id"`
-	Name     string `json:"name"`
-	Platform string `json:"platform"`
-	Type     string `json:"type"`
-}
-
 func (h *handler) syncCRSAccounts(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[crsAccountInput](r)
 	if err != nil {
 		return err
@@ -50,86 +42,48 @@ func (h *handler) syncCRSAccounts(w http.ResponseWriter, r *http.Request, a core
 		}
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	const base = "/admin/accounts/sync/crs"
 	if strings.HasSuffix(r.URL.Path, "/preview") {
-		result, err := platform.Upstream[struct {
-			New      []crsAccountCandidate `json:"new_accounts"`
-			Existing []crsAccountCandidate `json:"existing_accounts"`
-		}](r.Context(), h.s.Upstream, http.MethodPost, base+"/preview", a.Tokens.Access, "", "", input)
-		return platform.Send(w, http.StatusOK, result, err)
+		result, qErr := siteMutateAs[sitecall.PoolCRSPreviewView](h, r.Context(), siteID, "pool.account.sync_crs_preview", nil, nil, input, "", poolSyncTimeout)
+		return platform.Send(w, http.StatusOK, result, qErr)
 	}
-	result, err := platform.Upstream[struct {
-		Created int `json:"created"`
-		Updated int `json:"updated"`
-		Skipped int `json:"skipped"`
-		Failed  int `json:"failed"`
-		Items   []struct {
-			ID     string `json:"crs_account_id"`
-			Name   string `json:"name"`
-			Action string `json:"action"`
-		} `json:"items"`
-	}](r.Context(), h.s.Upstream, http.MethodPost, base, a.Tokens.Access, "", "", input)
-	return platform.Send(w, http.StatusOK, result, err)
-}
-
-type scheduledTestPlanView struct {
-	ID          int64      `json:"id"`
-	AccountID   int64      `json:"account_id"`
-	ModelID     string     `json:"model_id"`
-	Cron        string     `json:"cron_expression"`
-	Enabled     bool       `json:"enabled"`
-	MaxResults  int        `json:"max_results"`
-	AutoRecover bool       `json:"auto_recover"`
-	LastRun     *time.Time `json:"last_run_at"`
-	NextRun     *time.Time `json:"next_run_at"`
-}
-
-type scheduledTestResultView struct {
-	ID        int64     `json:"id"`
-	Status    string    `json:"status"`
-	LatencyMs int64     `json:"latency_ms"`
-	Started   time.Time `json:"started_at"`
-}
-
-func schedulerResponse[T any](ctx context.Context, client platform.ServiceClient, method, path, token string, body any) (T, error) {
-	var value T
-	response, err := client.Open(ctx, method, "/api/v1"+path, token, "", "", body)
-	if err != nil {
-		return value, err
-	}
-	defer response.Body.Close()
-	if response.StatusCode < 200 || response.StatusCode >= 300 {
-		return value, platform.UpstreamStatus{Status: response.StatusCode}
-	}
-	decoder := json.NewDecoder(io.LimitReader(response.Body, 1<<20))
-	if decoder.Decode(&value) != nil || decoder.Decode(new(any)) != io.EOF {
-		return value, platform.Fail(502, "invalid_upstream")
-	}
-	return value, nil
+	result, qErr := siteMutateAs[sitecall.PoolCRSSyncResultView](h, r.Context(), siteID, "pool.account.sync_crs", nil, nil, input, "", poolSyncTimeout)
+	return platform.Send(w, http.StatusOK, result, qErr)
 }
 
 func (h *handler) scheduledAccountTests(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	account, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	plans, err := schedulerResponse[[]scheduledTestPlanView](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d/scheduled-test-plans", account), a.Tokens.Access, nil)
+	plans, err := siteQueryAs[[]sitecall.PoolTestPlanView](h, r.Context(), siteID, "pool.account.test_plans.list", idPathParams(account), nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
 	if plans == nil {
-		plans = []scheduledTestPlanView{}
+		plans = []sitecall.PoolTestPlanView{}
 	}
 	for _, plan := range plans {
 		if plan.ID < 1 || plan.AccountID != account {
-			return platform.Fail(502, "invalid_upstream")
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
 	}
-	platform.WriteJSON(w, 200, plans)
+	platform.WriteJSON(w, http.StatusOK, plans)
 	return nil
 }
 
 func (h *handler) editAccountTestPlan(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	action := platform.ActionPoolWrite
+	if r.Method == http.MethodGet {
+		action = platform.ActionPoolRead
+	}
+	siteID, err := h.resolvePoolSite(r, a.Operator, action)
+	if err != nil {
+		return err
+	}
 	account, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -141,26 +95,36 @@ func (h *handler) editAccountTestPlan(w http.ResponseWriter, r *http.Request, a 
 		MaxResults  int    `json:"max_results,omitempty"`
 		AutoRecover *bool  `json:"auto_recover,omitempty"`
 	}
-	const base = "/admin/scheduled-test-plans"
-	if r.Method == "POST" {
+	if r.Method == http.MethodPost {
 		input, err := platform.DecodeBody[inputView](r)
 		if err != nil || strings.TrimSpace(input.Cron) == "" || len(input.Cron) > 100 || len(input.Model) > 200 || input.MaxResults < 0 || input.MaxResults > 1000 {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		result, err := schedulerResponse[scheduledTestPlanView](r.Context(), h.s.Upstream, "POST", base, a.Tokens.Access, struct {
-			AccountID int64 `json:"account_id"`
-			inputView
-		}{account, input})
+		payload := map[string]any{"account_id": account}
+		if input.Model != "" {
+			payload["model_id"] = input.Model
+		}
+		payload["cron_expression"] = input.Cron
+		if input.Enabled != nil {
+			payload["enabled"] = *input.Enabled
+		}
+		if input.MaxResults > 0 {
+			payload["max_results"] = input.MaxResults
+		}
+		if input.AutoRecover != nil {
+			payload["auto_recover"] = *input.AutoRecover
+		}
+		result, err := siteMutateAs[sitecall.PoolTestPlanView](h, r.Context(), siteID, "pool.test_plans.create", nil, nil, payload, "", poolWriteTimeout)
 		if err == nil && (result.ID < 1 || result.AccountID != account) {
-			return platform.Fail(502, "invalid_upstream")
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
-		return platform.Send(w, 201, result, err)
+		return platform.Send(w, http.StatusCreated, result, err)
 	}
 	plan, err := platform.PathID(r, "plan")
 	if err != nil {
 		return err
 	}
-	list, err := schedulerResponse[[]scheduledTestPlanView](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d/scheduled-test-plans", account), a.Tokens.Access, nil)
+	list, err := siteQueryAs[[]sitecall.PoolTestPlanView](h, r.Context(), siteID, "pool.account.test_plans.list", idPathParams(account), nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
@@ -172,93 +136,80 @@ func (h *handler) editAccountTestPlan(w http.ResponseWriter, r *http.Request, a 
 		}
 	}
 	if !found {
-		return platform.Fail(404, "not_found")
+		return platform.Fail(http.StatusNotFound, "not_found")
 	}
-	path := fmt.Sprintf("%s/%d", base, plan)
+	planParams := map[string]string{"plan": strconv.FormatInt(plan, 10)}
 	switch r.Method {
-	case "GET":
-		items, err := schedulerResponse[[]scheduledTestResultView](r.Context(), h.s.Upstream, "GET", path+"/results?limit=25", a.Tokens.Access, nil)
-		if items == nil {
-			items = []scheduledTestResultView{}
+	case http.MethodGet:
+		items, err := siteQueryAs[[]sitecall.PoolTestResultView](h, r.Context(), siteID, "pool.test_plans.results", planParams, url.Values{"limit": {"25"}}, poolReadTimeout)
+		if err == nil && items == nil {
+			items = []sitecall.PoolTestResultView{}
 		}
-		return platform.Send(w, 200, items, err)
-	case "PUT":
+		return platform.Send(w, http.StatusOK, items, err)
+	case http.MethodPut:
 		input, err := platform.DecodeBody[inputView](r)
 		if err != nil || len(input.Cron) > 100 || len(input.Model) > 200 || input.MaxResults < 0 || input.MaxResults > 1000 {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		result, err := schedulerResponse[scheduledTestPlanView](r.Context(), h.s.Upstream, "PUT", path, a.Tokens.Access, input)
+		result, err := siteMutateAs[sitecall.PoolTestPlanView](h, r.Context(), siteID, "pool.test_plans.update", planParams, nil, input, "", poolWriteTimeout)
 		if err == nil && (result.ID != plan || result.AccountID != account) {
-			return platform.Fail(502, "invalid_upstream")
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
-		return platform.Send(w, 200, result, err)
+		return platform.Send(w, http.StatusOK, result, err)
 	default:
-		_, err := schedulerResponse[struct{}](r.Context(), h.s.Upstream, "DELETE", path, a.Tokens.Access, nil)
-		return platform.Send(w, 200, struct{}{}, err)
+		_, err := siteMutateAs[sitecall.PoolEmptyResult](h, r.Context(), siteID, "pool.test_plans.delete", planParams, nil, nil, "", poolWriteTimeout)
+		return platform.Send(w, http.StatusOK, struct{}{}, err)
 	}
 }
 
 func (h *handler) revertAccountProxy(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, "POST", fmt.Sprintf("/admin/accounts/%d/revert-proxy-fallback", id), a.Tokens.Access, "", "", struct{}{})
-	return platform.Send(w, 200, struct{}{}, err)
+	_, err = siteMutateAs[sitecall.PoolEmptyResult](h, r.Context(), siteID, "pool.account.revert_proxy", idPathParams(id), nil, nil, "", poolWriteTimeout)
+	return platform.Send(w, http.StatusOK, struct{}{}, err)
 }
 
 type accountDayStat struct {
-	Requests int64
-	Cost     float64
-	Errors   int64
+	Requests   int64
+	Tokens     int64
+	CostMicros int64
 }
 
-func (h *handler) accountDayStats(ctx context.Context, ids []int64) (map[int64]accountDayStat, error) {
+func (h *handler) accountDayStats(ctx context.Context, siteID int64, ids []int64) (map[int64]accountDayStat, error) {
 	stats := map[int64]accountDayStat{}
-	if h.s.OfficialDB == nil || len(ids) == 0 {
+	if h.s.Database == nil || siteID <= 0 || len(ids) == 0 {
 		return stats, nil
 	}
-	location := h.s.UsageLocation
-	if location == nil {
-		location = time.Local
-	}
-	now := time.Now().In(location)
-	start := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, location)
-	var usage []struct {
-		Account int64   `json:"account_id"`
-		Count   int64   `json:"count"`
-		Sum     float64 `json:"sum"`
-	}
-	if err := h.s.OfficialDB.UsageLog.Query().
-		Where(usagelog.AccountIDIn(ids...), usagelog.CreatedAtGTE(start)).
-		GroupBy(usagelog.FieldAccountID).
-		Aggregate(officialent.Count(), officialent.Sum(usagelog.FieldActualCost)).
-		Scan(ctx, &usage); err != nil {
+	day := h.todayLocalDay()
+	rows, err := h.s.Database.UsageDay.Query().
+		Where(
+			usageday.SiteIDEQ(siteID),
+			usageday.DayEQ(day),
+			usageday.DimensionEQ(usageday.DimensionAccount),
+			usageday.RefIDIn(ids...),
+		).
+		Limit(2000).
+		All(ctx)
+	if err != nil {
 		return nil, err
 	}
-	for _, row := range usage {
-		stats[row.Account] = accountDayStat{Requests: row.Count, Cost: row.Sum}
-	}
-	var failures []struct {
-		Account int64 `json:"account_id"`
-		Count   int64 `json:"count"`
-	}
-	if err := h.s.OfficialDB.OpsErrorLog.Query().
-		Where(opserrorlog.AccountIDIn(ids...), opserrorlog.CreatedAtGTE(start)).
-		GroupBy(opserrorlog.FieldAccountID).
-		Aggregate(officialent.Count()).
-		Scan(ctx, &failures); err != nil {
-		return nil, err
-	}
-	for _, row := range failures {
-		stat := stats[row.Account]
-		stat.Errors = row.Count
-		stats[row.Account] = stat
+	for _, row := range rows {
+		st := stats[row.RefID]
+		st.Requests += row.Requests
+		st.Tokens += row.InputTokens + row.OutputTokens + row.CacheReadTokens + row.CacheWriteTokens
+		st.CostMicros += row.ActualMicros
+		stats[row.RefID] = st
 	}
 	return stats, nil
 }
 
-func (h *handler) withDayStats(ctx context.Context, token string, items []AccountAdminView) {
+func (h *handler) withDayStats(ctx context.Context, siteID int64, items []AccountAdminView) {
 	if len(items) == 0 {
 		return
 	}
@@ -268,81 +219,41 @@ func (h *handler) withDayStats(ctx context.Context, token string, items []Accoun
 	}
 	h.withLedgerExtras(ctx, items, ids)
 	fromDB := false
-	if h.s.OfficialDB != nil {
-		if stats, err := h.accountDayStats(ctx, ids); err == nil {
+	if h.s.Database != nil && siteID > 0 {
+		if stats, err := h.accountDayStats(ctx, siteID, ids); err == nil && len(stats) > 0 {
 			fromDB = true
 			for i := range items {
-				stat := stats[items[i].ID]
-				items[i].TodayRequests, items[i].TodayCost, items[i].TodayErrors = &stat.Requests, &stat.Cost, &stat.Errors
+				if stat, ok := stats[items[i].ID]; ok {
+					req := stat.Requests
+					tok := stat.Tokens
+					cost := microsToUSD(stat.CostMicros)
+					items[i].TodayRequests = &req
+					items[i].TodayTokens = &tok
+					items[i].TodayCost = &cost
+				}
 			}
 		}
 	}
-	if token == "" {
+	if fromDB || h.s.GateHub == nil || siteID <= 0 {
 		return
 	}
-	batch, err := platform.Upstream[struct {
-		Stats map[string]struct {
-			Requests int64   `json:"requests"`
-			Tokens   int64   `json:"tokens"`
-			Cost     float64 `json:"cost"`
-			UserCost float64 `json:"user_cost"`
-		} `json:"stats"`
-	}](ctx, h.s.Upstream, "POST", "/admin/accounts/today-stats/batch", token, "", "", map[string]any{"account_ids": ids})
+	batch, err := siteMutateAs[sitecall.PoolAccountTodayStatsBatchView](h, ctx, siteID, "pool.account.today_stats_batch", nil, nil, map[string]any{"account_ids": ids}, "", poolReadTimeout)
 	if err != nil || batch.Stats == nil {
 		return
 	}
 	for i := range items {
 		stat, ok := batch.Stats[strconv.FormatInt(items[i].ID, 10)]
 		if !ok {
-			if !fromDB {
-				var zeroReq, zeroTok int64
-				var zeroCost float64
-				items[i].TodayRequests, items[i].TodayTokens, items[i].TodayCost = &zeroReq, &zeroTok, &zeroCost
-			}
 			continue
 		}
 		tokens := stat.Tokens
-		items[i].TodayTokens = &tokens
-		if !fromDB {
-			requests := stat.Requests
-			cost := stat.UserCost
-			if cost == 0 && stat.Cost > 0 {
-				cost = stat.Cost
-			}
-			items[i].TodayRequests = &requests
-			items[i].TodayCost = &cost
+		requests := stat.Requests
+		cost := stat.UserCost
+		if cost == 0 && stat.Cost > 0 {
+			cost = stat.Cost
 		}
+		items[i].TodayRequests = &requests
+		items[i].TodayTokens = &tokens
+		items[i].TodayCost = &cost
 	}
-}
-
-type accountRecentStat struct {
-	RPM5m        float64
-	AvgLatencyMS *float64
-}
-
-// accountRecentStats 用官方只读库 usage_logs 近 5 分钟的 COUNT 与 AVG(duration_ms)，按批量账号一次查询。
-// 没接只读库时返回空表，调用方据此不输出 rpm_5m 与 avg_latency_ms。
-func (h *handler) accountRecentStats(ctx context.Context, ids []int64) (map[int64]accountRecentStat, error) {
-	stats := map[int64]accountRecentStat{}
-	if h.s.OfficialDB == nil || len(ids) == 0 {
-		return stats, nil
-	}
-	const window = 5
-	since := time.Now().Add(-window * time.Minute)
-	var rows []struct {
-		Account int64    `json:"account_id"`
-		Count   int64    `json:"count"`
-		Mean    *float64 `json:"mean"`
-	}
-	if err := h.s.OfficialDB.UsageLog.Query().
-		Where(usagelog.AccountIDIn(ids...), usagelog.CreatedAtGTE(since)).
-		GroupBy(usagelog.FieldAccountID).
-		Aggregate(officialent.Count(), officialent.Mean(usagelog.FieldDurationMs)).
-		Scan(ctx, &rows); err != nil {
-		return nil, err
-	}
-	for _, row := range rows {
-		stats[row.Account] = accountRecentStat{RPM5m: float64(row.Count) / window, AvgLatencyMS: row.Mean}
-	}
-	return stats, nil
 }

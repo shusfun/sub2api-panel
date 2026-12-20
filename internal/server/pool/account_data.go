@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -33,6 +34,10 @@ type accountBundle struct {
 }
 
 func (h *handler) exportAccountData(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[struct {
 		IDs  []int64 `json:"ids"`
 		TOTP string  `json:"totp"`
@@ -57,39 +62,47 @@ func (h *handler) exportAccountData(w http.ResponseWriter, r *http.Request, a co
 	if len(ids) > 0 {
 		query.Set("ids", strings.Join(ids, ","))
 	}
-	wire, err := platform.Upstream[struct {
-		accountBundle
-		Accounts []struct {
-			accountBundleRow
-			Credentials struct {
-				BaseURL      string            `json:"base_url"`
-				ModelMapping map[string]string `json:"model_mapping"`
-			} `json:"credentials"`
-		} `json:"accounts"`
-	}](r.Context(), h.s.Upstream, http.MethodGet, "/admin/accounts/data?"+query.Encode(), a.Tokens.Access, "", "", nil)
+	exported, err := siteQueryAs[sitecall.PoolAccountExportView](h, r.Context(), siteID, "pool.account.data_export", nil, query, poolReadTimeout)
 	if err != nil {
 		return err
 	}
-	wire.Type, wire.Version = "sub2api-data", 1
-	wire.accountBundle.Accounts = make([]accountBundleRow, 0, len(wire.Accounts))
-	for _, item := range wire.Accounts {
-		row := item.accountBundleRow
-		row.ProxyKey = nil
-		row.Credentials = make(map[string]any)
-		if endpoint, err := url.Parse(item.Credentials.BaseURL); err == nil && endpoint.Hostname() != "" &&
-			(endpoint.Scheme == "http" || endpoint.Scheme == "https") && endpoint.User == nil && endpoint.RawQuery == "" && endpoint.Fragment == "" {
-			row.Credentials["base_url"] = endpoint.String()
+	out := accountBundle{
+		Type:           "sub2api-data",
+		Version:        1,
+		ExportedAt:     exported.ExportedAt,
+		SkippedShadows: exported.SkippedShadows,
+		Accounts:       make([]accountBundleRow, 0, len(exported.Accounts)),
+	}
+	for _, item := range exported.Accounts {
+		creds := make(map[string]any)
+		if item.BaseURL != "" {
+			creds["base_url"] = item.BaseURL
 		}
-		if len(item.Credentials.ModelMapping) > 0 {
-			row.Credentials["model_mapping"] = item.Credentials.ModelMapping
+		if len(item.ModelMapping) > 0 {
+			creds["model_mapping"] = item.ModelMapping
 		}
-		wire.accountBundle.Accounts = append(wire.accountBundle.Accounts, row)
+		out.Accounts = append(out.Accounts, accountBundleRow{
+			Name:        item.Name,
+			Notes:       item.Notes,
+			Platform:    item.Platform,
+			Type:        item.Type,
+			Credentials: creds,
+			Concurrency: item.Concurrency,
+			Priority:    item.Priority,
+			Rate:        item.Rate,
+			Expires:     item.Expires,
+			AutoPause:   item.AutoPause,
+		})
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	return platform.Send(w, http.StatusOK, wire.accountBundle, nil)
+	return platform.Send(w, http.StatusOK, out, nil)
 }
 
 func (h *handler) importAccountData(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[struct {
 		Data      accountBundle `json:"data"`
 		SkipGroup bool          `json:"skip_default_group_bind"`
@@ -111,12 +124,6 @@ func (h *handler) importAccountData(w http.ResponseWriter, r *http.Request, a co
 		"type": input.Data.Type, "version": input.Data.Version, "exported_at": input.Data.ExportedAt,
 		"accounts": input.Data.Accounts, "proxies": []any{},
 	}, "skip_default_group_bind": input.SkipGroup}
-	row, err := platform.Upstream[struct {
-		Created int `json:"account_created"`
-		Failed  int `json:"account_failed"`
-		Errors  []struct {
-			Name string `json:"name"`
-		} `json:"errors,omitempty"`
-	}](r.Context(), h.s.Upstream, http.MethodPost, "/admin/accounts/data", a.Tokens.Access, "", "", payload)
-	return platform.Send(w, http.StatusOK, row, err)
+	res, err := siteMutateAs[sitecall.PoolAccountImportView](h, r.Context(), siteID, "pool.account.data_import", nil, nil, payload, "", poolSyncTimeout)
+	return platform.Send(w, http.StatusOK, res, err)
 }

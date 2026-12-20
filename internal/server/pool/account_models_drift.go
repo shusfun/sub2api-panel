@@ -1,13 +1,12 @@
 package pool
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -22,27 +21,25 @@ type AccountModelDriftView struct {
 }
 
 func (h *handler) adminAccountModelsDrift(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	account, err := platform.Upstream[AccountDetailWire](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d", id), a.Tokens.Access, "", "", nil)
+	params := idPathParams(id)
+	account, err := siteQueryAs[sitecall.PoolAccountView](h, r.Context(), siteID, "pool.account.get", params, nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
 	if account.ID != id {
-		return platform.Fail(502, "invalid_upstream")
+		return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
-	upstreamModels, err := platform.Upstream[[]struct {
-		ID          string `json:"id"`
-		DisplayName string `json:"display_name"`
-	}](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d/models", id), a.Tokens.Access, "", "", nil)
+	upstreamModels, err := siteQueryAs[[]sitecall.PoolModelOption](h, r.Context(), siteID, "pool.account.models", params, nil, poolReadTimeout)
 	if err != nil {
 		return err
-	}
-	var modelMapping map[string]string
-	if rawMap := account.Credentials["model_mapping"]; len(rawMap) > 0 {
-		_ = json.Unmarshal(rawMap, &modelMapping)
 	}
 	upstreamIDs := make([]string, 0, len(upstreamModels))
 	for _, m := range upstreamModels {
@@ -50,8 +47,8 @@ func (h *handler) adminAccountModelsDrift(w http.ResponseWriter, r *http.Request
 			upstreamIDs = append(upstreamIDs, trimmed)
 		}
 	}
-	view := computeAccountModelDrift(upstreamIDs, modelMapping, account.Extra.ModelAllowlist, time.Now().UTC())
-	return platform.Send(w, 200, view, nil)
+	view := computeAccountModelDrift(upstreamIDs, account.ModelMapping, account.Extra.ModelAllowlist, time.Now().UTC())
+	return platform.Send(w, http.StatusOK, view, nil)
 }
 
 func computeAccountModelDrift(upstreamIDs []string, modelMapping map[string]string, allowlist []string, now time.Time) AccountModelDriftView {

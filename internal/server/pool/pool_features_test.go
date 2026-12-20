@@ -1,14 +1,20 @@
 package pool
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"crypto/rand"
 	stdsql "database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -16,15 +22,13 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/sitecall"
+	"sub2api-panel/internal/fleetproto"
+	gatesitecall "sub2api-panel/internal/gate/exec/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
 )
-
-func upstreamEnvelope(w http.ResponseWriter, data any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": data})
-}
 
 type fakeRows struct {
 	cols []string
@@ -32,11 +36,11 @@ type fakeRows struct {
 	idx  int
 }
 
-func (f *fakeRows) Close() error                       { return nil }
+func (f *fakeRows) Close() error                               { return nil }
 func (f *fakeRows) ColumnTypes() ([]*stdsql.ColumnType, error) { return nil, nil }
-func (f *fakeRows) Columns() ([]string, error)         { return f.cols, nil }
-func (f *fakeRows) Err() error                         { return nil }
-func (f *fakeRows) NextResultSet() bool                { return false }
+func (f *fakeRows) Columns() ([]string, error)                 { return f.cols, nil }
+func (f *fakeRows) Err() error                                 { return nil }
+func (f *fakeRows) NextResultSet() bool                        { return false }
 func (f *fakeRows) Next() bool {
 	if f.idx >= len(f.data) {
 		return false
@@ -102,113 +106,455 @@ func (d *fakeEntDriver) Query(_ context.Context, query string, args, v any) erro
 	return nil
 }
 
-func TestAdminGroupStatsComputesRealKeysAndUsageWithoutMockEndpoint(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/groups/8/stats":
-			t.Fatalf("must not call deprecated mock /admin/groups/8/stats")
-		case "/api/v1/admin/groups/8/api-keys":
-			q := r.URL.Query()
-			if q.Get("page_size") == "1" {
-				upstreamEnvelope(w, map[string]any{
-					"items": []map[string]any{{"id": 1, "status": "active"}},
-					"total": 3, "pages": 3,
-				})
-				return
-			}
-			upstreamEnvelope(w, map[string]any{
-				"items": []map[string]any{
-					{"id": 1, "status": "active"},
-					{"id": 2, "status": "inactive"},
-					{"id": 3, "status": "active"},
-				},
-				"total": 3, "pages": 1,
-			})
-		case "/api/v1/admin/groups/usage-summary":
-			upstreamEnvelope(w, []map[string]any{{"group_id": 8, "today_cost": 2.5, "total_cost": 88.4}})
-		case "/api/v1/admin/usage":
-			upstreamEnvelope(w, map[string]any{"items": []any{}, "total": 456, "pages": 456})
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer srv.Close()
+// --- minimal in-memory gatehub.Store for pool unit tests ---
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats", nil)
-	req.SetPathValue("id", "8")
-	rec := httptest.NewRecorder()
-	if err := h.adminGroupStats(rec, req, core.SessionAuth{Tokens: platform.Credentials{Access: "tok"}}); err != nil {
-		t.Fatalf("adminGroupStats error: %v", err)
-	}
-	var got adminGroupStatsView
-	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
-		t.Fatal(err)
-	}
-	if got.TotalKeys != 3 || got.ActiveKeys != 2 || got.TotalRequests != 456 || got.TotalCost != 88.4 {
-		t.Fatalf("unexpected stats: %+v", got)
+type fakeGateStore struct {
+	mu       sync.Mutex
+	nextID   int64
+	sites    map[string]gatehub.SiteRecord
+	siteByID map[int64]string
+	devices  map[string]gatehub.DeviceRecord
+	commands map[string]gatehub.CommandRecord
+	opIndex  map[string]string
+}
+
+func newFakeGateStore() *fakeGateStore {
+	return &fakeGateStore{
+		nextID:   1,
+		sites:    map[string]gatehub.SiteRecord{},
+		siteByID: map[int64]string{},
+		devices:  map[string]gatehub.DeviceRecord{},
+		commands: map[string]gatehub.CommandRecord{},
+		opIndex:  map[string]string{},
 	}
 }
 
-func TestAdminGroupStatsUsesOfficialDBWhenAvailable(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/groups/8/api-keys":
-			upstreamEnvelope(w, map[string]any{
-				"items": []map[string]any{{"id": 1, "status": "inactive"}},
-				"total": 1, "pages": 1,
-			})
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer srv.Close()
+func (m *fakeGateStore) CreateSiteAndDevice(_ context.Context, s gatehub.SiteRecord, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if s.ID == 0 {
+		s.ID = m.nextID
+		m.nextID++
+	}
+	m.sites[s.SiteKey] = s
+	m.siteByID[s.ID] = s.SiteKey
+	m.devices[d.DeviceID] = d
+	return nil
+}
 
-	offDB := officialent.NewClient(officialent.Driver(&fakeEntDriver{
-		queryFn: func(query string, _ any) ([]string, [][]any, error) {
-			if strings.Contains(query, "usage_logs") {
-				return []string{"requests", "cost"}, [][]any{{int64(321), 19.75}}, nil
+func (m *fakeGateStore) GetSite(_ context.Context, siteKey string) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s, ok := m.sites[siteKey]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetSiteByID(_ context.Context, siteID int64) (*gatehub.SiteRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key, ok := m.siteByID[siteID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	s := m.sites[key]
+	cp := s
+	return &cp, nil
+}
+
+func (m *fakeGateStore) UpdateSiteSnapshot(_ context.Context, s gatehub.SiteRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sites[s.SiteKey] = s
+	return nil
+}
+
+func (m *fakeGateStore) GetDevice(_ context.Context, deviceID string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := d
+	return &cp, nil
+}
+
+func (m *fakeGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var best *gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.SiteKey != siteKey || d.Status != "active" {
+			continue
+		}
+		if best == nil || d.LastSeenAt > best.LastSeenAt {
+			cp := d
+			best = &cp
+		}
+	}
+	if best == nil {
+		return nil, gatehub.ErrNotFound
+	}
+	return best, nil
+}
+
+func (m *fakeGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.DeviceRecord
+	for _, d := range m.devices {
+		if d.Status == "active" {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateDeviceSnapshot(_ context.Context, d gatehub.DeviceRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.devices[d.DeviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) UpdateDeviceLastSeenIfOlder(_ context.Context, deviceID string, seenAt int64) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok || d.LastSeenAt >= seenAt {
+		return false, nil
+	}
+	d.LastSeenAt = seenAt
+	m.devices[deviceID] = d
+	return true, nil
+}
+
+func (m *fakeGateStore) RevokeDevice(_ context.Context, deviceID string, revokedAt int64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	d, ok := m.devices[deviceID]
+	if !ok {
+		return gatehub.ErrNotFound
+	}
+	d.Status = "revoked"
+	d.RevokedAt = revokedAt
+	m.devices[deviceID] = d
+	return nil
+}
+
+func (m *fakeGateStore) CreateCommand(_ context.Context, cmd gatehub.CommandRecord) (*gatehub.CommandRecord, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if id, ok := m.opIndex[cmd.OpID]; ok {
+		ex := m.commands[id]
+		return &ex, false, nil
+	}
+	m.commands[cmd.CommandID] = cmd
+	m.opIndex[cmd.OpID] = cmd.CommandID
+	cp := cmd
+	return &cp, true, nil
+}
+
+func (m *fakeGateStore) GetCommand(_ context.Context, commandID string) (*gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.commands[commandID]
+	if !ok {
+		return nil, gatehub.ErrNotFound
+	}
+	cp := c
+	return &cp, nil
+}
+
+func (m *fakeGateStore) ListLeaseableCommands(_ context.Context, deviceID string, nowUnix int64, limit int) ([]gatehub.CommandRecord, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []gatehub.CommandRecord
+	for _, c := range m.commands {
+		if c.DeviceID != deviceID || c.ExpiresAt <= nowUnix {
+			continue
+		}
+		if c.Status == fleetproto.CommandStatusPending {
+			out = append(out, c)
+			if len(out) >= limit {
+				break
 			}
-			return nil, nil, nil
+		}
+	}
+	return out, nil
+}
+
+func (m *fakeGateStore) UpdateCommand(_ context.Context, cmd gatehub.CommandRecord) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.commands[cmd.CommandID] = cmd
+	return nil
+}
+
+func postJSONTest(t *testing.T, url, bearer string, body any) *http.Response {
+	t.Helper()
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, err := http.NewRequest(http.MethodPost, url, bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	if bearer != "" {
+		req.Header.Set("Authorization", "Bearer "+bearer)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func startFakeGate(t *testing.T, handlerFn func(params fleetproto.SiteCallParams) (json.RawMessage, error)) (*gatehub.Hub, int64, func()) {
+	t.Helper()
+	store := newFakeGateStore()
+	now := time.Now().UTC().Truncate(time.Second)
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:            store,
+		DataDir:          t.TempDir(),
+		Version:          "test",
+		PollWait:         2 * time.Second,
+		CallPollInterval: 10 * time.Millisecond,
+		NowFn:            func() time.Time { return now },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	mux := http.NewServeMux()
+	gatehub.RegisterRoutes(mux, hub)
+	srv := httptest.NewServer(mux)
+
+	pub, priv, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := hub.CreatePairToken(context.Background(), "SiteA", "sitea.example.com", "us", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp := postJSONTest(t, srv.URL+"/api/v1/gate/pair", "", fleetproto.PairRequest{
+		Token:     tok,
+		PublicKey: base64.StdEncoding.EncodeToString(pub),
+	})
+	var pr fleetproto.PairResult
+	if err := json.NewDecoder(resp.Body).Decode(&pr); err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	resp = postJSONTest(t, srv.URL+"/api/v1/gate/challenge", "", fleetproto.ChallengeRequest{DeviceID: pr.DeviceID})
+	var ch fleetproto.ChallengeResponse
+	_ = json.NewDecoder(resp.Body).Decode(&ch)
+	resp.Body.Close()
+
+	resp = postJSONTest(t, srv.URL+"/api/v1/gate/auth", "", fleetproto.AuthRequest{
+		DeviceID:  pr.DeviceID,
+		Challenge: ch.Challenge,
+		Signature: base64.StdEncoding.EncodeToString(ed25519.Sign(priv, []byte(ch.Challenge))),
+	})
+	var authRes fleetproto.AuthResponse
+	_ = json.NewDecoder(resp.Body).Decode(&authRes)
+	resp.Body.Close()
+
+	hb := fleetproto.Heartbeat{
+		Protocol: fleetproto.HeartbeatProtocol,
+		Full:     true,
+		Version:  "1.0.0",
+		Arch:     "amd64",
+		Health:   &fleetproto.HealthSnapshot{Status: "healthy", ObservedAt: now},
+	}
+	hb.Digest, _ = fleetproto.HeartbeatDigest(hb)
+	postJSONTest(t, srv.URL+"/api/v1/gate/heartbeat", authRes.Token, hb).Body.Close()
+
+	sr, err := store.GetSite(context.Background(), pr.SiteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			default:
+			}
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, srv.URL+"/api/v1/gate/poll", bytes.NewReader([]byte(`{"protocol":1,"concurrency":4}`)))
+			if err != nil {
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			req.Header.Set("Authorization", "Bearer "+authRes.Token)
+			pResp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				return
+			}
+			var pollResp fleetproto.PollResponse
+			_ = json.NewDecoder(pResp.Body).Decode(&pollResp)
+			pResp.Body.Close()
+			for _, cmd := range pollResp.Commands {
+				var params fleetproto.SiteCallParams
+				_ = json.Unmarshal(cmd.Payload, &params)
+				res, callErr := handlerFn(params)
+				ok := callErr == nil
+				var cmdErr *fleetproto.CommandError
+				if callErr != nil {
+					cmdErr = &fleetproto.CommandError{Code: "command_failed", Message: callErr.Error()}
+				}
+				postJSONTest(t, srv.URL+"/api/v1/gate/commands/"+cmd.CommandID+"/result", authRes.Token, fleetproto.CommandResultRequest{
+					Attempt:    cmd.Attempt,
+					LeaseToken: cmd.LeaseToken,
+					OK:         ok,
+					Result:     res,
+					Error:      cmdErr,
+					FinishedAt: now.Unix(),
+				}).Body.Close()
+			}
+		}
+	}()
+
+	cleanup := func() {
+		cancel()
+		srv.Close()
+		<-done
+	}
+	return hub, sr.ID, cleanup
+}
+
+func ownerAuth() core.SessionAuth {
+	return core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       1,
+			Email:    "owner@example.com",
+			RoleCode: platform.RoleOwner,
+			Status:   platform.OperatorStatusActive,
+		},
+	}
+}
+
+func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode string) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("expected Problem(%d, %q), got nil", wantStatus, wantCode)
+	}
+	var prob *platform.Problem
+	if !errors.As(err, &prob) {
+		t.Fatalf("expected *platform.Problem, got %T (%v)", err, err)
+	}
+	if prob.Status != wantStatus {
+		t.Fatalf("expected status %d, got %d (code=%q)", wantStatus, prob.Status, prob.Code)
+	}
+	if wantCode != "" && prob.Code != wantCode {
+		t.Fatalf("expected code %q, got %q", wantCode, prob.Code)
+	}
+}
+
+func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
+	db := ent.NewClient(ent.Driver(&fakeEntDriver{
+		queryFn: func(query string, _ any) ([]string, [][]any, error) {
+			switch {
+			case strings.Contains(query, "COUNT") && strings.Contains(query, "site_api_keys"):
+				if strings.Contains(query, "status") {
+					return []string{"count"}, [][]any{{int64(2)}}, nil
+				}
+				return []string{"count"}, [][]any{{int64(3)}}, nil
+			case strings.Contains(query, "usage_hours"):
+				return []string{"requests", "actual_micros"}, [][]any{
+					{int64(100), int64(2_500_000)},
+					{int64(56), int64(1_250_000)},
+				}, nil
+			default:
+				return nil, nil, nil
+			}
 		},
 	}))
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL), OfficialDB: offDB}}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats", nil)
+	h := &handler{s: &core.Server{Database: db}}
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id=1", nil)
 	req.SetPathValue("id", "8")
 	rec := httptest.NewRecorder()
-	if err := h.adminGroupStats(rec, req, core.SessionAuth{Tokens: platform.Credentials{Access: "tok"}}); err != nil {
+	if err := h.adminGroupStats(rec, req, ownerAuth()); err != nil {
 		t.Fatalf("adminGroupStats error: %v", err)
 	}
 	var got adminGroupStatsView
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.TotalKeys != 1 || got.ActiveKeys != 0 || got.TotalRequests != 321 || got.TotalCost != 19.75 {
-		t.Fatalf("unexpected official db stats: %+v", got)
+	if got.TotalKeys != 3 || got.ActiveKeys != 2 || got.TotalRequests != 156 || got.TotalCost != 3.75 {
+		t.Fatalf("unexpected center DB stats: %+v", got)
 	}
 }
 
-func TestEnrichAdminGroupsHealthFallbackToPatrolAndOfficialDB(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/groups/capacity-summary":
-			upstreamEnvelope(w, []any{})
-		case "/api/v1/admin/groups/usage-summary":
-			upstreamEnvelope(w, []any{})
-		case "/api/v1/channel-monitor-v2/matrix":
-			s := 97.0
-			upstreamEnvelope(w, map[string]any{
-				"items": []any{
-					map[string]any{"group_id": 1, "health": map[string]any{"overall": "healthy", "score": s}},
-					map[string]any{"group_id": 2, "health": map[string]any{"overall": "unavailable", "score": nil}},
-				},
-			})
+func TestAdminGroupStatsPermissionAndDirtySiteBoundaries(t *testing.T) {
+	h := &handler{s: &core.Server{}}
+	viewer := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       2,
+			RoleCode: platform.RoleViewer,
+			Status:   platform.OperatorStatusActive,
+			Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+		},
+	}
+
+	// Viewer cannot write pool (must be exact 403).
+	wReq := httptest.NewRequest(http.MethodDelete, "/api/admin/accounts/5?site_id=1", nil)
+	wReq.SetPathValue("id", "5")
+	assertProblemStatus(t, h.deleteAdminAccount(httptest.NewRecorder(), wReq, viewer), http.StatusForbidden, "not_allowed")
+
+	// Viewer granted site 1 cannot read site 2 (must be exact 403).
+	rReq := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id=2", nil)
+	rReq.SetPathValue("id", "8")
+	assertProblemStatus(t, h.adminGroupStats(httptest.NewRecorder(), rReq, viewer), http.StatusForbidden, "forbidden")
+
+	// Dirty site parameter returns 400.
+	for _, raw := range []string{"0", "-1", "null", ""} {
+		badReq := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id="+raw, nil)
+		badReq.SetPathValue("id", "8")
+		assertProblemStatus(t, h.adminGroupStats(httptest.NewRecorder(), badReq, ownerAuth()), http.StatusBadRequest, "invalid_input")
+	}
+
+	// OAuth complete / cookie-auth / live SSE test fail closed with 501 (secrets never traverse center).
+	oReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/complete?site_id=1", strings.NewReader(`{"platform":"openai","session_id":"s1","code":"c1","name":"n1"}`))
+	oReq.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.oauthComplete(httptest.NewRecorder(), oReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
+
+	cReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/cookie-auth?site_id=1", strings.NewReader(`{"session_key":"sk","name":"n1"}`))
+	cReq.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.oauthCookieAuth(httptest.NewRecorder(), cReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
+
+	tReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/5/test?site_id=1", strings.NewReader(`{}`))
+	tReq.Header.Set("Content-Type", "application/json")
+	tReq.SetPathValue("id", "5")
+	assertProblemStatus(t, h.testAccount(httptest.NewRecorder(), tReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
+}
+
+func TestEnrichAdminGroupsHealthFallbackViaGateAndPatrol(t *testing.T) {
+	hub, siteID, cleanup := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.groups.capacity":
+			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.groups.usage_summary":
+			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.monitor.matrix":
+			return json.RawMessage(`{"code":0,"data":{"items":[{"group_id":1,"health":{"overall":"healthy","score":97}},{"group_id":2,"health":{"overall":"unavailable","score":null}}]}}`), nil
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			return nil, errors.New("sitecall_unknown_endpoint")
 		}
-	}))
-	defer srv.Close()
+	})
+	defer cleanup()
 
 	now := time.Now().UTC()
 	panelDB := ent.NewClient(ent.Driver(&fakeEntDriver{
@@ -224,31 +570,20 @@ func TestEnrichAdminGroupsHealthFallbackToPatrolAndOfficialDB(t *testing.T) {
 			return nil, nil, nil
 		},
 	}))
-	offDB := officialent.NewClient(officialent.Driver(&fakeEntDriver{
-		queryFn: func(query string, _ any) ([]string, [][]any, error) {
-			if strings.Contains(query, "usage_logs") {
-				return []string{"group_id", "account_id", "count"}, [][]any{{int64(2), int64(55), int64(90)}}, nil
-			}
-			if strings.Contains(query, "ops_error_logs") {
-				return []string{"account_id", "count"}, [][]any{{int64(55), int64(10)}}, nil
-			}
-			return nil, nil, nil
-		},
-	}))
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL), Database: panelDB, OfficialDB: offDB}}
+	h := &handler{s: &core.Server{GateHub: hub, Database: panelDB}}
 	items := []adminGroupView{
 		{ID: 1, Name: "G1", Health: "unavailable"},
 		{ID: 2, Name: "G2", Health: "unavailable"},
 		{ID: 3, Name: "G3", Health: "unavailable"},
 	}
-	got := h.enrichAdminGroups(httptest.NewRequest(http.MethodGet, "/api/admin/groups", nil), "tok", items)
+	got := h.enrichAdminGroups(httptest.NewRequest(http.MethodGet, "/api/admin/groups", nil), siteID, items)
 	if got[0].Health != "healthy" || got[0].HealthScore == nil || *got[0].HealthScore != 97 {
 		t.Fatalf("group 1 should keep monitor-v2 score: %+v", got[0])
 	}
-	// Group 2: OfficialDB = 90/100 = 90.0; PatrolRun = (100+60)/2 = 80.0; 0.7*90 + 0.3*80 = 87.0 -> warning
-	if got[1].Health != "warning" || got[1].HealthScore == nil || *got[1].HealthScore != 87 {
-		t.Fatalf("group 2 expected warning/87, got: %+v", got[1])
+	// Group 2: PatrolRun = (100+60)/2 = 80.0 -> warning
+	if got[1].Health != "warning" || got[1].HealthScore == nil || *got[1].HealthScore != 80 {
+		t.Fatalf("group 2 expected warning/80, got: %+v", got[1])
 	}
 	// Group 3: PatrolRun failed = 0 -> critical
 	if got[2].Health != "critical" || got[2].HealthScore == nil || *got[2].HealthScore != 0 {
@@ -256,38 +591,49 @@ func TestEnrichAdminGroupsHealthFallbackToPatrolAndOfficialDB(t *testing.T) {
 	}
 }
 
-func TestAccountModelsDriftDetection(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/accounts/5":
-			upstreamEnvelope(w, map[string]any{
-				"id": 5, "name": "Acc-5", "platform": "anthropic", "type": "apikey", "status": "active", "schedulable": true,
-				"credentials": map[string]any{
-					"model_mapping": map[string]string{
-						"claude-sonnet-4-5": "claude-sonnet-4-5-20250929",
-						"claude-legacy":     "claude-3-opus-retired",
-					},
+func TestAccountModelsDriftDetectionViaGateAndSecretStripping(t *testing.T) {
+	hub, siteID, cleanup := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.account.get":
+			return json.RawMessage(`{"code":0,"data":{
+				"id":5,"name":"Acc-5","platform":"anthropic","type":"apikey","status":"active","schedulable":true,
+				"credentials":{
+					"api_key":"sk-SUPER-SECRET-SHOULD-DROP",
+					"model_mapping":{"claude-sonnet-4-5":"claude-sonnet-4-5-20250929","claude-legacy":"claude-3-opus-retired"},
+					"custom_headers":{"X-Secret":"HEADER-SECRET-DROP"}
 				},
-				"extra": map[string]any{
-					"model_allowlist": []string{"claude-sonnet-4-5", "gpt-retired"},
-				},
-			})
-		case "/api/v1/admin/accounts/5/models":
-			upstreamEnvelope(w, []map[string]any{
-				{"id": "claude-sonnet-4-5-20250929", "display_name": "Claude Sonnet 4.5"},
-				{"id": "claude-opus-4-6", "display_name": "Claude Opus 4.6"},
-			})
+				"extra":{"model_allowlist":["claude-sonnet-4-5","gpt-retired"]}
+			}}`), nil
+		case "pool.account.models":
+			return json.RawMessage(`{"code":0,"data":[
+				{"id":"claude-sonnet-4-5-20250929","display_name":"Claude Sonnet 4.5"},
+				{"id":"claude-opus-4-6","display_name":"Claude Opus 4.6"}
+			]}`), nil
 		default:
-			w.WriteHeader(http.StatusNotFound)
+			return nil, errors.New("sitecall_unknown_endpoint")
 		}
-	}))
-	defer srv.Close()
+	})
+	defer cleanup()
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5/models/drift", nil)
+	h := &handler{s: &core.Server{GateHub: hub}}
+	// Verify account detail strips secrets and sets credentials_status["api_key"] = true.
+	dReq := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5?site_id="+itoa64(siteID), nil)
+	dReq.SetPathValue("id", "5")
+	dRec := httptest.NewRecorder()
+	if err := h.adminAccountDetail(dRec, dReq, ownerAuth()); err != nil {
+		t.Fatalf("adminAccountDetail error: %v", err)
+	}
+	detailJSON := dRec.Body.String()
+	for _, secret := range []string{"sk-SUPER-SECRET-SHOULD-DROP", "HEADER-SECRET-DROP"} {
+		if strings.Contains(detailJSON, secret) {
+			t.Fatalf("secret %q leaked in detail response: %s", secret, detailJSON)
+		}
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5/models/drift?site_id="+itoa64(siteID), nil)
 	req.SetPathValue("id", "5")
 	rec := httptest.NewRecorder()
-	if err := h.adminAccountModelsDrift(rec, req, core.SessionAuth{Tokens: platform.Credentials{Access: "tok"}}); err != nil {
+	if err := h.adminAccountModelsDrift(rec, req, ownerAuth()); err != nil {
 		t.Fatalf("drift error: %v", err)
 	}
 	var got AccountModelDriftView
@@ -303,8 +649,61 @@ func TestAccountModelsDriftDetection(t *testing.T) {
 	if !reflect.DeepEqual(got.NewUpstream, []string{"claude-opus-4-6"}) {
 		t.Fatalf("unexpected new_upstream: %v", got.NewUpstream)
 	}
-	if got.CheckedAt == "" {
-		t.Fatal("expected checked_at to be set")
+}
+
+func TestBuildAccountActivitySnapshotFailClosed(t *testing.T) {
+	fn := BuildAccountActivitySnapshot(&core.Server{})
+	// Empty/invalid actorKey -> 403.
+	_, err := fn(context.Background(), "", "site_id=1&actor=1")
+	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+
+	// Mismatched actor -> 403.
+	_, err = fn(context.Background(), "1", "site_id=1&actor=2")
+	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+
+	// Missing DB -> fail closed 403.
+	_, err = fn(context.Background(), "1", "site_id=1&actor=1")
+	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+}
+
+func TestPoolSiteCallMapperStripsSecrets(t *testing.T) {
+	// Proxy mapper strips username/password into HasAuth bool.
+	pRaw := json.RawMessage(`{"code":0,"data":{"id":3,"name":"JP","protocol":"socks5","host":"1.2.3.4","port":1080,"username":"u-secret","password":"p-secret","status":"active"}}`)
+	pView, err := sitecall.MapAs[sitecall.PoolProxyView](sitecall.DefaultRegistry(), "pool.proxy.get", pRaw)
+	if err != nil {
+		t.Fatalf("map proxy: %v", err)
+	}
+	if !pView.HasAuth {
+		t.Fatal("expected HasAuth=true")
+	}
+	pBytes, _ := json.Marshal(pView)
+	if strings.Contains(string(pBytes), "u-secret") || strings.Contains(string(pBytes), "p-secret") {
+		t.Fatalf("proxy credentials leaked: %s", pBytes)
+	}
+
+	// Group key mapper masks raw API key.
+	kRaw := json.RawMessage(`{"code":0,"data":{"items":[{"id":9,"name":"Key9","key":"sk-live-1234567890abcd","status":"active","user_id":4}],"total":1,"pages":1}}`)
+	kPage, err := sitecall.MapAs[sitecall.PoolPage[sitecall.PoolGroupKeyView]](sitecall.DefaultRegistry(), "pool.group.keys", kRaw)
+	if err != nil {
+		t.Fatalf("map group keys: %v", err)
+	}
+	if len(kPage.Items) != 1 || kPage.Items[0].Masked != "••••••••abcd" {
+		t.Fatalf("unexpected masked key: %+v", kPage.Items)
+	}
+	kBytes, _ := json.Marshal(kPage)
+	if strings.Contains(string(kBytes), "sk-live-1234567890") {
+		t.Fatalf("raw API key leaked: %s", kBytes)
+	}
+
+	// Account export mapper strips api_key and proxy_key.
+	eRaw := json.RawMessage(`{"code":0,"data":{"exported_at":"2026-01-01T00:00:00Z","accounts":[{"name":"A","platform":"openai","type":"apikey","proxy_key":"px-secret","credentials":{"api_key":"sk-drop","base_url":"https://api.openai.com/v1"}}]}}`)
+	eView, err := sitecall.MapAs[sitecall.PoolAccountExportView](sitecall.DefaultRegistry(), "pool.account.data_export", eRaw)
+	if err != nil {
+		t.Fatalf("map export: %v", err)
+	}
+	eBytes, _ := json.Marshal(eView)
+	if strings.Contains(string(eBytes), "sk-drop") || strings.Contains(string(eBytes), "px-secret") {
+		t.Fatalf("export secrets leaked: %s", eBytes)
 	}
 }
 
@@ -332,5 +731,52 @@ func TestProxyInputRejectsWhitespaceHostAndDirtyValues(t *testing.T) {
 				t.Fatalf("valid(%v) = %v, want %v", tc.create, got, tc.want)
 			}
 		})
+	}
+}
+
+func itoa64(v int64) string {
+	return strconv.FormatInt(v, 10)
+}
+
+func TestPoolAllowlistAndMapperParity(t *testing.T) {
+	gateReg := gatesitecall.NewRegistry()
+	gatesitecall.RegisterPool(gateReg)
+	centerReg := sitecall.NewRegistry()
+	sitecall.RegisterPool(centerReg)
+
+	ids := []string{
+		"pool.accounts.list", "pool.account.get", "pool.account.create", "pool.account.update",
+		"pool.account.delete", "pool.account.duplicate", "pool.account.check_mixed", "pool.account.schedule",
+		"pool.account.recover", "pool.account.clear_error", "pool.account.clear_rate_limit", "pool.account.reset_quota",
+		"pool.account.refresh", "pool.account.clear_temp_unsched", "pool.account.usage", "pool.account.usage_batch",
+		"pool.account.today_stats_batch", "pool.account.stats", "pool.account.models", "pool.account.models_sync",
+		"pool.account.balance", "pool.account.revert_proxy", "pool.account.privacy", "pool.account.shadow",
+		"pool.account.bulk_update", "pool.account.batch_delete", "pool.account.batch_clear_error", "pool.account.batch_refresh",
+		"pool.account.data_export", "pool.account.data_import", "pool.account.sync_crs_preview", "pool.account.sync_crs",
+		"pool.account.import_codex_session", "pool.account.create_codex_pat", "pool.account.import_grok_sso", "pool.ops.concurrency",
+		"pool.account.test_plans.list", "pool.test_plans.create", "pool.test_plans.results", "pool.test_plans.update", "pool.test_plans.delete",
+		"pool.oauth.start.openai", "pool.oauth.start.anthropic", "pool.oauth.start.anthropic_setup",
+		"pool.oauth.start.gemini", "pool.oauth.start.antigravity", "pool.oauth.start.grok",
+		"pool.groups.list", "pool.groups.all", "pool.groups.capacity", "pool.groups.usage_summary", "pool.groups.sort_order",
+		"pool.group.get", "pool.group.create", "pool.group.update", "pool.group.delete", "pool.group.duplicate",
+		"pool.group.keys", "pool.group.model_candidates", "pool.group.rate_multipliers.get", "pool.group.rate_multipliers.set", "pool.group.rate_multipliers.clear",
+		"pool.group.composite.list", "pool.group.composite.create", "pool.group.composite.update", "pool.group.composite.delete", "pool.group.composite.preview",
+		"pool.channels.list", "pool.channel.get", "pool.channel.create", "pool.channel.update", "pool.channel.delete",
+		"pool.channel.model_pricing", "pool.channel.sync_models",
+		"pool.monitor.rules.list", "pool.monitor.rule.get", "pool.monitor.rule.create", "pool.monitor.rule.update", "pool.monitor.rule.delete",
+		"pool.monitor.matrix", "pool.monitor.public", "pool.settings.public",
+		"pool.proxies.list", "pool.proxy.get", "pool.proxy.create", "pool.proxy.update", "pool.proxy.delete",
+		"pool.proxy.test", "pool.proxy.quality_check", "pool.proxy.stats", "pool.proxy.accounts",
+		"pool.proxies.batch_delete", "pool.proxies.batch_create",
+		"pool.passthrough.list", "pool.passthrough.get", "pool.passthrough.create", "pool.passthrough.update", "pool.passthrough.delete",
+		"pool.tls_profiles.list", "pool.tls_profile.get", "pool.tls_profile.create", "pool.tls_profile.update", "pool.tls_profile.delete",
+	}
+	for _, id := range ids {
+		if _, ok := gateReg.Lookup(id); !ok {
+			t.Errorf("endpoint %q missing from gate allow_pool.go", id)
+		}
+		if _, err := centerReg.Map(id, json.RawMessage(`{"code":0,"data":{}}`)); errors.Is(err, sitecall.ErrNoMapper) {
+			t.Errorf("endpoint %q missing mapper in center map_pool.go", id)
+		}
 	}
 }

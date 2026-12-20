@@ -1,49 +1,15 @@
 package pool
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
 const monitorRulesPath = "/admin/channel-monitors"
-
-type officialMonitor struct {
-	ID           int64   `json:"id"`
-	Name         string  `json:"name"`
-	Provider     string  `json:"provider"`
-	GroupName    string  `json:"group_name"`
-	PrimaryModel string  `json:"primary_model"`
-	Status       string  `json:"primary_status"`
-	Latency      *int    `json:"primary_latency_ms"`
-	Uptime       float64 `json:"availability_7d"`
-}
-
-type monitorHealth struct {
-	Platform string `json:"platform"`
-	GroupID  *int64 `json:"group_id,omitempty"`
-	Group    string `json:"group_name"`
-	Health   struct {
-		Overall string   `json:"overall"`
-		Score   *float64 `json:"score"`
-	} `json:"health"`
-}
-
-type channelRule struct {
-	officialMonitor
-	APIMode  string   `json:"api_mode"`
-	Endpoint string   `json:"endpoint"`
-	Key      string   `json:"api_key_masked"`
-	Models   []string `json:"extra_models"`
-	Enabled  bool     `json:"enabled"`
-	Interval int      `json:"interval_seconds"`
-	Jitter   int      `json:"jitter_seconds"`
-	Check    string   `json:"check_mode"`
-	Account  *int64   `json:"account_id"`
-}
 
 type channelRuleInput struct {
 	Name     string   `json:"name"`
@@ -62,31 +28,39 @@ type channelRuleInput struct {
 }
 
 func (h *handler) registerChannelAndPlazaRoutes(mux *http.ServeMux) {
-	h.s.Route(mux, "GET /api/channel-monitor", true, h.channelMonitor)
-	h.s.Route(mux, "GET /api"+monitorRulesPath, true, h.channelRules)
-	h.s.Route(mux, "POST /api"+monitorRulesPath, true, h.channelRuleSave)
-	h.s.Route(mux, "GET /api"+monitorRulesPath+"/{id}", true, h.channelRuleRead)
-	h.s.Route(mux, "PUT /api"+monitorRulesPath+"/{id}", true, h.channelRuleSave)
-	h.s.Route(mux, "DELETE /api"+monitorRulesPath+"/{id}", true, h.channelRuleDelete)
+	h.s.Route(mux, "GET /api/channel-monitor", false, h.channelMonitor)
+	h.s.Route(mux, "GET /api"+monitorRulesPath, false, h.channelRules)
+	h.s.Route(mux, "POST /api"+monitorRulesPath, false, h.channelRuleSave)
+	h.s.Route(mux, "GET /api"+monitorRulesPath+"/{id}", false, h.channelRuleRead)
+	h.s.Route(mux, "PUT /api"+monitorRulesPath+"/{id}", false, h.channelRuleSave)
+	h.s.Route(mux, "DELETE /api"+monitorRulesPath+"/{id}", false, h.channelRuleDelete)
 }
 
 func (h *handler) channelRules(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	page, query, err := platform.ListQuery(r, "search", "provider")
 	if err != nil {
 		return err
 	}
-	rows, err := core.QueryPage(r.Context(), h.s.Upstream, a.Tokens.Access, monitorRulesPath, page, query, func(row officialMonitor) (officialMonitor, error) {
+	rows, err := siteQueryPage(h, r.Context(), siteID, "pool.monitor.rules.list", page, query, func(row sitecall.PoolMonitorSummaryView) (sitecall.PoolMonitorSummaryView, error) {
 		return row, platform.RequiredID(row.ID)
 	})
 	return platform.Send(w, http.StatusOK, rows, err)
 }
 
 func (h *handler) channelRuleRead(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	row, err := platform.Upstream[channelRule](r.Context(), h.s.Upstream, r.Method, fmt.Sprintf("%s/%d", monitorRulesPath, id), a.Tokens.Access, "", "", nil)
+	row, err := siteQueryAs[sitecall.PoolMonitorRuleView](h, r.Context(), siteID, "pool.monitor.rule.get", idPathParams(id), nil, poolReadTimeout)
 	if err == nil && row.ID != id {
 		err = platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
@@ -94,6 +68,10 @@ func (h *handler) channelRuleRead(w http.ResponseWriter, r *http.Request, a core
 }
 
 func (h *handler) channelRuleSave(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[channelRuleInput](r)
 	if err != nil {
 		return err
@@ -103,15 +81,17 @@ func (h *handler) channelRuleSave(w http.ResponseWriter, r *http.Request, a core
 		input.Check != "probe" && (input.Account == nil || *input.Account < 1) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	path, status := monitorRulesPath, http.StatusCreated
+	endpointID, status := "pool.monitor.rule.create", http.StatusCreated
+	var pathParams map[string]string
 	if r.Method == http.MethodPut {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
-			return err
+		id, pErr := platform.PathID(r, "id")
+		if pErr != nil {
+			return pErr
 		}
-		path, status = fmt.Sprintf("%s/%d", path, id), http.StatusOK
+		endpointID, status = "pool.monitor.rule.update", http.StatusOK
+		pathParams = idPathParams(id)
 	}
-	row, err := platform.Upstream[channelRule](r.Context(), h.s.Upstream, r.Method, path, a.Tokens.Access, "", "", input)
+	row, err := siteMutateAs[sitecall.PoolMonitorRuleView](h, r.Context(), siteID, endpointID, pathParams, nil, input, "", poolWriteTimeout)
 	if err == nil {
 		err = platform.RequiredID(row.ID)
 	}
@@ -119,16 +99,24 @@ func (h *handler) channelRuleSave(w http.ResponseWriter, r *http.Request, a core
 }
 
 func (h *handler) channelRuleDelete(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	row, err := platform.Upstream[struct{}](r.Context(), h.s.Upstream, r.Method, fmt.Sprintf("%s/%d", monitorRulesPath, id), a.Tokens.Access, "", "", nil)
-	return platform.Send(w, http.StatusOK, row, err)
+	_, err = siteMutateAs[sitecall.PoolEmptyResult](h, r.Context(), siteID, "pool.monitor.rule.delete", idPathParams(id), nil, nil, "", poolWriteTimeout)
+	return platform.Send(w, http.StatusOK, struct{}{}, err)
 }
 
 func (h *handler) channelMonitor(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	settings, err := h.s.Settings(r.Context())
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	settings, err := siteQueryAs[sitecall.PoolPublicSettingsView](h, r.Context(), siteID, "pool.settings.public", nil, nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
@@ -136,23 +124,23 @@ func (h *handler) channelMonitor(w http.ResponseWriter, r *http.Request, a core.
 		return platform.Fail(http.StatusNotFound, "not_found")
 	}
 	view := struct {
-		Mode   string            `json:"mode"`
-		Active []officialMonitor `json:"active"`
-		Health []monitorHealth   `json:"health"`
-	}{Mode: "v1", Active: []officialMonitor{}, Health: []monitorHealth{}}
+		Mode   string                           `json:"mode"`
+		Active []sitecall.PoolMonitorSummaryView `json:"active"`
+		Health []sitecall.PoolMonitorHealthItem `json:"health"`
+	}{
+		Mode:   "v1",
+		Active: []sitecall.PoolMonitorSummaryView{},
+		Health: []sitecall.PoolMonitorHealthItem{},
+	}
 	if settings.MonitorMode == "v2" {
 		view.Mode = "v2"
-		data, err := platform.Upstream[struct {
-			Items []monitorHealth `json:"items"`
-		}](r.Context(), h.s.Upstream, http.MethodGet, "/channel-monitor-v2/matrix?group_by=group", a.Tokens.Access, "", "", nil)
+		data, err := siteQueryAs[sitecall.PoolMonitorMatrixView](h, r.Context(), siteID, "pool.monitor.matrix", nil, map[string][]string{"group_by": {"group"}}, poolReadTimeout)
 		if err != nil {
 			return err
 		}
 		view.Health = append(view.Health, data.Items...)
 	} else {
-		data, err := platform.Upstream[struct {
-			Items []officialMonitor `json:"items"`
-		}](r.Context(), h.s.Upstream, http.MethodGet, "/channel-monitors", a.Tokens.Access, "", "", nil)
+		data, err := siteQueryAs[sitecall.PoolMonitorPublicListView](h, r.Context(), siteID, "pool.monitor.public", nil, nil, poolReadTimeout)
 		if err != nil {
 			return err
 		}

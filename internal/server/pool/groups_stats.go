@@ -2,18 +2,19 @@ package pool
 
 import (
 	"context"
-	"fmt"
 	"math"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/opserrorlog"
-	"sub2api-panel/official/usagelog"
 )
 
 type adminGroupStatsView struct {
@@ -24,42 +25,50 @@ type adminGroupStatsView struct {
 }
 
 func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	totalKeys, activeKeys, err := h.countGroupAPIKeys(r.Context(), a.Tokens.Access, id)
-	if err != nil {
-		return err
-	}
-	stats := adminGroupStatsView{
-		TotalKeys:  totalKeys,
-		ActiveKeys: activeKeys,
-	}
-	if h.s.OfficialDB != nil {
-		var agg []struct {
-			Requests int64    `json:"requests"`
-			Cost     *float64 `json:"cost"`
+	stats := adminGroupStatsView{}
+	if h.s.Database != nil {
+		if total, kErr := h.s.Database.SiteAPIKey.Query().
+			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id)).
+			Count(r.Context()); kErr == nil {
+			stats.TotalKeys = int64(total)
 		}
-		if dbErr := h.s.OfficialDB.UsageLog.Query().
-			Where(usagelog.GroupIDEQ(id)).
-			Aggregate(
-				officialent.As(officialent.Count(), "requests"),
-				officialent.As(officialent.Sum(usagelog.FieldActualCost), "cost"),
-			).
-			Scan(r.Context(), &agg); dbErr == nil && len(agg) > 0 {
-			stats.TotalRequests = agg[0].Requests
-			if agg[0].Cost != nil {
-				stats.TotalCost = *agg[0].Cost
+		if active, kErr := h.s.Database.SiteAPIKey.Query().
+			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id), siteapikey.StatusEQ("active")).
+			Count(r.Context()); kErr == nil {
+			stats.ActiveKeys = int64(active)
+		}
+		// Accumulate UsageHour in int64 micros, bounded to recent 95-day retention.
+		if rows, uErr := h.s.Database.UsageHour.Query().
+			Where(usagehour.SiteIDEQ(siteID), usagehour.GroupIDEQ(id)).
+			Select(usagehour.FieldRequests, usagehour.FieldActualMicros).
+			Limit(20000).
+			All(r.Context()); uErr == nil {
+			var reqSum, costMicros int64
+			for _, row := range rows {
+				reqSum += row.Requests
+				costMicros += row.ActualMicros
 			}
+			stats.TotalRequests = reqSum
+			stats.TotalCost = microsToUSD(costMicros)
 		}
+	} else {
+		totalKeys, activeKeys, kErr := h.countGroupAPIKeys(r.Context(), siteID, id)
+		if kErr != nil {
+			return kErr
+		}
+		stats.TotalKeys = totalKeys
+		stats.ActiveKeys = activeKeys
 	}
-	if h.s.OfficialDB == nil || stats.TotalCost == 0 {
-		usageRows, usageErr := platform.Upstream[[]struct {
-			GroupID   int64   `json:"group_id"`
-			TotalCost float64 `json:"total_cost"`
-		}](r.Context(), h.s.Upstream, "GET", "/admin/groups/usage-summary", a.Tokens.Access, "", "", nil)
-		if usageErr == nil {
+	if stats.TotalCost == 0 && h.s.GateHub != nil {
+		if usageRows, uErr := siteQueryAs[[]sitecall.PoolGroupUsageView](h, r.Context(), siteID, "pool.groups.usage_summary", nil, nil, poolReadTimeout); uErr == nil {
 			for _, u := range usageRows {
 				if u.GroupID == id && u.TotalCost >= 0 {
 					stats.TotalCost = u.TotalCost
@@ -68,29 +77,20 @@ func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core
 			}
 		}
 	}
-	if h.s.OfficialDB == nil && stats.TotalRequests == 0 {
-		uPage, uErr := platform.Upstream[platform.WirePage[struct{}]](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/usage?group_id=%d&page=1&page_size=1", id), a.Tokens.Access, "", "", nil)
-		if uErr == nil {
-			if uPage.Total != nil && *uPage.Total >= 0 {
-				stats.TotalRequests = *uPage.Total
-			} else if uPage.Pages != nil && *uPage.Pages > 0 {
-				stats.TotalRequests = int64(*uPage.Pages)
-			}
-		}
-	}
-	return platform.Send(w, 200, stats, nil)
+	return platform.Send(w, http.StatusOK, stats, nil)
 }
 
-func (h *handler) countGroupAPIKeys(ctx context.Context, token string, groupID int64) (int64, int64, error) {
-	type keyStatusWire struct {
-		Status string `json:"status"`
+func (h *handler) countGroupAPIKeys(ctx context.Context, siteID, groupID int64) (int64, int64, error) {
+	if h.s.GateHub == nil {
+		return 0, 0, nil
 	}
-	first, err := platform.Upstream[platform.WirePage[keyStatusWire]](ctx, h.s.Upstream, "GET", fmt.Sprintf("/admin/groups/%d/api-keys?page=1&page_size=1", groupID), token, "", "", nil)
+	params := idPathParams(groupID)
+	first, err := siteQueryAs[sitecall.PoolPage[sitecall.PoolGroupKeyView]](h, ctx, siteID, "pool.group.keys", params, url.Values{"page": {"1"}, "page_size": {"1"}}, poolReadTimeout)
 	if err != nil {
 		return 0, 0, err
 	}
 	if first.Total != nil && *first.Total < 0 {
-		return 0, 0, platform.Fail(502, "invalid_upstream")
+		return 0, 0, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	if first.Total != nil && *first.Total == 0 {
 		return 0, 0, nil
@@ -114,7 +114,10 @@ func (h *handler) countGroupAPIKeys(ctx context.Context, token string, groupID i
 		total = *first.Total
 	}
 	for page := 1; page <= maxPages; page++ {
-		pg, pErr := platform.Upstream[platform.WirePage[keyStatusWire]](ctx, h.s.Upstream, "GET", fmt.Sprintf("/admin/groups/%d/api-keys?page=%d&page_size=%d", groupID, page, pageSize), token, "", "", nil)
+		pg, pErr := siteQueryAs[sitecall.PoolPage[sitecall.PoolGroupKeyView]](h, ctx, siteID, "pool.group.keys", params, url.Values{
+			"page":      {strconv.Itoa(page)},
+			"page_size": {strconv.Itoa(pageSize)},
+		}, poolReadTimeout)
 		if pErr != nil {
 			return 0, 0, pErr
 		}
@@ -159,28 +162,17 @@ func (h *handler) applyFallbackGroupHealth(ctx context.Context, items []adminGro
 		return
 	}
 	since := time.Now().Add(-24 * time.Hour)
-	officialScores := h.groupOfficialHealth24h(ctx, missingIDs, since)
 	patrolScores := h.groupPatrolHealth24h(ctx, missingIDs, since)
 	for i := range items {
 		id := items[i].ID
 		if !need[id] {
 			continue
 		}
-		off, hasOff := officialScores[id]
 		pat, hasPat := patrolScores[id]
-		if !hasOff && !hasPat {
+		if !hasPat {
 			continue
 		}
-		var raw float64
-		switch {
-		case hasOff && hasPat:
-			raw = off*0.7 + pat*0.3
-		case hasOff:
-			raw = off
-		default:
-			raw = pat
-		}
-		score := math.Round(raw*10) / 10
+		score := math.Round(pat*10) / 10
 		items[i].HealthScore = &score
 		items[i].Health = classifyGroupHealth(score)
 	}
@@ -197,75 +189,6 @@ func classifyGroupHealth(score float64) string {
 	}
 }
 
-func (h *handler) groupOfficialHealth24h(ctx context.Context, groupIDs []int64, since time.Time) map[int64]float64 {
-	out := make(map[int64]float64)
-	if h.s.OfficialDB == nil || len(groupIDs) == 0 {
-		return out
-	}
-	var usage []struct {
-		GroupID   *int64 `json:"group_id"`
-		AccountID int64  `json:"account_id"`
-		Count     int64  `json:"count"`
-	}
-	if err := h.s.OfficialDB.UsageLog.Query().
-		Where(usagelog.GroupIDIn(groupIDs...), usagelog.CreatedAtGTE(since)).
-		GroupBy(usagelog.FieldGroupID, usagelog.FieldAccountID).
-		Aggregate(officialent.Count()).
-		Scan(ctx, &usage); err != nil {
-		return out
-	}
-	okCount := make(map[int64]int64)
-	groupAccounts := make(map[int64]map[int64]bool)
-	accountSet := make(map[int64]bool)
-	for _, row := range usage {
-		if row.GroupID == nil || *row.GroupID < 1 {
-			continue
-		}
-		gid := *row.GroupID
-		okCount[gid] += row.Count
-		if row.AccountID > 0 {
-			if groupAccounts[gid] == nil {
-				groupAccounts[gid] = make(map[int64]bool)
-			}
-			groupAccounts[gid][row.AccountID] = true
-			accountSet[row.AccountID] = true
-		}
-	}
-	errCount := make(map[int64]int64)
-	if len(accountSet) > 0 {
-		accIDs := make([]int64, 0, len(accountSet))
-		for aid := range accountSet {
-			accIDs = append(accIDs, aid)
-		}
-		var failures []struct {
-			AccountID *int64 `json:"account_id"`
-			Count     int64  `json:"count"`
-		}
-		if err := h.s.OfficialDB.OpsErrorLog.Query().
-			Where(opserrorlog.AccountIDIn(accIDs...), opserrorlog.CreatedAtGTE(since)).
-			GroupBy(opserrorlog.FieldAccountID).
-			Aggregate(officialent.Count()).
-			Scan(ctx, &failures); err == nil {
-			for _, f := range failures {
-				if f.AccountID != nil && *f.AccountID > 0 {
-					errCount[*f.AccountID] += f.Count
-				}
-			}
-		}
-	}
-	for gid, ok := range okCount {
-		var errs int64
-		for aid := range groupAccounts[gid] {
-			errs += errCount[aid]
-		}
-		total := ok + errs
-		if total > 0 {
-			out[gid] = float64(ok) / float64(total) * 100
-		}
-	}
-	return out
-}
-
 func (h *handler) groupPatrolHealth24h(ctx context.Context, groupIDs []int64, since time.Time) map[int64]float64 {
 	out := make(map[int64]float64)
 	if h.s.Database == nil || len(groupIDs) == 0 {
@@ -277,6 +200,7 @@ func (h *handler) groupPatrolHealth24h(ctx context.Context, groupIDs []int64, si
 			patrolrun.CreatedAtGTE(since),
 			patrolrun.VerdictIn("ok", "degraded", "failed"),
 		).
+		Limit(500).
 		All(ctx)
 	if err != nil {
 		return out

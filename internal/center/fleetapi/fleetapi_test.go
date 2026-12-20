@@ -261,7 +261,7 @@ func newTestEnv(repo *fakeRepo) *testEnv {
 		Server:          srv,
 		Repo:            repo,
 		Commands:        env.cmds,
-		LatestReleaseFn: func() string { return "0.2.25" },
+		LatestReleaseFn: func() (string, bool) { return "0.2.25", true },
 		NowFn:           func() time.Time { return env.now },
 		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
 			return core.SessionAuth{Operator: env.op}, nil
@@ -901,5 +901,137 @@ func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
 	rec = env.do(http.MethodGet, "/api/fleet/sites?filter=offline", nil)
 	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 0 {
 		t.Fatalf("expected 0 offline sites, got %+v", sl.Items)
+	}
+}
+
+func TestUpgradeAvailabilityThreeStates(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s-old", Name: "Old", Sub2APIVersion: "0.2.23", HealthStatus: "healthy"},
+			{ID: 2, SiteKey: "s-cur", Name: "Current", Sub2APIVersion: "0.2.25", HealthStatus: "healthy"},
+			{ID: 3, SiteKey: "s-bad", Name: "Unparseable", Sub2APIVersion: "dev-local", HealthStatus: "healthy"},
+		},
+		devices: []GateDeviceRow{
+			{DeviceID: "d1", SiteKey: "s-old", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()},
+			{DeviceID: "d2", SiteKey: "s-cur", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()},
+			{DeviceID: "d3", SiteKey: "s-bad", Status: "active", LastSeenAt: now.Add(-10 * time.Second).Unix()},
+		},
+	}
+
+	makeEnv := func(fn func() (string, bool)) *testEnv {
+		env := newTestEnv(repo)
+		env.mux = http.NewServeMux()
+		srv := &core.Server{Origin: "https://panel.test"}
+		RegisterRoutes(env.mux, Config{
+			Server:          srv,
+			Repo:            repo,
+			Commands:        env.cmds,
+			LatestReleaseFn: fn,
+			NowFn:           func() time.Time { return env.now },
+			AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
+				return core.SessionAuth{Operator: env.op}, nil
+			},
+		})
+		return env
+	}
+
+	// Known latest 0.2.25: s-old=true, s-cur=false, s-bad=null.
+	knownEnv := makeEnv(func() (string, bool) { return "0.2.25", true })
+	rec := knownEnv.do(http.MethodGet, "/api/fleet/sites?filter=all", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var sl SitesListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil {
+		t.Fatal(err)
+	}
+	if len(sl.Items) != 3 {
+		t.Fatalf("expected 3 sites, got %d", len(sl.Items))
+	}
+	if sl.Items[0].UpgradeAvailable == nil || !*sl.Items[0].UpgradeAvailable {
+		t.Fatalf("expected s-old upgrade_available=true, got %v", sl.Items[0].UpgradeAvailable)
+	}
+	if sl.Items[1].UpgradeAvailable == nil || *sl.Items[1].UpgradeAvailable {
+		t.Fatalf("expected s-cur upgrade_available=false, got %v", sl.Items[1].UpgradeAvailable)
+	}
+	if sl.Items[2].UpgradeAvailable != nil {
+		t.Fatalf("expected s-bad upgrade_available=null, got %v", *sl.Items[2].UpgradeAvailable)
+	}
+	// filter=upgradable returns only s-old.
+	rec = knownEnv.do(http.MethodGet, "/api/fleet/sites?filter=upgradable", nil)
+	if err := json.Unmarshal(rec.Body.Bytes(), &sl); err != nil || len(sl.Items) != 1 || sl.Items[0].SiteKey != "s-old" {
+		t.Fatalf("expected only s-old in upgradable filter, got %+v err=%v", sl.Items, err)
+	}
+	// Todos include upgrade_available only for s-old.
+	rec = knownEnv.do(http.MethodGet, "/api/fleet/todos", nil)
+	var tv TodosView
+	if err := json.Unmarshal(rec.Body.Bytes(), &tv); err != nil {
+		t.Fatal(err)
+	}
+	var foundUpgrade bool
+	for _, item := range tv.Items {
+		if item.ID == "upgrade_available" {
+			foundUpgrade = true
+			if len(item.Sites) != 1 || item.Sites[0].SiteKey != "s-old" {
+				t.Fatalf("unexpected upgrade_available todo sites: %+v", item.Sites)
+			}
+		}
+	}
+	if !foundUpgrade {
+		t.Fatalf("expected upgrade_available todo when latest is known, got %+v", tv.Items)
+	}
+
+	// Unknown latest (both fn returning false and nil fn): all sites return explicit null,
+	// upgradable filter is empty, and upgrade_available todo is omitted.
+	for name, fn := range map[string]func() (string, bool){
+		"returns_false": func() (string, bool) { return "", false },
+		"nil_fn":        nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			unkEnv := makeEnv(fn)
+			rec := unkEnv.do(http.MethodGet, "/api/fleet/sites?filter=all", nil)
+			if rec.Code != http.StatusOK {
+				t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+			}
+			var raw struct {
+				Items []map[string]any `json:"items"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range raw.Items {
+				val, exists := item["upgrade_available"]
+				if !exists || val != nil {
+					t.Fatalf("site %v expected explicit upgrade_available=null, got exists=%v val=%v", item["site_key"], exists, val)
+				}
+			}
+
+			rec = unkEnv.do(http.MethodGet, "/api/fleet/sites/s-old", nil)
+			var detailRaw map[string]any
+			if err := json.Unmarshal(rec.Body.Bytes(), &detailRaw); err != nil {
+				t.Fatal(err)
+			}
+			if val, exists := detailRaw["upgrade_available"]; !exists || val != nil {
+				t.Fatalf("detail expected explicit upgrade_available=null, got exists=%v val=%v", exists, val)
+			}
+
+			rec = unkEnv.do(http.MethodGet, "/api/fleet/sites?filter=upgradable", nil)
+			var filtered SitesListView
+			if err := json.Unmarshal(rec.Body.Bytes(), &filtered); err != nil || len(filtered.Items) != 0 {
+				t.Fatalf("expected 0 upgradable sites when latest unknown, got %+v err=%v", filtered.Items, err)
+			}
+
+			rec = unkEnv.do(http.MethodGet, "/api/fleet/todos", nil)
+			var unkTodos TodosView
+			if err := json.Unmarshal(rec.Body.Bytes(), &unkTodos); err != nil {
+				t.Fatal(err)
+			}
+			for _, item := range unkTodos.Items {
+				if item.ID == "upgrade_available" {
+					t.Fatalf("upgrade_available todo must not appear when latest unknown: %+v", item)
+				}
+			}
+		})
 	}
 }

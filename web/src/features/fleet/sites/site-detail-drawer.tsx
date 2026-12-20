@@ -48,10 +48,11 @@ function SiteOverviewTab({
     detail.supported,
   );
   const releasesData = releasesRes?.value;
+  const remoteUnavailable = releasesData?.remote_status === "unavailable";
   const remoteLatest = releasesData?.remote_status === "ok" && releasesData.latest ? releasesData.latest : null;
   const versionCmp = remoteLatest ? compareVersions(detail.version, remoteLatest) : null;
-  const isUpgradable = detail.supported && (versionCmp !== null ? versionCmp < 0 : detail.upgrade_available);
-  const isConfirmedLatest = detail.supported && versionCmp !== null && versionCmp >= 0;
+  const isUpgradable = detail.supported && !remoteUnavailable && (versionCmp !== null ? versionCmp < 0 : detail.upgrade_available === true);
+  const isConfirmedLatest = detail.supported && !remoteUnavailable && (versionCmp !== null ? versionCmp >= 0 : detail.upgrade_available === false);
 
   useEffect(() => {
     setName(detail.name);

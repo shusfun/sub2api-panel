@@ -39,7 +39,7 @@ function sectionIcon(id: string) {
 
 // 设置：左侧分区、右侧内容。
 // scope=personal（/settings）只渲染个人分区；scope=site（/admin/settings）渲染后端下发的站点分区，再加上面板自有的“上游账本”。
-export function SettingsWorkspace({scope, admin = false, section, onSection}: {scope: "personal" | "site"; admin?: boolean; section: string; onSection: (id: string) => void}) {
+export function SettingsWorkspace({scope, admin = false, stepUpEnabled, section, onSection}: {scope: "personal" | "site"; admin?: boolean; stepUpEnabled: boolean; section: string; onSection: (id: string) => void}) {
   const site = scope === "site";
   const catalog = useResource(() => api("/admin/settings", sectionsSchema), "setting-sections", site);
   const siteSections = site ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
@@ -87,7 +87,7 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
           {filteredSections.map(item => {
             const Icon = sectionIcon(item.id);
             const isActive = item.id === active?.id;
-            const stepUp = "step_up" in item && Boolean(item.step_up);
+            const stepUp = stepUpEnabled && "step_up" in item && Boolean(item.step_up);
             return (
               <div
                 key={item.id}
@@ -127,7 +127,7 @@ export function SettingsWorkspace({scope, admin = false, section, onSection}: {s
               </div>
               <InlineStack density="compact" wrap>
                 {dirty && <Badge variant="soft" tone="warn">有未保存改动</Badge>}
-                {"step_up" in active && active.step_up && (
+                {stepUpEnabled && "step_up" in active && active.step_up && (
                   <Badge variant="soft" tone="info"><Lock aria-hidden />保存需二次验证</Badge>
                 )}
               </InlineStack>

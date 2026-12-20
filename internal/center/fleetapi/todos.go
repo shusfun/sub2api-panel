@@ -27,7 +27,7 @@ func (h *Handler) getTodos(w http.ResponseWriter, r *http.Request, a core.Sessio
 func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemView, error) {
 	ctx := r.Context()
 	now := h.nowFn()
-	latest := h.latestRelease()
+	latest, latestKnown := h.latestRelease()
 
 	devices, err := h.repo.ListGateDevices(ctx, scope.siteKeys)
 	if err != nil {
@@ -83,7 +83,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 		if s.ConfigDriftCount > 0 {
 			driftSites = append(driftSites, ref)
 		}
-		if isUpgradeAvailable(s.Sub2APIVersion, latest) {
+		if avail := upgradeAvailability(s.Sub2APIVersion, latest, latestKnown); avail != nil && *avail {
 			upgradableSites = append(upgradableSites, ref)
 		}
 	}

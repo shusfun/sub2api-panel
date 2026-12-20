@@ -25,7 +25,7 @@ export const fleetSiteItemSchema = z.object({
   tags: z.array(z.string()),
   deploy: z.string(),
   version: z.string(),
-  upgrade_available: z.boolean(),
+  upgrade_available: z.boolean().nullable(),
   supported: z.boolean(),
   health: fleetSiteHealthSchema,
   issue: z.string().nullable(),

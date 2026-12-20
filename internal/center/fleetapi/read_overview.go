@@ -295,7 +295,7 @@ func (h *Handler) getSites(w http.ResponseWriter, r *http.Request, a core.Sessio
 				continue
 			}
 		case "upgradable":
-			if !s.UpgradeAvailable {
+			if s.UpgradeAvailable == nil || !*s.UpgradeAvailable {
 				continue
 			}
 		case "offline":
@@ -327,7 +327,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 	now := h.nowFn()
 	days7 := h.lastNDays(7)
 	today := days7[len(days7)-1]
-	latest := h.latestRelease()
+	latest, latestKnown := h.latestRelease()
 
 	devices, err := h.repo.ListGateDevices(ctx, scope.siteKeys)
 	if err != nil {
@@ -421,7 +421,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			Tags:               tags,
 			Deploy:             s.DeployMode,
 			Version:            s.Sub2APIVersion,
-			UpgradeAvailable:   isUpgradeAvailable(s.Sub2APIVersion, latest),
+			UpgradeAvailable:   upgradeAvailability(s.Sub2APIVersion, latest, latestKnown),
 			Supported:          isVersionSupported(s.Sub2APIVersion),
 			Health:             health,
 			Issue:              issue,

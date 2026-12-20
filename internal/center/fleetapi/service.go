@@ -27,7 +27,7 @@ type Config struct {
 	Server          *core.Server
 	Repo            Repository
 	Commands        CommandHub
-	LatestReleaseFn func() string
+	LatestReleaseFn func() (string, bool)
 	NowFn           func() time.Time
 	// VerifyTOTP optionally overrides TOTP verification for isolated unit tests.
 	VerifyTOTP func(ctx context.Context, operatorID int64, code string, now time.Time) error
@@ -42,7 +42,7 @@ type Handler struct {
 	s               *core.Server
 	repo            Repository
 	commands        CommandHub
-	latestReleaseFn func() string
+	latestReleaseFn func() (string, bool)
 	nowFn           func() time.Time
 	verifyTOTP      func(ctx context.Context, operatorID int64, code string, now time.Time) error
 	recordAudit     func(r *http.Request, op platform.OperatorPrincipal, target core.AuditTarget, reqErr error)
@@ -154,11 +154,19 @@ func (h *Handler) loc() *time.Location {
 	return loc
 }
 
-func (h *Handler) latestRelease() string {
+func (h *Handler) latestRelease() (string, bool) {
 	if h.latestReleaseFn == nil {
-		return ""
+		return "", false
 	}
-	return strings.TrimSpace(h.latestReleaseFn())
+	ver, ok := h.latestReleaseFn()
+	if !ok {
+		return "", false
+	}
+	ver = strings.TrimSpace(ver)
+	if ver == "" {
+		return "", false
+	}
+	return ver, true
 }
 
 type siteScope struct {
@@ -349,19 +357,26 @@ func isVersionSupported(raw string) bool {
 	return err == nil
 }
 
-func isUpgradeAvailable(current, latest string) bool {
+// upgradeAvailability compares current against latest when latestKnown is true.
+// It returns nil (serialized as JSON null) when the latest release is unknown or
+// either version is empty/unparseable.
+func upgradeAvailability(current, latest string, latestKnown bool) *bool {
+	if !latestKnown {
+		return nil
+	}
 	if strings.TrimSpace(current) == "" || strings.TrimSpace(latest) == "" {
-		return false
+		return nil
 	}
 	curVer, err := compat.ParseVersion(current)
 	if err != nil {
-		return false
+		return nil
 	}
 	latVer, err := compat.ParseVersion(latest)
 	if err != nil {
-		return false
+		return nil
 	}
-	return curVer.Compare(latVer) < 0
+	avail := curVer.Compare(latVer) < 0
+	return &avail
 }
 
 func isBadHealth(status string) bool {

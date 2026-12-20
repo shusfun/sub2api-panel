@@ -92,8 +92,10 @@ type SiteSummaryView struct {
 	Region             string               `json:"region"`
 	Tags               []string             `json:"tags"`
 	Deploy             string               `json:"deploy"`
-	Version            string               `json:"version"`
-	UpgradeAvailable   bool                 `json:"upgrade_available"`
+	Version string `json:"version"`
+	// UpgradeAvailable is true when a newer stable release exists, false when
+	// current is known to be up to date, and null when remote/current version is unknown.
+	UpgradeAvailable   *bool                `json:"upgrade_available"`
 	Supported          bool                 `json:"supported"`
 	Health             string               `json:"health"`
 	Issue              *string              `json:"issue"`
@@ -127,8 +129,10 @@ type SiteDetailView struct {
 	Region             string                   `json:"region"`
 	Tags               []string                 `json:"tags"`
 	Deploy             string                   `json:"deploy"`
-	Version            string                   `json:"version"`
-	UpgradeAvailable   bool                     `json:"upgrade_available"`
+	Version string `json:"version"`
+	// UpgradeAvailable is true when a newer stable release exists, false when
+	// current is known to be up to date, and null when remote/current version is unknown.
+	UpgradeAvailable   *bool                    `json:"upgrade_available"`
 	Supported          bool                     `json:"supported"`
 	Health             string                   `json:"health"`
 	Issue              *string                  `json:"issue"`

@@ -498,6 +498,9 @@ func TestTemplateOptimisticLock409AndDriftZeroWrite(t *testing.T) {
 	if err != nil || tpl.Version != 1 {
 		t.Fatalf("create template failed: %+v err=%v", tpl, err)
 	}
+	if got := string(tpl.Config["registration_enabled"]); got != "false" {
+		t.Fatalf("expected registration_enabled=false in template view, got %q", got)
+	}
 
 	// Stale version via HTTP returns 409 conflict.
 	body, _ := json.Marshal(UpdateTemplateInput{

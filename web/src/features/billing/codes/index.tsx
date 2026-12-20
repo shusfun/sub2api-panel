@@ -26,7 +26,7 @@ const typeNames: Record<string, string> = {
   invitation: "邀请码",
 };
 
-export function CodesWorkspace() {
+export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {}) {
   const siteKey = useSiteKey();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -34,7 +34,7 @@ export function CodesWorkspace() {
   const [sort, setSort] = useState("");
   const [codePoolMode, setCodePoolMode] = useState<"official" | "promo" | "issues">(() => {
     const t = new URLSearchParams(location.search).get("tab");
-    if (t === "promo" || t === "issues") return t;
+    if (t === "promo" || (showIssues && t === "issues")) return t;
     return "official";
   });
   const [revision, revise] = useState(0);
@@ -245,11 +245,18 @@ export function CodesWorkspace() {
             <Segmented
               label="卡密视图"
               value={codePoolMode}
-              options={[
-                ["official", "兑换码"],
-                ["promo", "优惠码"],
-                ["issues", "子管理员发码"],
-              ] as const}
+              options={
+                showIssues
+                  ? ([
+                      ["official", "兑换码"],
+                      ["promo", "优惠码"],
+                      ["issues", "子管理员发码"],
+                    ] as const)
+                  : ([
+                      ["official", "兑换码"],
+                      ["promo", "优惠码"],
+                    ] as const)
+              }
               onChange={next => {
                 setCodePoolMode(next);
                 setSelectedCodes([]);

@@ -30,7 +30,7 @@ import {api} from "@/lib/http";
 import {formatMicros, fromMicros} from "@/lib/money";
 import {withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAt, centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
+import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {
   fleetUsersResponseSchema,
   type FleetKeyPurpose,
@@ -65,7 +65,7 @@ export function UsersPage({
   site: siteProp,
   tag: tagProp,
 }: {
-  session?: CenterSessionInfo | null;
+  session?: SessionInfo | null;
   site?: string;
   tag?: string;
 } = {}) {
@@ -73,7 +73,7 @@ export function UsersPage({
   const baseSite = (siteProp ?? urlParams.get("site") ?? "").trim();
   const baseTag = baseSite ? "" : (tagProp ?? urlParams.get("tag") ?? "").trim();
 
-  const sessionState = useResource(() => api("/session", centerSessionSchema), "fleet-session", sessionProp === undefined);
+  const sessionState = useResource(() => api("/session", sessionSchema), "fleet-session", sessionProp === undefined);
   const session = sessionProp ?? sessionState?.value ?? null;
 
   const [layout, setLayout] = useListLayout("users", "table");
@@ -135,14 +135,14 @@ export function UsersPage({
         </div>
       ),
     },
-    {
+    ...(!baseSite ? [{
       id: "site",
       title: "站点",
-      width: "text",
-      render: row => row.site_count > 1
+      width: "text" as const,
+      render: (row: FleetUser) => row.site_count > 1
         ? <Badge variant="secondary">{row.site_count} 个站点</Badge>
         : (row.site_name || <span className="muted">未知</span>),
-    },
+    }] : []),
     {
       id: "purpose",
       title: "用途",
@@ -228,7 +228,7 @@ export function UsersPage({
     <div className="flex flex-col flex-1 min-h-0">
       <StageHeader
         title="用户"
-        meta={<span>{total !== undefined ? `共 ${total.toLocaleString("zh-CN")} 位用户` : "跨站用户目录"}</span>}
+        meta={<span>{total !== undefined ? `共 ${total.toLocaleString("zh-CN")} 位用户` : (baseSite ? "本站用户目录" : "跨站用户目录")}</span>}
         actions={<RefreshButton busy={Boolean(usersState?.loading)} onClick={() => setRevision(v => v + 1)} />}
       />
 
@@ -286,17 +286,19 @@ export function UsersPage({
               <option value="last_used">排序：最近调用</option>
             </Select>
           </FilterSlot>
-          <InlineStack density="compact">
-            <Switch
-              checked={merge}
-              label="同邮箱合并为一人"
-              onChange={next => {
-                setMerge(next);
-                setSelectedKeys([]);
-              }}
-            />
-            <span className="muted text-xs whitespace-nowrap">同邮箱合并为一人</span>
-          </InlineStack>
+          {!baseSite && (
+            <InlineStack density="compact">
+              <Switch
+                checked={merge}
+                label="同邮箱合并为一人"
+                onChange={next => {
+                  setMerge(next);
+                  setSelectedKeys([]);
+                }}
+              />
+              <span className="muted text-xs whitespace-nowrap">同邮箱合并为一人</span>
+            </InlineStack>
+          )}
         </FilterBar>
 
         <Resource

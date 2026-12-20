@@ -18,9 +18,15 @@ export {AffiliateUserPane} from "./affiliate-user-pane";
 type View = "users" | "invites" | "rebates" | "transfers";
 const views = [["users", "专属用户"], ["invites", "邀请关系"], ["rebates", "返利记录"], ["transfers", "转出记录"]] as const;
 
-export function AffiliatesWorkspace({queryString = ""}: {queryString?: string}) {
+export function AffiliatesWorkspace({
+  queryString = "",
+  defaultView = "users",
+}: {
+  queryString?: string;
+  defaultView?: View;
+}) {
   const initial = useMemo(() => new URLSearchParams(queryString).get("view"), [queryString]);
-  const [view, setView] = useState<View>(() => views.some(([v]) => v === initial) ? initial as View : "users");
+  const [view, setView] = useState<View>(() => views.some(([v]) => v === initial) ? initial as View : defaultView);
   const [search, setSearch] = useState("");
   const [revision, revise] = useState(0);
   const [selected, setSelected] = useState<number[]>([]);

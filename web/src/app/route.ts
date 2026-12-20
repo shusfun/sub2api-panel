@@ -1,8 +1,9 @@
 import {startTransition, useCallback, useEffect, useMemo, useState} from "react";
-import {entityHref, navigatePath, withQuery, type EntityKind, type RouteParams} from "@/lib/navigation";
+import {entityHref, getNavigationMode, navigatePath, withQuery, type EntityKind, type RouteParams} from "@/lib/navigation";
 import {fleetSegmentID} from "@/schemas/fleet-id";
 import type {FleetPeriod} from "@/schemas/fleet-overview";
 import type {SiteScope} from "@/ui";
+import {resolveStandaloneAdminPath} from "./admin-page-map";
 import {
   CENTER_PUBLIC_PATHS,
   CENTER_WORKSPACE_PATHS,
@@ -143,15 +144,23 @@ export function buildHref(
   options?: {siteKey?: string; accountId?: string},
 ): string {
   const query = {...params};
-  if (page === "sites" && options?.siteKey) {
+  const standalone = getNavigationMode() === "standalone";
+  if (!standalone && page === "sites" && options?.siteKey) {
     return withQuery(`/sites/${encodeURIComponent(options.siteKey)}`, query);
   }
-  if (page === "account" && options?.siteKey && options?.accountId) {
+  if (!standalone && page === "account" && options?.siteKey && options?.accountId) {
     return withQuery(`/supply/accounts/${encodeURIComponent(options.siteKey)}/${encodeURIComponent(options.accountId)}`, query);
   }
   const entityParam = page === "accounts" ? "detail" : "inspect";
   const id = String(query[entityParam] ?? "");
-  let path = CENTER_WORKSPACE_PATHS[page];
+  let path = standalone ? resolveStandaloneAdminPath(page, query) : CENTER_WORKSPACE_PATHS[page];
+  if (standalone) {
+    delete query.site;
+    delete query.tag;
+    if (page === "affiliates" && (query.view === "invites" || query.view === "rebates" || query.view === "transfers")) {
+      delete query.view;
+    }
+  }
   if (legacyEntityRoutes.has(page) && LEGACY_ENTITY_ID.test(id) && Number.isSafeInteger(Number(id))) {
     path += "/" + id;
     delete query[entityParam];

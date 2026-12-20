@@ -33,6 +33,7 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   renderItems,
   view = "table",
   cardExtras,
+  loadPage,
   livePath,
   holdLiveUpdates = false,
   onLiveStatus,
@@ -54,6 +55,8 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   empty?: ReactNode;
   fallback?: ReactNode;
   pinActions?: boolean;
+  /** 可选自定义分页加载器，用于适配 {items, total, page, page_size, pages} 等非 more 契约。 */
+  loadPage?: (url: string) => Promise<{items: z.output<Schema>[]; more: boolean; pages?: number; total?: number}>;
   livePath?: string;
   holdLiveUpdates?: boolean;
   onLiveStatus?: (status: UsageStreamStatus) => void;
@@ -66,7 +69,7 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   const [current, setPage] = useState(() => ({path: scopedPath, number: pageMemory.get(scopedPath) ?? 1}));
   const number = current.path === scopedPath ? current.number : (pageMemory.get(scopedPath) ?? 1);
   const url = mergeQueryParams(scopedPath, {page: String(number)});
-  const data = useResource(() => api(url, page(schema)), url, true, revision);
+  const data = useResource(() => (loadPage ? loadPage(url) : api(url, page(schema))), url, true, revision);
 
   const liveURL = livePath ? buildLiveTableURL(livePath, url, siteKey) : undefined;
   const [incoming, setIncoming] = useState<{url: string; value: NonNullable<typeof data>["value"]}>();

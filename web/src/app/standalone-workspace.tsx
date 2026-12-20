@@ -19,9 +19,16 @@ import {
   navigatePath, type StandaloneRouteMatch,
 } from "./route";
 import {
-  buildStandaloneAdminNav, buildStandaloneUserNav, isNavItemActive,
+  buildStandaloneAdminNav, isNavItemActive,
   type StandaloneNavIconKey, type StandaloneNavSection,
 } from "./standalone-nav";
+import {
+  AnnouncementsControl,
+  AnnouncementsDrawer,
+  StandaloneUserRouter,
+  buildImplementedStandaloneUserNav,
+  useUserAnnouncements,
+} from "@/features/standalone/user";
 
 const NAV_ICONS: Record<StandaloneNavIconKey, LucideIcon> = {
   dashboard: LayoutGrid,
@@ -135,6 +142,8 @@ function StandaloneShell({
   }), []);
   const action = useAction();
   const mainContentRef = useRef<HTMLElement>(null);
+  const [announcementsOpen, setAnnouncementsOpen] = useState(false);
+  const userAnnouncements = useUserAnnouncements(surface === "user");
 
   const siteName = config.site_name || "Sub2API";
   const pageTitle = standaloneRouteTitle(route);
@@ -160,7 +169,7 @@ function StandaloneShell({
   }, [toggleRail]);
 
   const navSections = useMemo(() => {
-    const raw = surface === "admin" ? buildStandaloneAdminNav() : buildStandaloneUserNav(config);
+    const raw = surface === "admin" ? buildStandaloneAdminNav() : buildImplementedStandaloneUserNav(config);
     return toRailNavSections(raw, route.path, () => openMobile(false));
   }, [config, route.path, surface]);
 
@@ -252,6 +261,12 @@ function StandaloneShell({
             </div>
 
             <div className="fleet-topbar-actions">
+              {surface === "user" && (
+                <AnnouncementsControl
+                  unreadCount={userAnnouncements.unreadCount}
+                  onOpen={() => setAnnouncementsOpen(true)}
+                />
+              )}
               {session.official_role === "admin" && (
                 surface === "admin" ? (
                   <Button variant="outline" size="sm" onClick={() => navigatePath(STANDALONE_USER_PATHS.dashboard)}>
@@ -282,17 +297,28 @@ function StandaloneShell({
                   )}
                 </SiteScopeGate>
               ) : (
-                <WorkspaceContent>
-                  <EmptyState
-                    title={`${pageTitle}（建设中）`}
-                    description={`单站用户端路由 ${route.path} 已注册，页面内容将在后续任务中接入。`}
-                  />
-                </WorkspaceContent>
+                <StandaloneUserRouter
+                  config={config}
+                  session={session}
+                  route={route}
+                  announcements={userAnnouncements.items}
+                  onOpenAnnouncements={() => setAnnouncementsOpen(true)}
+                />
               )}
             </WorkspaceErrorBoundary>
           </main>
         </div>
       </div>
+      {surface === "user" && (
+        <AnnouncementsDrawer
+          open={announcementsOpen}
+          onClose={() => setAnnouncementsOpen(false)}
+          items={userAnnouncements.items}
+          loading={Boolean(userAnnouncements.state?.loading)}
+          error={userAnnouncements.state?.error}
+          onRefresh={userAnnouncements.refresh}
+        />
+      )}
     </div>
   );
 }

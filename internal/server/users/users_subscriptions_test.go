@@ -104,23 +104,16 @@ func (m *fakeGateStore) GetDevice(_ context.Context, deviceID string) (*gatehub.
 	return &cp, nil
 }
 
-func (m *fakeGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+func (m *fakeGateStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]gatehub.DeviceRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	var best *gatehub.DeviceRecord
+	var out []gatehub.DeviceRecord
 	for _, d := range m.devices {
-		if d.SiteKey != siteKey || d.Status != "active" {
-			continue
-		}
-		if best == nil || d.LastSeenAt > best.LastSeenAt {
-			cp := d
-			best = &cp
+		if d.SiteKey == siteKey && d.Status == "active" {
+			out = append(out, d)
 		}
 	}
-	if best == nil {
-		return nil, gatehub.ErrNotFound
-	}
-	return best, nil
+	return out, nil
 }
 
 func (m *fakeGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {

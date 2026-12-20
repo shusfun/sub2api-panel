@@ -175,16 +175,16 @@ func (m *obsGateStore) GetDevice(_ context.Context, id string) (*gatehub.DeviceR
 	cp := d
 	return &cp, nil
 }
-func (m *obsGateStore) GetActiveDeviceBySiteKey(_ context.Context, k string) (*gatehub.DeviceRecord, error) {
+func (m *obsGateStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]gatehub.DeviceRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var out []gatehub.DeviceRecord
 	for _, d := range m.devices {
-		if d.SiteKey == k && d.Status == "active" {
-			cp := d
-			return &cp, nil
+		if d.SiteKey == siteKey && d.Status == "active" {
+			out = append(out, d)
 		}
 	}
-	return nil, gatehub.ErrNotFound
+	return out, nil
 }
 func (m *obsGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {
 	m.mu.Lock()

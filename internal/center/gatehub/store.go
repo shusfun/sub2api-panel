@@ -203,24 +203,6 @@ func (s *entStore) GetSiteByID(ctx context.Context, siteID int64) (*SiteRecord, 
 	return toSiteRecord(row), nil
 }
 
-// GetActiveDeviceBySiteKey returns the active Gate device paired with siteKey.
-func (s *entStore) GetActiveDeviceBySiteKey(ctx context.Context, siteKey string) (*DeviceRecord, error) {
-	row, err := s.db.GateDevice.Query().
-		Where(
-			gatedevice.SiteKeyEQ(siteKey),
-			gatedevice.StatusEQ(gatedevice.StatusActive),
-		).
-		Order(ent.Desc(gatedevice.FieldLastSeenAt), ent.Desc(gatedevice.FieldUpdatedAt)).
-		First(ctx)
-	if err != nil {
-		if ent.IsNotFound(err) {
-			return nil, ErrNotFound
-		}
-		return nil, err
-	}
-	return toDeviceRecord(row), nil
-}
-
 // ListActiveDevicesBySiteKey returns up to MaxPresenceBatch active Gate devices
 // paired with siteKey, ordered most-recently-seen first.
 func (s *entStore) ListActiveDevicesBySiteKey(ctx context.Context, siteKey string) ([]DeviceRecord, error) {

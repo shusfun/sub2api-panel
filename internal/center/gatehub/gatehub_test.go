@@ -93,24 +93,6 @@ func (m *memStore) GetSiteByID(_ context.Context, siteID int64) (*SiteRecord, er
 	return &s, nil
 }
 
-func (m *memStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*DeviceRecord, error) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	var best *DeviceRecord
-	for _, d := range m.devices {
-		if d.SiteKey != siteKey || d.Status != "active" {
-			continue
-		}
-		if best == nil || d.LastSeenAt > best.LastSeenAt {
-			cp := d
-			best = &cp
-		}
-	}
-	if best == nil {
-		return nil, ErrNotFound
-	}
-	return best, nil
-}
 
 func (m *memStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]DeviceRecord, error) {
 	if siteKey == "" {

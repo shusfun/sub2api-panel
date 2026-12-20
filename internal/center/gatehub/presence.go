@@ -101,24 +101,9 @@ func (h *Hub) selectOnlineSiteDevice(ctx context.Context, siteID int64) (*Device
 		}
 		return nil, err
 	}
-	var candidates []DeviceRecord
-	if lister, hasLister := h.store.(SiteDeviceLister); hasLister {
-		devs, err := lister.ListActiveDevicesBySiteKey(ctx, siteRec.SiteKey)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return nil, err
-		}
-		candidates = devs
-	} else {
-		dev, err := resolver.GetActiveDeviceBySiteKey(ctx, siteRec.SiteKey)
-		if err != nil {
-			if errors.Is(err, ErrNotFound) {
-				return nil, nil
-			}
-			return nil, err
-		}
-		if dev != nil {
-			candidates = []DeviceRecord{*dev}
-		}
+	candidates, err := resolver.ListActiveDevicesBySiteKey(ctx, siteRec.SiteKey)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
 	}
 	active := make([]DeviceRecord, 0, len(candidates))
 	ids := make([]string, 0, len(candidates))

@@ -271,14 +271,14 @@ func (s *fakePatrolGateStore) GetSiteByID(_ context.Context, siteID int64) (*gat
 	cp := *rec
 	return &cp, nil
 }
-func (s *fakePatrolGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+func (s *fakePatrolGateStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]gatehub.DeviceRecord, error) {
+	var out []gatehub.DeviceRecord
 	for _, d := range s.devices {
 		if d.SiteKey == siteKey && d.Status == string(gatedevice.StatusActive) {
-			cp := *d
-			return &cp, nil
+			out = append(out, *d)
 		}
 	}
-	return nil, gatehub.ErrNotFound
+	return out, nil
 }
 func (s *fakePatrolGateStore) UpdateSiteSnapshot(context.Context, gatehub.SiteRecord) error { return nil }
 func (s *fakePatrolGateStore) GetDevice(_ context.Context, id string) (*gatehub.DeviceRecord, error) {

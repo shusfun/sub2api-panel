@@ -296,16 +296,16 @@ func (m *contractGateStore) GetDevice(_ context.Context, deviceID string) (*gate
 	cp := d
 	return &cp, nil
 }
-func (m *contractGateStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (*gatehub.DeviceRecord, error) {
+func (m *contractGateStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]gatehub.DeviceRecord, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	var out []gatehub.DeviceRecord
 	for _, d := range m.devices {
 		if d.SiteKey == siteKey && d.Status == "active" {
-			cp := d
-			return &cp, nil
+			out = append(out, d)
 		}
 	}
-	return nil, gatehub.ErrNotFound
+	return out, nil
 }
 func (m *contractGateStore) ListActiveDevices(_ context.Context) ([]gatehub.DeviceRecord, error) {
 	m.mu.Lock()

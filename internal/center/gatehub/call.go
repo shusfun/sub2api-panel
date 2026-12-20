@@ -54,17 +54,11 @@ func (e *CallError) Error() string {
 	return fmt.Sprintf("gate call failed (%s)", e.Code)
 }
 
-// SiteResolver maps a numeric site ID to its site record and active Gate device.
-// Implemented by entStore and test memStore without breaking external Store implementations.
+// SiteResolver maps a numeric site ID to its site record and lists the site's
+// active Gate devices (bounded by MaxPresenceBatch) so IsSiteOnline and Call can
+// batch-check real-time presence: any online active device counts as online.
 type SiteResolver interface {
 	GetSiteByID(ctx context.Context, siteID int64) (*SiteRecord, error)
-	GetActiveDeviceBySiteKey(ctx context.Context, siteKey string) (*DeviceRecord, error)
-}
-
-// SiteDeviceLister returns a bounded slice of active Gate devices paired with
-// siteKey so IsSiteOnline and Call can batch-check presence across all active
-// devices and match fleetapi's "any online device counts as online" semantics.
-type SiteDeviceLister interface {
 	ListActiveDevicesBySiteKey(ctx context.Context, siteKey string) ([]DeviceRecord, error)
 }
 

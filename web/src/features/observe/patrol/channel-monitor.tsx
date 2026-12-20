@@ -12,7 +12,7 @@ const health = z.object({platform: z.string(), group_id: z.number().optional(), 
   health: z.object({overall: z.string(), score: z.number().nullable()})});
 const monitor = z.object({mode: z.enum(["v1", "v2"]), active: z.array(active), health: z.array(health)});
 
-export function ChannelMonitor({admin}: {admin: boolean}) {
+export function ChannelMonitor({canWrite}: {canWrite: boolean}) {
   const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const path = withSiteKey("/channel-monitor", siteKey);
@@ -35,5 +35,5 @@ export function ChannelMonitor({admin}: {admin: boolean}) {
         {id: "state", title: "健康状态", width: "status", align: "center", render: row => <Status value={row.health.overall} />},
         {id: "score", title: "健康分", width: "number", align: "number", render: row => row.health.score?.toFixed(1) ?? "样本不足"},
       ]} /> : <EmptyState title="暂无真实流量样本" />}
-  </InsetGroup>}</Resource>{admin && <ChannelRules />}</WorkspaceContent>;
+  </InsetGroup>}</Resource>{canWrite && <ChannelRules />}</WorkspaceContent>;
 }

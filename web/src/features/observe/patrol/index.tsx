@@ -9,17 +9,17 @@ import {PatrolPlansTable} from "./patrol-plans-table";
 type PatrolView = "patrol" | "plans" | "monitor";
 
 export function PatrolWorkspace({
-  admin,
+  canWrite = false,
   monitorEnabled = false,
   queryString = "",
 }: {
-  admin: boolean;
+  canWrite?: boolean;
   monitorEnabled?: boolean;
   queryString?: string;
 }) {
   const [view, setView] = useState<PatrolView>(() => {
     const tab = new URLSearchParams(queryString).get("tab");
-    if (admin && tab === "plans") return "plans";
+    if (canWrite && tab === "plans") return "plans";
     if (monitorEnabled && tab === "monitor") return "monitor";
     return "patrol";
   });
@@ -29,13 +29,13 @@ export function PatrolWorkspace({
 
   const viewOptions = useMemo(() => {
     const opts: [PatrolView, string][] = [["patrol", "健康看板"]];
-    if (admin) opts.push(["plans", "计划管理"]);
+    if (canWrite) opts.push(["plans", "计划管理"]);
     if (monitorEnabled) opts.push(["monitor", "官方渠道监控"]);
     return opts;
-  }, [admin, monitorEnabled]);
+  }, [canWrite, monitorEnabled]);
 
   useEffect(() => {
-    if (!admin || !queryString) return;
+    if (!canWrite || !queryString) return;
     const params = new URLSearchParams(queryString);
     const newAccount = Number(params.get("new_account") ?? 0);
     const newGroup = Number(params.get("new_group") ?? 0);
@@ -52,7 +52,7 @@ export function PatrolWorkspace({
       setView("plans");
       setEditing({mode: "new", targetType: "group", groupID: newGroup});
     }
-  }, [admin, queryString]);
+  }, [canWrite, queryString]);
 
   const showBar = viewOptions.length > 1;
 
@@ -78,8 +78,8 @@ export function PatrolWorkspace({
       )}
 
       {monitorEnabled && view === "monitor" ? (
-        <ChannelMonitor admin={admin} />
-      ) : admin && view === "plans" ? (
+        <ChannelMonitor canWrite={canWrite} />
+      ) : canWrite && view === "plans" ? (
         <WorkspaceContent>
           <PatrolPlansTable
             revision={revision}
@@ -93,13 +93,13 @@ export function PatrolWorkspace({
         <WorkspaceContent>
           <PatrolBoardSection
             revision={revision}
-            onEditPolicy={admin ? pid => setEditing(pid ? {mode: "edit", policyID: pid} : {mode: "new"}) : undefined}
-            onOpenTemplates={admin ? () => setTemplatesOpen(true) : undefined}
+            onEditPolicy={canWrite ? pid => setEditing(pid ? {mode: "edit", policyID: pid} : {mode: "new"}) : undefined}
+            onOpenTemplates={canWrite ? () => setTemplatesOpen(true) : undefined}
           />
         </WorkspaceContent>
       )}
 
-      {admin && (
+      {canWrite && (
         <>
           <PatrolPolicyDialog
             target={editing}

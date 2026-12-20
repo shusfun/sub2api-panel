@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {date, enumLabel, money} from "@/lib/format";
+import {date, money} from "@/lib/format";
 import {Badge, EntityLink, type Column} from "@/ui";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
 
@@ -11,12 +11,42 @@ export type AffUserTarget = {id: number; label: string};
 
 const stamp = (value: string) => <span className="code-mono text-fine whitespace-nowrap weir-digits">{date(value)}</span>;
 
+const orderStatusLabels: Record<string, string> = {
+  paid: "已付款",
+  pending: "待支付",
+  recharging: "正在入账",
+  completed: "已完成",
+  failed: "失败",
+  cancelled: "已取消",
+  canceled: "已取消",
+  expired: "已过期",
+  refund_requested: "已申请退款",
+  refund_pending: "等待退款",
+  refunding: "退款中",
+  partially_refunded: "部分退款",
+  refunded: "已退款",
+  refund_failed: "退款失败",
+};
+
 const transferActionLabels: Record<string, string> = {
+  transfer_to_balance: "转出至余额",
   withdraw: "转出至余额",
   transfer: "转出至余额",
   rebate: "推广返利",
   clear: "清除记录",
 };
+
+export function formatAffiliateOrderStatus(value: string | null | undefined): string {
+  const key = (value ?? "").trim().toLowerCase();
+  if (!key) return "未知";
+  return Object.hasOwn(orderStatusLabels, key) ? orderStatusLabels[key] : "未知";
+}
+
+export function formatAffiliateTransferAction(value: string | null | undefined): string {
+  const key = (value ?? "").trim().toLowerCase();
+  if (!key) return "未知";
+  return Object.hasOwn(transferActionLabels, key) ? transferActionLabels[key] : "未知";
+}
 
 function person(id: number, email: string, username: string, onInspectUser: (target: AffUserTarget) => void) {
   const label = email || username || `用户 ${id}`;
@@ -50,7 +80,7 @@ export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => voi
     {id: "invitee", title: "被邀请人", width: "text", hideWhenNarrow: true, render: row => row.invitee_id != null ? person(row.invitee_id, row.invitee_email, row.invitee_username, onInspectUser) : "—"},
     {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${row.pay_amount != null ? money(row.pay_amount) : "—"} / ${row.order_amount != null ? money(row.order_amount) : "—"}`}</span>},
     {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.rebate_amount)}</span>},
-    {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{enumLabel(row.order_status)}</Badge>},
+    {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{formatAffiliateOrderStatus(row.order_status)}</Badge>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},
   ];
 }
@@ -59,7 +89,7 @@ export function buildTransferColumns(onInspectUser: (target: AffUserTarget) => v
   return [
     {id: "ledger", title: "流水", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.ledger_id}</span>},
     {id: "user", title: "用户", width: "text", render: row => person(row.user_id, row.user_email, row.username, onInspectUser)},
-    {id: "action", title: "动作", width: "status", align: "center", render: row => <Badge variant="tag">{transferActionLabels[row.action] ?? enumLabel(row.action)}</Badge>},
+    {id: "action", title: "动作", width: "status", align: "center", render: row => <Badge variant="tag">{formatAffiliateTransferAction(row.action)}</Badge>},
     {id: "amount", title: "金额", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.amount)}</span>},
     {id: "after", title: "转出后可用", width: "number", align: "number", hideWhenNarrow: true, render: row => row.snapshot_available && row.available_quota_after != null ? <span className="weir-digits">{money(row.available_quota_after)}</span> : <span className="muted">无快照</span>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},

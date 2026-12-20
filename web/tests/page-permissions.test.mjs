@@ -1,0 +1,271 @@
+import assert from "node:assert/strict";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {createRequire} from "node:module";
+import {tmpdir} from "node:os";
+import {dirname, join, resolve} from "node:path";
+import test from "node:test";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import ts from "typescript";
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(testDir, "..");
+const repoDir = resolve(webDir, "..");
+const require = createRequire(import.meta.url);
+const zodUrl = pathToFileURL(require.resolve("zod")).href;
+
+const truthTablePath = join(repoDir, "internal", "platform", "testdata", "permission_truth_table.json");
+const truthTable = JSON.parse(readFileSync(truthTablePath, "utf8"));
+
+const tmpRoot = mkdtempSync(join(tmpdir(), "sub2api-page-perms-"));
+let permMod;
+let authMod;
+let affTablesMod;
+
+function transpile(srcPath, outName, replacements = {}) {
+  const src = readFileSync(srcPath, "utf8");
+  const {outputText, diagnostics} = ts.transpileModule(src, {
+    fileName: srcPath,
+    reportDiagnostics: true,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    },
+  });
+  if (diagnostics?.length) {
+    throw new Error(`Transpile failed for ${outName}: ${diagnostics.map(d => d.messageText).join("; ")}`);
+  }
+  let code = outputText;
+  for (const [from, to] of Object.entries(replacements)) {
+    code = code.replaceAll(from, to);
+  }
+  const outPath = join(tmpRoot, outName);
+  writeFileSync(outPath, code, "utf8");
+  return outPath;
+}
+
+test.before(async () => {
+  mkdirSync(tmpRoot, {recursive: true});
+  const fleetIdUrl = pathToFileURL(transpile(join(webDir, "src", "schemas", "fleet-id.ts"), "fleet-id.mjs", {'"zod"': JSON.stringify(zodUrl)})).href;
+  const commonUrl = pathToFileURL(transpile(join(webDir, "src", "schemas", "common.ts"), "common.mjs", {
+    '"zod"': JSON.stringify(zodUrl),
+    '"./fleet-id"': JSON.stringify(fleetIdUrl),
+  })).href;
+  const authPath = transpile(join(webDir, "src", "schemas", "auth.ts"), "auth.mjs", {
+    '"zod"': JSON.stringify(zodUrl),
+    '"./common"': JSON.stringify(commonUrl),
+    '"./fleet-id"': JSON.stringify(fleetIdUrl),
+  });
+  const authUrl = pathToFileURL(authPath).href;
+  const permPath = transpile(join(webDir, "src", "app", "page-permissions.ts"), "page-permissions.mjs", {
+    '"../schemas/auth"': JSON.stringify(authUrl),
+  });
+
+  const jsxStub = pathToFileURL(join(tmpRoot, "jsx-stub.mjs")).href;
+  writeFileSync(join(tmpRoot, "jsx-stub.mjs"), "export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');\n", "utf8");
+  const formatUrl = pathToFileURL(transpile(join(webDir, "src", "lib", "format.ts"), "format.mjs")).href;
+  const uiStub = pathToFileURL(join(tmpRoot, "ui-stub.mjs")).href;
+  writeFileSync(join(tmpRoot, "ui-stub.mjs"), "export const Badge = () => null; export const EntityLink = () => null;\n", "utf8");
+  const affiliatesSchemaUrl = pathToFileURL(transpile(join(webDir, "src", "schemas", "affiliates.ts"), "affiliates.mjs", {
+    '"zod"': JSON.stringify(zodUrl),
+    '"./common"': JSON.stringify(commonUrl),
+  })).href;
+  const affTablesPath = transpile(join(webDir, "src", "features", "users", "affiliates", "affiliate-tables.tsx"), "affiliate-tables.mjs", {
+    '"react/jsx-runtime"': JSON.stringify(jsxStub),
+    '"zod"': JSON.stringify(zodUrl),
+    '"@/lib/format"': JSON.stringify(formatUrl),
+    '"@/ui"': JSON.stringify(uiStub),
+    '"@/schemas"': JSON.stringify(affiliatesSchemaUrl),
+  });
+
+  authMod = await import(authUrl);
+  permMod = await import(pathToFileURL(permPath).href);
+  affTablesMod = await import(pathToFileURL(affTablesPath).href);
+});
+
+test.after(() => {
+  try {
+    rmSync(tmpRoot, {recursive: true, force: true});
+  } catch {
+    // Cleanup errors must not mask test failures.
+  }
+});
+
+function buildSession(op) {
+  return {
+    mode: "center",
+    authenticated: true,
+    setup_required: false,
+    operator_id: op.id,
+    email: `${op.role_code}@panel.test`,
+    display_name: op.role_code,
+    role_code: op.role_code,
+    csrf: "csrf-test",
+    step_up_enabled: false,
+    totp_enabled: false,
+    permissions: {
+      all_actions: [...truthTable.all_actions],
+      role_rules: structuredClone(truthTable.role_rules),
+      effective: op.expected_effective.map(rule => ({
+        role_code: rule.role_code,
+        site_key: rule.site_key,
+        actions: [...(truthTable.role_rules[rule.role_code] ?? [])],
+      })),
+    },
+    session_id: 1,
+    remember: false,
+    expires_at: "2026-12-21T00:00:00Z",
+    absolute_expires_at: "2026-12-27T00:00:00Z",
+  };
+}
+
+function truthTableCanAccess(op, rule, siteKey) {
+  if (rule.kind === "public") return true;
+  if (!op || op.status !== "active" || op.id <= 0) return false;
+  const matchRule = (effRule, action, targetSiteKey) => {
+    const allowedActions = truthTable.role_rules[effRule.role_code];
+    if (!allowedActions || !allowedActions.includes(action)) return false;
+    if (effRule.site_key === "") return true;
+    return targetSiteKey !== "" && effRule.site_key === targetSiteKey;
+  };
+  if (rule.kind === "global") {
+    return op.expected_effective.some(eff => matchRule(eff, rule.action, ""));
+  }
+  if (rule.kind === "any") {
+    return rule.actions.some(action =>
+      op.expected_effective.some(eff => {
+        const allowed = truthTable.role_rules[eff.role_code];
+        return Boolean(allowed && allowed.includes(action));
+      }),
+    );
+  }
+  if (siteKey) {
+    return rule.actions.some(action => op.expected_effective.some(eff => matchRule(eff, action, siteKey)));
+  }
+  return rule.actions.some(action =>
+    op.expected_effective.some(eff => {
+      const allowed = truthTable.role_rules[eff.role_code];
+      return Boolean(allowed && allowed.includes(action));
+    }),
+  );
+}
+
+test("PAGE_PERMISSIONS matches truth table across 4 roles, issuer, disabled ops, and site scopes", () => {
+  const {PAGE_PERMISSIONS, canAccessPage} = permMod;
+  const operatorKeys = [
+    "owner",
+    "op_all",
+    "op_site_alpha",
+    "viewer_site_alpha",
+    "issuer_site_beta",
+    "disabled_operator",
+    "no_grant_op",
+  ];
+  const siteKeys = ["", "site-alpha", "site-beta"];
+  const pages = Object.keys(PAGE_PERMISSIONS);
+  assert.ok(pages.length >= 17, "expected all legacy and system pages to declare permissions");
+
+  for (const opKey of operatorKeys) {
+    const op = truthTable.operators[opKey];
+    assert.ok(op, `missing operator ${opKey}`);
+    const session = buildSession(op);
+    assert.equal(authMod.centerSessionSchema.safeParse(session).success, true, `${opKey} session should match strict schema without admin field`);
+
+    for (const pageId of pages) {
+      const rule = PAGE_PERMISSIONS[pageId];
+      for (const siteKey of siteKeys) {
+        const got = canAccessPage(session, pageId, siteKey);
+        const want = truthTableCanAccess(op, rule, siteKey);
+        assert.equal(
+          got,
+          want,
+          `canAccessPage(${opKey}, ${pageId}, ${JSON.stringify(siteKey)}) = ${got}, want ${want}`,
+        );
+      }
+    }
+  }
+
+  // Spot-check key D1/D2 scenarios explicitly:
+  const ops = buildSession(truthTable.operators.op_all);
+  const opsSite = buildSession(truthTable.operators.op_site_alpha);
+  const viewer = buildSession(truthTable.operators.viewer_site_alpha);
+  const issuer = buildSession(truthTable.operators.issuer_site_beta);
+
+  // ops / ops-site / viewer can open legacy management pages on authorized sites (no blank screen).
+  for (const pageId of ["accounts", "groups", "proxies", "codes", "manage-announcements", "risk-control", "subscriptions", "channels", "upstream-rules", "affiliates", "usage", "patrol", "audit-logs", "site-settings"]) {
+    assert.equal(canAccessPage(ops, pageId, "site-alpha"), true, `ops should access ${pageId}`);
+    assert.equal(canAccessPage(opsSite, pageId, "site-alpha"), true, `ops-site should access ${pageId} at site-alpha`);
+    assert.equal(canAccessPage(viewer, pageId, "site-alpha"), true, `viewer should access ${pageId} at site-alpha (read-only)`);
+  }
+  // ops-site & viewer are denied on unauthorized site-beta.
+  for (const pageId of ["accounts", "groups", "proxies", "codes", "usage", "patrol", "affiliates"]) {
+    assert.equal(canAccessPage(opsSite, pageId, "site-beta"), false, `ops-site must be denied ${pageId} at site-beta`);
+    assert.equal(canAccessPage(viewer, pageId, "site-beta"), false, `viewer must be denied ${pageId} at site-beta`);
+  }
+  // plugins requires global system.settings (owner only).
+  assert.equal(canAccessPage(buildSession(truthTable.operators.owner), "plugins", ""), true);
+  assert.equal(canAccessPage(ops, "plugins", ""), false);
+  assert.equal(canAccessPage(opsSite, "plugins", "site-alpha"), false);
+  assert.equal(canAccessPage(viewer, "plugins", "site-alpha"), false);
+
+  // issuer can access codes at site-beta, denied at site-alpha and denied on pool/user/audit pages.
+  assert.equal(canAccessPage(issuer, "codes", "site-beta"), true);
+  assert.equal(canAccessPage(issuer, "codes", "site-alpha"), false);
+  assert.equal(canAccessPage(issuer, "accounts", "site-beta"), false);
+  assert.equal(canAccessPage(issuer, "affiliates", "site-beta"), false);
+  assert.equal(canAccessPage(issuer, "audit-logs", ""), false);
+});
+
+test("workspace guards legacy pages with canPage and contains no session.admin", () => {
+  const workspaceSrc = readFileSync(join(webDir, "src", "app", "workspace.tsx"), "utf8");
+  assert.doesNotMatch(workspaceSrc, /session\.admin\b/);
+  assert.doesNotMatch(workspaceSrc, /session\[["']admin["']\]/);
+  assert.match(workspaceSrc, /NoPermissionState/);
+  for (const pageId of Object.keys(permMod.PAGE_PERMISSIONS)) {
+    if (pageId === "settings") continue;
+    assert.match(
+      workspaceSrc,
+      new RegExp(`canPage\\("${pageId}"\\)`),
+      `workspace.tsx must guard ${pageId} with canPage("${pageId}")`,
+    );
+  }
+
+  const systemSrc = readFileSync(join(webDir, "src", "features", "fleet", "system", "index.tsx"), "utf8");
+  assert.doesNotMatch(systemSrc, /adminOnly/);
+  assert.doesNotMatch(systemSrc, /session\.admin/);
+  assert.match(systemSrc, /canAccessPage/);
+});
+
+test("usage dashboard never branches to terminal-user /api/usage endpoints", () => {
+  const usageIndex = readFileSync(join(webDir, "src", "features", "observe", "usage", "index.tsx"), "utf8");
+  assert.doesNotMatch(usageIndex, /["']\/usage["']/);
+  assert.match(usageIndex, /const root = "\/admin\/usage";/);
+  assert.doesNotMatch(usageIndex, /\badmin\s*[:=?]|!\s*admin\b|\badmin\s*&&/);
+  const usageResults = readFileSync(join(webDir, "src", "features", "observe", "usage", "usage-results.tsx"), "utf8");
+  assert.doesNotMatch(usageResults, /\badmin\s*[:=?]|!\s*admin\b|\badmin\s*&&/);
+  const planPicker = readFileSync(join(webDir, "src", "ui", "domain", "plan-picker.tsx"), "utf8");
+  assert.doesNotMatch(planPicker, /\/key-groups/);
+});
+
+test("affiliate order status and transfer action formatters translate known values and fall back to 未知", () => {
+  const {formatAffiliateOrderStatus, formatAffiliateTransferAction} = affTablesMod;
+  assert.equal(formatAffiliateOrderStatus("paid"), "已付款");
+  assert.equal(formatAffiliateOrderStatus("PAID"), "已付款");
+  assert.equal(formatAffiliateOrderStatus("pending"), "待支付");
+  assert.equal(formatAffiliateOrderStatus("refunded"), "已退款");
+  assert.equal(formatAffiliateOrderStatus(""), "未知");
+  assert.equal(formatAffiliateOrderStatus(null), "未知");
+  assert.equal(formatAffiliateOrderStatus(undefined), "未知");
+  assert.equal(formatAffiliateOrderStatus("mystery_state"), "未知");
+  assert.equal(formatAffiliateOrderStatus("toString"), "未知");
+
+  assert.equal(formatAffiliateTransferAction("transfer_to_balance"), "转出至余额");
+  assert.equal(formatAffiliateTransferAction("withdraw"), "转出至余额");
+  assert.equal(formatAffiliateTransferAction("rebate"), "推广返利");
+  assert.equal(formatAffiliateTransferAction("clear"), "清除记录");
+  assert.equal(formatAffiliateTransferAction(""), "未知");
+  assert.equal(formatAffiliateTransferAction(null), "未知");
+  assert.equal(formatAffiliateTransferAction("unknown_action"), "未知");
+  assert.equal(formatAffiliateTransferAction("constructor"), "未知");
+});

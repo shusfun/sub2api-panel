@@ -93,10 +93,16 @@ export function siteHealthMeta(health: FleetSiteHealth): {
   }
 }
 
-export function siteIssueLabel(health: FleetSiteHealth, issue: string | null | undefined): string | undefined {
+export function siteIssueLabel(
+  health: FleetSiteHealth,
+  issue: string | null | undefined,
+  driftCount = 0,
+): string | undefined {
   const trimmed = issue?.trim();
   if (!trimmed) return undefined;
-  return trimmed === siteHealthMeta(health).label ? undefined : trimmed;
+  if (trimmed === siteHealthMeta(health).label) return undefined;
+  if (driftCount > 0 && /配置.*偏差/.test(trimmed)) return undefined;
+  return trimmed;
 }
 
 export function scopeQueryEntries(scope: SiteScope): Record<string, string | undefined> {

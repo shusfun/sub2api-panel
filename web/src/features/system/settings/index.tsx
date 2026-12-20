@@ -40,14 +40,14 @@ function sectionIcon(id: string) {
 export function SettingsWorkspace({
   scope,
   siteScope = {kind: "all"},
-  admin = false,
+  canSiteSettings = false,
   stepUpEnabled,
   section,
   onSection,
 }: {
   scope: "personal" | "site";
   siteScope?: SiteScope;
-  admin?: boolean;
+  canSiteSettings?: boolean;
   stepUpEnabled: boolean;
   section: string;
   onSection: (id: string) => void;
@@ -79,7 +79,7 @@ export function SettingsWorkspace({
   return (
     <div className="settings-layout" data-detail={section ? "" : undefined}>
       <nav className="settings-nav" aria-label={title}>
-        {admin && (
+        {canSiteSettings && (
           <Segmented
             label="设置范围"
             value={scope}

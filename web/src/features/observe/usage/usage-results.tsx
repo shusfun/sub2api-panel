@@ -22,23 +22,25 @@ function escapeCSV(value: unknown) {
   return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
-function exportUsageCSV(rows: UsageRow[], admin: boolean) {
-  const headers = admin
-    ? ["时间", "模型", "流式", "用户", "分组", "上游账号", "API Key", "输入Token", "输出Token", "缓存读取", "缓存创建", "实际扣费", "耗时(ms)"]
-    : ["时间", "模型", "流式", "API Key", "输入Token", "输出Token", "缓存读取", "缓存创建", "实际扣费"];
+function exportUsageCSV(rows: UsageRow[]) {
+  const headers = ["时间", "模型", "流式", "用户", "分组", "上游账号", "API Key", "输入Token", "输出Token", "缓存读取", "缓存创建", "实际扣费", "耗时(ms)"];
   const lines = [headers.map(escapeCSV).join(",")];
   for (const r of rows) {
-    const base = [
+    lines.push([
       r.created_at,
       r.model,
       r.stream === true ? "流式" : r.stream === false ? "非流式" : "",
-    ];
-    if (admin) {
-      base.push(r.user_email || (r.user_id ? `用户 ${r.user_id}` : ""), r.group_name || (r.group_id ? `渠道分组 ${r.group_id}` : ""), r.account_name || (r.account_id ? `上游账号 ${r.account_id}` : ""));
-    }
-    base.push(r.key_name, String(r.input_tokens), String(r.output_tokens), String(r.cache_read_tokens ?? ""), String(r.cache_creation_tokens ?? ""), String(r.actual_cost ?? ""));
-    if (admin) base.push(String(r.duration_ms ?? ""));
-    lines.push(base.map(escapeCSV).join(","));
+      r.user_email || (r.user_id ? `用户 ${r.user_id}` : ""),
+      r.group_name || (r.group_id ? `渠道分组 ${r.group_id}` : ""),
+      r.account_name || (r.account_id ? `上游账号 ${r.account_id}` : ""),
+      r.key_name,
+      String(r.input_tokens),
+      String(r.output_tokens),
+      String(r.cache_read_tokens ?? ""),
+      String(r.cache_creation_tokens ?? ""),
+      String(r.actual_cost ?? ""),
+      String(r.duration_ms ?? ""),
+    ].map(escapeCSV).join(","));
   }
   const blob = new Blob(["\ufeff" + lines.join("\n")], {type: "text/csv;charset=utf-8"});
   const url = URL.createObjectURL(blob);
@@ -60,7 +62,6 @@ const liveStatus: Record<UsageStreamStatus, string> = {
 export function UsageResults({
   root,
   filter,
-  admin,
   allUsers,
   scoped,
   time,
@@ -81,7 +82,6 @@ export function UsageResults({
 }: {
   root: string;
   filter: string;
-  admin: boolean;
   allUsers: boolean;
   scoped: boolean;
   time: string;
@@ -140,55 +140,46 @@ export function UsageResults({
   if (stream) recordQuery.set("stream", stream);
   const recordPath = root + "?" + recordQuery.toString();
 
-  const columns = useMemo<Column<UsageRow>[]>(() => {
-    const cols: Column<UsageRow>[] = [
-      {
-        id: "model",
-        title: "模型",
-        width: "primary",
-        render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
-      },
-      {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
-    ];
-    if (admin) {
-      cols.push({
-        id: "entities",
-        title: "用户 / 分组 / 账号",
-        width: "text",
-        grow: true,
-        render: row => (
-          <InlineStack density="compact" wrap>
-            {row.user_id && (
-              <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} onClick={() => onFilterUser(row.user_id!)} />
-            )}
-            {row.group_id && (
-              <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} onClick={() => onFilterGroup(row.group_id!)} />
-            )}
-            {row.account_id && (
-              <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} onClick={() => onFilterAccount(row.account_id!)} />
-            )}
-          </InlineStack>
-        ),
-      });
-    }
-    cols.push(
-      {id: "key", title: "API Key", width: "text", grow: !admin, render: row => <span>{row.key_name}</span>},
-      {id: "input", title: "输入", width: "number", align: "number", render: row => count.format(row.input_tokens)},
-      {id: "output", title: "输出", width: "number", align: "number", render: row => count.format(row.output_tokens)},
-      {
-        id: "cache",
-        title: "缓存 读/写",
-        width: "number",
-        align: "number",
-        render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
-      },
-      {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => row.actual_cost === null ? "未知" : smartMoney(row.actual_cost)},
-    );
-    if (admin) {
-      cols.push({id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)});
-    }
-    return cols;
-  }, [admin, onFilterAccount, onFilterGroup, onFilterUser, onModel]);
+  const columns = useMemo<Column<UsageRow>[]>(() => [
+    {
+      id: "model",
+      title: "模型",
+      width: "primary",
+      render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
+    },
+    {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
+    {
+      id: "entities",
+      title: "用户 / 分组 / 账号",
+      width: "text",
+      grow: true,
+      render: row => (
+        <InlineStack density="compact" wrap>
+          {row.user_id && (
+            <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} onClick={() => onFilterUser(row.user_id!)} />
+          )}
+          {row.group_id && (
+            <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} onClick={() => onFilterGroup(row.group_id!)} />
+          )}
+          {row.account_id && (
+            <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} onClick={() => onFilterAccount(row.account_id!)} />
+          )}
+        </InlineStack>
+      ),
+    },
+    {id: "key", title: "API Key", width: "text", render: row => <span>{row.key_name}</span>},
+    {id: "input", title: "输入", width: "number", align: "number", render: row => count.format(row.input_tokens)},
+    {id: "output", title: "输出", width: "number", align: "number", render: row => count.format(row.output_tokens)},
+    {
+      id: "cache",
+      title: "缓存 读/写",
+      width: "number",
+      align: "number",
+      render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
+    },
+    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => row.actual_cost === null ? "未知" : smartMoney(row.actual_cost)},
+    {id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)},
+  ], [onFilterAccount, onFilterGroup, onFilterUser, onModel]);
 
   return (
     <>
@@ -254,7 +245,7 @@ export function UsageResults({
                       size="sm"
                       variant="outline"
                       disabled={currentRows.length === 0}
-                      onClick={() => exportUsageCSV(currentRows, admin)}
+                      onClick={() => exportUsageCSV(currentRows)}
                     >
                       <Download aria-hidden />导出 CSV
                     </Button>

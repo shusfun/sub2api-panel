@@ -6,12 +6,9 @@ import (
 	"crypto/rand"
 	"database/sql"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
-	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -19,11 +16,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 )
 
 type maintMemStore struct {
@@ -332,43 +329,10 @@ func TestCommandPayloadEncryptionTerminalClearAndIdempotency(t *testing.T) {
 }
 
 func TestGateCommandPayloadEncryptionPostgres(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL gate_commands encryption tests")
-	}
+	scopedURL := pgtest.IsolatedURL(t, "gate_cmd_enc")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatal(err)
-	}
-	schemaName := "gate_cmd_enc_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create schema: %v", err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		_, _ = adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE")
-	})
-
-	u, err := url.Parse(baseURL)
-	if err != nil {
-		t.Fatal(err)
-	}
-	q := u.Query()
-	q.Set("search_path", schemaName)
-	u.RawQuery = q.Encode()
-	scopedURL := u.String()
 
 	if err := platform.MigrateDatabase(ctx, scopedURL); err != nil {
 		t.Fatalf("MigrateDatabase failed: %v", err)

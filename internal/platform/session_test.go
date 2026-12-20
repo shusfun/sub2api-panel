@@ -2,20 +2,15 @@ package platform
 
 import (
 	"context"
-	"crypto/rand"
-	"database/sql"
-	"encoding/hex"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
+	"sub2api-panel/internal/platform/pgtest"
 )
 
 type fakeKV struct {
@@ -295,44 +290,9 @@ func TestClientIPTrustedProxies(t *testing.T) {
 }
 
 func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL session persistence tests")
-	}
+	scopedURL := pgtest.IsolatedURL(t, "sess_test")
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-	if err := adminDB.PingContext(ctx); err != nil {
-		t.Fatalf("ping admin db: %v", err)
-	}
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatalf("rand: %v", err)
-	}
-	schemaName := "sess_test_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create temp schema %s: %v", schemaName, err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("drop temp schema %s: %v", schemaName, err)
-		}
-	})
-
-	scopedURL, err := withSearchPath(baseURL, schemaName)
-	if err != nil {
-		t.Fatalf("build scoped url: %v", err)
-	}
 
 	db, err := OpenDatabase(ctx, scopedURL)
 	if err != nil {

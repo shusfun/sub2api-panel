@@ -66,10 +66,10 @@ panel.example.com {
 
 ## 验证
 
-从仓库根目录运行 `go test ./...`。集成夹具使用 `PANEL_TEST_DATABASE_URL` 指定的临时 PostgreSQL（未带 `search_path` 时会自动创建并清理随机临时 schema），覆盖面板会话、权限、Gate 站点调用与账号管理。**收口验收必须携带 `PANEL_REQUIRE_DB_TESTS=1`**：当缺少 `PANEL_TEST_DATABASE_URL` 时，`internal/testkit` 集成测试会直接失败而不是静默跳过：
+从仓库根目录运行 `go test ./...`。所有 PostgreSQL 集成测试统一经 `internal/platform/pgtest` 获取 `PANEL_TEST_DATABASE_URL` 并创建随机临时 schema（测完自动 `DROP SCHEMA CASCADE`；若 URL 已带 `search_path` 则原样使用），覆盖迁移升级、会话持久化、Gate 指令加密、用量汇总、权限、站点调用与账号管理。**收口验收必须携带 `PANEL_REQUIRE_DB_TESTS=1`**：当缺少 `PANEL_TEST_DATABASE_URL` 时，所有 PG 集成测试都会直接失败而不是静默跳过：
 
 ```sh
-GOMEMLIMIT=8GiB PANEL_REQUIRE_DB_TESTS=1 PANEL_TEST_DATABASE_URL='postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable' go test ./internal/testkit/... ./internal/platform/...
+GOMEMLIMIT=8GiB PANEL_REQUIRE_DB_TESTS=1 PANEL_TEST_DATABASE_URL='postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable' go test -count=1 -p 2 ./...
 ```
 
 上线前以选定的官方版本复验登录、TOTP、发码、注册、兑换和测活。官方开启人机验证的部署还需使用目标域名验证其配置的服务商。

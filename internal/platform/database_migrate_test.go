@@ -2,60 +2,19 @@ package platform
 
 import (
 	"context"
-	"crypto/rand"
 	"database/sql"
-	"encoding/hex"
-	"net/url"
-	"os"
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5"
-	_ "github.com/jackc/pgx/v5/stdlib"
-
 	"sub2api-panel/ent/gatecommand"
+	"sub2api-panel/internal/platform/pgtest"
 )
 
 func TestMigrateDatabaseUpgradesLegacySchema(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL migration upgrade tests")
-	}
+	scopedURL, schemaName := pgtest.IsolatedSchema(t, "mig_upgrade")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-	if err := adminDB.PingContext(ctx); err != nil {
-		t.Fatalf("ping admin db: %v", err)
-	}
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatalf("rand: %v", err)
-	}
-	schemaName := "mig_upgrade_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create temp schema %s: %v", schemaName, err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("drop temp schema %s: %v", schemaName, err)
-		}
-	})
-
-	scopedURL, err := withSearchPath(baseURL, schemaName)
-	if err != nil {
-		t.Fatalf("build scoped url: %v", err)
-	}
 
 	legacyDB, err := openSQLDB(ctx, scopedURL)
 	if err != nil {
@@ -223,42 +182,11 @@ func TestMigrateDatabaseUpgradesLegacySchema(t *testing.T) {
 }
 
 func TestMigrateLegacyGateCommandsTextColumn(t *testing.T) {
-	baseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if baseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL migration upgrade tests")
-	}
+	scopedURL, _ := pgtest.IsolatedSchema(t, "mig_txt")
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 
-	adminDB, err := sql.Open("pgx", baseURL)
-	if err != nil {
-		t.Fatalf("open admin db: %v", err)
-	}
-	t.Cleanup(func() { _ = adminDB.Close() })
-
-	var randBytes [6]byte
-	if _, err := rand.Read(randBytes[:]); err != nil {
-		t.Fatalf("rand: %v", err)
-	}
-	schemaName := "mig_txt_" + hex.EncodeToString(randBytes[:])
-	quotedSchema := pgx.Identifier{schemaName}.Sanitize()
-
-	if _, err := adminDB.ExecContext(ctx, "CREATE SCHEMA "+quotedSchema); err != nil {
-		t.Fatalf("create temp schema %s: %v", schemaName, err)
-	}
-	t.Cleanup(func() {
-		cleanCtx, cleanCancel := context.WithTimeout(context.Background(), 15*time.Second)
-		defer cleanCancel()
-		if _, err := adminDB.ExecContext(cleanCtx, "DROP SCHEMA IF EXISTS "+quotedSchema+" CASCADE"); err != nil {
-			t.Errorf("drop temp schema %s: %v", schemaName, err)
-		}
-	})
-
-	scopedURL, err := withSearchPath(baseURL, schemaName)
-	if err != nil {
-		t.Fatalf("build scoped url: %v", err)
-	}
 	if err := MigrateDatabase(ctx, scopedURL); err != nil {
 		t.Fatalf("initial MigrateDatabase failed: %v", err)
 	}
@@ -438,17 +366,6 @@ func seedLegacyTables(t *testing.T, ctx context.Context, db *sql.DB) {
 			t.Fatalf("seed legacy schema failed on %q: %v", stmt, err)
 		}
 	}
-}
-
-func withSearchPath(raw, schemaName string) (string, error) {
-	u, err := url.Parse(raw)
-	if err != nil {
-		return "", err
-	}
-	q := u.Query()
-	q.Set("search_path", schemaName)
-	u.RawQuery = q.Encode()
-	return u.String(), nil
 }
 
 func columnExists(t *testing.T, ctx context.Context, db *sql.DB, schemaName, tableName, colName string) bool {

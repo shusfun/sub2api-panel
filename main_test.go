@@ -8,7 +8,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,6 +106,17 @@ func TestArchGuard(t *testing.T) {
 			}
 		}
 
+		inStandalonePkg := strings.HasPrefix(rel, "internal/standalone/")
+		namedStructs := map[*ast.StructType]string{}
+		ast.Inspect(fileAST, func(n ast.Node) bool {
+			if ts, ok := n.(*ast.TypeSpec); ok {
+				if st, ok := ts.Type.(*ast.StructType); ok {
+					namedStructs[st] = ts.Name.Name
+				}
+			}
+			return true
+		})
+
 		ast.Inspect(fileAST, func(n ast.Node) bool {
 			// 禁止业务代码绕过统一入口直接调用 .StepUp(...) 或 VerifyOperatorTOTP(...)
 			if call, ok := n.(*ast.CallExpr); ok {
@@ -141,6 +154,32 @@ func TestArchGuard(t *testing.T) {
 								t.Errorf("%s:%d DecodeBody uses legacy totp_code tag; panel endpoints must use totp", rel, pos.Line)
 							}
 						}
+					}
+				}
+			}
+
+			// 禁止官方用户令牌字段 (access_token / refresh_token) 或令牌类型进入响应结构体或会话/官方客户端包外
+			if st, ok := n.(*ast.StructType); ok {
+				typeName := namedStructs[st]
+				isView := typeName != "" && viewTypeSuffix.MatchString(typeName)
+				isBalanceCfg := rel == "internal/server/core/balance_monitor.go" && typeName == "BalanceConfig"
+				// official_compat.go is a test-only harness decoding mock official login responses.
+				isTestHarness := rel == "internal/testkit/official_compat.go"
+				for _, field := range st.Fields.List {
+					if field.Tag != nil {
+						if key := jsonTagKey(field.Tag.Value); key == "access_token" || key == "refresh_token" {
+							if isView {
+								pos := fset.Position(field.Pos())
+								t.Errorf("%s:%d response struct %s must not expose official token field %q", rel, pos.Line, typeName, key)
+							} else if !inStandalonePkg && !isBalanceCfg && !isTestHarness {
+								pos := fset.Position(field.Pos())
+								t.Errorf("%s:%d struct %q exposes %q tag outside internal/standalone/", rel, pos.Line, typeName, key)
+							}
+						}
+					}
+					if isView && containsOfficialTokenType(field.Type) {
+						pos := fset.Position(field.Pos())
+						t.Errorf("%s:%d response struct %s must not embed official token type", rel, pos.Line, typeName)
 					}
 				}
 			}
@@ -272,4 +311,40 @@ func isDecodeBodyFunc(expr ast.Expr) bool {
 	default:
 		return false
 	}
+}
+
+func jsonTagKey(rawTag string) string {
+	unquoted, err := strconv.Unquote(rawTag)
+	if err != nil {
+		return ""
+	}
+	val := reflect.StructTag(unquoted).Get("json")
+	if val == "" || val == "-" {
+		return ""
+	}
+	key, _, _ := strings.Cut(val, ",")
+	return key
+}
+
+func containsOfficialTokenType(expr ast.Expr) bool {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name == "TokenPair" || t.Name == "sealedOfficialTokens"
+	case *ast.SelectorExpr:
+		if pkg, ok := t.X.(*ast.Ident); ok {
+			if pkg.Name == "official" && t.Sel.Name == "TokenPair" {
+				return true
+			}
+			if pkg.Name == "standalone" && t.Sel.Name == "Tokens" {
+				return true
+			}
+		}
+	case *ast.StarExpr:
+		return containsOfficialTokenType(t.X)
+	case *ast.ArrayType:
+		return containsOfficialTokenType(t.Elt)
+	case *ast.MapType:
+		return containsOfficialTokenType(t.Value)
+	}
+	return false
 }

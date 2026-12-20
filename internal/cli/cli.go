@@ -19,11 +19,14 @@ import (
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/ingest"
 	"sub2api-panel/internal/fleetproto"
+	"sub2api-panel/internal/gate"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
+	"sub2api-panel/internal/standalone"
+	"sub2api-panel/internal/standalone/official"
 )
 
 const cliHelp = `Sub2API 管理面板
@@ -54,6 +57,23 @@ func required(name string) string {
 
 func databaseURL() string {
 	return strings.TrimSpace(required("PANEL_DATABASE_URL"))
+}
+
+func validateRoleOrigins(cmd, origin, officialRaw string) (core.DeployRole, string, error) {
+	if cmd == "standalone" {
+		if !platform.CheckOrigin(origin, true) {
+			return "", "", fmt.Errorf("HTTPS PANEL_ORIGIN is required")
+		}
+		cleanOfficial, err := gate.ValidateLocalOfficialURL(officialRaw)
+		if err != nil {
+			return "", "", fmt.Errorf("loopback PANEL_OFFICIAL_ORIGIN is required")
+		}
+		return core.DeployRoleStandalone, cleanOfficial, nil
+	}
+	if !platform.CheckOrigin(origin, true) || !platform.CheckOrigin(officialRaw, true) || origin == officialRaw {
+		return "", "", fmt.Errorf("distinct HTTPS origins are required")
+	}
+	return core.DeployRoleCenter, officialRaw, nil
 }
 
 func loopback(name string) string {
@@ -141,9 +161,10 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		os.Exit(2)
 	}
 	address = loopback("PANEL_ADDR")
-	origin, official := required("PANEL_ORIGIN"), required("PANEL_OFFICIAL_ORIGIN")
-	if !platform.CheckOrigin(origin, true) || !platform.CheckOrigin(official, true) || origin == official {
-		slog.Error("distinct HTTPS origins are required")
+	origin, officialRaw := required("PANEL_ORIGIN"), required("PANEL_OFFICIAL_ORIGIN")
+	role, officialURL, err := validateRoleOrigins(cmd, origin, officialRaw)
+	if err != nil {
+		slog.Error(err.Error())
 		os.Exit(2)
 	}
 	dist, err := frontendDist(os.Getenv("PANEL_WEB_DIST"))
@@ -170,8 +191,9 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 	}
 	dataDir := os.Getenv("PANEL_DATA_DIR")
 	app := &core.Server{
+		Role:          role,
 		Origin:        origin,
-		Official:      official,
+		Official:      officialURL,
 		Upstream:      up,
 		PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
 		Secret:        secret,
@@ -179,7 +201,16 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		UsageLocation: location,
 		Database:      db,
 		DataDir:       dataDir,
-		Setup:         !configured,
+		Setup:         !configured && role != core.DeployRoleStandalone,
+	}
+	if role == core.DeployRoleStandalone {
+		officialClient, clientErr := official.NewClient(officialURL)
+		if clientErr != nil {
+			slog.Error("invalid local official client configuration", "error", clientErr)
+			os.Exit(2)
+		}
+		app.OfficialClient = officialClient
+		app.StandaloneSessions = standalone.NewSessionManager(db, platform.NewSecretBox(sessionSecret), officialClient)
 	}
 	var gateDataDir string
 	var localPairFile string
@@ -217,7 +248,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 	if cmd == "standalone" {
 		onReady = func(boundAddr string) {
 			go func() {
-				if err := StartStandaloneLocalGate(ctx, hub, boundAddr, gateDataDir, version); err != nil && ctx.Err() == nil {
+				if err := StartStandaloneLocalGate(ctx, hub, boundAddr, gateDataDir, version, app.SetStandaloneSiteKey); err != nil && ctx.Err() == nil {
 					slog.Error("standalone local gate stopped", "error", err)
 				}
 			}()

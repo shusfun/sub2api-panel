@@ -40,6 +40,7 @@ import (
 	"sub2api-panel/ent/sitegroup"
 	"sub2api-panel/ent/sitetemplatebinding"
 	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/standalonesession"
 	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/upgradeplan"
 	"sub2api-panel/ent/upgradewave"
@@ -148,6 +149,7 @@ func checkColumn(t, c string) error {
 			sitegroup.Table:           sitegroup.ValidColumn,
 			sitetemplatebinding.Table: sitetemplatebinding.ValidColumn,
 			siteuser.Table:            siteuser.ValidColumn,
+			standalonesession.Table:   standalonesession.ValidColumn,
 			supplier.Table:            supplier.ValidColumn,
 			upgradeplan.Table:         upgradeplan.ValidColumn,
 			upgradewave.Table:         upgradewave.ValidColumn,

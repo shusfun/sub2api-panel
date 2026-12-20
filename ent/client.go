@@ -44,6 +44,7 @@ import (
 	"sub2api-panel/ent/sitegroup"
 	"sub2api-panel/ent/sitetemplatebinding"
 	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/standalonesession"
 	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/upgradeplan"
 	"sub2api-panel/ent/upgradewave"
@@ -131,6 +132,8 @@ type Client struct {
 	SiteTemplateBinding *SiteTemplateBindingClient
 	// SiteUser is the client for interacting with the SiteUser builders.
 	SiteUser *SiteUserClient
+	// StandaloneSession is the client for interacting with the StandaloneSession builders.
+	StandaloneSession *StandaloneSessionClient
 	// Supplier is the client for interacting with the Supplier builders.
 	Supplier *SupplierClient
 	// UpgradePlan is the client for interacting with the UpgradePlan builders.
@@ -195,6 +198,7 @@ func (c *Client) init() {
 	c.SiteGroup = NewSiteGroupClient(c.config)
 	c.SiteTemplateBinding = NewSiteTemplateBindingClient(c.config)
 	c.SiteUser = NewSiteUserClient(c.config)
+	c.StandaloneSession = NewStandaloneSessionClient(c.config)
 	c.Supplier = NewSupplierClient(c.config)
 	c.UpgradePlan = NewUpgradePlanClient(c.config)
 	c.UpgradeWave = NewUpgradeWaveClient(c.config)
@@ -330,6 +334,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		SiteGroup:           NewSiteGroupClient(cfg),
 		SiteTemplateBinding: NewSiteTemplateBindingClient(cfg),
 		SiteUser:            NewSiteUserClient(cfg),
+		StandaloneSession:   NewStandaloneSessionClient(cfg),
 		Supplier:            NewSupplierClient(cfg),
 		UpgradePlan:         NewUpgradePlanClient(cfg),
 		UpgradeWave:         NewUpgradeWaveClient(cfg),
@@ -392,6 +397,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		SiteGroup:           NewSiteGroupClient(cfg),
 		SiteTemplateBinding: NewSiteTemplateBindingClient(cfg),
 		SiteUser:            NewSiteUserClient(cfg),
+		StandaloneSession:   NewStandaloneSessionClient(cfg),
 		Supplier:            NewSupplierClient(cfg),
 		UpgradePlan:         NewUpgradePlanClient(cfg),
 		UpgradeWave:         NewUpgradeWaveClient(cfg),
@@ -437,9 +443,10 @@ func (c *Client) Use(hooks ...Hook) {
 		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
 		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
 		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
-		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser, c.Supplier,
-		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
-		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser,
+		c.StandaloneSession, c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor,
+		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -455,9 +462,10 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
 		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
 		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
-		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser, c.Supplier,
-		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
-		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser,
+		c.StandaloneSession, c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor,
+		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -532,6 +540,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.SiteTemplateBinding.mutate(ctx, m)
 	case *SiteUserMutation:
 		return c.SiteUser.mutate(ctx, m)
+	case *StandaloneSessionMutation:
+		return c.StandaloneSession.mutate(ctx, m)
 	case *SupplierMutation:
 		return c.Supplier.mutate(ctx, m)
 	case *UpgradePlanMutation:
@@ -4946,6 +4956,139 @@ func (c *SiteUserClient) mutate(ctx context.Context, m *SiteUserMutation) (Value
 	}
 }
 
+// StandaloneSessionClient is a client for the StandaloneSession schema.
+type StandaloneSessionClient struct {
+	config
+}
+
+// NewStandaloneSessionClient returns a client for the StandaloneSession from the given config.
+func NewStandaloneSessionClient(c config) *StandaloneSessionClient {
+	return &StandaloneSessionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `standalonesession.Hooks(f(g(h())))`.
+func (c *StandaloneSessionClient) Use(hooks ...Hook) {
+	c.hooks.StandaloneSession = append(c.hooks.StandaloneSession, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `standalonesession.Intercept(f(g(h())))`.
+func (c *StandaloneSessionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.StandaloneSession = append(c.inters.StandaloneSession, interceptors...)
+}
+
+// Create returns a builder for creating a StandaloneSession entity.
+func (c *StandaloneSessionClient) Create() *StandaloneSessionCreate {
+	mutation := newStandaloneSessionMutation(c.config, OpCreate)
+	return &StandaloneSessionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of StandaloneSession entities.
+func (c *StandaloneSessionClient) CreateBulk(builders ...*StandaloneSessionCreate) *StandaloneSessionCreateBulk {
+	return &StandaloneSessionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *StandaloneSessionClient) MapCreateBulk(slice any, setFunc func(*StandaloneSessionCreate, int)) *StandaloneSessionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &StandaloneSessionCreateBulk{err: fmt.Errorf("calling to StandaloneSessionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*StandaloneSessionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &StandaloneSessionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for StandaloneSession.
+func (c *StandaloneSessionClient) Update() *StandaloneSessionUpdate {
+	mutation := newStandaloneSessionMutation(c.config, OpUpdate)
+	return &StandaloneSessionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *StandaloneSessionClient) UpdateOne(_m *StandaloneSession) *StandaloneSessionUpdateOne {
+	mutation := newStandaloneSessionMutation(c.config, OpUpdateOne, withStandaloneSession(_m))
+	return &StandaloneSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *StandaloneSessionClient) UpdateOneID(id int) *StandaloneSessionUpdateOne {
+	mutation := newStandaloneSessionMutation(c.config, OpUpdateOne, withStandaloneSessionID(id))
+	return &StandaloneSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for StandaloneSession.
+func (c *StandaloneSessionClient) Delete() *StandaloneSessionDelete {
+	mutation := newStandaloneSessionMutation(c.config, OpDelete)
+	return &StandaloneSessionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *StandaloneSessionClient) DeleteOne(_m *StandaloneSession) *StandaloneSessionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *StandaloneSessionClient) DeleteOneID(id int) *StandaloneSessionDeleteOne {
+	builder := c.Delete().Where(standalonesession.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &StandaloneSessionDeleteOne{builder}
+}
+
+// Query returns a query builder for StandaloneSession.
+func (c *StandaloneSessionClient) Query() *StandaloneSessionQuery {
+	return &StandaloneSessionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeStandaloneSession},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a StandaloneSession entity by its id.
+func (c *StandaloneSessionClient) Get(ctx context.Context, id int) (*StandaloneSession, error) {
+	return c.Query().Where(standalonesession.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *StandaloneSessionClient) GetX(ctx context.Context, id int) *StandaloneSession {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *StandaloneSessionClient) Hooks() []Hook {
+	return c.hooks.StandaloneSession
+}
+
+// Interceptors returns the client interceptors.
+func (c *StandaloneSessionClient) Interceptors() []Interceptor {
+	return c.inters.StandaloneSession
+}
+
+func (c *StandaloneSessionClient) mutate(ctx context.Context, m *StandaloneSessionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&StandaloneSessionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&StandaloneSessionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&StandaloneSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&StandaloneSessionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown StandaloneSession mutation op: %q", m.Op())
+	}
+}
+
 // SupplierClient is a client for the Supplier schema.
 type SupplierClient struct {
 	config
@@ -6284,9 +6427,9 @@ type (
 		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, Operator,
 		OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy, PatrolRun,
 		ProbeTemplate, RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup,
-		SiteGroup, SiteTemplateBinding, SiteUser, Supplier, UpgradePlan, UpgradeWave,
-		UsageCursor, UsageDay, UsageHour, UsageKeyHour, UsageObservation,
-		UsageSnapshot, UsageVersion []ent.Hook
+		SiteGroup, SiteTemplateBinding, SiteUser, StandaloneSession, Supplier,
+		UpgradePlan, UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour,
+		UsageObservation, UsageSnapshot, UsageVersion []ent.Hook
 	}
 	inters struct {
 		AuditEvent, BatchJob, BatchJobItem, ConfigTemplate, DriftReport, GateCommand,
@@ -6294,8 +6437,8 @@ type (
 		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, Operator,
 		OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy, PatrolRun,
 		ProbeTemplate, RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup,
-		SiteGroup, SiteTemplateBinding, SiteUser, Supplier, UpgradePlan, UpgradeWave,
-		UsageCursor, UsageDay, UsageHour, UsageKeyHour, UsageObservation,
-		UsageSnapshot, UsageVersion []ent.Interceptor
+		SiteGroup, SiteTemplateBinding, SiteUser, StandaloneSession, Supplier,
+		UpgradePlan, UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour,
+		UsageObservation, UsageSnapshot, UsageVersion []ent.Interceptor
 	}
 )

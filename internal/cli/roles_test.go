@@ -195,8 +195,11 @@ func TestStandaloneLocalGateAutoPair(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	done := make(chan error, 1)
+	pairedCh := make(chan string, 1)
 	go func() {
-		done <- StartStandaloneLocalGate(ctx, hub, srv.Listener.Addr().String(), gateDir, "1.0.0")
+		done <- StartStandaloneLocalGate(ctx, hub, srv.Listener.Addr().String(), gateDir, "1.0.0", func(siteKey string) {
+			pairedCh <- siteKey
+		})
 	}()
 
 	paths := gate.DefaultPaths(gateDir)
@@ -213,6 +216,14 @@ func TestStandaloneLocalGateAutoPair(t *testing.T) {
 	}
 	if cfg.DeviceID == "" || cfg.SiteKey == "" || cfg.CommandPublicKey == "" {
 		t.Fatalf("incomplete standalone gate config: %+v", cfg)
+	}
+	select {
+	case gotKey := <-pairedCh:
+		if gotKey != cfg.SiteKey {
+			t.Fatalf("onPaired got %q, want %q", gotKey, cfg.SiteKey)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("expected onPaired callback with site_key")
 	}
 	if _, err := os.Stat(localPairFile); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("expected local pair hash file removed after auto-pair")

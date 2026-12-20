@@ -23,14 +23,18 @@ import (
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/platformcfg"
 	"sub2api-panel/internal/pluginrt"
+	"sub2api-panel/internal/standalone"
+	"sub2api-panel/internal/standalone/official"
 	"sub2api-panel/plugins/all"
 	patrolplugin "sub2api-panel/plugins/patrol"
 	"sub2api-panel/plugins/probelmfpd"
 )
 
 type Server struct {
+	Role               DeployRole
 	Origin             string
 	Official           string
+	OfficialClient     *official.Client
 	Upstream           platform.ServiceClient
 	GateHub            *gatehub.Hub
 	SiteCalls          *sitecall.Registry
@@ -40,6 +44,7 @@ type Server struct {
 	InitTokens         *platform.InitTokens
 	TrustedProxies     []*net.IPNet
 	Sessions           *platform.Sessions
+	StandaloneSessions *standalone.SessionManager
 	UsageLocation      *time.Location
 	UsageSampleVersion string
 	UsageHub           *UsageStreamHub
@@ -54,11 +59,13 @@ type Server struct {
 	DevAccounts        []DevLoginAccount
 	Setup              bool
 	RuntimeMu          sync.RWMutex
+	standaloneSiteKey  string
 }
 
 type SessionAuth struct {
-	Operator platform.OperatorPrincipal
-	Local    *platform.Session
+	Operator   platform.OperatorPrincipal
+	Local      *platform.Session
+	Standalone *standalone.Session
 }
 
 type Task func(http.ResponseWriter, *http.Request, SessionAuth) error
@@ -147,6 +154,9 @@ func (s *Server) handleAuthorized(
 	siteIDFn func(*http.Request) int64,
 	run Task,
 ) error {
+	if s.IsStandalone() {
+		return s.handleAuthorizedStandalone(w, r, pattern, ownerOnly, action, siteIDFn, run)
+	}
 	s.RuntimeMu.RLock()
 	setup := s.Setup
 	s.RuntimeMu.RUnlock()
@@ -344,7 +354,13 @@ func (s *Server) LMFPDService() *probelmfpd.Service {
 // StepUpEnabled reports whether mandatory TOTP step-up verification is active
 // for the operator. On any lookup failure it returns true (fail-closed).
 func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
-	if s == nil || s.Database == nil || operatorID <= 0 {
+	if s == nil {
+		return true
+	}
+	if s.IsStandalone() {
+		return s.standaloneStepUpEnabled(ctx)
+	}
+	if s.Database == nil || operatorID <= 0 {
 		return true
 	}
 	op, err := platform.LoadOperatorPrincipal(ctx, s.Database, operatorID)
@@ -355,11 +371,18 @@ func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
 }
 
 // VerifyOptionalOperatorStepUp is the single backend enforcement entry for
-// sensitive writes (ADR 0013): operators with TOTP enabled must provide a valid
-// code; operators without TOTP enabled proceed; any lookup failure denies (403).
+// sensitive writes (ADR 0013 / ADR 0015):
+//   - center: checks console operator TOTP status/code in PostgreSQL.
+//   - standalone: checks official /api/v1/user/totp/status and verifies /api/v1/user/totp/step-up
+//     on every sensitive write without caching any window.
+// Any lookup failure denies (403 totp_required).
 func (s *Server) VerifyOptionalOperatorStepUp(ctx context.Context, operatorID int64, code string, now time.Time) error {
 	if s == nil {
 		return platform.Fail(http.StatusForbidden, "totp_required")
+	}
+	if s.IsStandalone() {
+		sess, _ := StandaloneSessionFromContext(ctx)
+		return s.verifyStandaloneStepUp(ctx, sess, code, now)
 	}
 	if !s.StepUpEnabled(ctx, operatorID) {
 		return nil
@@ -367,15 +390,26 @@ func (s *Server) VerifyOptionalOperatorStepUp(ctx context.Context, operatorID in
 	return s.verifyStepUp(ctx, operatorID, code, now)
 }
 
-// RequireOptionalStepUp enforces TOTP verification whenever the operator has
-// TOTP enabled or when the lookup fails (strictly fail-closed).
+// RequireOptionalStepUp enforces TOTP verification whenever TOTP is enabled
+// or when the lookup fails (strictly fail-closed).
 func (s *Server) RequireOptionalStepUp(r *http.Request, a SessionAuth, code string) error {
-	return s.VerifyOptionalOperatorStepUp(r.Context(), a.Operator.ID, code, time.Now())
+	ctx := r.Context()
+	if s != nil && s.IsStandalone() && a.Standalone != nil {
+		ctx = WithStandaloneSession(ctx, a.Standalone)
+	}
+	return s.VerifyOptionalOperatorStepUp(ctx, a.Operator.ID, code, time.Now())
 }
 
 // StepUp unconditionally verifies a TOTP code. Reserved for flows that already
-// confirmed op.TotpEnabled == true from DB (such as disabling TOTP).
+// confirmed TOTP is enabled (such as disabling TOTP).
 func (s *Server) StepUp(r *http.Request, a SessionAuth, code string) error {
+	if s != nil && s.IsStandalone() {
+		sess := a.Standalone
+		if sess == nil {
+			sess, _ = StandaloneSessionFromContext(r.Context())
+		}
+		return s.verifyStandaloneStepUpCode(r.Context(), sess, code, time.Now())
+	}
 	return s.verifyStepUp(r.Context(), a.Operator.ID, code, time.Now())
 }
 

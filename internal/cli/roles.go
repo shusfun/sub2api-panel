@@ -70,8 +70,9 @@ func runGateRole(ctx context.Context, version string) {
 }
 
 // StartStandaloneLocalGate auto-pairs a co-located Gate against the local center
-// over loopback without manual pairing tokens, then runs the Gate agent until ctx ends.
-func StartStandaloneLocalGate(ctx context.Context, hub *gatehub.Hub, boundAddr, gateDataDir, version string) error {
+// over loopback without manual pairing tokens, invokes onPaired with the paired
+// site_key once initialized, then runs the Gate agent until ctx ends.
+func StartStandaloneLocalGate(ctx context.Context, hub *gatehub.Hub, boundAddr, gateDataDir, version string, onPaired func(siteKey string)) error {
 	paths := gate.DefaultPaths(gateDataDir)
 	centerURL := "http://" + boundAddr
 	if _, err := os.Stat(paths.Config); errors.Is(err, os.ErrNotExist) {
@@ -95,6 +96,9 @@ func StartStandaloneLocalGate(ctx context.Context, hub *gatehub.Hub, boundAddr, 
 	agent, err := gate.NewAgent(paths, version)
 	if err != nil {
 		return err
+	}
+	if onPaired != nil {
+		onPaired(agent.SiteKey())
 	}
 	slog.Info("standalone local gate started", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", centerURL)
 	return agent.Run(ctx)

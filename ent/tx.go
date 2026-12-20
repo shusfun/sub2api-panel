@@ -78,6 +78,8 @@ type Tx struct {
 	SiteTemplateBinding *SiteTemplateBindingClient
 	// SiteUser is the client for interacting with the SiteUser builders.
 	SiteUser *SiteUserClient
+	// StandaloneSession is the client for interacting with the StandaloneSession builders.
+	StandaloneSession *StandaloneSessionClient
 	// Supplier is the client for interacting with the Supplier builders.
 	Supplier *SupplierClient
 	// UpgradePlan is the client for interacting with the UpgradePlan builders.
@@ -262,6 +264,7 @@ func (tx *Tx) init() {
 	tx.SiteGroup = NewSiteGroupClient(tx.config)
 	tx.SiteTemplateBinding = NewSiteTemplateBindingClient(tx.config)
 	tx.SiteUser = NewSiteUserClient(tx.config)
+	tx.StandaloneSession = NewStandaloneSessionClient(tx.config)
 	tx.Supplier = NewSupplierClient(tx.config)
 	tx.UpgradePlan = NewUpgradePlanClient(tx.config)
 	tx.UpgradeWave = NewUpgradeWaveClient(tx.config)

@@ -1,6 +1,7 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {
   userRedeemCodeSchema,
@@ -25,15 +26,14 @@ import {
 import {
   formatRedeemTypeLabel,
   formatUserError,
-  formatUserMoney,
   formatUserStatusLabel,
 } from "./logic";
 
 function formatRedeemValue(item: UserRedeemCode): string {
-  if (item.type === "balance") return formatUserMoney(item.value);
+  if (item.type === "balance") return money(item.value);
   if (item.type === "concurrency") return `+${item.value} 并发`;
   if (item.type === "subscription") {
-    return item.validity_days ? `${item.validity_days} 天` : formatUserMoney(item.value);
+    return item.validity_days ? `${item.validity_days} 天` : money(item.value);
   }
   return String(item.value);
 }

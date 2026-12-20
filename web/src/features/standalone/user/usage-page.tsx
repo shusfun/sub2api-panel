@@ -1,6 +1,7 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {
   userGroupsListSchema,
@@ -29,7 +30,6 @@ import {
 import {
   buildUsageQuery,
   formatUserCount,
-  formatUserMoney,
   localIsoDate,
 } from "./logic";
 
@@ -126,7 +126,7 @@ export function StandaloneUserUsagePage() {
       id: "actual_cost",
       title: "实扣费用",
       width: "number",
-      render: row => formatUserMoney(row.actual_cost, true),
+      render: row => money(row.actual_cost),
     },
     {
       id: "duration_ms",
@@ -160,8 +160,8 @@ export function StandaloneUserUsagePage() {
     {
       id: "actual-cost",
       label: "实扣总额",
-      value: statsState?.value ? formatUserMoney(statsState.value.total_actual_cost, true) : "未知",
-      delta: statsState?.value ? `原价 ${formatUserMoney(statsState.value.total_cost, true)}` : undefined,
+      value: statsState?.value ? money(statsState.value.total_actual_cost) : "未知",
+      delta: statsState?.value ? `原价 ${money(statsState.value.total_cost)}` : undefined,
       tone: "accent",
     },
     {

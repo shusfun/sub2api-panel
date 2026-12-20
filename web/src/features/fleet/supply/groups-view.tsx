@@ -1,5 +1,5 @@
 import {Badge, DataCard, DataCardGrid, DataTable, EmptyState, MeterBar, MiniBars, Resource, Status, type Column, type ListLayout} from "@/ui";
-import {formatMicros, formatRateMicros} from "@/lib/money";
+import {formatRateMicros, moneyMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
 import type {FleetGroup} from "@/schemas/fleet-supply";
 import {healthLabel, healthToStatusValue} from "./supply-helpers";
@@ -68,7 +68,7 @@ export function GroupsView({
       title: "今日收入",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{formatMicros(row.today_revenue_micros)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.today_revenue_micros)}</span>,
     },
     {
       id: "concurrency",
@@ -112,7 +112,7 @@ export function GroupsView({
                     subtitle={singleSite ? (row.platform || "未知") : `${row.site_name} · ${row.platform || "未知"}`}
                     status={<Status value={healthToStatusValue(row.health)} label={healthLabel(row.health)} />}
                     metricLabel="今日收入"
-                    metricValue={formatMicros(row.today_revenue_micros)}
+                    metricValue={moneyMicros(row.today_revenue_micros)}
                     secondaryLabel="售价倍率"
                     secondaryValue={formatRateMicros(row.rate_micros)}
                     chartLabel="近 24 小时并发"

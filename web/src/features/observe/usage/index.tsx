@@ -1,6 +1,7 @@
 import {useCallback, useEffect, useMemo, useState} from "react";
 import type {z} from "zod";
-import {count, date, durationText, money} from "@/lib/format";
+import {count, date, durationText} from "@/lib/format";
+import {money} from "@/lib/money";
 import {usageRecord, usageSummary} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
@@ -182,7 +183,7 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
           {inspected && (
             <>
               <InsetGroup title="计费与缓存拆解">
-                <InsetRow label="实际扣费"><strong className="weir-digits">{inspected.actual_cost === null ? "未知" : money(inspected.actual_cost)}</strong></InsetRow>
+                <InsetRow label="实际扣费"><strong className="weir-digits">{money(inspected.actual_cost)}</strong></InsetRow>
                 <InsetRow label="输入 Token"><span className="weir-digits">{count.format(inspected.input_tokens)}</span></InsetRow>
                 <InsetRow label="输出 Token"><span className="weir-digits">{count.format(inspected.output_tokens)}</span></InsetRow>
                 <InsetRow label="缓存读取"><span className="weir-digits">{inspected.cache_read_tokens === null ? "未知" : count.format(inspected.cache_read_tokens)}</span></InsetRow>

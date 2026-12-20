@@ -1,6 +1,6 @@
 import {Badge, Button, EmptyState, HeroStats, InlineStack, MiniBars, Panel, StatusDot, type HeroStatItem} from "@/ui";
 import {durationText} from "@/lib/format";
-import {formatMicros, formatRateMicros} from "@/lib/money";
+import {formatRateMicros, moneyMicros} from "@/lib/money";
 import type {FleetAccountDetail} from "@/schemas/fleet-supply";
 import {formatCount, formatPct, formatRunwayDays, hasOfficialRateDeviation} from "../supply/supply-helpers";
 
@@ -21,9 +21,9 @@ export function AccountOverviewTab({
     {
       id: "today_cost",
       label: "今日成本",
-      value: formatMicros(ov.today_cost_micros),
+      value: moneyMicros(ov.today_cost_micros),
       delta: mismatch
-        ? {label: `同步后 ${formatMicros(ov.today_cost_synced_micros)}`, tone: "warn"}
+        ? {label: `同步后 ${moneyMicros(ov.today_cost_synced_micros)}`, tone: "warn"}
         : undefined,
       hint: `${formatCount(ov.today_requests)} 次请求`,
     },
@@ -45,7 +45,7 @@ export function AccountOverviewTab({
       label: ov.official ? "5 小时窗口" : "余额",
       value: ov.official
         ? (ov.window_5h_pct === null ? null : formatPct(ov.window_5h_pct))
-        : (detail.ledger.balance_micros === null ? null : formatMicros(detail.ledger.balance_micros)),
+        : (detail.ledger.balance_micros === null ? null : moneyMicros(detail.ledger.balance_micros)),
       tone: ov.official
         ? (ov.window_5h_pct !== null && ov.window_5h_pct >= 60 ? "warn" : "neutral")
         : (detail.ledger.balance_micros !== null && detail.ledger.balance_micros < 0 ? "bad" : "neutral"),
@@ -58,9 +58,9 @@ export function AccountOverviewTab({
     {
       id: "cost_7d",
       label: "7 天成本",
-      value: formatMicros(detail.ledger.cost_7d_micros),
+      value: moneyMicros(detail.ledger.cost_7d_micros),
       hint: detail.ledger.monthly_fee_micros !== null
-        ? `月费 ${formatMicros(detail.ledger.monthly_fee_micros)}`
+        ? `月费 ${moneyMicros(detail.ledger.monthly_fee_micros)}`
         : `优先级 P${detail.dispatch.priority}`,
     },
   ];

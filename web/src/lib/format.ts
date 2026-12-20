@@ -1,8 +1,3 @@
-const usdStandard = new Intl.NumberFormat("en-US", {style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2});
-
-export const money = (value: number | null | undefined): string =>
-  value == null || !Number.isFinite(value) ? "—" : usdStandard.format(value);
-
 export const date = (value: string | number | null | undefined): string => {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "string" && value.trim().startsWith("0001-01-01")) return "—";

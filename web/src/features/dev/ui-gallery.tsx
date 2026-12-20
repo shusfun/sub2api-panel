@@ -1,5 +1,6 @@
 import {useMemo, useRef, useState} from "react";
 import {navigatePublic} from "@/app/route";
+import {money} from "@/lib/money";
 import {
   AreaTrend, Badge, Button, ChevronMorphIcon, ChoiceCards, CollapsibleSection, ConfirmDialog, CopyButton,
   CronField, DataCardGrid, DataTable, DetailHeader, EmptyState, EnableMorphIcon, EntityResult, EyeMorphIcon,
@@ -60,10 +61,6 @@ const sampleNodes = [
   {id: 1, name: "claude-opus-edge", hops: ["claude-opus-4", "anthropic", "tokyo-01"], latency: 142},
   {id: 2, name: "gpt-4o-primary", hops: ["gpt-4o", "openai", "us-west-02"], latency: 219},
 ];
-
-function moneyUSD(value: number): string {
-  return (value < 0 ? "-$" : "$") + Math.abs(value).toLocaleString("en-US", {maximumFractionDigits: 0});
-}
 
 function UncontrolledDirtyDemo() {
   const tracker = useMemo(() => createDirtyTracker(), []);
@@ -182,9 +179,9 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
     {id: "name", title: "站点", width: "primary", render: r => <div><div className="font-semibold">{r.name}</div><div className="muted text-fine">{r.domain} · {r.deploy}</div></div>, card: {slot: "title", render: r => r.name}},
     {id: "domain", title: "部署", width: "text", hideWhenNarrow: true, render: r => `${r.domain} · ${r.deploy}`, card: {slot: "subtitle", render: r => `${r.domain} · ${r.deploy}`}},
     {id: "health", title: "状态", width: "status", render: r => <Status value={r.health} />, card: {slot: "status"}},
-    {id: "profit7", title: "7 天毛利", width: "number", align: "number", render: r => moneyUSD(r.profit7), card: {slot: "metric", tone: r => (r.profit7 > 0 ? "ok" : "muted")}},
+    {id: "profit7", title: "7 天毛利", width: "number", align: "number", render: r => money(r.profit7), card: {slot: "metric", tone: r => (r.profit7 > 0 ? "ok" : "muted")}},
     {id: "margin", title: "毛利率", width: "number", align: "number", render: r => `${r.margin}%`, card: {slot: "secondary"}},
-    {id: "todayRev", title: "今日收入", width: "number", align: "number", render: r => moneyUSD(r.todayRev), card: {slot: "stat"}},
+    {id: "todayRev", title: "今日收入", width: "number", align: "number", render: r => money(r.todayRev), card: {slot: "stat"}},
     {id: "requests", title: "请求", width: "number", align: "number", render: r => r.requests.toLocaleString("en-US"), card: {slot: "stat"}},
     {id: "errorRate", title: "错误率", width: "number", align: "number", render: r => `${r.errorRate}%`, card: {slot: "stat", tone: r => (r.errorRate > 3 ? "bad" : undefined)}},
     {id: "version", title: "版本", width: "short", render: r => <Badge variant="soft" tone={r.version === "0.2.24" ? "neutral" : "info"}>{r.version}</Badge>, card: {slot: "tag"}},

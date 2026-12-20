@@ -1,6 +1,7 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
-import {count, money} from "@/lib/format";
+import {count} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty} from "@/schemas";
 import {
@@ -126,7 +127,7 @@ export function UsageProfitView({
       title: "当前余额",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{row.balance_usd != null ? money(row.balance_usd) : "—"}</span>,
+      render: row => <span className="weir-digits">{money(row.balance_usd)}</span>,
     },
     {
       id: "runway",

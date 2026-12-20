@@ -1,7 +1,8 @@
 import {useEffect, useId, useMemo, useState} from "react";
 import {Download, RefreshCw} from "lucide-react";
 import {api, streamUsage, type UsageStreamStatus} from "@/lib/http";
-import {compact, count, date, durationText, money} from "@/lib/format";
+import {compact, count, date, durationText} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {usageRecord, usageSummary} from "@/schemas";
 import {
@@ -177,7 +178,7 @@ export function UsageResults({
       align: "number",
       render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
     },
-    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => row.actual_cost === null ? "未知" : money(row.actual_cost)},
+    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => money(row.actual_cost)},
     {id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)},
   ], [onFilterAccount, onFilterGroup, onFilterUser, onModel]);
 

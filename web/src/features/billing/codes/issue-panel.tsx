@@ -2,7 +2,8 @@ import {useId, useRef, useState} from "react";
 import {Ticket} from "lucide-react";
 import {z} from "zod";
 import {ApiError, api} from "@/lib/http";
-import {cents, date, enumLabel, money} from "@/lib/format";
+import {cents, date, enumLabel} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty, issue as issueSchema} from "@/schemas";
 import {

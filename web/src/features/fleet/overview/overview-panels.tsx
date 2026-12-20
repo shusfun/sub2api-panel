@@ -1,4 +1,4 @@
-import {formatMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import type {FleetOverview} from "@/schemas/fleet-overview";
 import type {FleetSiteItem} from "@/schemas/fleet-sites";
 import {
@@ -49,7 +49,7 @@ export function RankingCard({
       title: "收入 (7 天)",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{formatMicros(row.revenue_7d_micros, 0)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.revenue_7d_micros)}</span>,
     },
     {
       id: "profit",
@@ -58,7 +58,7 @@ export function RankingCard({
       align: "number",
       render: row => (
         <span className={row.profit_7d_micros < 0 ? "fleet-tone-bad weir-digits" : "fleet-tone-ok weir-digits"}>
-          {formatMicros(row.profit_7d_micros, 0)}
+          {moneyMicros(row.profit_7d_micros)}
         </span>
       ),
     },
@@ -234,21 +234,21 @@ export function RevenueComposeCard({
                 <StatusDot tone="accent" />
                 <span>普通用户</span>
                 <span className="fleet-spacer" />
-                <strong className="weir-digits">{formatMicros(users, 0)}</strong>
+                <strong className="weir-digits">{moneyMicros(users)}</strong>
               </li>
               <li>
                 <StatusDot tone="ok" />
                 <span>下游对接 Key</span>
                 <span className="muted">· 应收</span>
                 <span className="fleet-spacer" />
-                <strong className="weir-digits">{formatMicros(downstream, 0)}</strong>
+                <strong className="weir-digits">{moneyMicros(downstream)}</strong>
               </li>
               <li>
                 <StatusDot tone="neutral" />
                 <span>自用 Key</span>
-                <span className="muted">· 不算收入，成本 {formatMicros(selfCost, 0)}</span>
+                <span className="muted">· 不算收入，成本 {moneyMicros(selfCost)}</span>
                 <span className="fleet-spacer" />
-                <span className="muted weir-digits">{formatMicros(self, 0)}</span>
+                <span className="muted weir-digits">{moneyMicros(self)}</span>
               </li>
             </ul>
           </>

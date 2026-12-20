@@ -2,7 +2,8 @@ import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminPaymentOrderSchema, empty} from "@/schemas";
-import {date, enumLabel, money} from "@/lib/format";
+import {date, enumLabel} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {

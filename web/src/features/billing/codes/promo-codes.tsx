@@ -3,7 +3,8 @@ import {History, Pencil, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty} from "@/schemas";
-import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
+import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {

@@ -1,6 +1,7 @@
 import {useMemo} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {money, moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import {
@@ -32,8 +33,6 @@ import {
   buildUsageQuery,
   countUnreadAnnouncements,
   formatUserCount,
-  formatUserMoney,
-  formatUserMoneyMicros,
   formatUserStatusLabel,
   localIsoDate,
 } from "./logic";
@@ -42,7 +41,7 @@ function WindowProgressRow({label, win}: {label: string; win: UserWindowProgress
   return (
     <div className="fleet-kv-cell">
       <span className="fleet-kv-k">
-        {label} · {formatUserMoney(win.used_usd)} / {formatUserMoney(win.limit_usd)}
+        {label} · {money(win.used_usd)} / {money(win.limit_usd)}
       </span>
       <MeterBar
         value={win.percentage}
@@ -50,7 +49,7 @@ function WindowProgressRow({label, win}: {label: string; win: UserWindowProgress
         size="sm"
       />
       <span className="fleet-sec-hint">
-        剩余 {formatUserMoney(win.remaining_usd)} · 重置 {date(win.resets_at)}
+        剩余 {money(win.remaining_usd)} · 重置 {date(win.resets_at)}
       </span>
     </div>
   );
@@ -108,23 +107,23 @@ export function StandaloneUserDashboardPage({
     {
       id: "balance",
       label: "当前余额",
-      value: formatUserMoneyMicros(session.balance_micros),
+      value: moneyMicros(session.balance_micros),
       hint: profileState?.value
-        ? `累计充值 ${formatUserMoney(profileState.value.total_recharged)}`
+        ? `累计充值 ${money(profileState.value.total_recharged)}`
         : "实时账户余额",
       tone: "accent",
     },
     {
       id: "today-cost",
       label: "今日消耗",
-      value: todayStats?.value ? formatUserMoney(todayStats.value.total_actual_cost, true) : (todayStats?.loading ? "…" : "未知"),
+      value: todayStats?.value ? money(todayStats.value.total_actual_cost) : (todayStats?.loading ? "…" : "未知"),
       hint: todayStats?.value ? `${formatUserCount(todayStats.value.total_requests)} 次请求` : undefined,
       trend: costSeries.length >= 2 ? costSeries : undefined,
     },
     {
       id: "week-cost",
       label: "近 7 天消耗",
-      value: weekStats?.value ? formatUserMoney(weekStats.value.total_actual_cost, true) : (weekStats?.loading ? "…" : "未知"),
+      value: weekStats?.value ? money(weekStats.value.total_actual_cost) : (weekStats?.loading ? "…" : "未知"),
       hint: weekStats?.value ? `${formatUserCount(weekStats.value.total_requests)} 次请求` : undefined,
       trend: costSeries.length >= 2 ? costSeries : undefined,
     },
@@ -149,7 +148,7 @@ export function StandaloneUserDashboardPage({
     {
       id: "frozen",
       label: "冻结余额",
-      value: profileState?.value ? formatUserMoney(profileState.value.frozen_balance) : "未知",
+      value: profileState?.value ? money(profileState.value.frozen_balance) : "未知",
     },
     {
       id: "limits",

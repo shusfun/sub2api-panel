@@ -1,7 +1,8 @@
 import {useMemo, useState} from "react";
 import {Bell} from "lucide-react";
 import type {z} from "zod";
-import {compact, count, date, durationText, money, relativeUntil, uptimeText} from "@/lib/format";
+import {compact, count, date, durationText, relativeUntil, uptimeText} from "@/lib/format";
+import {money} from "@/lib/money";
 import type {adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsOverviewSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {

@@ -1,7 +1,8 @@
 import {type ReactNode} from "react";
 import {ExternalLink} from "lucide-react";
 import {type AccountModelDrift} from "@/schemas";
-import {count, money, percent} from "@/lib/format";
+import {count, percent} from "@/lib/format";
+import {money} from "@/lib/money";
 import {
   Badge,
   Button,

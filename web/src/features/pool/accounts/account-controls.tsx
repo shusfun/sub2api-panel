@@ -3,7 +3,8 @@ import {Boxes, Copy as DuplicateIcon, PanelRight, Plus, Trash2, Wrench, Zap} fro
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {account, empty, type adminOverview} from "@/schemas";
-import {count, money} from "@/lib/format";
+import {count} from "@/lib/format";
+import {money} from "@/lib/money";
 import {type LedgerSummary} from "@/schemas/ledger";
 import {navigateTo} from "@/app/route";
 import {

@@ -1,5 +1,6 @@
 import {memo, useMemo, useState} from "react";
-import {compact, count, money, rate} from "@/lib/format";
+import {compact, count, rate} from "@/lib/format";
+import {money} from "@/lib/money";
 import {
   DonutChart, EmptyState, KpiStrip, MetricTrend, Panel, RankedBarList, Segmented,
   useChartPalette, type HeroChartTab,

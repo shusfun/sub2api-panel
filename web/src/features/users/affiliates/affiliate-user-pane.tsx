@@ -1,6 +1,6 @@
 import {useId, useState} from "react";
 import {api} from "@/lib/http";
-import {money} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {affiliateOverview, affiliateWithdrawResult, empty} from "@/schemas";
 import {

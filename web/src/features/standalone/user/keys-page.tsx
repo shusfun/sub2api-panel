@@ -2,6 +2,7 @@ import {useMemo, useReducer, useState} from "react";
 import {Plus} from "lucide-react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {money} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   userGroupsListSchema,
@@ -31,7 +32,6 @@ import {CreateKeyDialog, EditKeyDialog} from "./key-dialogs";
 import {
   INITIAL_KEY_REVEAL_STATE,
   formatUserError,
-  formatUserMoney,
   formatUserStatusLabel,
   reduceKeyRevealState,
 } from "./logic";
@@ -98,8 +98,8 @@ export function StandaloneUserKeysPage() {
       title: "已用 / 额度",
       width: "number",
       render: row => row.quota > 0
-        ? `${formatUserMoney(row.quota_used, true)} / ${formatUserMoney(row.quota)}`
-        : `${formatUserMoney(row.quota_used, true)} / 不限`,
+        ? `${money(row.quota_used)} / ${money(row.quota)}`
+        : `${money(row.quota_used)} / 不限`,
       card: {slot: "metric", label: "已用额度"},
     },
     {

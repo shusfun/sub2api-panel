@@ -246,6 +246,7 @@
 .weir-view-toggle {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   gap: 1px;
   padding: var(--weir-gap-3);
   border-radius: var(--weir-radius-full);

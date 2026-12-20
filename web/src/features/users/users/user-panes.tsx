@@ -145,9 +145,9 @@ export function UserChangeDialog({task, usr, onClose, onSaved}: {task: "balance"
       </Overlay>
       {pendingRoleBody && (
         <StepUpDialog
-          title="验证管理员角色变更"
+          title="管理员角色变更"
           labels={[usr.email, `角色变更：${usr.role === "admin" ? "管理员" : "普通用户"} → ${role === "admin" ? "管理员" : "普通用户"}`]}
-          confirmLabel="验证并保存"
+          actionLabel="保存"
           busy={op.busy}
           error={op.error}
           fieldErrors={op.fieldErrors}
@@ -349,9 +349,9 @@ export function GrantEditor({user}: {user: number}) {
       </Resource>
       {pending && (
         <StepUpDialog
-          title="验证发码授权"
+          title="发码授权"
           labels={[`邀请码 ${pending.invites} 张`, `余额码预算 ${money(pending.budget_cents / 100)}`]}
-          confirmLabel="验证并保存"
+          actionLabel="保存"
           busy={save.busy}
           error={save.error}
           fieldErrors={save.fieldErrors}

@@ -224,8 +224,8 @@ export function UsersPage({
               setQuery(next);
               setSelectedKeys([]);
             }}
-            placeholder="跨站搜索邮箱、用户名、Key 前缀"
-            ariaLabel="跨站搜索邮箱、用户名、Key 前缀"
+            placeholder="搜索邮箱、用户名或 Key"
+            ariaLabel="搜索邮箱、用户名或 Key"
           />
           {!baseSite && (
             <FilterSlot>

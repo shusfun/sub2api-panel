@@ -28,7 +28,7 @@ import {
   fleetCommandDispatchSchema,
   type FleetAccountDetail,
 } from "@/schemas/fleet-supply";
-import {hasRateMismatch, healthLabel, healthToStatusValue, parseDecimalToMicros, useUrlSearchParams} from "../supply/supply-helpers";
+import {hasOfficialRateDeviation, healthLabel, healthToStatusValue, parseDecimalToMicros, useUrlSearchParams} from "../supply/supply-helpers";
 import {AccountAccessTab} from "./account-access-tab";
 import {AccountDispatchTab} from "./account-dispatch-tab";
 import {AccountLedgerTab} from "./account-ledger-tab";
@@ -221,7 +221,11 @@ function AccountDetailBody({
   };
 
   const mismatch = detail.model_compare.mismatch;
-  const officialDiff = ov.official && detail.model_compare.effective_rate_micros !== null && detail.model_compare.effective_rate_micros !== detail.model_compare.rate_micros;
+  const officialDiff = hasOfficialRateDeviation(
+    detail.model_compare.rate_micros,
+    detail.model_compare.effective_rate_micros,
+    ov.official,
+  );
   const ledgerAlert = !ov.official && detail.ledger.balance_micros !== null && detail.ledger.balance_micros < 0;
 
   const tabItems: TabItem<AccountDetailTab>[] = [
@@ -233,8 +237,12 @@ function AccountDetailBody({
     {value: "ledger", label: "账本", badge: ledgerAlert ? <StatusDot tone="warn" /> : undefined},
   ];
 
-  const statusValue = ov.status === "ok" && mismatch ? "warn" : healthToStatusValue(ov.status);
-  const statusText = ov.status === "ok" && mismatch ? "倍率不一致" : (ov.status_text || healthLabel(ov.status));
+  const statusValue = ov.status === "ok" && (mismatch || officialDiff) ? "warn" : healthToStatusValue(ov.status);
+  const statusText = ov.status === "ok" && mismatch
+    ? "倍率不一致"
+    : ov.status === "ok" && officialDiff
+      ? "倍率偏差"
+      : (ov.status_text || healthLabel(ov.status));
   const busy = saving || poller.polling;
 
   return (
@@ -370,9 +378,8 @@ function AccountDetailBody({
 
       <StepUpDialog
         open={pendingPatch !== null}
-        title="验证敏感变更"
-        description={`本次保存包含敏感配置，需要两步验证动态码，验证通过后将由 ${ov.site_name} 的 Gate 写入。`}
-        confirmLabel="验证并保存"
+        description={`本次保存包含敏感配置，确认后将由 ${ov.site_name} 的 Gate 写入。`}
+        actionLabel="保存"
         busy={saving}
         error={totpError}
         onClose={() => {

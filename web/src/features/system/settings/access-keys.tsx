@@ -91,10 +91,10 @@ export function AdminAccessKeys() {
 
       {pending && (
         <StepUpDialog
-          title="验证管理员身份"
+          title="管理员身份确认"
           labels={[pending.label]}
           critical={pending.critical}
-          confirmLabel={pending.critical ? "确认执行" : "验证并保存"}
+          actionLabel={pending.critical ? "执行" : "保存"}
           busy={action.busy}
           error={action.error}
           fieldErrors={action.fieldErrors}

@@ -32,6 +32,24 @@ export function hasRateMismatch(rateMicros: number | null, upstreamRateMicros: n
   return !official && rateMicros !== null && upstreamRateMicros !== null && rateMicros !== upstreamRateMicros;
 }
 
+/**
+ * Matches backend fleetapi.isOfficialEffectiveRateDeviated (todos.go):
+ * reports |effective - local| / local > 20% using exact integer arithmetic.
+ */
+export function hasOfficialRateDeviation(
+  rateMicros: number | null,
+  effectiveRateMicros: number | null,
+  official: boolean,
+): boolean {
+  if (!official || rateMicros === null || effectiveRateMicros === null || rateMicros <= 0) {
+    return false;
+  }
+  const local = BigInt(rateMicros);
+  const eff = BigInt(effectiveRateMicros);
+  const diff = eff > local ? eff - local : local - eff;
+  return diff * 5n > local;
+}
+
 export function healthLabel(health: FleetHealth): string {
   switch (health) {
     case "ok": return "正常";

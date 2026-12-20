@@ -206,9 +206,9 @@ function SiteConfigTab({
 
       <StepUpDialog
         open={stepUpOpen}
-        title="确认恢复为模板"
+        title="恢复为模板"
         description={`将由 ${detail.name} 的 Gate 恢复 ${detail.drift.length} 项偏差配置。`}
-        confirmLabel="验证并下发"
+        actionLabel="下发"
         busy={action.busy}
         error={action.error}
         fieldErrors={action.fieldErrors}

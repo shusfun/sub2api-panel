@@ -118,11 +118,13 @@ func (r *redisKV) Close() error {
 }
 
 var incrWindowScript = redis.NewScript(`
-local c = redis.call("INCR", KEYS[1])
-if c == 1 then
+if redis.call("SET", KEYS[1], 0, "PX", ARGV[1], "NX") then
+  return redis.call("INCR", KEYS[1])
+end
+if redis.call("PTTL", KEYS[1]) == -1 then
   redis.call("PEXPIRE", KEYS[1], ARGV[1])
 end
-return c
+return redis.call("INCR", KEYS[1])
 `)
 
 // IncrWindow atomically increments a prefixed fixed-window counter and sets its

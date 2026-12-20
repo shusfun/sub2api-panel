@@ -243,6 +243,8 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 		"/admin/subscriptions?site_key=site-caowo",
 		"/admin/affiliates/users?site_key=site-caowo",
 		"/admin/payment/orders?site_key=site-caowo",
+		"/admin/payment/dashboard?site_key=site-caowo&days=30",
+		"/admin/payment/plans?site_key=site-caowo",
 	}
 	for _, sec := range system.SettingCatalog {
 		if sec.ID == "access-keys" || sec.ID == "connection" {

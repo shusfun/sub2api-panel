@@ -201,6 +201,17 @@ func (f *fixture) servePreviewBackup(w http.ResponseWriter, r *http.Request, pat
 }
 
 func (f *fixture) servePreviewAdminPayment(w http.ResponseWriter, r *http.Request, path string) bool {
+	if path == "/admin/payment/dashboard" && r.Method == http.MethodGet {
+		f.previewMu.Lock()
+		defer f.previewMu.Unlock()
+		f.servePreviewPaymentDashboardLocked(w, r)
+		return true
+	}
+	if path == "/admin/payment/plans" || strings.HasPrefix(path, "/admin/payment/plans/") {
+		f.previewMu.Lock()
+		defer f.previewMu.Unlock()
+		return f.servePreviewPaymentPlansLocked(w, r, path)
+	}
 	if path != adminOrderPath && !strings.HasPrefix(path, adminOrderPath+"/") {
 		return false
 	}

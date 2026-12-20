@@ -280,7 +280,9 @@ func mockOfficialAll(t *testing.T, channelsEnabled, plazaEnabled bool, publicHit
 		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/redeem":
 			writeOfficialOK(w, sampleOfficialRedeem(55, "RDM-SECRET-CODE-ABCD"))
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/redeem/history":
-			writeOfficialOK(w, []map[string]any{sampleOfficialRedeem(55, "RDM-SECRET-CODE-ABCD")})
+			zeroGroup := sampleOfficialRedeem(56, "RDM-ZERO-GROUP-5678")
+			zeroGroup["group_id"] = 0
+			writeOfficialOK(w, []map[string]any{sampleOfficialRedeem(55, "RDM-SECRET-CODE-ABCD"), zeroGroup})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/subscriptions":
 			writeOfficialOK(w, []map[string]any{sampleOfficialSubscription(77)})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/subscriptions/progress":
@@ -642,6 +644,9 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			if strings.Contains(s, "RDM-SECRET-CODE-ABCD") || !strings.Contains(s, `"code_masked":"••••••••ABCD"`) {
 				t.Fatalf("redeem history leaked plaintext code: %s", s)
 			}
+			if strings.Contains(s, `"group_id":"0"`) {
+				t.Fatalf("redeem history must normalize group_id 0 to omitted/null: %s", s)
+			}
 		}},
 		{http.MethodGet, "/api/user/subscriptions", "", false, func(t *testing.T, s string) {
 			if !strings.Contains(s, `"id":"77"`) || strings.Contains(s, "extra") {
@@ -773,6 +778,92 @@ func TestRequestBodyValidationAndOffTable404(t *testing.T) {
 		rr := env.do(http.MethodGet, p, "", false)
 		if rr.Code != http.StatusNotFound {
 			t.Fatalf("off-table %s expected 404, got %d", p, rr.Code)
+		}
+	}
+}
+
+func TestFlexIDZeroNormalization(t *testing.T) {
+	if got := flexIDPtr(""); got != nil {
+		t.Fatalf("expected nil for empty FlexID, got %q", *got)
+	}
+	if got := flexIDPtr("0"); got != nil {
+		t.Fatalf("expected nil for zero FlexID, got %q", *got)
+	}
+	if got := flexIDPtr("42"); got == nil || *got != "42" {
+		t.Fatalf("expected 42, got %v", got)
+	}
+	slice := flexIDSliceToStrings([]FlexID{"", "0", "8", "0", "9"})
+	if len(slice) != 2 || slice[0] != "8" || slice[1] != "9" {
+		t.Fatalf("expected [8 9], got %v", slice)
+	}
+
+	// Redeem history: numeric 0, string "0", null, and positive group_id.
+	rawRedeem := json.RawMessage(`[
+		{"id":1,"code":"CODE-ONE-1234","type":"balance","value":10,"status":"used","used_at":null,"created_at":"2026-12-01T00:00:00Z","group_id":0},
+		{"id":2,"code":"CODE-TWO-1234","type":"balance","value":10,"status":"used","used_at":null,"created_at":"2026-12-01T00:00:00Z","group_id":"0"},
+		{"id":3,"code":"CODE-THREE-1234","type":"balance","value":10,"status":"used","used_at":null,"created_at":"2026-12-01T00:00:00Z","group_id":null},
+		{"id":4,"code":"CODE-FOUR-1234","type":"subscription","value":30,"status":"used","used_at":null,"created_at":"2026-12-01T00:00:00Z","group_id":9}
+	]`)
+	out, err := projectRedeemHistory(rawRedeem)
+	if err != nil {
+		t.Fatalf("projectRedeemHistory: %v", err)
+	}
+	hist := out.(RedeemHistoryView)
+	if len(hist.Items) != 4 {
+		t.Fatalf("expected 4 items, got %d", len(hist.Items))
+	}
+	for i := 0; i < 3; i++ {
+		if hist.Items[i].GroupID != nil {
+			t.Fatalf("item %d expected nil group_id, got %q", i, *hist.Items[i].GroupID)
+		}
+	}
+	if hist.Items[3].GroupID == nil || *hist.Items[3].GroupID != "9" {
+		t.Fatalf("item 3 expected group_id 9, got %v", hist.Items[3].GroupID)
+	}
+	encoded, err := json.Marshal(hist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), `"group_id":"0"`) {
+		t.Fatalf("marshaled redeem history still contains zero group_id: %s", encoded)
+	}
+
+	// Optional IDs on API keys and usage logs normalize 0 / "0" to null.
+	rawKey := json.RawMessage(`{"id":101,"user_id":42,"key":"sk-test-1234567890","name":"k","group_id":0,"status":"active","created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z"}`)
+	kOut, err := projectAPIKeyMasked(rawKey)
+	if err != nil {
+		t.Fatalf("projectAPIKeyMasked: %v", err)
+	}
+	if kOut.(APIKeyView).GroupID != nil {
+		t.Fatalf("expected nil APIKeyView.GroupID for 0, got %v", kOut.(APIKeyView).GroupID)
+	}
+
+	rawUsage := json.RawMessage(`{"items":[{"id":9,"api_key_id":0,"request_id":"r","model":"m","group_id":"0","subscription_id":0,"created_at":"2026-12-01T00:00:00Z"}],"total":1,"page":1,"page_size":20,"pages":1}`)
+	uOut, err := projectUsagePage(rawUsage)
+	if err != nil {
+		t.Fatalf("projectUsagePage: %v", err)
+	}
+	uPage := uOut.(platform.PageResult[UsageLogView])
+	if uPage.Items[0].APIKeyID != nil || uPage.Items[0].GroupID != nil || uPage.Items[0].SubscriptionID != nil {
+		t.Fatalf("expected all optional usage IDs nil for zero values, got %+v", uPage.Items[0])
+	}
+
+	// Profile allowed_groups strips zero/empty sentinel entries.
+	rawProfile := json.RawMessage(`{"id":42,"email":"u@example.test","username":"u","role":"user","status":"active","allowed_groups":[0,"0","",8,9],"created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z"}`)
+	pOut, err := projectProfile(rawProfile)
+	if err != nil {
+		t.Fatalf("projectProfile: %v", err)
+	}
+	ag := pOut.(UserProfileView).AllowedGroups
+	if len(ag) != 2 || ag[0] != "8" || ag[1] != "9" {
+		t.Fatalf("expected allowed_groups [8 9], got %v", ag)
+	}
+
+	// Malformed FlexID inputs are rejected.
+	for _, bad := range []string{`"00"`, `"-1"`, `"abc"`, `1.5`} {
+		var id FlexID
+		if err := json.Unmarshal([]byte(bad), &id); err == nil {
+			t.Fatalf("expected FlexID unmarshal error for %s", bad)
 		}
 	}
 }

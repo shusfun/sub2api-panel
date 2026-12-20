@@ -27,7 +27,29 @@ var (
 	// ErrMissingOfficialDB indicates the collector was constructed without an
 	// official read-only Ent client.
 	ErrMissingOfficialDB = errors.New("collect: official database client is required")
+	// ErrInvalidCommitToken indicates Commit was called with a stale or unknown token.
+	ErrInvalidCommitToken = errors.New("collect: invalid or expired commit token")
 )
+
+// TwoPhaseCollector extends Collector with prepare/commit semantics so Gate only
+// advances persisted cursors after the center acknowledges receipt.
+type TwoPhaseCollector interface {
+	Collector
+	Prepare(ctx context.Context) (fleetproto.Report, uint64, error)
+	Commit(token uint64) error
+	Abort(token uint64)
+}
+
+type pendingReport struct {
+	token          uint64
+	report         fleetproto.Report
+	now            time.Time
+	cursor         fleetproto.ReportCursor
+	cursorChanged  bool
+	nextAgg        *usageAggregator
+	versionChecked bool
+	adapter        *compat.Adapter
+}
 
 // Collector gathers incremental site status, hourly usage buckets, and catalog
 // deltas from the local official Sub2API database.
@@ -63,6 +85,8 @@ type Service struct {
 	agg            *usageAggregator
 	versionChecked bool
 	adapter        *compat.Adapter
+	nextToken      uint64
+	pending        *pendingReport
 }
 
 // New validates cfg, restores persisted cursors (failing closed on corruption),
@@ -121,20 +145,41 @@ func New(cfg Config) (*Service, error) {
 	}, nil
 }
 
-// Collect performs one bounded incremental collection cycle.
-// If the official version is below compat.MinSupportedVersion, Collect refuses
-// to read data tables and returns both a SiteStatus report explaining the
-// rejection and an error wrapping compat.ErrUnsupportedVersion (or invalid error).
-// When no rows changed and no hourly buckets sealed, Collect returns a zero
-// Report with nil error and performs zero disk writes.
+// Collect performs one bounded incremental collection cycle and immediately
+// commits the cursor and aggregated bucket state. For remote reporting, prefer
+// Prepare + Commit so cursors advance only after center acknowledgment.
 func (s *Service) Collect(ctx context.Context) (fleetproto.Report, error) {
+	report, token, err := s.Prepare(ctx)
+	if err != nil {
+		return report, err
+	}
+	if token == 0 {
+		return report, nil
+	}
+	if err := s.Commit(token); err != nil {
+		return fleetproto.Report{}, err
+	}
+	return report, nil
+}
+
+// Prepare collects the next bounded incremental report without advancing the
+// persisted cursor or mutating committed aggregator state. If a prior prepared
+// report has not yet been committed or aborted, Prepare returns that exact same
+// report and token so retries never lose or duplicate data.
+func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	if s.pending != nil {
+		return s.pending.report, s.pending.token, nil
+	}
+
 	now := s.now().UTC()
 	var status *fleetproto.SiteStatus
+	versionChecked := s.versionChecked
+	adapter := s.adapter
 
-	if !s.versionChecked {
+	if !versionChecked {
 		rawVer, err := s.versionProvider(ctx)
 		if err != nil {
 			status = &fleetproto.SiteStatus{
@@ -149,9 +194,9 @@ func (s *Service) Collect(ctx context.Context) (fleetproto.Report, error) {
 				SchemaVersion: fleetproto.ReportSchemaVersion,
 				GeneratedAt:   now,
 				Status:        status,
-			}, err
+			}, 0, err
 		}
-		res, adapter := compat.Evaluate(rawVer)
+		res, evaluated := compat.Evaluate(rawVer)
 		if !res.Compatible {
 			status = &fleetproto.SiteStatus{
 				OfficialVersion:     res.OfficialVersion,
@@ -167,10 +212,10 @@ func (s *Service) Collect(ctx context.Context) (fleetproto.Report, error) {
 				SchemaVersion: fleetproto.ReportSchemaVersion,
 				GeneratedAt:   now,
 				Status:        status,
-			}, checkErr
+			}, 0, checkErr
 		}
-		s.adapter = adapter
-		s.versionChecked = true
+		adapter = evaluated
+		versionChecked = true
 		status = &fleetproto.SiteStatus{
 			OfficialVersion:     res.OfficialVersion,
 			MinSupportedVersion: res.MinSupportedVersion,
@@ -185,29 +230,26 @@ func (s *Service) Collect(ctx context.Context) (fleetproto.Report, error) {
 
 	usageCursor, stageUsage, err := collectUsage(ctx, s.db, nextCursor.UsageLogID, s.batchSize, s.maxBatches)
 	if err != nil {
-		return fleetproto.Report{}, err
+		return fleetproto.Report{}, 0, err
 	}
 	nextCursor.UsageLogID = usageCursor
 
 	catalogDelta, nextCursor, err := collectCatalog(ctx, s.db, nextCursor, s.batchSize, s.maxBatches)
 	if err != nil {
-		return fleetproto.Report{}, err
+		return fleetproto.Report{}, 0, err
 	}
 
 	cursorChanged := nextCursor != s.cursor
+	nextAgg := s.agg.clone()
 	if cursorChanged {
-		if err := saveCursorAtomic(s.statePath, nextCursor, now); err != nil {
-			return fleetproto.Report{}, err
-		}
-		s.cursor = nextCursor
-		s.agg.mergeFrom(stageUsage)
+		nextAgg.mergeFrom(stageUsage)
 	}
 
-	usageBuckets, keyBuckets := s.agg.flush(now)
+	usageBuckets, keyBuckets := nextAgg.flush(now)
 	hasCatalog := catalogDelta.HasChanges()
 
-	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog {
-		return fleetproto.Report{}, nil
+	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !cursorChanged {
+		return fleetproto.Report{}, 0, nil
 	}
 
 	report := fleetproto.Report{
@@ -222,8 +264,58 @@ func (s *Service) Collect(ctx context.Context) (fleetproto.Report, error) {
 		report.Catalog = &c
 	}
 	if cursorChanged {
-		cur := s.cursor
+		cur := nextCursor
 		report.Cursor = &cur
 	}
-	return report, nil
+
+	s.nextToken++
+	token := s.nextToken
+	s.pending = &pendingReport{
+		token:          token,
+		report:         report,
+		now:            now,
+		cursor:         nextCursor,
+		cursorChanged:  cursorChanged,
+		nextAgg:        nextAgg,
+		versionChecked: versionChecked,
+		adapter:        adapter,
+	}
+	return report, token, nil
+}
+
+// Commit atomically persists the prepared cursor (only when changed) and applies
+// the prepared aggregator transition. If disk persistence fails, pending state
+// remains intact so the next retry can succeed without losing data.
+func (s *Service) Commit(token uint64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if token == 0 || s.pending == nil || s.pending.token != token {
+		return ErrInvalidCommitToken
+	}
+	p := s.pending
+	if p.cursorChanged {
+		if err := saveCursorAtomic(s.statePath, p.cursor, p.now); err != nil {
+			return err
+		}
+		s.cursor = p.cursor
+	}
+	s.agg = p.nextAgg
+	if p.versionChecked {
+		s.versionChecked = true
+		s.adapter = p.adapter
+	}
+	s.pending = nil
+	return nil
+}
+
+// Abort discards the matching pending report without advancing cursors or
+// mutating committed aggregator state.
+func (s *Service) Abort(token uint64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	if token != 0 && s.pending != nil && s.pending.token == token {
+		s.pending = nil
+	}
 }

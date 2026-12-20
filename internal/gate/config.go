@@ -53,6 +53,9 @@ type Config struct {
 	CommandPublicKey string `json:"command_public_key,omitempty"` // base64 center command signing pubkey
 	CommandKeyID     string `json:"command_key_id,omitempty"`
 	CAFile           string `json:"ca_file,omitempty"`
+	SiteAdminKeyFile string `json:"site_admin_key_file,omitempty"`
+	SiteOfficialURL  string `json:"site_official_url,omitempty"`
+	SiteOfficialPort int    `json:"site_official_port,omitempty"`
 }
 
 // LoadConfig reads and validates Gate's identity config.

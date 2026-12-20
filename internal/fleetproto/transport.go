@@ -197,9 +197,6 @@ type ReleaseTarget struct {
 // Heartbeat is sent periodically by Gate. When Full is false, only Digest
 // (plus optional ephemeral Host and Report) is transmitted; if the center lacks
 // that digest it responds with NeedFull=true so the next heartbeat sends full state.
-//
-// Report is a placeholder json.RawMessage field to be replaced by the strongly-typed
-// collection report struct introduced by Task 2 (internal/fleetproto/report.go).
 type Heartbeat struct {
 	Protocol       int               `json:"protocol"`
 	Digest         string            `json:"digest"`
@@ -213,8 +210,7 @@ type Heartbeat struct {
 	Health         *HealthSnapshot   `json:"health,omitempty"`
 	Host           *HostSample       `json:"host,omitempty"`
 	SelfUpdate     *SelfUpdateStatus `json:"self_update,omitempty"`
-	// Report is a placeholder for Task 2's typed report payload (report.go).
-	Report json.RawMessage `json:"report,omitempty"`
+	Report         *Report           `json:"report,omitempty"`
 }
 
 // HeartbeatReply acknowledges a heartbeat and optionally carries center updates.
@@ -266,8 +262,8 @@ func ValidateHeartbeat(h Heartbeat, now time.Time) error {
 	if !isLowerHex64(h.Digest) {
 		return errors.New("invalid heartbeat digest")
 	}
-	if len(h.Report) > MaxHeartbeatBytes {
-		return errors.New("heartbeat report exceeds size limit")
+	if err := ValidateReport(h.Report); err != nil {
+		return err
 	}
 	if h.Host != nil {
 		if h.Host.ObservedAt.IsZero() || now.Sub(h.Host.ObservedAt) > 2*time.Minute || h.Host.ObservedAt.After(now.Add(time.Minute)) {

@@ -36,6 +36,7 @@ const (
 type Options struct {
 	Store         Store
 	KV            platform.KV
+	ReportSink    ReportSink
 	CommandKey    ed25519.PrivateKey
 	DataDir       string
 	Version       string
@@ -49,6 +50,8 @@ type Options struct {
 type Hub struct {
 	store         Store
 	kv            platform.KV
+	reportSink    ReportSink
+	reportMetrics reportCounters
 	cmdPriv       ed25519.PrivateKey
 	cmdPub        ed25519.PublicKey
 	cmdPubB64     string
@@ -111,9 +114,10 @@ func NewHub(opts Options) (*Hub, error) {
 	if originFn == nil {
 		originFn = func() string { return "" }
 	}
-	return &Hub{
+	hub := &Hub{
 		store:         opts.Store,
 		kv:            kv,
+		reportSink:    opts.ReportSink,
 		cmdPriv:       priv,
 		cmdPub:        pub,
 		cmdPubB64:     base64.StdEncoding.EncodeToString(pub),
@@ -125,7 +129,16 @@ func NewHub(opts Options) (*Hub, error) {
 		pollWait:      pollWait,
 		nowFn:         nowFn,
 		waiters:       newWaitSet(),
-	}, nil
+	}
+	if hub.reportSink == nil {
+		hub.reportSink = noopReportSink{counters: &hub.reportMetrics}
+	}
+	return hub, nil
+}
+
+// ReportMetrics returns current atomic counters for validated Gate reports.
+func (h *Hub) ReportMetrics() ReportSinkMetrics {
+	return h.reportMetrics.snapshot()
 }
 
 // CommandPublicKey returns the base64-encoded Ed25519 command signing key and ID.

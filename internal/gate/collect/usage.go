@@ -72,6 +72,31 @@ func newUsageAggregator(maxOpenHours int) *usageAggregator {
 	}
 }
 
+func (a *usageAggregator) clone() *usageAggregator {
+	cp := &usageAggregator{
+		maxOpenHours: a.maxOpenHours,
+		openAccount:  make(map[accountBucketKey]*usageTotals, len(a.openAccount)),
+		openKey:      make(map[keyBucketKey]*usageTotals, len(a.openKey)),
+		dirtyAccount: make(map[accountBucketKey]struct{}, len(a.dirtyAccount)),
+		dirtyKey:     make(map[keyBucketKey]struct{}, len(a.dirtyKey)),
+	}
+	for k, v := range a.openAccount {
+		vc := *v
+		cp.openAccount[k] = &vc
+	}
+	for k, v := range a.openKey {
+		vc := *v
+		cp.openKey[k] = &vc
+	}
+	for k := range a.dirtyAccount {
+		cp.dirtyAccount[k] = struct{}{}
+	}
+	for k := range a.dirtyKey {
+		cp.dirtyKey[k] = struct{}{}
+	}
+	return cp
+}
+
 func (a *usageAggregator) addRow(row *officialent.UsageLog) {
 	if row == nil {
 		return

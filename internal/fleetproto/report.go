@@ -3,6 +3,7 @@
 package fleetproto
 
 import (
+	"encoding/json"
 	"errors"
 	"math"
 	"math/big"
@@ -50,6 +51,76 @@ func (r Report) HasChanges() bool {
 		return true
 	}
 	return r.Catalog != nil && r.Catalog.HasChanges()
+}
+
+// ValidateReport enforces schema version, size limits, and non-negative counters
+// on incoming Gate reports at the transport boundary.
+func ValidateReport(r *Report) error {
+	if r == nil {
+		return nil
+	}
+	if r.SchemaVersion != ReportSchemaVersion {
+		return errors.New("unsupported report schema_version")
+	}
+	if r.GeneratedAt.IsZero() {
+		return errors.New("report generated_at is required")
+	}
+	if len(r.UsageBuckets) > 50_000 || len(r.KeyUsageBuckets) > 50_000 {
+		return errors.New("report usage buckets exceed limit")
+	}
+	for _, b := range r.UsageBuckets {
+		if b.HourStart.IsZero() || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
+			return errors.New("invalid usage bucket")
+		}
+		if len(b.Model) > 160 {
+			return errors.New("usage bucket model too long")
+		}
+	}
+	for _, b := range r.KeyUsageBuckets {
+		if b.HourStart.IsZero() || b.APIKeyID <= 0 || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
+			return errors.New("invalid key usage bucket")
+		}
+		if len(b.Model) > 160 {
+			return errors.New("key usage bucket model too long")
+		}
+	}
+	if r.Catalog != nil {
+		if len(r.Catalog.Users) > 10_000 || len(r.Catalog.APIKeys) > 10_000 || len(r.Catalog.Accounts) > 10_000 || len(r.Catalog.Groups) > 10_000 || len(r.Catalog.AccountGroups) > 50_000 {
+			return errors.New("report catalog delta exceeds limit")
+		}
+		for _, u := range r.Catalog.Users {
+			if u.ID <= 0 {
+				return errors.New("invalid user snapshot id")
+			}
+		}
+		for _, k := range r.Catalog.APIKeys {
+			if k.ID <= 0 || k.UserID <= 0 {
+				return errors.New("invalid api key snapshot id")
+			}
+			// Defense-in-depth: refuse any key snapshot that looks like it carries a raw secret.
+			if len(k.Prefix) > 24 || len(k.Mask) > 48 {
+				return errors.New("api key snapshot mask exceeds limit")
+			}
+		}
+		for _, a := range r.Catalog.Accounts {
+			if a.ID <= 0 {
+				return errors.New("invalid account snapshot id")
+			}
+		}
+		for _, g := range r.Catalog.Groups {
+			if g.ID <= 0 {
+				return errors.New("invalid group snapshot id")
+			}
+		}
+	}
+	raw, err := json.Marshal(r)
+	if err != nil {
+		return errors.New("invalid report encoding")
+	}
+	if len(raw) > MaxHeartbeatBytes {
+		return errors.New("heartbeat report exceeds size limit")
+	}
+	return nil
 }
 
 // SiteStatus describes the official Sub2API instance observed by the Gate.

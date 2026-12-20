@@ -287,15 +287,11 @@ func (h *handler) systemVersions(w http.ResponseWriter, r *http.Request, a core.
 		return platform.Fail(http.StatusForbidden, "not_allowed")
 	}
 	var upstream *sitecall.SystemVersionCheckView
-	if r.URL.Query().Has("site_key") || r.URL.Query().Has("site") || r.URL.Query().Has("site_id") {
+	if q := r.URL.Query(); q.Has("site_key") || q.Has("site") || q.Has("site_id") {
 		siteID, err := h.resolveSiteRead(r, a)
 		if err != nil {
 			return err
 		}
-		if data, qErr := siteQueryAs[sitecall.SystemVersionCheckView](h.s, r.Context(), siteID, "system.check_updates", nil, nil); qErr == nil {
-			upstream = &data
-		}
-	} else if siteID, err := h.resolveSiteRead(r, a); err == nil {
 		if data, qErr := siteQueryAs[sitecall.SystemVersionCheckView](h.s, r.Context(), siteID, "system.check_updates", nil, nil); qErr == nil {
 			upstream = &data
 		}

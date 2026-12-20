@@ -8,7 +8,7 @@ import {navigateTo} from "@/app/route";
 import {
   Button, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Feedback, Field, FilterBar, Form, FormGrid, Input, InsetGroup, InsetRow,
   MultiGroupSelect, PasswordInput, RefreshButton, Resource, SaveBar, SearchInput, Select, Status, Switch,
-  Segmented, WorkspaceContent, toast, type Column,
+  Segmented, WorkspaceContent, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {PromptAudit} from "./prompt-audit";
 import {RiskStatusPanel} from "./risk-status";
@@ -19,24 +19,29 @@ const config = adminRiskConfigSchema;
 const log = adminRiskLogSchema;
 
 export function RiskControl() {
+  const siteKey = useSiteKey();
   const [view, setView] = useState<"moderation" | "prompt">(() => new URLSearchParams(location.search).get("tab") === "prompt" ? "prompt" : "moderation");
   const switchView = (next: "moderation" | "prompt") => {
     setView(next);
-    navigateTo("risk-control", next === "prompt" ? {tab: "prompt"} : {}, true);
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    if (next === "prompt") params.tab = "prompt";
+    else delete params.tab;
+    navigateTo("risk-control", params, true);
   };
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [target, setTarget] = useState<{id: number; label: string}>();
   const keyword = useDebouncedValue(search.trim());
   const action = useAction();
-  const data = useResource(() => api(base + "/config", config), "risk-config", true, revision);
+  const configPath = withSiteKey(base + "/config", siteKey);
+  const data = useResource(() => api(configPath, config), configPath, true, revision);
   const columns: Column<z.infer<typeof log>>[] = [
-    {id: "actor", title: "用户", render: row => row.user_id ? <EntityLink kind="user" id={row.user_id} label={row.user_email || "用户 #" + row.user_id} /> : "—"},
-    {id: "model", title: "分组 / 模型", hideWhenCompact: true, render: row => <EllipsisText text={[row.group_name, row.model].filter(Boolean).join(" / ") || "—"} />},
-    {id: "action", title: "处理动作", align: "center", render: row => <Status value={row.action} />},
-    {id: "reason", title: "命中分类", hideWhenCompact: true, render: row => row.flagged ? <EllipsisText text={row.highest_category} /> : "—"},
-    {id: "time", title: "时间", hideWhenNarrow: true, render: row => date(row.created_at)},
-    {id: "ops", title: "操作", align: "end", render: row => row.user_id && row.user_status === "banned" &&
+    {id: "actor", title: "用户", width: "primary", render: row => row.user_id ? <EntityLink kind="user" id={row.user_id} label={row.user_email || "用户 #" + row.user_id} /> : "—"},
+    {id: "model", title: "分组 / 模型", width: "text", hideWhenCompact: true, render: row => <EllipsisText text={[row.group_name, row.model].filter(Boolean).join(" / ") || "—"} />},
+    {id: "action", title: "处理动作", width: "status", align: "center", render: row => <Status value={row.action} />},
+    {id: "reason", title: "命中分类", width: "text", hideWhenCompact: true, render: row => row.flagged ? <EllipsisText text={row.highest_category} /> : "—"},
+    {id: "time", title: "时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
+    {id: "ops", title: "操作", width: "action", align: "end", render: row => row.user_id && row.user_status === "banned" &&
       <Button size="sm" variant="ghost" onClick={() => { action.clearError(); setTarget({id: row.user_id!, label: row.user_email || "用户 #" + row.user_id}); }}>解除封禁</Button>},
   ];
   return <WorkspaceContent>
@@ -65,7 +70,7 @@ export function RiskControl() {
     </InsetGroup>
     {target && <ConfirmDialog open title="解除封禁" description={"恢复 " + target.label + " 的账号访问。"} confirm="解除封禁"
       busy={action.busy} error={action.error} onClose={() => setTarget(undefined)} onConfirm={() => void action.run(async () => {
-        await api(base + "/users/" + target.id + "/unban", empty, "POST");
+        await api(withSiteKey(base + "/users/" + target.id + "/unban", siteKey), empty, "POST");
         setTarget(undefined);
         revise(value => value + 1);
         toast("已解除用户封禁");
@@ -75,6 +80,7 @@ export function RiskControl() {
 }
 
 function RiskForm({value, onSaved}: {value: z.infer<typeof config>; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const [enabled, setEnabled] = useState(value.enabled);
   const [allGroups, setAllGroups] = useState(value.all_groups);
   const [groups, setGroups] = useState(value.group_ids);
@@ -120,7 +126,7 @@ function RiskForm({value, onSaved}: {value: z.infer<typeof config>; onSaved: () 
         const fields = new FormData(event.currentTarget);
         const text = (name: string) => String(fields.get(name) ?? "").trim();
         void action.run(async () => {
-          await api(base + "/config", config, "PUT", {
+          await api(withSiteKey(base + "/config", siteKey), config, "PUT", {
             enabled,
             ...(enabled
               ? {

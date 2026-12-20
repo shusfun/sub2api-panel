@@ -22,6 +22,7 @@ import (
 	entsql "entgo.io/ent/dialect/sql"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -464,8 +465,15 @@ func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode strin
 
 func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
 	db := ent.NewClient(ent.Driver(&fakeEntDriver{
-		queryFn: func(query string, _ any) ([]string, [][]any, error) {
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
 			switch {
+			case strings.Contains(query, `"sites"`):
+				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 {
+					if key, ok := argSlice[0].(string); ok && key == "site-alpha" {
+						return []string{site.FieldID}, [][]any{{int64(1)}}, nil
+					}
+				}
+				return []string{site.FieldID}, nil, nil
 			case strings.Contains(query, "COUNT") && strings.Contains(query, "site_api_keys"):
 				if strings.Contains(query, "status") {
 					return []string{"count"}, [][]any{{int64(2)}}, nil
@@ -483,7 +491,7 @@ func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
 	}))
 
 	h := &handler{s: &core.Server{Database: db}}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_key=site-alpha", nil)
 	req.SetPathValue("id", "8")
 	rec := httptest.NewRecorder()
 	if err := h.adminGroupStats(rec, req, ownerAuth()); err != nil {
@@ -499,7 +507,22 @@ func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
 }
 
 func TestAdminGroupStatsPermissionAndDirtySiteBoundaries(t *testing.T) {
-	h := &handler{s: &core.Server{}}
+	db := ent.NewClient(ent.Driver(&fakeEntDriver{
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
+			if strings.Contains(query, `"sites"`) {
+				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 {
+					switch argSlice[0] {
+					case "site-alpha":
+						return []string{site.FieldID}, [][]any{{int64(1)}}, nil
+					case "site-beta":
+						return []string{site.FieldID}, [][]any{{int64(2)}}, nil
+					}
+				}
+			}
+			return []string{site.FieldID}, nil, nil
+		},
+	}))
+	h := &handler{s: &core.Server{Database: db}}
 	viewer := core.SessionAuth{
 		Operator: platform.OperatorPrincipal{
 			ID:       2,
@@ -510,32 +533,39 @@ func TestAdminGroupStatsPermissionAndDirtySiteBoundaries(t *testing.T) {
 	}
 
 	// Viewer cannot write pool (must be exact 403).
-	wReq := httptest.NewRequest(http.MethodDelete, "/api/admin/accounts/5?site_id=1", nil)
+	wReq := httptest.NewRequest(http.MethodDelete, "/api/admin/accounts/5?site_key=site-alpha", nil)
 	wReq.SetPathValue("id", "5")
 	assertProblemStatus(t, h.deleteAdminAccount(httptest.NewRecorder(), wReq, viewer), http.StatusForbidden, "not_allowed")
 
 	// Viewer granted site 1 cannot read site 2 (must be exact 403).
-	rReq := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id=2", nil)
+	rReq := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_key=site-beta", nil)
 	rReq.SetPathValue("id", "8")
 	assertProblemStatus(t, h.adminGroupStats(httptest.NewRecorder(), rReq, viewer), http.StatusForbidden, "forbidden")
 
-	// Dirty site parameter returns 400.
-	for _, raw := range []string{"0", "-1", "null", ""} {
-		badReq := httptest.NewRequest(http.MethodGet, "/api/admin/groups/8/stats?site_id="+raw, nil)
+	// Dirty site_key and legacy site_id parameters return 400.
+	for _, target := range []string{
+		"/api/admin/groups/8/stats?site_key=",
+		"/api/admin/groups/8/stats?site_key=bad!key",
+		"/api/admin/groups/8/stats?site_id=1",
+		"/api/admin/groups/8/stats?site_id=0",
+		"/api/admin/groups/8/stats?site_id=null",
+		"/api/admin/groups/8/stats?site_id=",
+	} {
+		badReq := httptest.NewRequest(http.MethodGet, target, nil)
 		badReq.SetPathValue("id", "8")
 		assertProblemStatus(t, h.adminGroupStats(httptest.NewRecorder(), badReq, ownerAuth()), http.StatusBadRequest, "invalid_input")
 	}
 
 	// OAuth complete / cookie-auth / live SSE test fail closed with 501 (secrets never traverse center).
-	oReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/complete?site_id=1", strings.NewReader(`{"platform":"openai","session_id":"s1","code":"c1","name":"n1"}`))
+	oReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/complete?site_key=site-alpha", strings.NewReader(`{"platform":"openai","session_id":"s1","code":"c1","name":"n1"}`))
 	oReq.Header.Set("Content-Type", "application/json")
 	assertProblemStatus(t, h.oauthComplete(httptest.NewRecorder(), oReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
 
-	cReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/cookie-auth?site_id=1", strings.NewReader(`{"session_key":"sk","name":"n1"}`))
+	cReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/oauth/cookie-auth?site_key=site-alpha", strings.NewReader(`{"session_key":"sk","name":"n1"}`))
 	cReq.Header.Set("Content-Type", "application/json")
 	assertProblemStatus(t, h.oauthCookieAuth(httptest.NewRecorder(), cReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
 
-	tReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/5/test?site_id=1", strings.NewReader(`{}`))
+	tReq := httptest.NewRequest(http.MethodPost, "/api/admin/accounts/5/test?site_key=site-alpha", strings.NewReader(`{}`))
 	tReq.Header.Set("Content-Type", "application/json")
 	tReq.SetPathValue("id", "5")
 	assertProblemStatus(t, h.testAccount(httptest.NewRecorder(), tReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
@@ -615,9 +645,19 @@ func TestAccountModelsDriftDetectionViaGateAndSecretStripping(t *testing.T) {
 	})
 	defer cleanup()
 
-	h := &handler{s: &core.Server{GateHub: hub}}
+	siteDB := ent.NewClient(ent.Driver(&fakeEntDriver{
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
+			if strings.Contains(query, `"sites"`) {
+				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 && argSlice[0] == "site-alpha" {
+					return []string{site.FieldID}, [][]any{{siteID}}, nil
+				}
+			}
+			return []string{site.FieldID}, nil, nil
+		},
+	}))
+	h := &handler{s: &core.Server{GateHub: hub, Database: siteDB}}
 	// Verify account detail strips secrets and sets credentials_status["api_key"] = true.
-	dReq := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5?site_id="+itoa64(siteID), nil)
+	dReq := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5?site_key=site-alpha", nil)
 	dReq.SetPathValue("id", "5")
 	dRec := httptest.NewRecorder()
 	if err := h.adminAccountDetail(dRec, dReq, ownerAuth()); err != nil {
@@ -630,7 +670,7 @@ func TestAccountModelsDriftDetectionViaGateAndSecretStripping(t *testing.T) {
 		}
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5/models/drift?site_id="+itoa64(siteID), nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/accounts/5/models/drift?site_key=site-alpha", nil)
 	req.SetPathValue("id", "5")
 	rec := httptest.NewRecorder()
 	if err := h.adminAccountModelsDrift(rec, req, ownerAuth()); err != nil {

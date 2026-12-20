@@ -23,6 +23,8 @@ import {
   Stack,
   Textarea,
   Toolbar,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 
@@ -45,6 +47,7 @@ export function AddAccountDialog({
   onCreated: (id?: number) => void;
   onInlineResourceCreated: () => void;
 }) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [platform, setPlatform] = useState(reauthAccount?.platform || "openai");
   const [mode, setMode] = useState<"oauth" | "token" | "cookie" | "apikey" | "import">(reauthAccount ? "oauth" : "oauth");
@@ -190,7 +193,7 @@ export function AddAccountDialog({
                     if (!quickProxyPort.trim() || !Number.isInteger(portNum) || portNum < 1 || portNum > 65535) {
                       throw new Error("代理端口需为 1–65535 之间的整数");
                     }
-                    const px = await api("/admin/proxies", proxyRow, "POST", {
+                    const px = await api(withSiteKey("/admin/proxies", siteKey), proxyRow, "POST", {
                       name: `${host}:${portNum}`,
                       protocol: "http",
                       host,
@@ -216,7 +219,7 @@ export function AddAccountDialog({
                 busy={inlineOp.busy}
                 onClick={() =>
                   void inlineOp.run(async () => {
-                    const grp = await api("/admin/groups", adminGroupRow, "POST", {
+                    const grp = await api(withSiteKey("/admin/groups", siteKey), adminGroupRow, "POST", {
                       name: quickGroupName.trim(),
                       platform,
                       rate_multiplier: 1,
@@ -244,7 +247,7 @@ export function AddAccountDialog({
           onSubmit={() => {
             if (!oauthSession || !oauthCode.trim() || (!reauthAccount && !name.trim())) return;
             void op.run(async () => {
-              const created = await api("/admin/accounts/oauth/complete", account, "POST", {
+              const created = await api(withSiteKey("/admin/accounts/oauth/complete", siteKey), account, "POST", {
                 platform,
                 mode: platform === "anthropic" ? claudeMode : undefined,
                 session_id: oauthSession.session_id,
@@ -292,7 +295,7 @@ export function AddAccountDialog({
                 onClick={() =>
                   void op.run(async () => {
                     const res = await api(
-                      "/admin/accounts/oauth/start",
+                      withSiteKey("/admin/accounts/oauth/start", siteKey),
                       z.object({auth_url: z.string(), session_id: z.string(), state: z.string()}),
                       "POST",
                       {
@@ -331,7 +334,7 @@ export function AddAccountDialog({
             const credentials: Record<string, string> = {};
             if (refreshTokenVal.trim()) credentials.refresh_token = refreshTokenVal.trim();
             if (accessTokenVal.trim()) credentials.access_token = accessTokenVal.trim();
-            const created = await api("/admin/accounts", account, "POST", {
+            const created = await api(withSiteKey("/admin/accounts", siteKey), account, "POST", {
               name: name.trim(),
               platform,
               type: "oauth",
@@ -355,7 +358,7 @@ export function AddAccountDialog({
           id={formID}
           busy={op.busy}
           onSubmit={() => void op.run(async () => {
-            const created = await api("/admin/accounts/oauth/cookie-auth", account, "POST", {
+            const created = await api(withSiteKey("/admin/accounts/oauth/cookie-auth", siteKey), account, "POST", {
               name: name.trim(),
               session_key: cookieSessionKey.trim(),
               mode: claudeMode,
@@ -388,7 +391,7 @@ export function AddAccountDialog({
               } else {
                 credentials = {api_key: apiKeyVal.trim(), ...(baseUrlVal.trim() ? {base_url: baseUrlVal.trim()} : {})};
               }
-              const created = await api("/admin/accounts", account, "POST", {
+              const created = await api(withSiteKey("/admin/accounts", siteKey), account, "POST", {
                 name: name.trim(),
                 platform,
                 type: accountType,
@@ -447,7 +450,7 @@ export function AddAccountDialog({
                 .map(s => s.trim())
                 .filter(Boolean);
               await api(
-                "/admin/accounts/import",
+                withSiteKey("/admin/accounts/import", siteKey),
                 z.object({created: z.number(), updated: z.number(), skipped: z.number(), failed: z.number()}),
                 "POST",
                 {

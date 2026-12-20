@@ -79,6 +79,7 @@ export function PatrolHistorySection({
       {
         id: "time",
         title: "时间",
+        width: "time",
         render: item => <span className="code-mono whitespace-nowrap weir-digits">{date(item.created_at)}</span>,
       },
     ];
@@ -86,6 +87,7 @@ export function PatrolHistorySection({
       cols.push({
         id: "account",
         title: "命中上游站点",
+        width: "primary",
         render: item => (
           <span className="text-fine">
             {item.routed_account_name || (item.routed_account_id ? `上游账号 ${item.routed_account_id}` : "—")}
@@ -97,12 +99,14 @@ export function PatrolHistorySection({
       {
         id: "verdict",
         title: "判定",
+        width: "status",
         align: "center",
         render: item => patrolVerdictBadge(item.verdict),
       },
       {
         id: "duration",
         title: "耗时",
+        width: "number",
         align: "number",
         render: item => (
           <span className="weir-digits">{item.duration_ms > 0 ? `${(item.duration_ms / 1000).toFixed(1)}s` : "—"}</span>
@@ -111,6 +115,7 @@ export function PatrolHistorySection({
       {
         id: "tokens",
         title: "Token",
+        width: "number",
         align: "number",
         render: item => (
           <span className="weir-digits">{item.tokens > 0 ? compactTokens(item.tokens) : "—"}</span>
@@ -119,12 +124,14 @@ export function PatrolHistorySection({
       {
         id: "summary",
         title: "摘要",
+        width: "text",
         grow: true,
         render: item => item.summary ? <EllipsisText text={item.summary} /> : <span className="muted">—</span>,
       },
       {
         id: "detail",
         title: "操作",
+        width: "action",
         align: "end",
         render: item => (
           <Button

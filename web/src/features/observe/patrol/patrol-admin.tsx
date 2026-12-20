@@ -8,7 +8,7 @@ import {empty, patrolPolicySchema, probeTemplateSchema} from "@/schemas";
 import {
   AccountSelect, Button, EmptyState, ErrorLine, Feedback, Field, Form, FormGrid, FormSection, GroupSelect,
   InlineStack, Input, InsetGroup, InsetRow, ModelSelect, Overlay, PasswordInput, QuickPills, Resource,
-  Segmented, Select, Stack, Switch, Textarea, modelOptions,
+  Segmented, Select, Stack, Switch, Textarea, modelOptions, useSiteKey, withSiteKey,
 } from "@/ui";
 import {groupBriefSchema} from "@/features/pool/shared";
 
@@ -64,10 +64,14 @@ export function PatrolPolicyDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const siteKey = useSiteKey();
   const open = target !== undefined;
-  const groups = useResource(() => api("/admin/groups/all", z.array(groupBriefSchema)), "patrol-groups", open, revision);
-  const policies = useResource(() => api("/admin/patrol/policies", z.array(patrolPolicySchema)), "patrol-policies", open, revision);
-  const templates = useResource(() => api("/admin/patrol/templates", z.array(probeTemplateSchema)), "patrol-tpls", open, revision);
+  const groupsPath = withSiteKey("/admin/groups/all", siteKey);
+  const policiesPath = withSiteKey("/admin/patrol/policies", siteKey);
+  const templatesPath = withSiteKey("/admin/patrol/templates", siteKey);
+  const groups = useResource(() => api(groupsPath, z.array(groupBriefSchema)), groupsPath, open, revision);
+  const policies = useResource(() => api(policiesPath, z.array(patrolPolicySchema)), policiesPath, open, revision);
+  const templates = useResource(() => api(templatesPath, z.array(probeTemplateSchema)), templatesPath, open, revision);
 
   const existing: PatrolPolicy | undefined = useMemo(() => {
     if (target?.mode !== "edit") return undefined;
@@ -176,7 +180,7 @@ export function PatrolPolicyDialog({
               variant="destructive"
               busy={delAct.busy}
               onClick={() => void delAct.run(async () => {
-                await api(`/admin/patrol/policies/${target.policyID}`, empty, "DELETE");
+                await api(withSiteKey(`/admin/patrol/policies/${target.policyID}`, siteKey), empty, "DELETE");
                 onSaved();
               })}
             >
@@ -271,9 +275,9 @@ export function PatrolPolicyDialog({
               daily_budget_cents: Math.round(parsedDailyUSD * 100),
             };
             if (isEdit) {
-              await api(`/admin/patrol/policies/${target.policyID}`, patrolPolicySchema, "PUT", payload);
+              await api(withSiteKey(`/admin/patrol/policies/${target.policyID}`, siteKey), patrolPolicySchema, "PUT", payload);
             } else {
-              await api("/admin/patrol/policies", patrolPolicySchema, "POST", payload);
+              await api(withSiteKey("/admin/patrol/policies", siteKey), patrolPolicySchema, "POST", payload);
             }
             onSaved();
           });
@@ -415,7 +419,7 @@ export function PatrolPolicyDialog({
                     variant="outline"
                     busy={mintAct.busy}
                     onClick={() => void mintAct.run(async () => {
-                      await api(`/admin/patrol/policies/${target.policyID}/mint-key`, patrolPolicySchema, "POST", {});
+                      await api(withSiteKey(`/admin/patrol/policies/${target.policyID}/mint-key`, siteKey), patrolPolicySchema, "POST", {});
                       setMintNotice("已自动创建并绑定本计划专用日限额巡检 Key");
                     })}
                   >
@@ -442,7 +446,9 @@ export function PatrolPolicyDialog({
 
 export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: () => void}) {
   const [rev, bump] = useState(0);
-  const list = useResource(() => api("/admin/patrol/templates", z.array(probeTemplateSchema)), "probe-templates", open, rev);
+  const siteKey = useSiteKey();
+  const tplPath = withSiteKey("/admin/patrol/templates", siteKey);
+  const list = useResource(() => api(tplPath, z.array(probeTemplateSchema)), tplPath, open, rev);
   const [name, setName] = useState("");
   const [protocol, setProtocol] = useState("chat_completions");
   const [sysPrompt, setSysPrompt] = useState("");
@@ -479,7 +485,7 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
                       variant="destructive"
                       busy={act.busy}
                       onClick={() => void act.run(async () => {
-                        await api(`/admin/patrol/templates/${item.id}`, empty, "DELETE");
+                        await api(withSiteKey(`/admin/patrol/templates/${item.id}`, siteKey), empty, "DELETE");
                         bump(v => v + 1);
                       })}
                     >
@@ -510,7 +516,7 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
                   throw new Error("期望匹配值为无效的正则表达式");
                 }
               }
-              await api("/admin/patrol/templates", probeTemplateSchema, "POST", {
+              await api(withSiteKey("/admin/patrol/templates", siteKey), probeTemplateSchema, "POST", {
                 id: 0,
                 name: cleanName,
                 protocol,

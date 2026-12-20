@@ -113,18 +113,3 @@ func (h *handler) todayLocalDay() string {
 func microsToUSD(m int64) float64 {
 	return float64(m) / 1_000_000.0
 }
-
-func parseSiteIDFromQuery(query url.Values) (int64, error) {
-	raw := query.Get("site")
-	if raw == "" {
-		raw = query.Get("site_id")
-	}
-	if raw == "" {
-		return 0, platform.FailField("site", "缺少 site 参数")
-	}
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id <= 0 {
-		return 0, platform.FailField("site", "site 参数必须为正整数")
-	}
-	return id, nil
-}

@@ -15,6 +15,8 @@ import {
   Resource,
   SegmentBar,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 
@@ -47,17 +49,19 @@ export function AccountModelDriftBar({
   revision: number;
   onSynced: () => void;
 }) {
+  const siteKey = useSiteKey();
   const [localRev, setLocalRev] = useState(0);
   const op = useAction();
+  const driftPath = withSiteKey(`/admin/accounts/${acc.id}/models/drift`, siteKey);
   const driftState = useResource(
-    () => api(`/admin/accounts/${acc.id}/models/drift`, accountModelDriftSchema),
-    `acc-drift-${acc.id}`,
+    () => api(driftPath, accountModelDriftSchema),
+    driftPath,
     true,
     revision + localRev,
   );
 
   async function syncUpstreamModels() {
-    const res = await api(`/admin/accounts/${acc.id}/models/sync`, z.object({models: z.array(z.string())}), "POST", {});
+    const res = await api(withSiteKey(`/admin/accounts/${acc.id}/models/sync`, siteKey), z.object({models: z.array(z.string())}), "POST", {});
     toast(`已同步 ${res.models.length} 个上游模型`);
     setLocalRev(v => v + 1);
     onSynced();
@@ -74,7 +78,7 @@ export function AccountModelDriftBar({
     }
     const currentAllowlist = acc.extra?.model_allowlist ?? [];
     const nextAllowlist = currentAllowlist.filter(model => !missingSet.has(model));
-    await api(`/admin/accounts/${acc.id}`, account, "PUT", {
+    await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), account, "PUT", {
       credentials: {model_mapping: nextMapping},
       ...(currentAllowlist.length > 0 ? {extra: {model_allowlist: nextAllowlist}} : {}),
     });
@@ -86,7 +90,7 @@ export function AccountModelDriftBar({
   async function allowNewModels(drift: AccountModelDrift) {
     const currentAllowlist = acc.extra?.model_allowlist ?? [];
     const nextAllowlist = [...new Set([...currentAllowlist, ...drift.new_upstream])];
-    await api(`/admin/accounts/${acc.id}`, account, "PUT", {
+    await api(withSiteKey(`/admin/accounts/${acc.id}`, siteKey), account, "PUT", {
       extra: {model_allowlist: nextAllowlist},
     });
     toast(`已放行 ${drift.new_upstream.length} 个上游新模型`);

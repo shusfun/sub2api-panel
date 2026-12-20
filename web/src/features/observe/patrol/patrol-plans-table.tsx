@@ -8,7 +8,7 @@ import {empty, patrolPolicySchema, patrolRunDetailSchema} from "@/schemas";
 import {
   Badge, Button, ConfirmDialog, DataTable, EmptyState, EntityLink, ErrorLine, InlineStack,
   Panel, PlatformBadge, RefreshButton, Resource, SearchInput, Segmented, Stack, Switch,
-  type Column,
+  useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {effortLabel, engineLabel} from "./patrol-board";
 import {PatrolRunDetailDialog} from "./patrol-details";
@@ -34,6 +34,7 @@ export function PatrolPlansTable({
   onOpenTemplates: () => void;
   onChanged: () => void;
 }) {
+  const siteKey = useSiteKey();
   const [localRev, bump] = useState(0);
   const [targetFilter, setTargetFilter] = useState<"all" | "group" | "account">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "paused">("all");
@@ -41,10 +42,11 @@ export function PatrolPlansTable({
   const [deleting, setDeleting] = useState<PatrolPolicy>();
   const [detailRunID, setDetailRunID] = useState<number>();
 
+  const listPath = withSiteKey("/admin/patrol/policies", siteKey);
   const act = useAction();
   const list = useResource(
-    () => api("/admin/patrol/policies", z.array(patrolPolicySchema)),
-    "patrol-policies-table",
+    () => api(listPath, z.array(patrolPolicySchema)),
+    listPath,
     true,
     revision + localRev,
   );
@@ -56,7 +58,7 @@ export function PatrolPlansTable({
 
   const toggleEnabled = (row: PatrolPolicy, next: boolean) => {
     void act.run(async () => {
-      await api(`/admin/patrol/policies/${row.id}`, patrolPolicySchema, "PUT", {
+      await api(withSiteKey(`/admin/patrol/policies/${row.id}`, siteKey), patrolPolicySchema, "PUT", {
         name: row.name,
         target_type: row.target_type,
         group_id: row.group_id,
@@ -92,6 +94,7 @@ export function PatrolPlansTable({
     {
       id: "plan",
       title: "计划名称与目标",
+      width: "primary",
       render: row => {
         const isAccount = row.target_type === "account";
         const targetLabel = isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`);
@@ -119,6 +122,7 @@ export function PatrolPlansTable({
     {
       id: "engine",
       title: "引擎与模型",
+      width: "text",
       render: row => (
         <Stack>
           <span className="code-mono">{row.model || "默认模型"}</span>
@@ -132,6 +136,7 @@ export function PatrolPlansTable({
     {
       id: "schedule",
       title: "周期与在用门控",
+      width: "text",
       render: row => {
         const isAccount = row.target_type === "account";
         return (
@@ -156,6 +161,7 @@ export function PatrolPlansTable({
     {
       id: "budget",
       title: "日熔断与凭据",
+      width: "number",
       render: row => (
         <Stack>
           <span className="weir-digits text-fine">
@@ -174,6 +180,7 @@ export function PatrolPlansTable({
     {
       id: "enabled",
       title: "启用",
+      width: "status",
       align: "center",
       render: row => (
         <Switch
@@ -187,6 +194,7 @@ export function PatrolPlansTable({
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <InlineStack density="compact" className="row-actions">
@@ -195,7 +203,7 @@ export function PatrolPlansTable({
             variant="outline"
             busy={act.busy}
             onClick={() => void act.run(async () => {
-              const run = await api(`/admin/patrol/policies/${row.id}/run`, patrolRunDetailSchema, "POST", {});
+              const run = await api(withSiteKey(`/admin/patrol/policies/${row.id}/run`, siteKey), patrolRunDetailSchema, "POST", {});
               reload();
               setDetailRunID(run.id);
             })}
@@ -282,7 +290,7 @@ export function PatrolPlansTable({
         onConfirm={() => {
           if (!deleting) return;
           void act.run(async () => {
-            await api(`/admin/patrol/policies/${deleting.id}`, empty, "DELETE");
+            await api(withSiteKey(`/admin/patrol/policies/${deleting.id}`, siteKey), empty, "DELETE");
             setDeleting(undefined);
             reload();
           });

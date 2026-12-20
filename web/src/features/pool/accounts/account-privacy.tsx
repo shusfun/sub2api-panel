@@ -4,7 +4,7 @@ import {enumLabel} from "@/lib/format";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {
-  Button, ConfirmDialog, ErrorLine, Field, Form, FormGrid, Input, MenuItem, MultiGroupSelect, Overlay, toast,
+  Button, ConfirmDialog, ErrorLine, Field, Form, FormGrid, Input, MenuItem, MultiGroupSelect, Overlay, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 
 const privacyResult = z.object({privacy_mode: z.string()});
@@ -12,6 +12,7 @@ const shadowResult = z.object({id: z.number(), name: z.string(), platform: z.str
 
 // 菜单弹层关闭后会卸载内容，使用方的 MoreActions 需要传 keepMounted，弹窗才能留在菜单项里。
 export function AccountPrivacyAction({accountId, onChanged}: {accountId: number; onChanged?: () => void}) {
+  const siteKey = useSiteKey();
   const [open, setOpen] = useState(false);
   const op = useAction();
   return (
@@ -26,7 +27,7 @@ export function AccountPrivacyAction({accountId, onChanged}: {accountId: number;
         error={op.error}
         onClose={() => setOpen(false)}
         onConfirm={() => void op.run(async () => {
-          const res = await api(`/admin/accounts/${accountId}/set-privacy`, privacyResult, "POST", {});
+          const res = await api(withSiteKey(`/admin/accounts/${accountId}/set-privacy`, siteKey), privacyResult, "POST", {});
           setOpen(false);
           toast(res.privacy_mode ? `隐私模式：${enumLabel(res.privacy_mode)}` : "已提交隐私设置");
           onChanged?.();
@@ -54,6 +55,7 @@ export function ShadowAccountAction({accountId, platform, type, onChanged}: {
 }
 
 function ShadowDialog({open, accountId, onClose, onCreated}: {open: boolean; accountId: number; onClose: () => void; onCreated: () => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [groupIDs, setGroupIDs] = useState<number[]>([]);
   const op = useAction();
@@ -67,7 +69,7 @@ function ShadowDialog({open, accountId, onClose, onCreated}: {open: boolean; acc
       <Form id={formID} busy={op.busy} onSubmit={e => {
         const fd = new FormData(e.currentTarget);
         void op.run(async () => {
-          const created = await api(`/admin/accounts/${accountId}/shadow`, shadowResult, "POST", {
+          const created = await api(withSiteKey(`/admin/accounts/${accountId}/shadow`, siteKey), shadowResult, "POST", {
             name: String(fd.get("name") ?? "").trim(),
             priority: Number(fd.get("priority") || 0),
             concurrency: Number(fd.get("concurrency") || 0),

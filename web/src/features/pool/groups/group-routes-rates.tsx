@@ -29,6 +29,8 @@ import {
   UserSelect,
   platformLabel,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type CompositeRoute} from "@/features/pool/shared";
 
@@ -39,13 +41,15 @@ function matchTypeLabel(value: string) {
 }
 
 export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: number; revision: number; onChanged: () => void}) {
-  const candidates = useModelCatalog(`/admin/groups/${groupID}/model-candidates`, revision);
+  const siteKey = useSiteKey();
+  const candidates = useModelCatalog(withSiteKey(`/admin/groups/${groupID}/model-candidates`, siteKey), revision);
   const [localRev, setLocalRev] = useState(0);
   const [previewModel, setPreviewModel] = useState("");
   const [previewResult, setPreviewResult] = useState<string>("");
+  const routesPath = withSiteKey(`/admin/groups/${groupID}/composite-routes`, siteKey);
   const routes = useResource(
-    () => api(`/admin/groups/${groupID}/composite-routes`, z.array(compositeRouteSchema)),
-    `comp-routes-${groupID}`,
+    () => api(routesPath, z.array(compositeRouteSchema)),
+    routesPath,
     true,
     revision + localRev,
   );
@@ -64,7 +68,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
               busy={op.busy}
               onClick={() => void op.run(async () => {
                 const res = await api(
-                  `/admin/groups/${groupID}/composite-routes/preview`,
+                  withSiteKey(`/admin/groups/${groupID}/composite-routes/preview`, siteKey),
                   z.object({matched: z.boolean(), target_platform: z.string(), upstream_model: z.string(), source: z.string(), reason: z.string().optional()}),
                   "POST",
                   {model: previewModel.trim(), endpoint: "any"},
@@ -96,7 +100,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
               const prioRaw = String(fd.get("priority") ?? "").trim();
               const priority = prioRaw === "" ? 10 : Number(prioRaw);
               if (!Number.isInteger(priority)) throw new Error("优先级需为整数");
-              await api(`/admin/groups/${groupID}/composite-routes`, compositeRouteSchema, "POST", {
+              await api(routesPath, compositeRouteSchema, "POST", {
                 public_model: publicModel,
                 match_type: String(fd.get("match_type") ?? "prefix"),
                 target_platform: String(fd.get("target_platform") ?? "anthropic"),
@@ -175,7 +179,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                     label={`启用路由 ${r.public_model}`}
                     checked={r.enabled}
                     onChange={next => void op.run(async () => {
-                      await api(`/admin/groups/${groupID}/composite-routes/${r.id}`, compositeRouteSchema, "PUT", {
+                      await api(withSiteKey(`/admin/groups/${groupID}/composite-routes/${r.id}`, siteKey), compositeRouteSchema, "PUT", {
                         public_model: r.public_model,
                         match_type: r.match_type,
                         target_platform: r.target_platform,
@@ -202,7 +206,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                     title="删除路由"
                     aria-label="删除路由"
                     onClick={() => void op.run(async () => {
-                      await api(`/admin/groups/${groupID}/composite-routes/${r.id}`, empty, "DELETE");
+                      await api(withSiteKey(`/admin/groups/${groupID}/composite-routes/${r.id}`, siteKey), empty, "DELETE");
                       setLocalRev(v => v + 1);
                     })}
                   >
@@ -237,19 +241,21 @@ function toRateEntry(row: GroupRateRow) {
 }
 
 export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: number; revision: number; onChanged: () => void}) {
+  const siteKey = useSiteKey();
   const [localRev, setLocalRev] = useState(0);
   const [targetUser, setTargetUser] = useState("");
   const [rateVal, setRateVal] = useState("1");
   const [rpmVal, setRpmVal] = useState("");
   const [confirmClearAll, setConfirmClearAll] = useState(false);
-  const rows = useResource(() => api(`/admin/groups/${groupID}/rate-multipliers`, z.array(groupRateRowSchema)), `grp-rates-${groupID}`, true, revision + localRev);
+  const ratesPath = withSiteKey(`/admin/groups/${groupID}/rate-multipliers`, siteKey);
+  const rows = useResource(() => api(ratesPath, z.array(groupRateRowSchema)), ratesPath, true, revision + localRev);
   const op = useAction();
 
   async function removeUserRate(items: readonly GroupRateRow[], userID: number) {
     const remaining = items.filter(item => item.user_id !== userID);
-    await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
+    await api(ratesPath, empty, "DELETE");
     if (remaining.length > 0) {
-      await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
+      await api(ratesPath, empty, "PUT", {
         entries: remaining.map(toRateEntry),
       });
     }
@@ -286,7 +292,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
                   rpmOverride = rpmNum;
                 }
                 const existing = (rows?.value ?? []).filter(item => item.user_id !== uid).map(toRateEntry);
-                await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "PUT", {
+                await api(ratesPath, empty, "PUT", {
                   entries: [
                     ...existing,
                     {
@@ -360,7 +366,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
         error={op.error}
         onClose={() => { op.clearError(); setConfirmClearAll(false); }}
         onConfirm={() => void op.run(async () => {
-          await api(`/admin/groups/${groupID}/rate-multipliers`, empty, "DELETE");
+          await api(ratesPath, empty, "DELETE");
           setConfirmClearAll(false);
           toast("已清空全部用户专属倍率");
           setLocalRev(v => v + 1);

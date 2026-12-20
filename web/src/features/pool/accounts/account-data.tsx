@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
-import {Button, Checkbox, ErrorLine, Feedback, Field, FilePicker, Form, Overlay, StepUpDialog, toast} from "@/ui";
+import {Button, Checkbox, ErrorLine, Feedback, Field, FilePicker, Form, Overlay, StepUpDialog, toast, useSiteKey, withSiteKey} from "@/ui";
 
 const base = "/admin/accounts/data";
 const account = z.object({name: z.string(), platform: z.string(), type: z.string(), concurrency: z.number(), priority: z.number(),
@@ -15,6 +15,7 @@ const outcome = z.object({account_created: z.number(), account_failed: z.number(
 export function AccountData({mode, selected, onClose, onChanged}: {
   mode: "import" | "export"; selected: number[]; onClose: () => void; onChanged: () => void;
 }) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const action = useAction();
   const [bind, setBind] = useState(false);
@@ -33,7 +34,7 @@ export function AccountData({mode, selected, onClose, onChanged}: {
         onClose={onClose}
         onConfirm={({totp}) => {
           void action.run(async () => {
-            const data = await api(base + "/export", bundle, "POST", {ids: selected, ...(totp ? {totp} : {})});
+            const data = await api(withSiteKey(base + "/export", siteKey), bundle, "POST", {ids: selected, ...(totp ? {totp} : {})});
             const uri = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
             const link = document.createElement("a");
             link.href = uri;
@@ -75,7 +76,7 @@ export function AccountData({mode, selected, onClose, onChanged}: {
             if (!parsed.success || parsed.data.accounts.length < 1 || parsed.data.accounts.length > 100) throw new Error("文件应包含 1 到 100 个账号");
             const missing = parsed.data.accounts.find(row => !Object.keys(row.credentials ?? {}).some(key => !["base_url", "model_mapping"].includes(key)));
             if (missing) throw new Error("请在文件中为「" + missing.name + "」补录凭据后重试。");
-            const data = await api(base + "/import", outcome, "POST", {data: parsed.data, skip_default_group_bind: !bind});
+            const data = await api(withSiteKey(base + "/import", siteKey), outcome, "POST", {data: parsed.data, skip_default_group_bind: !bind});
             onChanged();
             const summary = "已创建 " + data.account_created + " 个账号" + (data.account_failed ? `，失败 ${data.account_failed} 个` : "");
             if (data.account_failed) {

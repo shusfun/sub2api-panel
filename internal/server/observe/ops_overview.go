@@ -146,10 +146,11 @@ func parseOpsScopeQuery(raw url.Values) (url.Values, error) {
 		}
 		out.Set("group_id", strconv.FormatInt(groupID, 10))
 	}
-	if siteRaw := strings.TrimSpace(raw.Get("site_id")); siteRaw != "" {
-		out.Set("site_id", siteRaw)
-	} else if siteRaw := strings.TrimSpace(raw.Get("site")); siteRaw != "" {
-		out.Set("site", siteRaw)
+	if raw.Has("site") || raw.Has("site_id") {
+		return nil, platform.FailField("site_key", "请使用 site_key 参数，不支持数字 site 或 site_id")
+	}
+	if raw.Has("site_key") {
+		out.Set("site_key", strings.TrimSpace(raw.Get("site_key")))
 	}
 	return out, nil
 }

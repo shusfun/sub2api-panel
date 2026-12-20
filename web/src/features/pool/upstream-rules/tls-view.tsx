@@ -6,13 +6,14 @@ import {empty, tlsProfileSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
-  RefreshButton, RemoteTable, RowActions, Switch, TagInput, Textarea, WorkspaceStage, toast, type Column,
+  RefreshButton, RemoteTable, RowActions, Switch, TagInput, Textarea, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {joinNumbers, parseNumbers, validNumbers} from "./rule-helpers";
 
 type Profile = z.infer<typeof tlsProfileSchema>;
 
 export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [editing, setEditing] = useState<Profile | "new">();
   const [deleting, setDeleting] = useState<Profile>();
@@ -23,6 +24,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
     {
       id: "name",
       title: "档案",
+      width: "primary",
       render: row => (
         <div>
           <strong className="compact-text" title={row.name}>{row.name}</strong>
@@ -30,14 +32,15 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
         </div>
       ),
     },
-    {id: "ciphers", title: "加密套件", align: "number", render: row => row.cipher_suites.length},
-    {id: "curves", title: "曲线", align: "number", hideWhenNarrow: true, render: row => row.curves.length},
-    {id: "ext", title: "扩展", align: "number", hideWhenNarrow: true, render: row => row.extensions.length},
-    {id: "alpn", title: "ALPN", hideWhenCompact: true, render: row => row.alpn_protocols.join(", ") || "—"},
-    {id: "grease", title: "GREASE", align: "center", hideWhenCompact: true, render: row => <Badge variant="soft" tone={row.enable_grease ? "ok" : "neutral"}>{row.enable_grease ? "开启" : "关闭"}</Badge>},
+    {id: "ciphers", title: "加密套件", width: "number", align: "number", render: row => row.cipher_suites.length},
+    {id: "curves", title: "曲线", width: "number", align: "number", hideWhenNarrow: true, render: row => row.curves.length},
+    {id: "ext", title: "扩展", width: "number", align: "number", hideWhenNarrow: true, render: row => row.extensions.length},
+    {id: "alpn", title: "ALPN", width: "text", hideWhenCompact: true, render: row => row.alpn_protocols.join(", ") || "—"},
+    {id: "grease", title: "GREASE", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="soft" tone={row.enable_grease ? "ok" : "neutral"}>{row.enable_grease ? "开启" : "关闭"}</Badge>},
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>
@@ -93,7 +96,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
         onClose={() => { del.clearError(); setDeleting(undefined); }}
         onConfirm={() => void del.run(async () => {
           if (!deleting) return;
-          await api(`/admin/tls-fingerprint-profiles/${deleting.id}`, empty, "DELETE");
+          await api(withSiteKey(`/admin/tls-fingerprint-profiles/${deleting.id}`, siteKey), empty, "DELETE");
           setDeleting(undefined);
           toast("档案已删除");
           refresh();
@@ -117,6 +120,7 @@ const numberFields = [
 type NumberKey = (typeof numberFields)[number][0];
 
 function ProfileDialog({profile, onClose, onSaved}: {profile?: Profile; onClose: () => void; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
   const [name, setName] = useState(profile?.name ?? "");
@@ -152,8 +156,8 @@ function ProfileDialog({profile, onClose, onSaved}: {profile?: Profile; onClose:
           alpn_protocols: alpn,
           ...parsed,
         };
-        if (profile) await api(`/admin/tls-fingerprint-profiles/${profile.id}`, tlsProfileSchema, "PUT", body);
-        else await api("/admin/tls-fingerprint-profiles", tlsProfileSchema, "POST", body);
+        if (profile) await api(withSiteKey(`/admin/tls-fingerprint-profiles/${profile.id}`, siteKey), tlsProfileSchema, "PUT", body);
+        else await api(withSiteKey("/admin/tls-fingerprint-profiles", siteKey), tlsProfileSchema, "POST", body);
         onSaved();
       })}>
         <Field label="档案名称"><Input value={name} required maxLength={100} onChange={e => setName(e.target.value)} /></Field>

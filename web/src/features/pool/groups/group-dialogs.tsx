@@ -16,10 +16,13 @@ import {
   PlatformSelect,
   Segmented,
   Switch,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type GroupRow} from "@/features/pool/shared";
 
 export function CreateGroupDialog({open, revision = 0, onClose, onCreated}: {open: boolean; revision?: number; onClose: () => void; onCreated: (grp: GroupRow) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [platform, setPlatform] = useState("openai");
   const [subType, setSubType] = useState("standard");
@@ -47,7 +50,7 @@ export function CreateGroupDialog({open, revision = 0, onClose, onCreated}: {ope
             if (!Number.isFinite(rateNum) || rateNum < 0) {
               throw new Error("基础计费倍率需为大于等于 0 的数字");
             }
-            const created = await api("/admin/groups", adminGroupRow, "POST", {
+            const created = await api(withSiteKey("/admin/groups", siteKey), adminGroupRow, "POST", {
               name,
               description: String(fd.get("description") ?? "").trim(),
               platform,

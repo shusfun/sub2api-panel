@@ -13,6 +13,8 @@ import {
   RemoteTable,
   WorkspaceStage,
   toast,
+  useSiteKey,
+  withSiteKey,
   type EntityCardResult,
 } from "@/ui";
 import {ReorderMotion} from "@/ui/primitives/activity-motion";
@@ -38,6 +40,7 @@ import {AccountModelsDialog, BulkBindAccountsDialog} from "./account-overlays";
 export {AccountDetailWorkspace} from "./account-detail";
 
 export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [groupFilter, setGroupFilter] = useState(() => initial.get("group") ?? "");
   const [proxyFilter, setProxyFilter] = useState(() => initial.get("proxy") ?? "");
@@ -84,7 +87,8 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     setSort(sortOptions.find(option => option.value === params.get("sort"))?.value ?? "priority");
   }, [queryString]);
 
-  const overview = useResource(() => api("/admin/overview", adminOverview), "admin-overview", true, revision);
+  const overviewPath = withSiteKey("/admin/overview", siteKey);
+  const overview = useResource(() => api(overviewPath, adminOverview), overviewPath, true, revision);
   const totals = overview?.value?.accounts;
 
   const query = useMemo(() => {
@@ -139,13 +143,13 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     }
   }
 
-  const post = (row: AccountRow, action: string) => api(`/admin/accounts/${row.id}/${action}`, account, "POST", {});
+  const post = (row: AccountRow, action: string) => api(withSiteKey(`/admin/accounts/${row.id}/${action}`, siteKey), account, "POST", {});
   const probe = (row: AccountRow) =>
     act(row, "测活通过", async () => {
       let last = "";
       await testAccount(row.id, "", state => {
         last = state;
-      });
+      }, undefined, siteKey);
       if (last !== "passed") throw new Error("测活失败");
     });
 
@@ -161,12 +165,13 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     if (!problem) return;
     if (problem.action === "edit") { openAccount(row.id); return; }
     void act(row, "已恢复运行状态", () =>
-      problem.action === "revert-proxy-fallback" ? api("/admin/accounts/" + row.id + "/revert-proxy-fallback", empty, "POST", {}) :
-      problem.action === "temp-unschedulable" ? api("/admin/accounts/" + row.id + "/temp-unschedulable", empty, "DELETE") : post(row, problem.action),
+      problem.action === "revert-proxy-fallback" ? api(withSiteKey("/admin/accounts/" + row.id + "/revert-proxy-fallback", siteKey), empty, "POST", {}) :
+      problem.action === "temp-unschedulable" ? api(withSiteKey("/admin/accounts/" + row.id + "/temp-unschedulable", siteKey), empty, "DELETE") : post(row, problem.action),
     );
   }
 
   const {scheduleSwitch, accountRecovery, syncMultiplier, rowActions, rowMore} = createAccountRowControls({
+    siteKey,
     busyID,
     deletionTrigger,
     setRowMenuOpen,
@@ -235,7 +240,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
           onCRSOpen={() => setCRSOpen(true)}
           onAccountData={setAccountData}
           onBatchFiltered={() => void batchAction.run(async () => {
-            const matching = await api(query.replace("/admin/accounts", "/admin/accounts/batch-targets"), z.array(named));
+            const matching = await api(withSiteKey(query.replace("/admin/accounts", "/admin/accounts/batch-targets"), siteKey), z.array(named));
             if (matching.length === 0) throw new Error("没有符合当前筛选条件的账号");
             setBatchTargets(matching);
           })}
@@ -327,10 +332,10 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
         onConfirm={() =>
           void removeAction.run(async () => {
             if (deleting === "batch") {
-              await api("/admin/accounts/batch-delete", z.object({deleted: z.number()}), "POST", {ids: selected});
+              await api(withSiteKey("/admin/accounts/batch-delete", siteKey), z.object({deleted: z.number()}), "POST", {ids: selected});
               setSelected([]);
             } else if (deleting) {
-              await api(`/admin/accounts/${deleting.id}`, empty, "DELETE");
+              await api(withSiteKey(`/admin/accounts/${deleting.id}`, siteKey), empty, "DELETE");
             }
             setDeleting(undefined);
             refresh();

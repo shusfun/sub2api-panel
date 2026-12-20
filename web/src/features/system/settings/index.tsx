@@ -7,7 +7,7 @@ import {api} from "@/lib/http";
 import {adminSettingSectionsSchema} from "@/schemas";
 import {useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
-import {Badge, Button, ConfirmDialog, EmptyState, InlineStack, SearchInput, Segmented, StatusDot, type SiteScope} from "@/ui";
+import {Badge, Button, ConfirmDialog, InlineStack, SearchInput, Segmented, SiteScopeEmptyState, StatusDot, singleSiteKey, type SiteScope} from "@/ui";
 import {PersonalSection, personalSections} from "./personal";
 import {SettingSection} from "./section";
 import {SectionTools} from "./tools";
@@ -53,7 +53,7 @@ export function SettingsWorkspace({
   onSection: (id: string) => void;
 }) {
   const site = scope === "site";
-  const selectedSiteKey = site && siteScope.kind === "site" ? siteScope.id : "";
+  const selectedSiteKey = site ? singleSiteKey(siteScope) : "";
   const needsSiteSelection = site && !selectedSiteKey;
   const catalog = useResource(() => api("/admin/settings", adminSettingSectionsSchema), "setting-sections", site && !needsSiteSelection);
   const siteSections = site && !needsSiteSelection ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
@@ -134,10 +134,7 @@ export function SettingsWorkspace({
       {needsSiteSelection ? (
         <section className="settings-body" aria-label={title}>
           <div className="settings-body-inner">
-            <EmptyState
-              title="请先选择一个站点"
-              description="站点设置作用于单个站点。请在顶部范围选择器中切换到具体站点后再查看或修改。"
-            />
+            <SiteScopeEmptyState feature="站点设置" />
           </div>
         </section>
       ) : active && (

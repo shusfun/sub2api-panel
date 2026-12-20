@@ -2,16 +2,17 @@ import {useId, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {affiliateBatchResult} from "@/schemas";
-import {BatchBar, Button, ErrorLine, Field, Form, Input, Overlay, toast} from "@/ui";
+import {BatchBar, Button, ErrorLine, Field, Form, Input, Overlay, toast, useSiteKey, withSiteKey} from "@/ui";
 
 export function BatchRateBar({userIDs, onClear, onDone}: {userIDs: number[]; onClear: () => void; onDone: () => void}) {
+  const siteKey = useSiteKey();
   const [open, setOpen] = useState(false);
   const formID = useId();
   const op = useAction();
   const [rate, setRate] = useState("");
 
   const submit = (body: Record<string, unknown>) => void op.run(async () => {
-    const res = await api("/admin/affiliates/users/batch-rate", affiliateBatchResult, "POST", {user_ids: userIDs, ...body});
+    const res = await api(withSiteKey("/admin/affiliates/users/batch-rate", siteKey), affiliateBatchResult, "POST", {user_ids: userIDs, ...body});
     setOpen(false);
     onClear();
     toast(`已更新 ${res.affected} 位用户的返利比例`);

@@ -15,6 +15,11 @@ import (
 	"testing"
 	"time"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+
+	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -38,8 +43,50 @@ func assertProblem(t *testing.T, err error, wantStatus int, wantCode string) {
 	}
 }
 
+type fakeSiteDriver struct {
+	sites    map[string]int64
+	queryErr error
+}
+
+func (d *fakeSiteDriver) Close() error                       { return nil }
+func (d *fakeSiteDriver) Dialect() string                    { return dialect.Postgres }
+func (d *fakeSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeSiteDriver) Exec(context.Context, string, any, any) error { return nil }
+func (d *fakeSiteDriver) Query(_ context.Context, query string, args, v any) error {
+	if d.queryErr != nil {
+		return d.queryErr
+	}
+	out, ok := v.(*entsql.Rows)
+	if !ok {
+		return nil
+	}
+	if strings.Contains(query, `"sites"`) {
+		argSlice, _ := args.([]any)
+		var rows [][]any
+		if len(argSlice) > 0 {
+			if key, ok := argSlice[0].(string); ok {
+				if id, exists := d.sites[key]; exists {
+					rows = append(rows, []any{id})
+				}
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &fakeStepUpRows{cols: []string{site.FieldID}, data: rows}}
+		return nil
+	}
+	*out = entsql.Rows{ColumnScanner: &fakeStepUpRows{cols: []string{site.FieldID}, data: nil}}
+	return nil
+}
+
+func newFakeSiteServer(sites map[string]int64) *Server {
+	db := ent.NewClient(ent.Driver(&fakeSiteDriver{sites: sites}))
+	return &Server{Database: db}
+}
+
 func TestResolveSiteID(t *testing.T) {
-	s := &Server{}
+	s := newFakeSiteServer(map[string]int64{
+		"site-alpha": 1,
+		"site-beta":  2,
+	})
 	owner := platform.OperatorPrincipal{
 		ID:       1,
 		Email:    "owner@example.com",
@@ -87,8 +134,8 @@ func TestResolveSiteID(t *testing.T) {
 		Status:   platform.OperatorStatusDisabled,
 	}
 
-	t.Run("valid query and path params", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/test?site=2", nil)
+	t.Run("valid site_key returns internal id", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/api/test?site_key=site-beta", nil)
 		id, err := s.ResolveSiteID(context.Background(), r, owner)
 		if err != nil || id != 2 {
 			t.Fatalf("expected (2, nil), got (%d, %v)", id, err)
@@ -99,28 +146,50 @@ func TestResolveSiteID(t *testing.T) {
 			t.Fatalf("expected (2, nil) for all-sites grant, got (%d, %v)", id, err)
 		}
 
-		r1 := httptest.NewRequest(http.MethodGet, "/api/test?site=1", nil)
+		id, err = s.ResolveSiteID(context.Background(), r, opSite1And2)
+		if err != nil || id != 2 {
+			t.Fatalf("expected (2, nil) for multi-site grant, got (%d, %v)", id, err)
+		}
+
+		r1 := httptest.NewRequest(http.MethodGet, "/api/test?site_key=%20site-alpha%20", nil)
 		id, err = s.ResolveSiteID(context.Background(), r1, opSite1)
 		if err != nil || id != 1 {
-			t.Fatalf("expected (1, nil) for granted site, got (%d, %v)", id, err)
-		}
-
-		rSiteID := httptest.NewRequest(http.MethodGet, "/api/test?site_id=2", nil)
-		id, err = s.ResolveSiteID(context.Background(), rSiteID, owner)
-		if err != nil || id != 2 {
-			t.Fatalf("expected (2, nil) for site_id query, got (%d, %v)", id, err)
-		}
-
-		rPath := httptest.NewRequest(http.MethodGet, "/api/sites/2/settings", nil)
-		rPath.SetPathValue("site_id", "2")
-		id, err = s.ResolveSiteID(context.Background(), rPath, opSite1And2)
-		if err != nil || id != 2 {
-			t.Fatalf("expected (2, nil) for path site_id, got (%d, %v)", id, err)
+			t.Fatalf("expected (1, nil) for granted trimmed site_key, got (%d, %v)", id, err)
 		}
 	})
 
-	t.Run("unauthorized returns 403 forbidden", func(t *testing.T) {
-		r := httptest.NewRequest(http.MethodGet, "/api/test?site=2", nil)
+	t.Run("empty invalid and overlong site_key return 400", func(t *testing.T) {
+		overlong := strings.Repeat("a", 129)
+		for _, target := range []string{
+			"/api/test?site_key=",
+			"/api/test?site_key=%20%20",
+			"/api/test?site_key=bad!key",
+			"/api/test?site_key=bad%20key",
+			"/api/test?site_key=-leading",
+			"/api/test?site_key=.leading",
+			"/api/test?site_key=a/b",
+			"/api/test?site_key=" + overlong,
+		} {
+			r := httptest.NewRequest(http.MethodGet, target, nil)
+			_, err := s.ResolveSiteID(context.Background(), r, owner)
+			assertProblem(t, err, http.StatusBadRequest, "invalid_input")
+		}
+	})
+
+	t.Run("missing site_key including max-length 128 returns 404", func(t *testing.T) {
+		maxLen := strings.Repeat("a", 128)
+		for _, target := range []string{
+			"/api/test?site_key=site-missing",
+			"/api/test?site_key=" + maxLen,
+		} {
+			r := httptest.NewRequest(http.MethodGet, target, nil)
+			_, err := s.ResolveSiteID(context.Background(), r, owner)
+			assertProblem(t, err, http.StatusNotFound, "not_found")
+		}
+	})
+
+	t.Run("unauthorized site_key returns 403 forbidden", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/api/test?site_key=site-beta", nil)
 		_, err := s.ResolveSiteID(context.Background(), r, opSite1)
 		assertProblem(t, err, http.StatusForbidden, "forbidden")
 
@@ -138,29 +207,38 @@ func TestResolveSiteID(t *testing.T) {
 		assertProblem(t, err, http.StatusForbidden, "forbidden")
 	})
 
-	t.Run("dirty and invalid values return 400", func(t *testing.T) {
+	t.Run("legacy numeric site and site_id params are rejected with 400", func(t *testing.T) {
 		for _, target := range []string{
-			"/api/test?site=",
+			"/api/test?site=1",
+			"/api/test?site=2",
 			"/api/test?site=0",
 			"/api/test?site=-1",
 			"/api/test?site=null",
 			"/api/test?site=abc",
-			"/api/test?site_id=",
+			"/api/test?site=",
+			"/api/test?site_id=1",
+			"/api/test?site_id=2",
 			"/api/test?site_id=0",
 			"/api/test?site_id=notanumber",
+			"/api/test?site_id=",
+			"/api/test?site_key=site-alpha&site=1",
+			"/api/test?site_key=site-alpha&site_id=1",
 		} {
 			r := httptest.NewRequest(http.MethodGet, target, nil)
 			_, err := s.ResolveSiteID(context.Background(), r, owner)
 			assertProblem(t, err, http.StatusBadRequest, "invalid_input")
 		}
+
+		rPath := httptest.NewRequest(http.MethodGet, "/api/sites/2/settings", nil)
+		rPath.SetPathValue("site_id", "2")
+		_, err := s.ResolveSiteID(context.Background(), rPath, owner)
+		assertProblem(t, err, http.StatusBadRequest, "invalid_input")
 	})
 
-	t.Run("omitted site fallback and missing error", func(t *testing.T) {
+	t.Run("omitted site_key does not auto-select and returns 400", func(t *testing.T) {
 		r := httptest.NewRequest(http.MethodGet, "/api/test", nil)
-		id, err := s.ResolveSiteID(context.Background(), r, opSite1)
-		if err != nil || id != 1 {
-			t.Fatalf("expected unique granted site (1, nil), got (%d, %v)", id, err)
-		}
+		_, err := s.ResolveSiteID(context.Background(), r, opSite1)
+		assertProblem(t, err, http.StatusBadRequest, "invalid_input")
 
 		_, err = s.ResolveSiteID(context.Background(), r, opSite1And2)
 		assertProblem(t, err, http.StatusBadRequest, "invalid_input")
@@ -171,6 +249,29 @@ func TestResolveSiteID(t *testing.T) {
 		_, err = s.ResolveSiteID(context.Background(), nil, owner)
 		assertProblem(t, err, http.StatusBadRequest, "invalid_input")
 	})
+
+	t.Run("nil database returns 503 for valid site_key", func(t *testing.T) {
+		r := httptest.NewRequest(http.MethodGet, "/api/test?site_key=site-alpha", nil)
+		_, err := (&Server{}).ResolveSiteID(context.Background(), r, owner)
+		assertProblem(t, err, http.StatusServiceUnavailable, "service_unavailable")
+	})
+}
+
+func TestInferAuditTargetUsesSiteKeyOnly(t *testing.T) {
+	s := newFakeSiteServer(map[string]int64{"site-alpha": 1})
+
+	reqKey := httptest.NewRequest(http.MethodPut, "/api/admin/settings/site?site_key=site-alpha", nil)
+	target := s.inferAuditTarget(reqKey, "PUT /api/admin/settings/{section}", "", nil)
+	if target.SiteID != 1 {
+		t.Fatalf("expected SiteID=1 from site_key, got %d", target.SiteID)
+	}
+
+	reqLegacy := httptest.NewRequest(http.MethodPut, "/api/admin/settings/site?site=1&site_id=1", nil)
+	reqLegacy.SetPathValue("site_id", "1")
+	targetLegacy := s.inferAuditTarget(reqLegacy, "PUT /api/admin/settings/{section}", "", nil)
+	if targetLegacy.SiteID != 0 {
+		t.Fatalf("expected legacy site/site_id to be ignored (SiteID=0), got %d", targetLegacy.SiteID)
+	}
 }
 
 func TestMapSiteCallError(t *testing.T) {

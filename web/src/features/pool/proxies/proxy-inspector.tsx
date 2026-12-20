@@ -26,6 +26,8 @@ import {
   expiryDatePresets,
   platformLabel,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type ProxyRow} from "@/features/pool/shared";
 
@@ -48,11 +50,15 @@ export function ProxyInspector({
   onChanged: () => void;
   onDeleted: () => void;
 }) {
-  const detail = useResource(() => api(`/admin/proxies/${id}`, proxyRow), `prx-detail-${id}`, true, revision);
-  const stats = useResource(() => api(`/admin/proxies/${id}/stats`, proxyStatsSchema), `prx-stats-${id}`, true, revision);
+  const siteKey = useSiteKey();
+  const detailPath = withSiteKey(`/admin/proxies/${id}`, siteKey);
+  const statsPath = withSiteKey(`/admin/proxies/${id}/stats`, siteKey);
+  const linkedPath = withSiteKey(`/admin/proxies/${id}/accounts`, siteKey);
+  const detail = useResource(() => api(detailPath, proxyRow), detailPath, true, revision);
+  const stats = useResource(() => api(statsPath, proxyStatsSchema), statsPath, true, revision);
   const linked = useResource(
-    () => api(`/admin/proxies/${id}/accounts`, z.array(z.object({id: z.number(), name: z.string(), platform: z.string()}))),
-    `prx-acc-${id}`,
+    () => api(linkedPath, z.array(z.object({id: z.number(), name: z.string(), platform: z.string()}))),
+    linkedPath,
     true,
     revision,
   );
@@ -103,7 +109,7 @@ export function ProxyInspector({
             error={del.error}
             onClose={() => { del.clearError(); setConfirmDelete(false); }}
             onConfirm={() => void del.run(async () => {
-              await api(`/admin/proxies/${px.id}`, empty, "DELETE");
+              await api(withSiteKey(`/admin/proxies/${px.id}`, siteKey), empty, "DELETE");
               setConfirmDelete(false);
               toast(`已删除代理「${px.name}」`);
               onDeleted();
@@ -126,6 +132,7 @@ function ProxyEditForm({
   onSaved: () => void;
   onRequestDelete: () => void;
 }) {
+  const siteKey = useSiteKey();
   const save = useAction();
   const initialExpires = dateInputValue(px.expires_at);
   const initialBackup = px.backup_proxy_id ? String(px.backup_proxy_id) : "";
@@ -203,7 +210,7 @@ function ProxyEditForm({
           if (Number.isNaN(ms)) throw new Error("到期日期格式无效");
           expEpoch = Math.floor(ms / 1000);
         }
-        await api(`/admin/proxies/${px.id}`, proxyRow, "PUT", {
+        await api(withSiteKey(`/admin/proxies/${px.id}`, siteKey), proxyRow, "PUT", {
           name: trimmedName,
           protocol,
           host: trimmedHost,

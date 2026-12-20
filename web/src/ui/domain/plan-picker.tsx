@@ -17,6 +17,7 @@ import {Input} from "../primitives/input";
 import {Overlay} from "../patterns/overlay";
 import {Status} from "../primitives/status";
 import {Tooltip} from "../primitives/tooltip";
+import {useSiteKey, withSiteKey} from "./site-scope";
 
 const groupOption = z.object({
   id: z.number().int().positive(),
@@ -52,7 +53,8 @@ type GroupSource = {
 };
 
 export function useGroups({admin = true, revision}: GroupSource, enabled = true) {
-  const path = admin ? "/admin/groups/all" : "/key-groups";
+  const siteKey = useSiteKey();
+  const path = admin ? withSiteKey("/admin/groups/all", siteKey) : "/key-groups";
   return useResource(() => api(path, z.array(groupOption)), path, enabled, revision);
 }
 

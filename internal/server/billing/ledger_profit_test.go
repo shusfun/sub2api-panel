@@ -22,6 +22,7 @@ import (
 	"sub2api-panel/ent/ledgerevent"
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/siteaccount"
 	"sub2api-panel/ent/siteapikey"
 	"sub2api-panel/ent/siteuser"
@@ -142,6 +143,8 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, _ any) ([]string, [][]any, error) {
 			switch {
+			case strings.Contains(query, `"sites"`):
+				return []string{site.FieldID}, [][]any{{int64(1)}}, nil
 			case strings.Contains(query, `"runtime_settings"`):
 				return []string{"id", "key", "value", "updated"}, [][]any{{int64(1), LedgerSettingsKey, `{}`, int64(100)}}, nil
 			case strings.Contains(query, `"usage_key_hours"`):
@@ -192,7 +195,7 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 
 	// Exclude self cost (default true)
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01&exclude_self=true", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site_key=site-alpha&start=2026-12-01&end=2026-12-01&exclude_self=true", nil)
 	if err := h.ledgerProfit(rec, req, owner); err != nil {
 		t.Fatalf("ledgerProfit error: %v", err)
 	}
@@ -213,7 +216,7 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 
 	// Include self cost (exclude_self=false): self key counts toward cost, NOT revenue.
 	rec2 := httptest.NewRecorder()
-	req2 := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01&exclude_self=false", nil)
+	req2 := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site_key=site-alpha&start=2026-12-01&end=2026-12-01&exclude_self=false", nil)
 	if err := h.ledgerProfit(rec2, req2, owner); err != nil {
 		t.Fatalf("ledgerProfit error: %v", err)
 	}
@@ -230,7 +233,7 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 		ID: 2, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: 1}},
 	}}
-	err := h.ledgerProfit(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-01", nil), issuer)
+	err := h.ledgerProfit(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site_key=site-alpha&start=2026-12-01&end=2026-12-01", nil), issuer)
 	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
 }
 
@@ -238,6 +241,8 @@ func TestLedgerProfitDegradedWhenCenterEmpty(t *testing.T) {
 	db := ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, _ any) ([]string, [][]any, error) {
 			switch {
+			case strings.Contains(query, `"sites"`):
+				return []string{site.FieldID}, [][]any{{int64(1)}}, nil
 			case strings.Contains(query, `"runtime_settings"`):
 				return []string{"id", "key", "value", "updated"}, [][]any{{int64(1), LedgerSettingsKey, `{"excluded_self_user_ids":[1]}`, int64(100)}}, nil
 			case strings.Contains(query, `"usage_key_hours"`):
@@ -261,7 +266,7 @@ func TestLedgerProfitDegradedWhenCenterEmpty(t *testing.T) {
 	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
 		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
 	}}
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site=1&start=2026-12-01&end=2026-12-02&exclude_self=true", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/billing/profit?site_key=site-alpha&start=2026-12-01&end=2026-12-02&exclude_self=true", nil)
 	rec := httptest.NewRecorder()
 	if err := h.ledgerProfit(rec, req, owner); err != nil {
 		t.Fatalf("ledgerProfit failed: %v", err)

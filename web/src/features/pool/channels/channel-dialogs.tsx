@@ -2,10 +2,11 @@ import {useId, useState} from "react";
 import {api} from "@/lib/http";
 import {channelRowSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
-import {Button, ErrorLine, Field, Form, Input, MultiGroupSelect, Overlay, Select} from "@/ui";
+import {Button, ErrorLine, Field, Form, Input, MultiGroupSelect, Overlay, Select, useSiteKey, withSiteKey} from "@/ui";
 import {type ChannelRow} from "@/features/pool/shared";
 
 export function CreateChannelDialog({open, revision, onClose, onCreated}: {open: boolean; revision: number; onClose: () => void; onCreated: (ch: ChannelRow) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [groupIDs, setGroupIDs] = useState<number[]>([]);
   const op = useAction();
@@ -25,7 +26,7 @@ export function CreateChannelDialog({open, revision, onClose, onCreated}: {open:
             const name = String(fd.get("name") ?? "").trim();
             if (!name) throw new Error("请填写模板名称");
             if (name.length > 100) throw new Error("模板名称不能超过 100 个字符");
-            const created = await api("/admin/channels", channelRowSchema, "POST", {
+            const created = await api(withSiteKey("/admin/channels", siteKey), channelRowSchema, "POST", {
               name,
               description: String(fd.get("description") ?? "").trim(),
               billing_model_source: String(fd.get("billing_model_source") ?? "requested"),

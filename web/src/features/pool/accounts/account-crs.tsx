@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {enumLabel} from "@/lib/format";
-import {Button, Checkbox, DataTable, ErrorLine, Feedback, Field, Form, InlineStack, Input, InsetGroup, InsetRow, Overlay, PasswordInput, PlatformBadge, Status, toast} from "@/ui";
+import {Button, Checkbox, DataTable, ErrorLine, Feedback, Field, Form, InlineStack, Input, InsetGroup, InsetRow, Overlay, PasswordInput, PlatformBadge, Status, toast, useSiteKey, withSiteKey} from "@/ui";
 
 const candidate = z.object({crs_account_id: z.string(), name: z.string(), platform: z.string(), type: z.string()});
 const previewSchema = z.object({new_accounts: z.array(candidate), existing_accounts: z.array(candidate)});
@@ -14,6 +14,7 @@ const base = "/admin/accounts/sync/crs";
 type Connection = {base_url: string; username: string; password: string};
 
 export function AccountCRS({onClose, onChanged}: {onClose: () => void; onChanged: () => void}) {
+  const siteKey = useSiteKey();
   const [connection, setConnection] = useState<Connection>();
   const [preview, setPreview] = useState<z.infer<typeof previewSchema>>();
   const [outcome, setOutcome] = useState<z.infer<typeof outcomeSchema>>();
@@ -28,7 +29,7 @@ export function AccountCRS({onClose, onChanged}: {onClose: () => void; onChanged
         {id: "status", title: "结果", align: "center", render: item => <Status value={item.action === "failed" ? "failed" : item.action === "skipped" ? "skip" : "ok"} label={status[item.action] ?? "未知"} />},
       ]} />
     </> : preview && connection ? <Form busy={action.busy} errors={action.fieldErrors} onSubmit={() => void action.run(async () => {
-      const result = await api(base, outcomeSchema, "POST", {...connection, sync_proxies: syncProxies, selected_account_ids: selected});
+      const result = await api(withSiteKey(base, siteKey), outcomeSchema, "POST", {...connection, sync_proxies: syncProxies, selected_account_ids: selected});
       setConnection(undefined);
       setOutcome(result);
       toast(`CRS 同步完成：新增 ${result.created}，更新 ${result.updated}`);
@@ -55,7 +56,7 @@ export function AccountCRS({onClose, onChanged}: {onClose: () => void; onChanged
       const data = new FormData(event.currentTarget);
       const input = {base_url: String(data.get("base_url") ?? ""), username: String(data.get("username") ?? ""), password: String(data.get("password") ?? "")};
       void action.run(async () => {
-        const result = await api(base + "/preview", previewSchema, "POST", input);
+        const result = await api(withSiteKey(base + "/preview", siteKey), previewSchema, "POST", input);
         select(result.new_accounts.map(item => item.crs_account_id));
         setConnection(input);
         setPreview(result);

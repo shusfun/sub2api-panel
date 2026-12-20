@@ -5,7 +5,7 @@ import {date, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
   BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EmptyState, EntityLink, ErrorLine, FilterBar, FilterSlot, InsetGroup,
-  RefreshButton, RemoteTable, SearchInput, Select, toast, type Column,
+  RefreshButton, RemoteTable, SearchInput, Select, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {PromptAuditConfig} from "./prompt-audit-config";
 
@@ -31,6 +31,7 @@ const riskLabels: Record<string, string> = {low: "低", medium: "中", high: "�
 const decisionLabels: Record<string, string> = {pass: "放行", flagged: "命中", blocked: "拦截"};
 
 export function PromptAudit() {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [decision, setDecision] = useState("");
@@ -48,17 +49,17 @@ export function PromptAudit() {
   const path = base + "/events" + (Object.keys(filter).length ? "?" + new URLSearchParams(filter) : "");
 
   const columns: Column<Event>[] = [
-    {id: "user", title: "用户", render: row => row.snapshot.user_id ? <EntityLink kind="user" id={row.snapshot.user_id} label={row.snapshot.user_email || `用户 #${row.snapshot.user_id}`} /> : "—"},
-    {id: "model", title: "分组 / 模型", hideWhenCompact: true, render: row => <EllipsisText text={[row.snapshot.group_name, row.snapshot.model].filter(Boolean).join(" / ") || "—"} />},
-    {id: "hash", title: "提示词哈希 / 长度", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.snapshot.prompt_hash.slice(0, 12) || "—"} · {row.snapshot.prompt_length} 字符 · {row.snapshot.message_count} 条</span>},
-    {id: "cats", title: "命中分类", hideWhenCompact: true, render: row => row.categories.length ? <EllipsisText text={row.categories.join("、")} /> : "—"},
-    {id: "risk", title: "风险", align: "center", render: row => <Badge variant="soft" tone={riskTone(row.risk_level)}>{riskLabels[row.risk_level] ?? enumLabel(row.risk_level)}</Badge>},
-    {id: "decision", title: "判定 / 动作", align: "center", render: row => `${decisionLabels[row.decision] ?? enumLabel(row.decision)} / ${enumLabel(row.action)}`},
-    {id: "time", title: "时间", hideWhenNarrow: true, render: row => date(row.created_at)},
+    {id: "user", title: "用户", width: "primary", render: row => row.snapshot.user_id ? <EntityLink kind="user" id={row.snapshot.user_id} label={row.snapshot.user_email || `用户 #${row.snapshot.user_id}`} /> : "—"},
+    {id: "model", title: "分组 / 模型", width: "text", hideWhenCompact: true, render: row => <EllipsisText text={[row.snapshot.group_name, row.snapshot.model].filter(Boolean).join(" / ") || "—"} />},
+    {id: "hash", title: "提示词哈希 / 长度", width: "text", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.snapshot.prompt_hash.slice(0, 12) || "—"} · {row.snapshot.prompt_length} 字符 · {row.snapshot.message_count} 条</span>},
+    {id: "cats", title: "命中分类", width: "text", hideWhenCompact: true, render: row => row.categories.length ? <EllipsisText text={row.categories.join("、")} /> : "—"},
+    {id: "risk", title: "风险", width: "status", align: "center", render: row => <Badge variant="soft" tone={riskTone(row.risk_level)}>{riskLabels[row.risk_level] ?? enumLabel(row.risk_level)}</Badge>},
+    {id: "decision", title: "判定 / 动作", width: "short", align: "center", render: row => `${decisionLabels[row.decision] ?? enumLabel(row.decision)} / ${enumLabel(row.action)}`},
+    {id: "time", title: "时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
   ];
 
   const startFilterDelete = () => void action.run(async () => {
-    setTicket(await api(base + "/events/delete-preview", preview, "POST", filter));
+    setTicket(await api(withSiteKey(base + "/events/delete-preview", siteKey), preview, "POST", filter));
     setConfirm("filter");
   });
   const close = () => { setConfirm(undefined); setTicket(undefined); action.clearError(); };
@@ -113,7 +114,7 @@ export function PromptAudit() {
         error={action.error}
         onClose={close}
         onConfirm={() => void action.run(async () => {
-          const res = await api(base + "/events/batch-delete", deleted, "POST", {ids: selected});
+          const res = await api(withSiteKey(base + "/events/batch-delete", siteKey), deleted, "POST", {ids: selected});
           close(); setSelected([]); toast(`已删除 ${res.deleted_events} 条事件`); refresh();
         })}
       />
@@ -128,7 +129,7 @@ export function PromptAudit() {
         onClose={close}
         onConfirm={() => void action.run(async () => {
           if (!ticket?.confirmation_token) throw new Error("预览已失效，请重新发起清理");
-          const res = await api(base + "/events/delete-by-filter", deleted, "POST", {
+          const res = await api(withSiteKey(base + "/events/delete-by-filter", siteKey), deleted, "POST", {
             filter, snapshot_max_id: ticket.snapshot_max_id, filter_hash: ticket.filter_hash, confirmation_token: ticket.confirmation_token, confirm: true,
           });
           close(); toast(`已清理 ${res.deleted_events} 条事件`); refresh();

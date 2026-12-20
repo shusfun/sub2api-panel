@@ -19,6 +19,8 @@ import {
   SaveBar,
   Segmented,
   Switch,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type GroupRow} from "@/features/pool/shared";
 
@@ -43,6 +45,7 @@ export function GroupCoreForm({
   onSaved: () => void;
   onRequestDelete: () => void;
 }) {
+  const siteKey = useSiteKey();
   const save = useAction();
   const initialFallback = grp.fallback_group_id ? String(grp.fallback_group_id) : "";
   const initialInvalidFallback = grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "";
@@ -79,7 +82,7 @@ export function GroupCoreForm({
   const [peakEnd, setPeakEnd] = useState(initialPeakEnd);
   const [peakRate, setPeakRate] = useState(initialPeakRate);
 
-  const candidates = useModelCatalog(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, revision, allowlistOn);
+  const candidates = useModelCatalog(withSiteKey(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, siteKey), revision, allowlistOn);
 
   const isDirty =
     name !== grp.name ||
@@ -165,7 +168,7 @@ export function GroupCoreForm({
             throw new Error("高峰倍率需为大于等于 0 的数字");
           }
         }
-        await api(`/admin/groups/${grp.id}`, adminGroupRow, "PUT", {
+        await api(withSiteKey(`/admin/groups/${grp.id}`, siteKey), adminGroupRow, "PUT", {
           name: trimmedName,
           description: desc,
           status: active ? "active" : "inactive",

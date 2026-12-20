@@ -58,10 +58,11 @@ func (h *handler) authorizeSiteAny(r *http.Request, a core.SessionAuth, actions 
 	return 0, platform.Fail(http.StatusForbidden, "not_allowed")
 }
 
-// resolveOptionalSites resolves a single target site when ?site or ?site_id is supplied,
-// or returns the operator's allowed site IDs (allSites=true means unrestricted).
+// resolveOptionalSites resolves a single target site when ?site_key is supplied
+// (rejecting legacy ?site / ?site_id with 400 via ResolveSiteID), or returns the
+// operator's allowed site IDs (allSites=true means unrestricted).
 func (h *handler) resolveOptionalSites(r *http.Request, a core.SessionAuth, action string) (allSites bool, siteIDs []int64, err error) {
-	if r != nil && r.URL != nil && (r.URL.Query().Has("site") || r.URL.Query().Has("site_id")) {
+	if r != nil && r.URL != nil && (r.URL.Query().Has("site_key") || r.URL.Query().Has("site") || r.URL.Query().Has("site_id")) {
 		siteID, err := h.authorizeSite(r, a, action)
 		if err != nil {
 			return false, nil, err

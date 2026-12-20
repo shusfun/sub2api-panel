@@ -8,7 +8,7 @@ import {dateTimeInputValue} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
   AccessRuleBuilder, Button, DatePicker, ErrorLine, Feedback, Field, Form, FormGrid, Input, InsetGroup, InsetRow,
-  MaskedSecret, Overlay, PermissionPicker, Resource, SecretRevealDialog, Status, StepUpDialog, Switch, TagInput, expiryDateTimePresets, toast,
+  MaskedSecret, Overlay, PermissionPicker, Resource, SecretRevealDialog, Status, StepUpDialog, Switch, TagInput, expiryDateTimePresets, toast, withSiteKey,
   type PermissionEntry, type ScopedAccessRule,
 } from "@/ui";
 
@@ -18,9 +18,7 @@ const secretResult = z.object({key: z.string().min(1)});
 type Item = z.infer<typeof adminAccessKeyItemSchema>;
 type Mutation = {label: string; path: string; method: string; config?: Record<string, unknown>; returnsSecret?: boolean; critical?: boolean};
 
-function withSite(endpoint: string, siteKey: string): string {
-  return siteKey ? `${endpoint}?site_key=${encodeURIComponent(siteKey)}` : endpoint;
-}
+const withSite = withSiteKey;
 
 export function AdminAccessKeys({siteKey = ""}: {siteKey?: string}) {
   const [revision, revise] = useState(0);

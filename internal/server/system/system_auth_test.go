@@ -1,14 +1,22 @@
 package system
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+
+	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	gatesitecall "sub2api-panel/internal/gate/exec/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -31,8 +39,72 @@ func assertHTTPProblem(t *testing.T, err error, wantStatus int, wantCode string)
 	}
 }
 
+type fakeSystemSiteRows struct {
+	cols []string
+	data [][]any
+	idx  int
+}
+
+func (r *fakeSystemSiteRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeSystemSiteRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
+func (r *fakeSystemSiteRows) NextResultSet() bool                     { return false }
+func (r *fakeSystemSiteRows) Close() error                            { return nil }
+func (r *fakeSystemSiteRows) Err() error                              { return nil }
+func (r *fakeSystemSiteRows) Next() bool {
+	if r.idx >= len(r.data) {
+		return false
+	}
+	r.idx++
+	return true
+}
+func (r *fakeSystemSiteRows) Scan(dest ...any) error {
+	row := r.data[r.idx-1]
+	for i := range dest {
+		if scanner, ok := dest[i].(sql.Scanner); ok {
+			if err := scanner.Scan(row[i]); err != nil {
+				return err
+			}
+			continue
+		}
+		target := reflect.ValueOf(dest[i]).Elem()
+		rv := reflect.ValueOf(row[i])
+		if rv.Type().AssignableTo(target.Type()) {
+			target.Set(rv)
+		} else {
+			target.Set(rv.Convert(target.Type()))
+		}
+	}
+	return nil
+}
+
+type fakeSystemSiteDriver struct{ sites map[string]int64 }
+
+func (d *fakeSystemSiteDriver) Close() error                       { return nil }
+func (d *fakeSystemSiteDriver) Dialect() string                    { return dialect.Postgres }
+func (d *fakeSystemSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeSystemSiteDriver) Exec(context.Context, string, any, any) error { return nil }
+func (d *fakeSystemSiteDriver) Query(_ context.Context, query string, args, v any) error {
+	out, ok := v.(*entsql.Rows)
+	if !ok {
+		return nil
+	}
+	var rows [][]any
+	if strings.Contains(query, `"sites"`) {
+		if argSlice, ok := args.([]any); ok && len(argSlice) > 0 {
+			if key, ok := argSlice[0].(string); ok {
+				if id, exists := d.sites[key]; exists {
+					rows = append(rows, []any{id})
+				}
+			}
+		}
+	}
+	*out = entsql.Rows{ColumnScanner: &fakeSystemSiteRows{cols: []string{site.FieldID}, data: rows}}
+	return nil
+}
+
 func TestSystemAuthAndAuditAppendOnly(t *testing.T) {
-	h := &handler{s: &core.Server{Origin: "http://127.0.0.1:28741", DataDir: t.TempDir()}}
+	db := ent.NewClient(ent.Driver(&fakeSystemSiteDriver{sites: map[string]int64{"site-alpha": 1, "site-beta": 2}}))
+	h := &handler{s: &core.Server{Origin: "http://127.0.0.1:28741", DataDir: t.TempDir(), Database: db}}
 	viewerSite1 := core.SessionAuth{
 		Operator: platform.OperatorPrincipal{
 			ID:       10,
@@ -51,15 +123,21 @@ func TestSystemAuthAndAuditAppendOnly(t *testing.T) {
 		},
 	}
 
-	t.Run("unauthorized site_id returns 403", func(t *testing.T) {
+	t.Run("unauthorized site_key returns 403", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/settings/site?site_key=site-beta", nil)
+		assertHTTPProblem(t, h.adminSettingSection(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
+	})
+
+	t.Run("legacy site_id returns 400", func(t *testing.T) {
 		rec := httptest.NewRecorder()
 		req := httptest.NewRequest(http.MethodGet, "/api/admin/settings/site?site_id=2", nil)
-		assertHTTPProblem(t, h.adminSettingSection(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
+		assertHTTPProblem(t, h.adminSettingSection(rec, req, viewerSite1), http.StatusBadRequest, "invalid_input")
 	})
 
 	t.Run("viewer cannot write settings", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodPut, "/api/admin/settings/site?site_id=1", strings.NewReader(`{"values":{"site_name":"X"}}`))
+		req := httptest.NewRequest(http.MethodPut, "/api/admin/settings/site?site_key=site-alpha", strings.NewReader(`{"values":{"site_name":"X"}}`))
 		req.Header.Set("Content-Type", "application/json")
 		assertHTTPProblem(t, h.updateAdminSettingSection(rec, req, viewerSite1), http.StatusForbidden, "not_allowed")
 	})

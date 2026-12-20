@@ -59,6 +59,7 @@ export function buildAccountColumns({
     {
       id: "name",
       title: "上游站点",
+      width: "primary",
       render: row => {
         const jumpURL = resolveAccountJumpURL(row);
         const drift = driftMap[row.id];
@@ -100,12 +101,14 @@ export function buildAccountColumns({
     {
       id: "platform",
       title: "平台",
+      width: "short",
       hideWhenCompact: true,
       render: row => <PlatformBadge platform={row.platform} type={row.type} />,
     },
     {
       id: "status",
       title: "状态",
+      width: "status",
       align: "center",
       render: row => {
         const problem = accountProblem(row);
@@ -129,6 +132,7 @@ export function buildAccountColumns({
     {
       id: "balance",
       title: "上游余额 / 可撑",
+      width: "number",
       hideWhenNarrow: true,
       align: "number",
       render: row => {
@@ -166,6 +170,7 @@ export function buildAccountColumns({
     {
       id: "today",
       title: "今日成本 / 偏差",
+      width: "number",
       hideWhenNarrow: true,
       align: "number",
       render: row => {
@@ -190,12 +195,14 @@ export function buildAccountColumns({
     {
       id: "conc",
       title: "并发",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{concurrencyLabel(row)}</span>,
     },
     {
       id: "priority_rate",
       title: "优先级 / 倍率",
+      width: "number",
       hideWhenNarrow: true,
       align: "number",
       render: row => {
@@ -217,6 +224,7 @@ export function buildAccountColumns({
     {
       id: "sched",
       title: "调度",
+      width: "status",
       align: "center",
       hideWhenNarrow: true,
       render: row => <span onClick={event => event.stopPropagation()}>{scheduleSwitch(row)}</span>,
@@ -224,6 +232,7 @@ export function buildAccountColumns({
     {
       id: "ops",
       title: "",
+      width: "action",
       align: "end",
       render: row => <RowActions>{rowActions(row)}{rowMore(row)}</RowActions>,
     },

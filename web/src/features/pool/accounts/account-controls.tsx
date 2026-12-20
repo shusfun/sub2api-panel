@@ -27,6 +27,8 @@ import {
   Select,
   Switch,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountPrivacyAction, ShadowAccountAction} from "./account-privacy";
@@ -121,6 +123,7 @@ export function AccountWorkspaceHeader({
   onBatchRun: (work: () => Promise<void>) => void;
   onDeleteBatch: () => void;
 }) {
+  const siteKey = useSiteKey();
   const issueCount = totals ? totals.error + totals.rate_limited + totals.overloaded : null;
   return (
     <>
@@ -198,7 +201,7 @@ export function AccountWorkspaceHeader({
             busy={batchBusy}
             onClick={() =>
               onBatchRun(async () => {
-                await api(`/admin/accounts/${path}`, z.object({success: z.number(), failed: z.number()}), "POST", body);
+                await api(withSiteKey(`/admin/accounts/${path}`, siteKey), z.object({success: z.number(), failed: z.number()}), "POST", body);
                 toast(`${selected.length} 个账号${done}`);
                 onRefresh();
               })
@@ -216,6 +219,7 @@ export function AccountWorkspaceHeader({
 }
 
 export function createAccountRowControls({
+  siteKey = "",
   busyID,
   deletionTrigger,
   setRowMenuOpen,
@@ -229,6 +233,7 @@ export function createAccountRowControls({
   onRequestDelete,
   onChanged,
 }: {
+  siteKey?: string;
   busyID?: number;
   deletionTrigger: MutableRefObject<HTMLElement | null>;
   setRowMenuOpen: (open: boolean) => void;
@@ -249,7 +254,7 @@ export function createAccountRowControls({
       disabled={busyID !== undefined}
       onChange={checked =>
         void act(row, checked ? "已开启调度" : "已暂停调度", () =>
-          api(`/admin/accounts/${row.id}/scheduling`, empty, "PUT", {schedulable: checked}),
+          api(withSiteKey(`/admin/accounts/${row.id}/scheduling`, siteKey), empty, "PUT", {schedulable: checked}),
         )
       }
     />
@@ -268,7 +273,7 @@ export function createAccountRowControls({
       disabled={busyID !== undefined}
       onClick={() =>
         void act(row, `已同步本地倍率 ×${multiplier}`, () =>
-          api(`/admin/accounts/${row.id}`, account, "PUT", {rate_multiplier: multiplier}),
+          api(withSiteKey(`/admin/accounts/${row.id}`, siteKey), account, "PUT", {rate_multiplier: multiplier}),
         )
       }
     >
@@ -309,7 +314,7 @@ export function createAccountRowControls({
           {problem && problem.action !== "recover" && problem.action !== "edit" && <MenuItem disabled={busyID !== undefined} onSelect={() => recoverAccount(row)}>{recoveryLabel(row)}</MenuItem>}
           <MenuItem disabled={busyID !== undefined} onSelect={() => void act(row, "已清错并恢复", () => post(row, "recover"))}><Wrench aria-hidden />清错并恢复</MenuItem>
           <MenuSeparator />
-          <MenuItem onSelect={() => navigateTo("usage", {account: row.id})}>查看调用明细</MenuItem>
+          <MenuItem onSelect={() => navigateTo("usage", {...(siteKey ? {site: siteKey} : {}), account: row.id})}>查看调用明细</MenuItem>
           <MenuItem onSelect={() => void act(row, "已复制为新账号", () => post(row, "duplicate"))}><DuplicateIcon aria-hidden />复制账号</MenuItem>
           <MenuItem onSelect={() => void act(row, "已清除限流", () => post(row, "clear-rate-limit"))}>清除限流</MenuItem>
           <MenuItem onSelect={() => void act(row, "已重置配额", () => post(row, "reset-quota"))}>重置配额</MenuItem>

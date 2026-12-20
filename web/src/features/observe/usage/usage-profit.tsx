@@ -11,7 +11,7 @@ import {
 } from "@/schemas/ledger";
 import {
   Badge, Button, DataTable, EmptyState, EntityLink, ErrorLine, InlineStack,
-  KpiStrip, Panel, PlatformBadge, RefreshButton, Resource, Stack, StatusBanner, toast, type Column,
+  KpiStrip, Panel, PlatformBadge, RefreshButton, Resource, Stack, StatusBanner, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
 const costSourceLabels: Record<string, string> = {
@@ -36,6 +36,7 @@ export function UsageProfitView({
   end: string;
   excludeSelf: boolean;
 }) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const toggleAct = useAction();
   const refresh = () => revise(v => v + 1);
@@ -48,9 +49,10 @@ export function UsageProfitView({
     return p.toString();
   }, [end, excludeSelf, start]);
 
+  const profitPath = withSiteKey(`/admin/billing/profit?${query}`, siteKey);
   const profit = useResource(
-    () => api(`/admin/billing/profit?${query}`, ledgerProfitSummarySchema),
-    `usage-profit:${query}`,
+    () => api(profitPath, ledgerProfitSummarySchema),
+    profitPath,
     true,
     revision,
   );
@@ -88,6 +90,7 @@ export function UsageProfitView({
     {
       id: "account",
       title: "上游账号",
+      width: "primary",
       grow: true,
       render: row => (
         <InlineStack density="compact" wrap>
@@ -99,16 +102,18 @@ export function UsageProfitView({
     {
       id: "multiplier",
       title: "有效倍率",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{row.effective_multiplier != null ? `${row.effective_multiplier}×` : "—"}</span>,
     },
-    {id: "requests", title: "请求数", align: "number", render: row => count.format(row.requests)},
-    {id: "std", title: "官方标准价", align: "number", render: row => smartMoney(row.std_cost_usd)},
-    {id: "rev", title: revenueLabel, align: "number", render: row => smartMoney(row.external_revenue_usd)},
-    {id: "cost", title: "进货成本", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
+    {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => smartMoney(row.std_cost_usd)},
+    {id: "rev", title: revenueLabel, width: "number", align: "number", render: row => smartMoney(row.external_revenue_usd)},
+    {id: "cost", title: "进货成本", width: "number", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
     {
       id: "profit",
       title: "净毛利",
+      width: "number",
       align: "number",
       render: row => (
         <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
@@ -119,12 +124,14 @@ export function UsageProfitView({
     {
       id: "balance",
       title: "当前余额",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{row.balance_usd != null ? smartMoney(row.balance_usd) : "—"}</span>,
     },
     {
       id: "runway",
       title: "真实可撑",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatRunway(row.runway_hours)}</span>,
     },
@@ -134,12 +141,14 @@ export function UsageProfitView({
     {
       id: "user",
       title: "消费用户",
+      width: "primary",
       grow: true,
       render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />,
     },
     {
       id: "role",
       title: "归属",
+      width: "status",
       align: "center",
       render: row => (
         <Badge variant="soft" tone={row.is_self ? "warn" : "neutral"}>
@@ -147,13 +156,14 @@ export function UsageProfitView({
         </Badge>
       ),
     },
-    {id: "requests", title: "请求数", align: "number", render: row => count.format(row.requests)},
-    {id: "rev", title: "实际扣费", align: "number", render: row => smartMoney(row.revenue_usd)},
-    {id: "std", title: "官方标准价", align: "number", render: row => smartMoney(row.std_cost_usd)},
-    {id: "cost", title: "分摊成本", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
+    {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
+    {id: "rev", title: "实际扣费", width: "number", align: "number", render: row => smartMoney(row.revenue_usd)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => smartMoney(row.std_cost_usd)},
+    {id: "cost", title: "分摊成本", width: "number", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
     {
       id: "profit",
       title: "净毛利",
+      width: "number",
       align: "number",
       render: row => (
         <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
@@ -164,6 +174,7 @@ export function UsageProfitView({
     {
       id: "ops",
       title: "自用标记",
+      width: "action",
       align: "end",
       render: row => (
         <Button

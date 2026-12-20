@@ -5,16 +5,23 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+
+	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -230,7 +237,74 @@ func postTestJSON(t *testing.T, url, bearer string, body any) *http.Response {
 	return resp
 }
 
-func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, func()) {
+type fakeUserSiteRows struct {
+	cols []string
+	data [][]any
+	idx  int
+}
+
+func (r *fakeUserSiteRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeUserSiteRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
+func (r *fakeUserSiteRows) NextResultSet() bool                     { return false }
+func (r *fakeUserSiteRows) Close() error                            { return nil }
+func (r *fakeUserSiteRows) Err() error                              { return nil }
+func (r *fakeUserSiteRows) Next() bool {
+	if r.idx >= len(r.data) {
+		return false
+	}
+	r.idx++
+	return true
+}
+func (r *fakeUserSiteRows) Scan(dest ...any) error {
+	row := r.data[r.idx-1]
+	for i := range dest {
+		if scanner, ok := dest[i].(sql.Scanner); ok {
+			if err := scanner.Scan(row[i]); err != nil {
+				return err
+			}
+			continue
+		}
+		target := reflect.ValueOf(dest[i]).Elem()
+		rv := reflect.ValueOf(row[i])
+		if rv.Type().AssignableTo(target.Type()) {
+			target.Set(rv)
+		} else {
+			target.Set(rv.Convert(target.Type()))
+		}
+	}
+	return nil
+}
+
+type fakeUserSiteDriver struct{ sites map[string]int64 }
+
+func (d *fakeUserSiteDriver) Close() error                       { return nil }
+func (d *fakeUserSiteDriver) Dialect() string                    { return dialect.Postgres }
+func (d *fakeUserSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeUserSiteDriver) Exec(context.Context, string, any, any) error { return nil }
+func (d *fakeUserSiteDriver) Query(_ context.Context, query string, args, v any) error {
+	out, ok := v.(*entsql.Rows)
+	if !ok {
+		return nil
+	}
+	if strings.Contains(query, `COUNT`) {
+		*out = entsql.Rows{ColumnScanner: &fakeUserSiteRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
+		return nil
+	}
+	var rows [][]any
+	if strings.Contains(query, `"sites"`) {
+		if argSlice, ok := args.([]any); ok && len(argSlice) > 0 {
+			if key, ok := argSlice[0].(string); ok {
+				if id, exists := d.sites[key]; exists {
+					rows = append(rows, []any{id})
+				}
+			}
+		}
+	}
+	*out = entsql.Rows{ColumnScanner: &fakeUserSiteRows{cols: []string{site.FieldID}, data: rows}}
+	return nil
+}
+
+func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError)) (*core.Server, int64, string, func()) {
 	t.Helper()
 	store := newFakeGateStore()
 	now := time.Now().UTC().Truncate(time.Second)
@@ -331,7 +405,8 @@ func startFakeGate(t *testing.T, respond func(cmd fleetproto.CommandEnvelope) (b
 		<-doneCh
 		srv.Close()
 	}
-	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry()}, sr.ID, cleanup
+	db := ent.NewClient(ent.Driver(&fakeUserSiteDriver{sites: map[string]int64{pr.SiteKey: sr.ID}}))
+	return &core.Server{GateHub: hub, SiteCalls: sitecall.DefaultRegistry(), Database: db}, sr.ID, pr.SiteKey, cleanup
 }
 
 func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode string) {
@@ -349,7 +424,7 @@ func assertProblemStatus(t *testing.T, err error, wantStatus int, wantCode strin
 }
 
 func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
-	s, siteID, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+	s, siteID, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
 		var p fleetproto.SiteCallParams
 		_ = json.Unmarshal(cmd.Payload, &p)
 		switch p.EndpointID {
@@ -380,7 +455,7 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
 	}}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site_key="+siteKey, nil)
 	err := h.adminSubscriptionsList(rec, req, owner)
 	if err != nil {
 		t.Fatalf("adminSubscriptionsList error: %v", err)
@@ -407,7 +482,7 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 		ID: 2, RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: siteID + 99}},
 	}}
-	err = h.adminSubscriptionsList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site=1", nil), opOtherSite)
+	err = h.adminSubscriptionsList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/subscriptions?site_key="+siteKey, nil), opOtherSite)
 	assertProblemStatus(t, err, http.StatusForbidden, "forbidden")
 
 	// Verify Viewer cannot mutate (403 not_allowed).
@@ -415,20 +490,27 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 		ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
 	}}
-	reqDel := httptest.NewRequest(http.MethodDelete, "/api/admin/users/2?site=1", nil)
+	reqDel := httptest.NewRequest(http.MethodDelete, "/api/admin/users/2?site_key="+siteKey, nil)
 	reqDel.SetPathValue("user", "2")
 	err = h.deleteAdminUser(httptest.NewRecorder(), reqDel, viewer)
 	assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
 
-	// Verify dirty site params return 400.
-	for _, target := range []string{"/api/admin/subscriptions?site=0", "/api/admin/subscriptions?site=null", "/api/admin/subscriptions?site="} {
+	// Verify dirty site_key and legacy site params return 400.
+	for _, target := range []string{
+		"/api/admin/subscriptions?site_key=",
+		"/api/admin/subscriptions?site_key=bad!key",
+		"/api/admin/subscriptions?site=1",
+		"/api/admin/subscriptions?site=0",
+		"/api/admin/subscriptions?site=null",
+		"/api/admin/subscriptions?site=",
+	} {
 		err = h.adminSubscriptionsList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, target, nil), owner)
 		assertProblemStatus(t, err, http.StatusBadRequest, "invalid_input")
 	}
 }
 
 func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
-	s, _, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+	s, _, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
 		var p fleetproto.SiteCallParams
 		_ = json.Unmarshal(cmd.Payload, &p)
 		if p.EndpointID != "users.keys.list" {
@@ -445,7 +527,7 @@ func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
 		ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
 	}}
 	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/admin/users/5/keys?site=1", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/users/5/keys?site_key="+siteKey, nil)
 	req.SetPathValue("user", "5")
 	if err := h.adminUserKeys(rec, req, owner); err != nil {
 		t.Fatalf("adminUserKeys error: %v", err)

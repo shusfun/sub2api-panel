@@ -7,13 +7,14 @@ import {empty, passthroughRuleSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
-  RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, platformLabel, toast, type Column,
+  RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, platformLabel, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {joinNumbers, parseNumbers, validNumbers} from "./rule-helpers";
 
 type Rule = z.infer<typeof passthroughRuleSchema>;
 
 export function PassthroughView({switcher}: {switcher: ReactNode}) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [editing, setEditing] = useState<Rule | "new">();
   const [deleting, setDeleting] = useState<Rule>();
@@ -23,7 +24,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
 
   async function toggleRule(row: Rule) {
     await toggleOp.run(async () => {
-      await api(`/admin/error-passthrough-rules/${row.id}`, passthroughRuleSchema, "PUT", {
+      await api(withSiteKey(`/admin/error-passthrough-rules/${row.id}`, siteKey), passthroughRuleSchema, "PUT", {
         name: row.name,
         description: row.description ?? null,
         enabled: !row.enabled,
@@ -47,6 +48,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
     {
       id: "name",
       title: "规则",
+      width: "primary",
       render: row => (
         <div>
           <strong className="compact-text" title={row.name}>{row.name}</strong>
@@ -54,10 +56,11 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
         </div>
       ),
     },
-    {id: "priority", title: "优先级", align: "number", render: row => row.priority},
+    {id: "priority", title: "优先级", width: "number", align: "number", render: row => row.priority},
     {
       id: "match",
       title: "匹配条件",
+      width: "text",
       hideWhenNarrow: true,
       render: row => (
         <span className="code-mono text-fine">
@@ -68,6 +71,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
     {
       id: "platforms",
       title: "平台",
+      width: "short",
       hideWhenCompact: true,
       render: row => row.platforms.length
         ? row.platforms.map(p => enumLabel(p, platformLabel(p))).join("、")
@@ -76,13 +80,15 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
     {
       id: "result",
       title: "响应处理",
+      width: "text",
       hideWhenNarrow: true,
       render: row => `${row.passthrough_code ? "透传状态码" : `状态码 ${row.response_code ?? "—"}`} · ${row.passthrough_body ? "透传正文" : "自定义正文"}`,
     },
-    {id: "enabled", title: "状态", align: "center", render: row => <Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "停用"}</Badge>},
+    {id: "enabled", title: "状态", width: "status", align: "center", render: row => <Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "停用"}</Badge>},
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>
@@ -140,7 +146,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
         onClose={() => { del.clearError(); setDeleting(undefined); }}
         onConfirm={() => void del.run(async () => {
           if (!deleting) return;
-          await api(`/admin/error-passthrough-rules/${deleting.id}`, empty, "DELETE");
+          await api(withSiteKey(`/admin/error-passthrough-rules/${deleting.id}`, siteKey), empty, "DELETE");
           setDeleting(undefined);
           toast("规则已删除");
           refresh();
@@ -151,6 +157,7 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
 }
 
 function RuleDialog({rule, onClose, onSaved}: {rule?: Rule; onClose: () => void; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
   const [name, setName] = useState(rule?.name ?? "");
@@ -211,8 +218,8 @@ function RuleDialog({rule, onClose, onSaved}: {rule?: Rule; onClose: () => void;
           custom_message: passBody || message.trim() === "" ? null : message.trim(),
           skip_monitoring: skipMonitoring,
         };
-        if (rule) await api(`/admin/error-passthrough-rules/${rule.id}`, passthroughRuleSchema, "PUT", body);
-        else await api("/admin/error-passthrough-rules", passthroughRuleSchema, "POST", body);
+        if (rule) await api(withSiteKey(`/admin/error-passthrough-rules/${rule.id}`, siteKey), passthroughRuleSchema, "PUT", body);
+        else await api(withSiteKey("/admin/error-passthrough-rules", siteKey), passthroughRuleSchema, "POST", body);
         onSaved();
       })}>
         <Field label="规则名称"><Input value={name} required maxLength={100} onChange={e => setName(e.target.value)} /></Field>

@@ -20,6 +20,8 @@ import {
   Segmented,
   Select,
   Textarea,
+  useSiteKey,
+  withSiteKey,
   type ModelCatalog,
 } from "@/ui";
 
@@ -37,6 +39,7 @@ export function AccountProbeSection({
   const [testModel, setTestModel] = useState("");
   const [testEngine, setTestEngine] = useState<"official" | "custom" | "lmfpd">("official");
   const [testProtocol, setTestProtocol] = useState("responses");
+  const siteKey = useSiteKey();
   const [testEffort, setTestEffort] = useState("");
   const [testSysPrompt, setTestSysPrompt] = useState("");
   const [testPrompt, setTestPrompt] = useState("");
@@ -132,7 +135,7 @@ export function AccountProbeSection({
           busy={busy}
           onClick={() =>
             void runAction(async () => {
-              const pass = await api(`/admin/accounts/${accountID}/probe-pass`, ephemeralPassSchema, "POST", {});
+              const pass = await api(withSiteKey(`/admin/accounts/${accountID}/probe-pass`, siteKey), ephemeralPassSchema, "POST", {});
               setProbePass(pass);
             })
           }
@@ -204,14 +207,15 @@ function formatPlanInterval(mins: number) {
 }
 
 export function AccountScheduledTests({accountID}: {accountID: number}) {
-  const path = `/admin/patrol/policies?account_id=${accountID}`;
+  const siteKey = useSiteKey();
+  const path = withSiteKey(`/admin/patrol/policies?account_id=${accountID}`, siteKey);
   const plans = useResource(() => api(path, z.array(patrolPolicySchema)), path, true);
 
   return (
     <InsetGroup
       title="关联的智能巡检计划"
       actions={
-        <Button size="xs" variant="outline" onClick={() => navigateTo("patrol", {new_account: accountID})}>
+        <Button size="xs" variant="outline" onClick={() => navigateTo("patrol", {site: siteKey, new_account: accountID})}>
           前往统一计划中心新增 →
         </Button>
       }
@@ -230,7 +234,7 @@ export function AccountScheduledTests({accountID}: {accountID: number}) {
                 >
                   <InlineStack density="compact">
                     <Badge variant="soft" tone={plan.enabled ? "ok" : "neutral"}>{plan.enabled ? "已启用" : "已暂停"}</Badge>
-                    <Button size="xs" variant="ghost" onClick={() => navigateTo("patrol", {edit: plan.id})}>
+                    <Button size="xs" variant="ghost" onClick={() => navigateTo("patrol", {...(siteKey ? {site: siteKey} : {}), edit: plan.id})}>
                       去编辑 →
                     </Button>
                   </InlineStack>

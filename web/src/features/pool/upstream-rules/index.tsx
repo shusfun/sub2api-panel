@@ -19,7 +19,10 @@ export function UpstreamRulesWorkspace({queryString = ""}: {queryString?: string
 
   function changeView(next: RuleView) {
     setView(next);
-    navigateTo("upstream-rules", next === "tls" ? {view: "tls"} : {}, true);
+    const params = Object.fromEntries(new URLSearchParams(location.search));
+    if (next === "tls") params.view = "tls";
+    else delete params.view;
+    navigateTo("upstream-rules", params, true);
   }
 
   const switcher = (

@@ -2,18 +2,89 @@ package observe
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"reflect"
 	"strings"
 	"testing"
 
+	"entgo.io/ent/dialect"
+	entsql "entgo.io/ent/dialect/sql"
+
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+type fakeObsRows struct {
+	cols []string
+	data [][]any
+	idx  int
+}
+
+func (r *fakeObsRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeObsRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
+func (r *fakeObsRows) NextResultSet() bool                     { return false }
+func (r *fakeObsRows) Close() error                            { return nil }
+func (r *fakeObsRows) Err() error                              { return nil }
+func (r *fakeObsRows) Next() bool {
+	if r.idx >= len(r.data) {
+		return false
+	}
+	r.idx++
+	return true
+}
+func (r *fakeObsRows) Scan(dest ...any) error {
+	row := r.data[r.idx-1]
+	for i := range dest {
+		if scanner, ok := dest[i].(sql.Scanner); ok {
+			if err := scanner.Scan(row[i]); err != nil {
+				return err
+			}
+			continue
+		}
+		target := reflect.ValueOf(dest[i]).Elem()
+		rv := reflect.ValueOf(row[i])
+		if rv.Type().AssignableTo(target.Type()) {
+			target.Set(rv)
+		} else {
+			target.Set(rv.Convert(target.Type()))
+		}
+	}
+	return nil
+}
+
+type fakeObsSiteDriver struct{ sites map[string]int64 }
+
+func (d *fakeObsSiteDriver) Close() error                       { return nil }
+func (d *fakeObsSiteDriver) Dialect() string                    { return dialect.Postgres }
+func (d *fakeObsSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeObsSiteDriver) Exec(context.Context, string, any, any) error { return nil }
+func (d *fakeObsSiteDriver) Query(_ context.Context, query string, args, v any) error {
+	out, ok := v.(*entsql.Rows)
+	if !ok {
+		return nil
+	}
+	if strings.Contains(query, `"sites"`) {
+		var rows [][]any
+		if argSlice, ok := args.([]any); ok && len(argSlice) > 0 {
+			if key, ok := argSlice[0].(string); ok {
+				if id, exists := d.sites[key]; exists {
+					rows = append(rows, []any{id})
+				}
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &fakeObsRows{cols: []string{site.FieldID}, data: rows}}
+		return nil
+	}
+	*out = entsql.Rows{ColumnScanner: &fakeObsRows{cols: []string{"id"}, data: nil}}
+	return nil
+}
 
 func assertObserveProblem(t *testing.T, err error, wantStatus int, wantCode string) {
 	t.Helper()
@@ -82,14 +153,21 @@ func TestObserveAuthorizationAndBoundaries(t *testing.T) {
 		},
 	}
 
-	t.Run("unauthorized site_id returns 403 on overview and ops", func(t *testing.T) {
+	t.Run("unauthorized site_key returns 403 on overview and ops", func(t *testing.T) {
+		sWithDB := &core.Server{
+			Database: ent.NewClient(ent.Driver(&fakeObsSiteDriver{sites: map[string]int64{"site-alpha": 1, "site-other": 99}})),
+		}
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/overview?site_id=99", nil)
-		assertObserveProblem(t, adminOverview(s)(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/overview?site_key=site-other", nil)
+		assertObserveProblem(t, adminOverview(sWithDB)(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
 
 		rec = httptest.NewRecorder()
-		req = httptest.NewRequest(http.MethodGet, "/api/admin/ops/overview?site_id=99", nil)
-		assertObserveProblem(t, opsOverview(s)(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
+		req = httptest.NewRequest(http.MethodGet, "/api/admin/ops/overview?site_key=site-other", nil)
+		assertObserveProblem(t, opsOverview(sWithDB)(rec, req, viewerSite1), http.StatusForbidden, "forbidden")
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodGet, "/api/admin/overview?site_id=99", nil)
+		assertObserveProblem(t, adminOverview(sWithDB)(rec, req, viewerSite1), http.StatusBadRequest, "invalid_input")
 	})
 
 	t.Run("viewer denied on pool write and probe routes", func(t *testing.T) {
@@ -121,17 +199,25 @@ func TestObserveAuthorizationAndBoundaries(t *testing.T) {
 	})
 
 	t.Run("empty center DB returns zeroed overview without mock calls", func(t *testing.T) {
+		sWithDB := &core.Server{
+			Database: ent.NewClient(ent.Driver(&fakeObsSiteDriver{sites: map[string]int64{"site-alpha": 1}})),
+		}
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/overview?site_id=1", nil)
-		if err := adminOverview(s)(rec, req, viewerSite1); err != nil {
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/overview?site_key=site-alpha", nil)
+		if err := adminOverview(sWithDB)(rec, req, viewerSite1); err != nil {
 			t.Fatalf("adminOverview error: %v", err)
 		}
 		var out adminOverviewView
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
 			t.Fatalf("decode: %v", err)
 		}
-		if len(out.Trend) != 0 || out.Codes.Total != 0 {
-			t.Fatalf("unexpected overview with nil DB: %+v", out)
+		if out.Codes.Total != 0 || out.Users.Total != 0 || out.Traffic.TotalRequests != 0 {
+			t.Fatalf("unexpected overview with empty DB: %+v", out)
+		}
+		for _, pt := range out.Trend {
+			if pt.Requests != 0 || pt.Cost != 0 {
+				t.Fatalf("unexpected non-zero trend bucket with empty DB: %+v", pt)
+			}
 		}
 	})
 

@@ -29,6 +29,7 @@ import (
 	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
@@ -36,7 +37,10 @@ import (
 	"sub2api-panel/internal/server/auth"
 	"sub2api-panel/internal/server/billing"
 	"sub2api-panel/internal/server/core"
+	"sub2api-panel/internal/server/observe"
+	"sub2api-panel/internal/server/pool"
 	"sub2api-panel/internal/server/system"
+	"sub2api-panel/internal/server/users"
 )
 
 type contractSQLRows struct {
@@ -181,6 +185,39 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 	case strings.Contains(query, `"runtime_settings"`):
 		rows := [][]any{{int64(1), billing.LedgerSettingsKey, d.ledgerJSON, d.now.Unix()}}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: runtimesetting.Columns, data: rows}}
+	case strings.Contains(query, `"usage_hours"`) && strings.Contains(query, `COUNT`):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
+	case strings.Contains(query, `"usage_hours"`):
+		row := make([]any, len(usagehour.Columns))
+		for i, col := range usagehour.Columns {
+			switch col {
+			case usagehour.FieldID:
+				row[i] = int64(1)
+			case usagehour.FieldSiteID:
+				row[i] = int64(1)
+			case usagehour.FieldHour:
+				row[i] = d.now.Truncate(time.Hour).Unix()
+			case usagehour.FieldGroupID:
+				row[i] = int64(2)
+			case usagehour.FieldAccountID:
+				row[i] = int64(5)
+			case usagehour.FieldModel:
+				row[i] = "gpt-5"
+			case usagehour.FieldRequests:
+				row[i] = int64(10)
+			case usagehour.FieldInputTokens:
+				row[i] = int64(1200)
+			case usagehour.FieldOutputTokens:
+				row[i] = int64(300)
+			case usagehour.FieldActualMicros:
+				row[i] = int64(500000)
+			case usagehour.FieldSealed:
+				row[i] = false
+			default:
+				row[i] = int64(0)
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: usagehour.Columns, data: [][]any{row}}}
 	default:
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: nil, data: nil}}
 	}
@@ -381,6 +418,24 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":1,"user_id":10,"user_email":"alice@example.com","request_id":"req_1","model":"gpt-5","group_name":"default","action":"observe","flagged":false,"highest_category":"","highest_score":0,"auto_banned":false,"user_status":"active","created_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "payment.orders.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":10,"amount":20,"pay_amount":20,"currency":"USD","payment_type":"alipay","order_type":"recharge","status":"COMPLETED","created_at":"2026-12-20T01:00:00Z","expires_at":"2026-12-20T02:00:00Z","paid_at":"2026-12-20T01:05:00Z","user_id":10,"user_email":"alice@example.com","refund_amount":0}],"total":1,"pages":1}}`)
+	case endpointID == "redeem.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":7,"code":"SUB2-ABCD-EFGH-1234","type":"balance","value":10,"status":"unused","used_by":null,"created_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "subscriptions.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":3,"user_id":10,"group_id":2,"status":"active","expires_at":"2027-01-01T00:00:00Z","group":{"id":2,"name":"Pro","platform":"anthropic"}}],"total":1,"pages":1}}`)
+	case endpointID == "affiliates.users":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"user_id":10,"email":"alice@example.com","username":"alice","aff_code":"ALICE88","aff_code_custom":true,"aff_rebate_rate_percent":10,"aff_count":2}],"total":1,"pages":1}}`)
+	case endpointID == "pool.accounts.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":5,"name":"Claude Primary","platform":"anthropic","type":"apikey","status":"active","schedulable":true,"priority":1,"rate_multiplier":1,"concurrency":5,"current_concurrency":1,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.groups.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":2,"name":"Pro","platform":"anthropic","rate_multiplier":1,"status":"active","subscription_type":"standard","created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.proxies.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":4,"name":"SG Exit","protocol":"socks5","host":"proxy.example.com","port":1080,"status":"active","account_count":2,"expiry_warn_days":7,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.channels.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":6,"name":"Default Pricing","description":"main","status":"active","billing_model_source":"requested","restrict_models":false,"group_ids":[2],"model_pricing":[],"model_mapping":{},"apply_pricing_to_account_stats":false,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.passthrough.list":
+		return json.RawMessage(`{"code":0,"data":[{"id":8,"name":"429 Pass","enabled":true,"priority":10,"error_codes":[429],"keywords":["rate_limit"],"match_mode":"any","platforms":["openai"],"passthrough_code":true,"response_code":null,"passthrough_body":true,"custom_message":null,"skip_monitoring":false,"description":"pass 429","updated_at":"2026-12-20T01:00:00Z"}]}`)
+	case endpointID == "pool.monitor.rules.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":9,"name":"GPT Probe","provider":"openai","primary_model":"gpt-5"}],"total":1,"pages":1}}`)
 	default:
 		return json.RawMessage(`{"code":0,"data":{}}`)
 	}
@@ -546,6 +601,9 @@ func TestSystemContractFixtures(t *testing.T) {
 	auth.RegisterRoutes(mux, srv)
 	system.RegisterRoutes(mux, srv)
 	billing.RegisterRoutes(mux, srv)
+	observe.RegisterRoutes(mux, srv)
+	pool.RegisterRoutes(mux, srv)
+	users.RegisterRoutes(mux, srv)
 
 	cookie := &http.Cookie{Name: platform.CookieName, Value: sessID}
 	doReq := func(method, target string, body any) []byte {
@@ -595,11 +653,62 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_announcements.json":     doReq(http.MethodGet, "/api/admin/announcements?site_key=site-alpha", nil),
 		"admin_risk_config.json":       doReq(http.MethodGet, "/api/admin/risk-control/config?site_key=site-alpha", nil),
 		"admin_risk_logs.json":         doReq(http.MethodGet, "/api/admin/risk-control/logs?site_key=site-alpha", nil),
-		"admin_payment_orders.json":    doReq(http.MethodGet, "/api/admin/payment/orders?site=1", nil),
+		"admin_payment_orders.json":    doReq(http.MethodGet, "/api/admin/payment/orders?site_key=site-alpha", nil),
+		"admin_accounts.json":          doReq(http.MethodGet, "/api/admin/accounts?site_key=site-alpha", nil),
+		"admin_groups.json":            doReq(http.MethodGet, "/api/admin/groups?site_key=site-alpha", nil),
+		"admin_proxies.json":           doReq(http.MethodGet, "/api/admin/proxies?site_key=site-alpha", nil),
+		"admin_channels.json":          doReq(http.MethodGet, "/api/admin/channels?site_key=site-alpha", nil),
+		"admin_passthrough_rules.json": doReq(http.MethodGet, "/api/admin/error-passthrough-rules?site_key=site-alpha", nil),
+		"admin_channel_monitors.json":  doReq(http.MethodGet, "/api/admin/channel-monitors?site_key=site-alpha", nil),
+		"admin_redeem_codes.json":      doReq(http.MethodGet, "/api/admin/redeem-codes?site_key=site-alpha", nil),
+		"admin_subscriptions.json":     doReq(http.MethodGet, "/api/admin/subscriptions?site_key=site-alpha", nil),
+		"admin_affiliates_users.json":  doReq(http.MethodGet, "/api/admin/affiliates/users?site_key=site-alpha", nil),
+		"admin_usage.json":             doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
 	}
 
 	for _, sec := range system.SettingCatalog {
 		fixtures["admin_setting_section_"+sec.ID+".json"] = doReq(http.MethodGet, "/api/admin/settings/"+sec.ID+"?site_key=site-alpha", nil)
+	}
+
+	// Verify legacy numeric site / site_id query parameters are strictly rejected with 400.
+	legacyTargets := []string{
+		"/api/admin/settings/general?site=1",
+		"/api/admin/settings/general?site_id=1",
+		"/api/admin/payment/orders?site=1",
+		"/api/admin/payment/orders?site_id=1",
+		"/api/admin/accounts?site=1",
+		"/api/admin/accounts?site_id=1",
+		"/api/admin/groups?site=1",
+		"/api/admin/groups?site_id=1",
+		"/api/admin/proxies?site=1",
+		"/api/admin/proxies?site_id=1",
+		"/api/admin/channels?site=1",
+		"/api/admin/channels?site_id=1",
+		"/api/admin/error-passthrough-rules?site=1",
+		"/api/admin/error-passthrough-rules?site_id=1",
+		"/api/admin/channel-monitors?site=1",
+		"/api/admin/channel-monitors?site_id=1",
+		"/api/admin/redeem-codes?site=1",
+		"/api/admin/redeem-codes?site_id=1",
+		"/api/admin/subscriptions?site=1",
+		"/api/admin/subscriptions?site_id=1",
+		"/api/admin/affiliates/users?site=1",
+		"/api/admin/affiliates/users?site_id=1",
+		"/api/admin/usage?site=1",
+		"/api/admin/usage?site_id=1",
+		"/api/admin/backups?site_id=1",
+		"/api/admin/announcements?site_id=1",
+		"/api/admin/risk-control/logs?site_id=1",
+	}
+	for _, target := range legacyTargets {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.AddCookie(cookie)
+		req.Header.Set("Origin", "https://panel.test")
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for legacy param %s, got %d: %s", target, rec.Code, rec.Body.String())
+		}
 	}
 
 	outDir := strings.TrimSpace(os.Getenv("CONTRACT_OUT_DIR"))

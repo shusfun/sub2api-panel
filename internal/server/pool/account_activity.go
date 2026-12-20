@@ -22,7 +22,13 @@ import (
 const maxActivitySnapshotRows = 500
 
 func AccountActivityPage(s *core.Server, r *http.Request, _ string) (platform.PageResult[AccountAdminView], error) {
-	siteID, err := parseSiteIDFromQuery(r.URL.Query())
+	if r == nil || r.URL == nil {
+		return platform.PageResult[AccountAdminView]{}, platform.FailField("site_key", "缺少 site_key 参数")
+	}
+	if r.URL.Query().Has("site") || r.URL.Query().Has("site_id") {
+		return platform.PageResult[AccountAdminView]{}, platform.FailField("site_key", "请使用 site_key 参数，不支持数字 site 或 site_id")
+	}
+	siteID, err := platform.LookupSiteIDByKey(r.Context(), s.Database, strings.TrimSpace(r.URL.Query().Get("site_key")))
 	if err != nil {
 		return platform.PageResult[AccountAdminView]{}, err
 	}
@@ -303,14 +309,14 @@ func BuildAccountActivitySnapshot(s *core.Server) func(context.Context, string, 
 		if err != nil {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		siteID, err := parseSiteIDFromQuery(query)
+		req := (&http.Request{URL: &url.URL{RawQuery: rawQuery}}).WithContext(ctx)
+		siteID, err := s.ResolveSiteID(ctx, req, op)
 		if err != nil {
 			return nil, err
 		}
-		if !platform.Can(op, platform.ActionSiteRead, siteID) || !platform.Can(op, platform.ActionPoolRead, siteID) {
+		if !platform.Can(op, platform.ActionPoolRead, siteID) {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		req := (&http.Request{URL: &url.URL{RawQuery: rawQuery}}).WithContext(ctx)
 		page, params, err := platform.ListQuery(req, "search", "platform", "type", "status", "group")
 		if err != nil {
 			return nil, err
@@ -352,10 +358,18 @@ func (h *handler) accountActivityStream(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return err
 	}
+	siteKeys, err := platform.LookupSiteKeysByIDs(r.Context(), h.s.Database, []int64{siteID})
+	if err != nil {
+		return err
+	}
+	siteKey := siteKeys[siteID]
+	if siteKey == "" {
+		return platform.Fail(http.StatusNotFound, "not_found")
+	}
 	actorKey := strconv.FormatInt(a.Operator.ID, 10)
-	query.Set("site_id", strconv.FormatInt(siteID, 10))
+	query.Set("site_key", siteKey)
 	query.Set("page", strconv.Itoa(page))
 	query.Set("actor", actorKey)
-	scope := core.UsageScope(a.Operator.ID, "accounts|site:"+strconv.FormatInt(siteID, 10)+"|"+query.Encode())
+	scope := core.UsageScope(a.Operator.ID, "accounts|site:"+siteKey+"|"+query.Encode())
 	return core.ServeSnapshotStream(w, r, h.s.AccountHub, scope, actorKey, query.Encode())
 }

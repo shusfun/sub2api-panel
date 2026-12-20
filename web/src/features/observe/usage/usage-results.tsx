@@ -145,14 +145,16 @@ export function UsageResults({
       {
         id: "model",
         title: "模型",
+        width: "primary",
         render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
       },
-      {id: "time", title: "时间", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
+      {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
     ];
     if (admin) {
       cols.push({
         id: "entities",
         title: "用户 / 分组 / 账号",
+        width: "text",
         grow: true,
         render: row => (
           <InlineStack density="compact" wrap>
@@ -170,19 +172,20 @@ export function UsageResults({
       });
     }
     cols.push(
-      {id: "key", title: "API Key", grow: !admin, render: row => <span>{row.key_name}</span>},
-      {id: "input", title: "输入", align: "number", render: row => count.format(row.input_tokens)},
-      {id: "output", title: "输出", align: "number", render: row => count.format(row.output_tokens)},
+      {id: "key", title: "API Key", width: "text", grow: !admin, render: row => <span>{row.key_name}</span>},
+      {id: "input", title: "输入", width: "number", align: "number", render: row => count.format(row.input_tokens)},
+      {id: "output", title: "输出", width: "number", align: "number", render: row => count.format(row.output_tokens)},
       {
         id: "cache",
         title: "缓存 读/写",
+        width: "number",
         align: "number",
         render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
       },
-      {id: "cost", title: "实际扣费", align: "number", render: row => row.actual_cost === null ? "未知" : smartMoney(row.actual_cost)},
+      {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => row.actual_cost === null ? "未知" : smartMoney(row.actual_cost)},
     );
     if (admin) {
-      cols.push({id: "latency", title: "耗时", align: "number", render: row => durationText(row.duration_ms)});
+      cols.push({id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)});
     }
     return cols;
   }, [admin, onFilterAccount, onFilterGroup, onFilterUser, onModel]);

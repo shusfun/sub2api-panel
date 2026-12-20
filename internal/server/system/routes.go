@@ -3,7 +3,6 @@ package system
 import (
 	"context"
 	"net/http"
-	"strings"
 	"time"
 
 	"sub2api-panel/internal/platform"
@@ -33,16 +32,6 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 func (h *handler) resolveSiteRead(r *http.Request, a core.SessionAuth) (int64, error) {
-	if r != nil && r.URL != nil && r.URL.Query().Has("site_key") {
-		sid, err := platform.LookupSiteIDByKey(r.Context(), h.s.Database, strings.TrimSpace(r.URL.Query().Get("site_key")))
-		if err != nil {
-			return 0, err
-		}
-		if !platform.Can(a.Operator, platform.ActionSiteRead, sid) {
-			return 0, platform.Fail(http.StatusForbidden, "forbidden")
-		}
-		return sid, nil
-	}
 	return h.s.ResolveSiteID(r.Context(), r, a.Operator)
 }
 

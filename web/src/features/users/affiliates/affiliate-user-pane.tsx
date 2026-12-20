@@ -4,15 +4,17 @@ import {money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {affiliateOverview, affiliateWithdrawResult, empty} from "@/schemas";
 import {
-  Button, ConfirmDialog, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, Overlay, Resource, Toolbar, toast,
+  Button, ConfirmDialog, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, Overlay, Resource, Toolbar, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 
 type Task = "withdraw" | "code" | "rate" | "clear";
 
 export function AffiliateUserPane({userId}: {userId: number}) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [task, setTask] = useState<Task>();
-  const overview = useResource(() => api(`/admin/affiliates/users/${userId}/overview`, affiliateOverview), `aff-overview-${userId}`, userId > 0, revision);
+  const overviewPath = withSiteKey(`/admin/affiliates/users/${userId}/overview`, siteKey);
+  const overview = useResource(() => api(overviewPath, affiliateOverview), overviewPath, userId > 0, revision);
   const done = (message: string) => { setTask(undefined); toast(message); revise(v => v + 1); };
 
   return (
@@ -44,6 +46,7 @@ export function AffiliateUserPane({userId}: {userId: number}) {
 }
 
 function WithdrawDialog({userId, max, onClose, onDone}: {userId: number; max: number; onClose: () => void; onDone: (message: string) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
   const [operationID] = useState(() => crypto.randomUUID());
@@ -58,7 +61,7 @@ function WithdrawDialog({userId, max, onClose, onDone}: {userId: number; max: nu
         const amount = Number(new FormData(e.currentTarget).get("amount"));
         void op.run(async () => {
           if (!(amount > 0) || amount > max) throw new Error("转出金额需大于 0 且不超过可转出返利");
-          await api(`/admin/affiliates/users/${userId}/withdraw`, affiliateWithdrawResult, "POST", {amount, operation_id: operationID});
+          await api(withSiteKey(`/admin/affiliates/users/${userId}/withdraw`, siteKey), affiliateWithdrawResult, "POST", {amount, operation_id: operationID});
           onDone("返利已转出");
         });
       }}>
@@ -70,12 +73,13 @@ function WithdrawDialog({userId, max, onClose, onDone}: {userId: number; max: nu
 }
 
 function UpdateDialog({kind, userId, current, onClose, onDone}: {kind: "code" | "rate"; userId: number; current: string; onClose: () => void; onDone: (message: string) => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
   const isCode = kind === "code";
   const [value, setValue] = useState(current);
   const save = (body: Record<string, unknown>, message: string) => void op.run(async () => {
-    await api(`/admin/affiliates/users/${userId}`, empty, "PUT", body);
+    await api(withSiteKey(`/admin/affiliates/users/${userId}`, siteKey), empty, "PUT", body);
     onDone(message);
   });
   return (
@@ -114,6 +118,7 @@ function UpdateDialog({kind, userId, current, onClose, onDone}: {kind: "code" | 
 }
 
 function ClearDialog({open, userId, onClose, onDone}: {open: boolean; userId: number; onClose: () => void; onDone: (message: string) => void}) {
+  const siteKey = useSiteKey();
   const op = useAction();
   return (
     <ConfirmDialog
@@ -126,7 +131,7 @@ function ClearDialog({open, userId, onClose, onDone}: {open: boolean; userId: nu
       error={op.error}
       onClose={onClose}
       onConfirm={() => void op.run(async () => {
-        await api(`/admin/affiliates/users/${userId}`, empty, "DELETE");
+        await api(withSiteKey(`/admin/affiliates/users/${userId}`, siteKey), empty, "DELETE");
         onDone("推广数据已清除");
       })}
     />

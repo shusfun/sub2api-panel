@@ -6,7 +6,7 @@ import {navigateTo} from "@/app/route";
 import {
   AccountSelect, Badge, Checkbox, DateRange, EntityLink, FilterBar, FilterChips, FilterSlot, GroupSelect,
   InsetGroup, InsetRow, Inspector, KeySelect, QuickPills, Segmented, UserSelect, WorkspaceContent,
-  WorkspaceStage, type FilterChip,
+  WorkspaceStage, useSiteKey, withSiteKey, type FilterChip,
 } from "@/ui";
 import {UsageCleanupPanel} from "./usage-cleanup";
 import {UsageProfitView} from "./usage-profit";
@@ -52,6 +52,7 @@ function resolveProfitRange(period: Period, custom?: Range): Range {
 }
 
 export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID: string; queryString?: string; admin?: boolean}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const initialUser = initial.get("user") ?? "";
   const [viewMode, setViewMode] = useState<"usage" | "profit">(() => (
@@ -112,6 +113,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   }
   const keyRoute = root + "/keys" + (admin ? (user === "all" ? "?user_id=all" : user !== "self" ? "?user_id=" + user : "") : "");
   if (key) criteria.set("api_key_id", key);
+  if (siteKey) criteria.set("site_key", siteKey);
   const filter = criteria.toString();
 
   const clearDrill = () => {
@@ -154,7 +156,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
     setModel("");
     setStream("");
     setTime("");
-    navigateTo("usage", {}, true);
+    navigateTo("usage", siteKey ? {site: siteKey} : {}, true);
   };
 
   const idx = inspected ? pageRows.findIndex(r => r.id === inspected.id) : -1;

@@ -36,6 +36,8 @@ import {
   Tabs,
   WorkspaceContent,
   toast,
+  useSiteKey,
+  withSiteKey,
   type Column,
 } from "@/ui";
 import {type GroupRow, type PricingRule} from "@/features/pool/shared";
@@ -86,11 +88,14 @@ export function GroupDetailWorkspace({
   onChanged: () => void;
   onDeleted: () => void;
 }) {
+  const siteKey = useSiteKey();
   const params = useMemo(() => Object.fromEntries(new URLSearchParams(queryString)), [queryString]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hint, setHint] = useState("");
-  const detail = useResource(() => api(`/admin/groups/${id}`, adminGroupRow), `grp-detail-${id}`, true, revision);
-  const stats = useResource(() => api(`/admin/groups/${id}/stats`, groupStatsSchema), `grp-stats-${id}`, true, revision);
+  const detailPath = withSiteKey(`/admin/groups/${id}`, siteKey);
+  const statsPath = withSiteKey(`/admin/groups/${id}/stats`, siteKey);
+  const detail = useResource(() => api(detailPath, adminGroupRow), detailPath, true, revision);
+  const stats = useResource(() => api(statsPath, groupStatsSchema), statsPath, true, revision);
   const dup = useAction();
   const del = useAction();
 
@@ -142,7 +147,7 @@ export function GroupDetailWorkspace({
                     variant="outline"
                     busy={dup.busy}
                     onClick={() => void dup.run(async () => {
-                      await api(`/admin/groups/${grp.id}/duplicate`, adminGroupRow, "POST", {operation_id: crypto.randomUUID()});
+                      await api(withSiteKey(`/admin/groups/${grp.id}/duplicate`, siteKey), adminGroupRow, "POST", {operation_id: crypto.randomUUID()});
                       setHint("已复制生成新分组");
                       onChanged();
                     })}
@@ -216,7 +221,7 @@ export function GroupDetailWorkspace({
                 error={del.error}
                 onClose={() => { del.clearError(); setConfirmDelete(false); }}
                 onConfirm={() => void del.run(async () => {
-                  await api(`/admin/groups/${grp.id}`, empty, "DELETE");
+                  await api(withSiteKey(`/admin/groups/${grp.id}`, siteKey), empty, "DELETE");
                   setConfirmDelete(false);
                   toast(`已删除分组「${grp.name}」`);
                   onDeleted();
@@ -231,6 +236,7 @@ export function GroupDetailWorkspace({
 }
 
 function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revision: number; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const save = useAction();
   const [allowlistOn, setAllowlistOn] = useState(grp.model_allowlist.enabled);
   const [models, setModels] = useState<string[]>(grp.model_allowlist.models);
@@ -240,7 +246,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
   const [draftIn, setDraftIn] = useState("");
   const [draftOut, setDraftOut] = useState("");
   const [draftError, setDraftError] = useState("");
-  const candidates = useModelCatalog(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, revision);
+  const candidates = useModelCatalog(withSiteKey(`/admin/groups/${grp.id}/model-candidates?platform=${encodeURIComponent(grp.platform)}`, siteKey), revision);
 
   const isDirty =
     allowlistOn !== grp.model_allowlist.enabled ||
@@ -264,7 +270,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
-        await api(`/admin/groups/${grp.id}`, adminGroupRow, "PUT", {
+        await api(withSiteKey(`/admin/groups/${grp.id}`, siteKey), adminGroupRow, "PUT", {
           model_allowlist: {enabled: allowlistOn, models},
           long_context_pricing_enabled: longContext,
           model_pricing: pricing,
@@ -354,10 +360,10 @@ function GroupStatsKeysTab({
   revision: number;
 }) {
   const keyCols: Column<GroupKeyRow>[] = [
-    {id: "name", title: "密钥名称", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
-    {id: "user", title: "归属用户", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
-    {id: "quota", title: "已用 / 额度", align: "number", render: r => `${smartMoney(r.quota_used)} / ${r.quota > 0 ? smartMoney(r.quota) : "不限"}`},
-    {id: "status", title: "状态", align: "center", render: r => <Status value={r.status} />},
+    {id: "name", title: "密钥名称", width: "primary", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
+    {id: "user", title: "归属用户", width: "text", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
+    {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${smartMoney(r.quota_used)} / ${r.quota > 0 ? smartMoney(r.quota) : "不限"}`},
+    {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
   ];
 
   return (

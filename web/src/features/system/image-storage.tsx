@@ -5,7 +5,7 @@ import {adminImageStorageConfigSchema, adminImageStorageStateSchema} from "@/sch
 import {formatBytes} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Button, Field, Form, FormGrid, Input, InsetGroup, InsetRow, PasswordInput, Resource, SaveBar, StepUpDialog, Switch, toast,
+  Button, Field, Form, FormGrid, Input, InsetGroup, InsetRow, PasswordInput, Resource, SaveBar, StepUpDialog, Switch, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 
 const path = "/admin/backups/image-storage";
@@ -52,11 +52,15 @@ function toValues(config: Config): Values {
 }
 
 export function ImageStorageSection({stepUp}: {stepUp: boolean}) {
-  const state = useResource(() => api(path, stateSchema), path);
+  const siteKey = useSiteKey();
+  const scopedPath = withSiteKey(path, siteKey);
+  const state = useResource(() => api(scopedPath, stateSchema), scopedPath);
   return <Resource state={state}>{value => <ImageStorageForm initial={value.config} secretConfigured={value.secret_configured} stepUp={stepUp} />}</Resource>;
 }
 
 function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config; secretConfigured: boolean; stepUp: boolean}) {
+  const siteKey = useSiteKey();
+  const scopedPath = withSiteKey(path, siteKey);
   const formID = useId();
   const [saved, setSaved] = useState(initial);
   const [hasSecret, setHasSecret] = useState(secretConfigured);
@@ -89,7 +93,7 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
 
   const save = (totp?: string) =>
     action.run(async () => {
-      const updated = await api(path, configSchema, "PUT", {...payload(), ...(totp ? {totp} : {})});
+      const updated = await api(scopedPath, configSchema, "PUT", {...payload(), ...(totp ? {totp} : {})});
       if (values.secret_access_key) setHasSecret(true);
       setSaved(updated);
       setValues(toValues(updated));
@@ -118,7 +122,7 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
             busy={action.busy}
             onClick={() =>
               void action.run(async () => {
-                const result = await api(path + "/test", testSchema, "POST", payload());
+                const result = await api(withSiteKey(path + "/test", siteKey), testSchema, "POST", payload());
                 if (!result.ok) throw new Error(result.message || "无法访问对象存储，请核对配置。");
                 toast("生图对象存储连接测试通过");
               })

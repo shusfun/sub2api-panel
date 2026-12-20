@@ -8,7 +8,7 @@ import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   AudienceRuleBuilder, Badge, Button, ConfirmDialog, DatePicker, EllipsisText, EmptyState, EntityLink, ErrorLine, Feedback, Field, FilterBar, Form, FormGrid,
   InlineStack, Input, InsetGroup, InsetRow, Inspector, KpiStrip, Overlay, RefreshButton, Resource, RowActions, SearchInput, Segmented, Select, Stack, StatsSkeleton, Status,
-  Textarea, WorkspaceContent, WorkspaceStage, expiryDateTimePresets, toast, type AudienceCondition, type Column,
+  Textarea, WorkspaceContent, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, withSiteKey, type AudienceCondition, type Column,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 
@@ -25,12 +25,13 @@ const readStatus = z.object({user_id: z.number(), username: z.string(), email: z
 type Announcement = z.infer<typeof announcement>;
 
 const readColumns: Column<z.infer<typeof readStatus>>[] = [
-  {id: "user", title: "用户", render: row => <EntityLink kind="user" id={row.user_id} label={row.username || row.email} />},
-  {id: "eligible", title: "匹配投放条件", align: "center", render: row => <Badge variant="soft" tone={row.eligible ? "ok" : "neutral"}>{row.eligible ? "匹配" : "不匹配"}</Badge>},
-  {id: "read", title: "阅读状态", render: row => row.read_at ? date(row.read_at) : <span className="muted">未读</span>},
+  {id: "user", title: "用户", width: "primary", render: row => <EntityLink kind="user" id={row.user_id} label={row.username || row.email} />},
+  {id: "eligible", title: "匹配投放条件", width: "status", align: "center", render: row => <Badge variant="soft" tone={row.eligible ? "ok" : "neutral"}>{row.eligible ? "匹配" : "不匹配"}</Badge>},
+  {id: "read", title: "阅读状态", width: "time", render: row => row.read_at ? date(row.read_at) : <span className="muted">未读</span>},
 ];
 
 export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
+  const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -70,17 +71,19 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
   };
 
   const columns: Column<Announcement>[] = [
-    {id: "title", title: "标题", render: row => <EllipsisText text={row.title} />},
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} label={statuses[row.status]} />},
+    {id: "title", title: "标题", width: "primary", render: row => <EllipsisText text={row.title} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} label={statuses[row.status]} />},
     {
       id: "notify",
       title: "提醒方式",
+      width: "short",
       hideWhenCompact: true,
       render: row => <Badge variant="soft" tone={row.notify_mode === "popup" ? "warn" : "neutral"}>{row.notify_mode === "popup" ? "登录后弹窗" : "站内查看"}</Badge>,
     },
     {
       id: "window",
       title: "生效周期",
+      width: "text",
       hideWhenNarrow: true,
       render: row => (
         <InlineStack density="compact" wrap>
@@ -94,6 +97,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <RowActions>
@@ -174,7 +178,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
     </Overlay>}
     {removing && <ConfirmDialog open title="删除公告" description={"删除「" + removing.title + "」后，用户将无法继续查阅。"} confirm="删除公告"
       busy={removal.busy} error={removal.error} onClose={() => remove(undefined)} onConfirm={() => void removal.run(async () => {
-        await api(base + "/" + removing.id, empty, "DELETE");
+        await api(withSiteKey(base + "/" + removing.id, siteKey), empty, "DELETE");
         if (previewing?.id === removing.id) setPreviewing(undefined);
         remove(undefined);
         saved("公告已删除");
@@ -197,9 +201,11 @@ function AnnouncementInspector({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const siteKey = useSiteKey();
+  const detailPath = withSiteKey(`/admin/announcements/${item.id}`, siteKey);
   const detail = useResource(
-    () => api(`/admin/announcements/${item.id}`, announcementDetail),
-    `announcement-detail-${item.id}`,
+    () => api(detailPath, announcementDetail),
+    detailPath,
     true,
     revision,
   );
@@ -243,9 +249,10 @@ function AnnouncementInspector({
 }
 
 function AnnouncementEditor({id, onClose, onSaved}: {id: number; onClose: () => void; onSaved: () => void}) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const action = useAction();
-  const path = "/admin/announcements" + (id ? "/" + id : "");
+  const path = withSiteKey("/admin/announcements" + (id ? "/" + id : ""), siteKey);
   const detail = useResource(() => api(path, announcementDetail), path, Boolean(id));
   const [canSave, setCanSave] = useState(true);
   const renderForm = (item?: z.infer<typeof announcementDetail>) => (

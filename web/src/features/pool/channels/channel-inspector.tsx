@@ -28,6 +28,8 @@ import {
   Switch,
   platformLabel,
   toast,
+  useSiteKey,
+  withSiteKey,
 } from "@/ui";
 import {type ChannelRow, type PricingRule} from "@/features/pool/shared";
 
@@ -44,7 +46,9 @@ export function ChannelInspector({
   onChanged: () => void;
   onDeleted: () => void;
 }) {
-  const detail = useResource(() => api(`/admin/channels/${id}`, channelRowSchema), `chn-detail-${id}`, true, revision);
+  const siteKey = useSiteKey();
+  const detailPath = withSiteKey(`/admin/channels/${id}`, siteKey);
+  const detail = useResource(() => api(detailPath, channelRowSchema), detailPath, true, revision);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const del = useAction();
 
@@ -71,7 +75,7 @@ export function ChannelInspector({
             error={del.error}
             onClose={() => { del.clearError(); setConfirmDelete(false); }}
             onConfirm={() => void del.run(async () => {
-              await api(`/admin/channels/${ch.id}`, empty, "DELETE");
+              await api(withSiteKey(`/admin/channels/${ch.id}`, siteKey), empty, "DELETE");
               setConfirmDelete(false);
               toast(`已删除调价模板「${ch.name}」`);
               onDeleted();
@@ -122,6 +126,7 @@ function ChannelEditForm({
   onSaved: () => void;
   onRequestDelete: () => void;
 }) {
+  const siteKey = useSiteKey();
   const save = useAction();
   const initialMappings = flattenMapping(ch.model_mapping);
   const [name, setName] = useState(ch.name);
@@ -154,7 +159,7 @@ function ChannelEditForm({
   const [draftPeriodMult, setDraftPeriodMult] = useState("");
   const [draftError, setDraftError] = useState("");
 
-  const pricingModels = useModelCatalog(`/admin/channels/sync-models?platform=${encodeURIComponent(draftPlatform)}`, revision);
+  const pricingModels = useModelCatalog(withSiteKey(`/admin/channels/sync-models?platform=${encodeURIComponent(draftPlatform)}`, siteKey), revision);
   const referencePrice = useAction();
   const priceSelection = useRef(0);
 
@@ -235,7 +240,7 @@ function ChannelEditForm({
     if (!draftModel.trim()) return;
     const selection = priceSelection.current;
     const def = await api(
-      `/admin/channels/model-pricing?model=${encodeURIComponent(draftModel.split(",")[0].trim())}`,
+      withSiteKey(`/admin/channels/model-pricing?model=${encodeURIComponent(draftModel.split(",")[0].trim())}`, siteKey),
       z.object({found: z.boolean(), input_price: z.number().optional(), output_price: z.number().optional()}),
     );
     if (selection === priceSelection.current && def.found) {
@@ -315,7 +320,7 @@ function ChannelEditForm({
             modelMapping[row.platform.trim()][row.from.trim()] = row.to.trim();
           }
         }
-        await api(`/admin/channels/${ch.id}`, channelRowSchema, "PUT", {
+        await api(withSiteKey(`/admin/channels/${ch.id}`, siteKey), channelRowSchema, "PUT", {
           name: trimmedName,
           description: desc,
           status: active ? "active" : "disabled",

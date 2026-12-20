@@ -9,7 +9,7 @@ import {navigateTo} from "@/app/route";
 import {
   BatchBar, Button, EmptyState, EntityLink, ErrorLine, FilterBar, FilterChips, FilterSlot,
   GroupSelect, MetricStrip, PlanIdentity, QuickPills, RefreshButton, RemoteTable, SearchInput,
-  Status, WorkspaceStage, toast, useGroups, type Column, type FilterChip,
+  Status, WorkspaceStage, toast, useGroups, useSiteKey, withSiteKey, type Column, type FilterChip,
 } from "@/ui";
 import {AssignSubscriptionDialog, ExtendSubscription} from "../users/user-dialogs";
 
@@ -18,6 +18,7 @@ type SubRow = z.infer<typeof adminSubscriptionRow>;
 const bulkResult = z.object({success_count: z.number(), failed_count: z.number()});
 
 export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string}) {
+  const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [search, setSearch] = useState(initial.get("search") ?? "");
   const [status, setStatus] = useState(initial.get("status") ?? "");
@@ -43,13 +44,13 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
   }, [debouncedSearch, groupID, status]);
 
   const rowAction = (path: string, message: string) => () => void action.run(async () => {
-    await api(path, empty, "POST", {});
+    await api(withSiteKey(path, siteKey), empty, "POST", {});
     toast(message);
     refresh();
   });
 
   const bulk = (body: Record<string, unknown>, message: string) => () => void action.run(async () => {
-    const result = await api("/admin/subscriptions/bulk-action", bulkResult, "POST", {
+    const result = await api(withSiteKey("/admin/subscriptions/bulk-action", siteKey), bulkResult, "POST", {
       subscription_ids: selected, ...body, operation_id: crypto.randomUUID(),
     });
     toast(result.failed_count > 0 ? `成功 ${result.success_count} 条，失败 ${result.failed_count} 条` : message);
@@ -61,6 +62,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
     {
       id: "user",
       title: "订阅用户",
+      width: "primary",
       render: row => (
         <EntityLink
           kind="user"
@@ -70,25 +72,28 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
         />
       ),
     },
-    {id: "group", title: "订阅分组", render: row => <PlanIdentity item={{id: row.group_id, name: row.group || `分组 #${row.group_id}`, platform: row.platform}} />},
+    {id: "group", title: "订阅分组", width: "text", render: row => <PlanIdentity item={{id: row.group_id, name: row.group || `分组 #${row.group_id}`, platform: row.platform}} />},
     {
       id: "usage",
       title: "日 / 周 / 月消耗",
+      width: "number",
       align: "number",
       render: row => `${smartMoney(row.daily_usage_usd)} / ${smartMoney(row.weekly_usage_usd)} / ${smartMoney(row.monthly_usage_usd)}`,
     },
     {
       id: "exp",
       title: "到期时间",
+      width: "time",
       render: row => {
         const rel = relativeUntil(row.expires_at);
         return <span className="code-mono text-fine">{date(row.expires_at)}{rel ? ` · ${rel}` : ""}</span>;
       },
     },
-    {id: "status", title: "状态", align: "center", render: row => <Status value={row.status} />},
+    {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {
       id: "actions",
       title: "操作",
+      width: "action",
       align: "end",
       render: row => (
         <div className="row-actions">

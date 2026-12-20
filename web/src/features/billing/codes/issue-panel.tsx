@@ -7,7 +7,7 @@ import {useAction} from "@/lib/requests";
 import {empty, issue as issueSchema} from "@/schemas";
 import {
   Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, EntityLink, ErrorLine, Field, Form,
-  Input, Overlay, Panel, RemoteTable, Select, Status, Toolbar, type Column,
+  Input, Overlay, Panel, RemoteTable, Select, Status, Toolbar, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
 type IssueRow = z.infer<typeof issueSchema>;
@@ -19,6 +19,7 @@ export function IssuerAuditSection({
   revision: number;
   onChanged: () => void;
 }) {
+  const siteKey = useSiteKey();
   const formID = useId();
   const [value, setValue] = useState("10.00");
   const [secret, setSecret] = useState("");
@@ -31,19 +32,21 @@ export function IssuerAuditSection({
   const refund = useAction();
 
   const cols: Column<IssueRow>[] = [
-    {id: "time", title: "时间", render: r => <span className="code-mono">{date(r.created_at * 1000)}</span>},
+    {id: "time", title: "时间", width: "time", render: r => <span className="code-mono">{date(r.created_at * 1000)}</span>},
     {
       id: "actor",
       title: "签发人",
+      width: "primary",
       render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`用户 ${r.actor_id}`} /> : "—",
     },
-    {id: "kind", title: "类型", render: r => <Badge variant="tag">{({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}</Badge>},
-    {id: "amt", title: "面额", align: "number", render: r => r.amount_cents ? money(r.amount_cents / 100) : "—"},
-    {id: "state", title: "状态", align: "center", render: r => <Status value={r.state} />},
-    {id: "cid", title: "官方码 ID", align: "number", render: r => r.code_id ?? "—"},
+    {id: "kind", title: "类型", width: "short", render: r => <Badge variant="tag">{({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}</Badge>},
+    {id: "amt", title: "面额", width: "number", align: "number", render: r => r.amount_cents ? money(r.amount_cents / 100) : "—"},
+    {id: "state", title: "状态", width: "status", align: "center", render: r => <Status value={r.state} />},
+    {id: "cid", title: "官方码 ID", width: "number", align: "number", render: r => r.code_id ?? "—"},
     {
       id: "act",
       title: "核对",
+      width: "action",
       align: "end",
       render: r =>
         r.state === "pending" || r.state === "unknown" ? (
@@ -66,7 +69,7 @@ export function IssuerAuditSection({
             const opID = pending.current?.input === fp ? pending.current.id : crypto.randomUUID();
             pending.current = {id: opID, input: fp};
             try {
-              const res = await api("/issues", z.object({code: z.string()}), "POST", {operation_id: opID, kind: "balance", amount_cents: amount});
+              const res = await api(withSiteKey("/issues", siteKey), z.object({code: z.string()}), "POST", {operation_id: opID, kind: "balance", amount_cents: amount});
               setSecret(res.code);
               pending.current = null;
             } catch (err) {

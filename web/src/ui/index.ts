@@ -135,6 +135,13 @@ export {
   type ScopeSiteOption,
   type SiteScope,
 } from "./domain/scope-select";
+export {
+  SiteScopeEmptyState,
+  SiteScopeGate,
+  singleSiteKey,
+  useSiteKey,
+  withSiteKey,
+} from "./domain/site-scope";
 
 export {useChartPalette} from "./charts/chart";
 export {DonutChart} from "./charts/donut-chart";

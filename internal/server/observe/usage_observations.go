@@ -37,10 +37,8 @@ func DashboardScope(s *core.Server, actor int64, query url.Values, admin bool) s
 	if filter.Group != 0 || filter.Account != 0 {
 		extra = fmt.Sprintf("|g:%d|a:%d", filter.Group, filter.Account)
 	}
-	if sid := strings.TrimSpace(query.Get("site_id")); sid != "" {
-		extra += "|s:" + sid
-	} else if sid := strings.TrimSpace(query.Get("site")); sid != "" {
-		extra += "|s:" + sid
+	if sk := strings.TrimSpace(query.Get("site_key")); sk != "" {
+		extra += "|s:" + sk
 	}
 	source := "center"
 	if s.UsageSampleVersion != "" {

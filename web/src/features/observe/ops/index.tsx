@@ -211,7 +211,14 @@ export function OpsWorkspace({queryString = ""}: {queryString?: string}) {
             label="监控视图切换"
             value={tab}
             options={[["live", "运行态势"], ["errors", "故障处置"], ["alerts", "告警与策略"]] as const}
-            onChange={next => { setTab(next); setInspectedError(undefined); }}
+            onChange={next => {
+              setTab(next);
+              setInspectedError(undefined);
+              const nextParams = Object.fromEntries(new URLSearchParams(queryString));
+              if (next === "live") delete nextParams.tab;
+              else nextParams.tab = next;
+              navigateTo("ops", nextParams, true);
+            }}
           />
           {tab !== "alerts" && (
             <>

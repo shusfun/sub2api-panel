@@ -87,8 +87,22 @@ function UpdateDialog({kind, userId, current, onClose, onDone}: {kind: "code" | 
       </>
     }>
       <Form id={formID} busy={op.busy} onSubmit={() => {
-        if (isCode) save({aff_code: value.trim()}, "邀请码已更新");
-        else save({aff_rebate_rate_percent: Number(value)}, "返利比例已更新");
+        if (isCode) {
+          const clean = value.trim();
+          if (clean.length < 4 || clean.length > 32) {
+            void op.run(async () => { throw new Error("邀请码长度需为 4–32 位"); });
+            return;
+          }
+          save({aff_code: clean}, "邀请码已更新");
+        } else {
+          const raw = value.trim();
+          const parsed = Number(raw);
+          if (!raw || !Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
+            void op.run(async () => { throw new Error("返利比例必须为 0–100 的数字"); });
+            return;
+          }
+          save({aff_rebate_rate_percent: parsed}, "返利比例已更新");
+        }
       }}>
         {isCode
           ? <Field label="邀请码（4-32 位）"><Input value={value} minLength={4} maxLength={32} required onChange={e => setValue(e.target.value)} /></Field>

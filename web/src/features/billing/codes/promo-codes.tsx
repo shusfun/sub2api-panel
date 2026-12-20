@@ -6,8 +6,8 @@ import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {
-  Button, ConfirmDialog, CopyButton, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
-  InlineStack, Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
+  Button, ConfirmDialog, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
+  Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
   Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, type Column,
 } from "@/ui";
 
@@ -21,9 +21,9 @@ const usage = z.object({id: z.number(), user_id: z.number(), user_email: z.strin
 type PromoCode = z.infer<typeof promoCode>;
 
 const usageColumns: Column<z.infer<typeof usage>>[] = [
-  {id: "user", title: "兑换用户", render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || "用户 #" + row.user_id} />},
-  {id: "bonus", title: "入账金额", align: "number", render: row => money(row.bonus_amount)},
-  {id: "date", title: "使用时间", render: row => date(row.used_at)},
+  {id: "user", title: "兑换用户", render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />},
+  {id: "bonus", title: "入账金额", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
+  {id: "date", title: "使用时间", render: row => <span className="code-mono text-fine weir-digits">{date(row.used_at)}</span>},
 ];
 
 export function PromoCodes() {
@@ -42,12 +42,7 @@ export function PromoCodes() {
     {
       id: "code",
       title: "优惠码",
-      render: row => (
-        <InlineStack density="compact">
-          <code className="code-mono">{row.code}</code>
-          <CopyButton value={row.code} label="复制优惠码" size="icon-xs" />
-        </InlineStack>
-      ),
+      render: row => <code className="code-mono">{row.code}</code>,
     },
     {
       id: "status",
@@ -72,9 +67,9 @@ export function PromoCodes() {
         />
       ),
     },
-    {id: "amount", title: "赠送余额", align: "number", render: row => money(row.bonus_amount)},
-    {id: "uses", title: "已用 / 上限", align: "number", hideWhenCompact: true, render: row => count.format(row.used_count) + " / " + (row.max_uses ? count.format(row.max_uses) : "不限")},
-    {id: "expiry", title: "到期时间", hideWhenNarrow: true, render: row => row.expires_at ? date(row.expires_at) : "长期"},
+    {id: "amount", title: "赠送余额", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
+    {id: "uses", title: "已用 / 上限", align: "number", hideWhenCompact: true, render: row => <span className="weir-digits">{count.format(row.used_count) + " / " + (row.max_uses ? count.format(row.max_uses) : "不限")}</span>},
+    {id: "expiry", title: "到期时间", hideWhenNarrow: true, render: row => <span className="code-mono text-fine weir-digits">{row.expires_at ? date(row.expires_at) : "长期"}</span>},
     {
       id: "actions",
       title: "操作",
@@ -154,9 +149,21 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
       const data = new FormData(event.currentTarget);
       void action.run(async () => {
         const code = String(data.get("code") ?? "").trim();
+        const rawBonus = String(data.get("bonus_amount") ?? "").trim();
+        const bonusAmount = Number(rawBonus);
+        const rawMaxUses = String(data.get("max_uses") ?? "").trim();
+        const maxUses = rawMaxUses === "" ? 0 : Number(rawMaxUses);
+        if (!rawBonus || !Number.isFinite(bonusAmount) || (row ? bonusAmount < 0 : bonusAmount <= 0)) {
+          throw new Error(row ? "赠送余额必须为不小于 0 的有效数字" : "赠送余额必须大于 0");
+        }
+        if (!Number.isInteger(maxUses) || maxUses < 0) {
+          throw new Error("使用次数上限必须为不小于 0 的整数");
+        }
         const input = {
-          code: code || undefined, bonus_amount: Number(data.get("bonus_amount")),
-          max_uses: Number(data.get("max_uses")), notes: String(data.get("notes") ?? ""),
+          code: code || undefined,
+          bonus_amount: bonusAmount,
+          max_uses: maxUses,
+          notes: String(data.get("notes") ?? ""),
           expires_at: dateTimeInputSeconds(data.get("expires_at")),
         };
         if (row) {
@@ -168,8 +175,16 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
         }
       });
     }}>
-      <Field label={row ? "优惠码" : "自定义优惠码"} hint={row ? "可直接修改优惠码" : "留空由系统随机生成"}>
-        <Input name="code" defaultValue={row?.code} autoComplete="off" />
+      <Field
+        label={row ? "重置优惠码（选填）" : "自定义优惠码"}
+        hint={row ? `当前掩码：${row.code}，留空保持原优惠码不变` : "留空由系统随机生成"}
+      >
+        <Input
+          name="code"
+          defaultValue=""
+          placeholder={row ? "留空保持原优惠码不变" : "例如：WELCOME2026"}
+          autoComplete="off"
+        />
       </Field>
       <FormGrid>
         <Field label="赠送余额"><Input type="number" name="bonus_amount" suffix="USD" step="any" min={row ? 0 : 0.000001} defaultValue={row?.bonus_amount} required /></Field>

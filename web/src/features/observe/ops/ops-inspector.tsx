@@ -180,7 +180,7 @@ export function OpsErrorInspector({
       title={errorRow ? `${errorRow.status_code} · ${phaseLabel(errorRow.phase) || errorTypeLabel(errorRow.type) || "请求异常"}` : "错误诊断"}
       subtitle={errorRow ? date(errorRow.created_at) : undefined}
       badge={errorRow ? <PlatformBadge platform={errorRow.platform} /> : undefined}
-      onClose={() => { setRecoveryHint(""); onClose(); }}
+      onClose={() => { if (cooldownOpen || passthroughOpen) return; setRecoveryHint(""); onClose(); }}
       onPrev={onPrev}
       onNext={onNext}
       busy={recovery.busy}
@@ -269,7 +269,7 @@ export function OpsErrorInspector({
                     {result.items.map((item, idx) => (
                       <InsetRow
                         key={item.id}
-                        label={`第 ${idx + 1} 次上游尝试 · HTTP ${item.upstream_status_code ?? item.status_code}`}
+                        label={<span className="weir-digits">{`第 ${idx + 1} 次上游尝试 · HTTP ${item.upstream_status_code ?? item.status_code}`}</span>}
                         hint={`${date(item.created_at)} · ${phaseLabel(item.phase) || errorTypeLabel(item.type) || "上游调用"}${item.upstream_latency_ms != null ? ` · ${durationText(item.upstream_latency_ms)}` : ""}`}
                       >
                         <InlineStack density="compact">

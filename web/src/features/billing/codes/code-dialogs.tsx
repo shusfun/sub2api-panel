@@ -1,4 +1,4 @@
-import {useId, useState} from "react";
+import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
@@ -84,6 +84,15 @@ export function GenerateRedeemDialog({
   const [targetUser, setTargetUser] = useState("");
   const op = useAction();
 
+  useEffect(() => {
+    if (!open) return;
+    setMode("batch");
+    setKind("balance");
+    setGroupID("");
+    setTargetUser("");
+    op.clearError();
+  }, [open]);
+
   return (
     <Overlay
       open={open}
@@ -114,25 +123,58 @@ export function GenerateRedeemDialog({
         onSubmit={e => {
           const fd = new FormData(e.currentTarget);
           void op.run(async () => {
+            const rawValue = String(fd.get("value") ?? "").trim();
+            const parsedValue = Number(rawValue);
+            const rawValidity = String(fd.get("validity_days") ?? "").trim();
+            const parsedValidity = Number(rawValidity);
+            if (kind === "balance") {
+              if (!rawValue || !Number.isFinite(parsedValue) || parsedValue <= 0 || parsedValue > 1_000_000) {
+                throw new Error("单张金额必须为大于 0 且不超过 1,000,000 的数字");
+              }
+            } else if (kind === "concurrency") {
+              if (!rawValue || !Number.isInteger(parsedValue) || parsedValue < 1 || parsedValue > 1_000_000) {
+                throw new Error("增加并发数必须为正整数");
+              }
+            } else if (kind === "subscription") {
+              if (!groupID || !(Number(groupID) > 0)) {
+                throw new Error("请选择关联订阅分组");
+              }
+              if (!rawValidity || !Number.isInteger(parsedValidity) || parsedValidity < 1 || parsedValidity > 36500) {
+                throw new Error("开通有效天数必须为 1–36500 的整数");
+              }
+            }
             if (mode === "direct") {
               const uid = Number(targetUser);
+              if (!Number.isInteger(uid) || uid < 1) {
+                throw new Error("请选择目标用户");
+              }
               await api("/admin/redeem-codes/create-and-redeem", empty, "POST", {
                 user_id: uid,
                 type: kind,
-                value: kind === "subscription" ? 1 : Number(fd.get("value") || 10),
-                ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: Number(fd.get("validity_days") || 30)} : {}),
+                value: kind === "subscription" ? 1 : parsedValue,
+                ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
                 notes: String(fd.get("notes") ?? "").trim(),
                 operation_id: crypto.randomUUID(),
               });
               onDirectRedeemed(uid);
               return;
             }
+            const rawCount = String(fd.get("count") ?? "").trim();
+            const parsedCount = Number(rawCount);
+            if (!rawCount || !Number.isInteger(parsedCount) || parsedCount < 1 || parsedCount > 100) {
+              throw new Error("生成张数必须为 1–100 的整数");
+            }
+            const rawExpiry = String(fd.get("expires_in_days") ?? "").trim();
+            const parsedExpiry = Number(rawExpiry);
+            if (!rawExpiry || !Number.isInteger(parsedExpiry) || parsedExpiry < 1 || parsedExpiry > 3650) {
+              throw new Error("兑换码有效天数必须为 1–3650 的整数");
+            }
             const res = await api("/admin/redeem-codes/generate", z.object({codes: z.array(createdRedeemCode)}), "POST", {
-              count: Number(fd.get("count") || 1),
+              count: parsedCount,
               type: kind,
-              value: kind === "invitation" ? 0 : kind === "subscription" ? 1 : Number(fd.get("value") || 10),
-              ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: Number(fd.get("validity_days") || 30)} : {}),
-              expires_in_days: Number(fd.get("expires_in_days") || 30),
+              value: kind === "invitation" ? 0 : kind === "subscription" ? 1 : parsedValue,
+              ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
+              expires_in_days: parsedExpiry,
               operation_id: crypto.randomUUID(),
             });
             onGenerated(res.codes);
@@ -156,7 +198,14 @@ export function GenerateRedeemDialog({
           )}
           {(kind === "balance" || kind === "concurrency") && (
             <Field label={kind === "balance" ? "单张金额 (USD)" : "增加并发数"}>
-              <Input name="value" type="number" min="0.01" step={kind === "balance" ? "0.01" : "1"} defaultValue="10" required />
+              <Input
+                name="value"
+                type="number"
+                min={kind === "balance" ? "0.01" : "1"}
+                step={kind === "balance" ? "0.01" : "1"}
+                defaultValue={kind === "balance" ? "10" : "1"}
+                required
+              />
             </Field>
           )}
           {mode === "batch" && (

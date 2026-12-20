@@ -1,4 +1,5 @@
 import {useMemo, useState} from "react";
+import {navigateTo} from "@/app/route";
 import {useDebouncedValue} from "@/lib/requests";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
 import {EmptyState, FilterBar, RefreshButton, RemoteTable, SearchInput, Segmented, WorkspaceStage} from "@/ui";
@@ -25,7 +26,19 @@ export function AffiliatesWorkspace({queryString = ""}: {queryString?: string}) 
     <WorkspaceStage flush>
       <FilterBar sticky>
         <div className="obs-filter-row">
-          <Segmented label="推广视图" value={view} options={views} onChange={next => { setView(next); setSelected([]); }} />
+          <Segmented
+            label="推广视图"
+            value={view}
+            options={views}
+            onChange={next => {
+              setView(next);
+              setSelected([]);
+              const nextParams = Object.fromEntries(new URLSearchParams(queryString));
+              if (next === "users") delete nextParams.view;
+              else nextParams.view = next;
+              navigateTo("affiliates", nextParams, true);
+            }}
+          />
           <SearchInput value={search} onChange={setSearch} placeholder="搜索邮箱、用户名或邀请码" ariaLabel="搜索推广记录" />
           <div className="obs-filter-spacer"><RefreshButton iconOnly size="default" variant="ghost" label="刷新推广记录" onClick={refresh} /></div>
         </div>

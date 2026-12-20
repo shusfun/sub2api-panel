@@ -176,7 +176,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                   grow: true,
                   render: row => (
                     <div>
-                      <div className="text-fine">{formatRuleCondition(row)}</div>
+                      <div className="text-fine weir-digits">{formatRuleCondition(row)}</div>
                       {row.description && <div className="muted text-fine preserve-lines">{row.description}</div>}
                     </div>
                   ),
@@ -255,14 +255,23 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
                 enabled: ruleModal.mode === "edit" ? ruleModal.rule.enabled : true,
                 metric_type: String(fd.get("metric_type") ?? "error_rate"),
                 operator: String(fd.get("operator") ?? ">"),
-                threshold: Number(fd.get("threshold") ?? 5),
-                window_minutes: Number(fd.get("window_minutes") ?? 5),
+                threshold: Number(fd.get("threshold")),
+                window_minutes: Number(fd.get("window_minutes")),
                 sustained_minutes: Number(fd.get("sustained_minutes") ?? 1),
                 severity: String(fd.get("severity") ?? "warning"),
-                cooldown_minutes: Number(fd.get("cooldown_minutes") ?? 30),
+                cooldown_minutes: Number(fd.get("cooldown_minutes")),
                 notify_email: notifyEmail,
               };
               void action.run(async () => {
+                if (!payload.name) throw new Error("请输入规则名称");
+                if (!Number.isFinite(payload.threshold) || payload.threshold < 0) throw new Error("触发阈值必须为不小于 0 的数字");
+                if (payload.metric_type.endsWith("_rate") && payload.threshold > 100) throw new Error("百分比指标阈值不能超过 100%");
+                if (!Number.isInteger(payload.window_minutes) || payload.window_minutes < 1 || payload.window_minutes > 1440) {
+                  throw new Error("统计窗口必须为 1–1440 的整数分钟");
+                }
+                if (!Number.isInteger(payload.cooldown_minutes) || payload.cooldown_minutes < 0 || payload.cooldown_minutes > 10080) {
+                  throw new Error("冷却时间必须为 0–10080 的整数分钟");
+                }
                 if (ruleModal.mode === "edit" && ruleModal.rule.id) await api(`/admin/ops/alert-rules/${ruleModal.rule.id}`, opsAlertRuleSchema, "PUT", payload);
                 else await api("/admin/ops/alert-rules", opsAlertRuleSchema, "POST", payload);
                 setRuleModal(undefined);
@@ -275,7 +284,7 @@ export function OpsAlertsAndSettings({revision, onChanged}: {revision: number; o
               <Field label="监控指标"><Select name="metric_type" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.metric_type : "error_rate"}>{metricTypeOptions.map(([val, text]) => <option key={val} value={val}>{text}</option>)}</Select></Field>
               <Field label="严重级别"><Select name="severity" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.severity : "warning"}><option value="critical">严重</option><option value="warning">预警</option><option value="info">提示</option></Select></Field>
               <Field label="比较符"><Select name="operator" defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.operator : ">"}><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option></Select></Field>
-              <Field label="触发阈值"><Input name="threshold" type="number" step="0.1" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.threshold : 5} /></Field>
+              <Field label="触发阈值"><Input name="threshold" type="number" min="0" step="0.1" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.threshold : 5} /></Field>
               <Field label="统计窗口（分钟）"><Input name="window_minutes" type="number" min="1" max="1440" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.window_minutes : 5} /></Field>
               <Field label="冷却时间（分钟）"><Input name="cooldown_minutes" type="number" min="0" max="10080" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.cooldown_minutes : 30} /></Field>
             </FormGrid>
@@ -377,12 +386,28 @@ function OpsSettingsForm({bundle, savedNotice, onSaved}: {bundle: z.infer<typeof
     <Form
       busy={save.busy}
       onSubmit={() => void save.run(async () => {
+        const parseOptionalPct = (raw: string, label: string) => {
+          const trimmed = raw.trim();
+          if (!trimmed) return null;
+          const num = Number(trimmed);
+          if (!Number.isFinite(num) || num < 0 || num > 100) {
+            throw new Error(`${label}必须为 0–100 的数字`);
+          }
+          return num;
+        };
+        const trimmedTtft = ttftMax.trim();
+        let ttftVal: number | null = null;
+        if (trimmedTtft) {
+          const num = Number(trimmedTtft);
+          if (!Number.isFinite(num) || num < 0) throw new Error("TTFT P99 上限必须为不小于 0 的数字");
+          ttftVal = num;
+        }
         await api("/admin/ops/settings", empty, "PUT", {
           thresholds: {
-            sla_percent_min: slaMin ? Number(slaMin) : null,
-            ttft_p99_ms_max: ttftMax ? Number(ttftMax) : null,
-            request_error_rate_percent_max: reqErrMax ? Number(reqErrMax) : null,
-            upstream_error_rate_percent_max: upErrMax ? Number(upErrMax) : null,
+            sla_percent_min: parseOptionalPct(slaMin, "最低 SLA 红线"),
+            ttft_p99_ms_max: ttftVal,
+            request_error_rate_percent_max: parseOptionalPct(reqErrMax, "请求错误率红线"),
+            upstream_error_rate_percent_max: parseOptionalPct(upErrMax, "上游错误率红线"),
           },
           email: {
             ...bundle.email,

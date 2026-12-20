@@ -135,17 +135,34 @@ export function PatrolPolicyDialog({
       setPlanName("");
       setTargetType(nextType);
       setAccountID(target.accountID ? String(target.accountID) : "");
-      setGroupID(target.groupID ? String(target.groupID) : String(groups?.value?.[0]?.id ?? ""));
+      setGroupID(target.groupID ? String(target.groupID) : "");
       setEnabled(true);
       setPublicVisible(nextType === "group");
       setActiveOnly(true);
       setEngine("lmfpd");
+      setTemplateID("");
       setModel("gpt-5.4");
-      setIntervalMin("30");
+      setProtocol("responses");
+      setEffort("low");
+      setPreset("fast");
+      setPatrolKey("");
+      setWindowMin("15");
       setMinUsers(nextType === "account" ? "0" : "3");
       setMinReqs(nextType === "account" ? "1" : "15");
+      setPeakUsers("15");
+      setIntervalMin("30");
+      setPeakIntervalMin("15");
+      setRecheckMin("5");
+      setDailyTokens("300000");
+      setDailyUSD("2.00");
     }
-  }, [existing, groups?.value, target]);
+  }, [existing, target]);
+
+  useEffect(() => {
+    if (target?.mode === "new" && targetType === "group" && !groupID && groups?.value?.[0]?.id) {
+      setGroupID(String(groups.value[0].id));
+    }
+  }, [groupID, groups?.value, target?.mode, targetType]);
 
   const selectedGroup = groups?.value?.find(g => String(g.id) === groupID);
   const isEdit = target?.mode === "edit";
@@ -179,11 +196,54 @@ export function PatrolPolicyDialog({
         busy={saveAct.busy}
         onSubmit={e => {
           e.preventDefault();
-          const gid = targetType === "group" ? Number(groupID) : 0;
-          const aid = targetType === "account" ? Number(accountID) : 0;
-          if (targetType === "group" && !gid) return;
-          if (targetType === "account" && !aid) return;
           void saveAct.run(async () => {
+            const gid = targetType === "group" ? Number(groupID) : 0;
+            const aid = targetType === "account" ? Number(accountID) : 0;
+            if (targetType === "group" && (!Number.isInteger(gid) || gid < 1)) {
+              throw new Error("请选择目标渠道分组");
+            }
+            if (targetType === "account" && (!Number.isInteger(aid) || aid < 1)) {
+              throw new Error("请选择目标上游账号");
+            }
+            if (engine === "template" && !(Number(templateID) > 0)) {
+              throw new Error("请选择自定义探针模板");
+            }
+            const parsedWindow = Number(windowMin);
+            const parsedInterval = Number(intervalMin);
+            const parsedPeakInterval = Number(peakIntervalMin);
+            const parsedRecheck = Number(recheckMin);
+            const parsedMinUsers = Number(minUsers);
+            const parsedMinReqs = Number(minReqs);
+            const parsedPeakUsers = Number(peakUsers);
+            const parsedDailyTokens = Number(dailyTokens);
+            const parsedDailyUSD = Number(dailyUSD);
+            if (!Number.isInteger(parsedInterval) || parsedInterval < 1 || parsedInterval > 1440) {
+              throw new Error("检测频率必须为 1–1440 的整数分钟");
+            }
+            if (!Number.isInteger(parsedWindow) || parsedWindow < 1 || parsedWindow > 1440) {
+              throw new Error("在用判断时间窗必须为 1–1440 的整数分钟");
+            }
+            if (!Number.isInteger(parsedPeakInterval) || parsedPeakInterval < 1 || parsedPeakInterval > 1440) {
+              throw new Error("高峰检测间隔必须为 1–1440 的整数分钟");
+            }
+            if (!Number.isInteger(parsedRecheck) || parsedRecheck < 1 || parsedRecheck > 240) {
+              throw new Error("异常快速复核间隔必须为 1–240 的整数分钟");
+            }
+            if (!Number.isInteger(parsedMinUsers) || parsedMinUsers < 0) {
+              throw new Error("最少活跃用户数必须为不小于 0 的整数");
+            }
+            if (!Number.isInteger(parsedMinReqs) || parsedMinReqs < (activeOnly && targetType === "account" ? 1 : 0)) {
+              throw new Error(activeOnly && targetType === "account" ? "单号在用触发最少调用次数必须大于 0" : "最少请求数必须为不小于 0 的整数");
+            }
+            if (!Number.isInteger(parsedPeakUsers) || parsedPeakUsers < 1) {
+              throw new Error("高峰活跃用户阈值必须为正整数");
+            }
+            if (!Number.isFinite(parsedDailyTokens) || parsedDailyTokens < 0) {
+              throw new Error("单日最高 Token 熔断必须为不小于 0 的数字");
+            }
+            if (!Number.isFinite(parsedDailyUSD) || parsedDailyUSD < 0) {
+              throw new Error("单日最高预算熔断必须为不小于 0 的数字");
+            }
             const payload = {
               name: planName.trim(),
               target_type: targetType,
@@ -203,15 +263,15 @@ export function PatrolPolicyDialog({
               effort,
               inspector_preset: preset,
               ...(patrolKey.trim() ? {patrol_api_key: patrolKey.trim()} : {}),
-              window_minutes: Number(windowMin) || 15,
-              min_active_users: Number(minUsers) || 0,
-              min_window_requests: Number(minReqs) || 0,
-              peak_active_users: Number(peakUsers) || 15,
-              interval_minutes: Number(intervalMin) || 30,
-              peak_interval_minutes: Number(peakIntervalMin) || 15,
-              recheck_minutes: Number(recheckMin) || 5,
-              daily_token_limit: Number(dailyTokens) || 0,
-              daily_budget_cents: Math.round((Number(dailyUSD) || 0) * 100),
+              window_minutes: parsedWindow,
+              min_active_users: parsedMinUsers,
+              min_window_requests: parsedMinReqs,
+              peak_active_users: parsedPeakUsers,
+              interval_minutes: parsedInterval,
+              peak_interval_minutes: parsedPeakInterval,
+              recheck_minutes: parsedRecheck,
+              daily_token_limit: Math.round(parsedDailyTokens),
+              daily_budget_cents: Math.round(parsedDailyUSD * 100),
             };
             if (isEdit) {
               await api(`/admin/patrol/policies/${target.policyID}`, patrolPolicySchema, "PUT", payload);
@@ -453,23 +513,37 @@ export function ProbeTemplatesDialog({open, onClose}: {open: boolean; onClose: (
           onSubmit={e => {
             e.preventDefault();
             void act.run(async () => {
+              const cleanName = name.trim();
+              const cleanPrompt = userPrompt.trim();
+              const cleanExpected = expected.trim();
+              if (!cleanName) throw new Error("请输入模板名称");
+              if (!cleanPrompt) throw new Error("请输入测试题目或用户提示词");
+              if (matchKind === "regex" && cleanExpected) {
+                try {
+                  new RegExp(cleanExpected);
+                } catch {
+                  throw new Error("期望匹配值为无效的正则表达式");
+                }
+              }
               await api("/admin/patrol/templates", probeTemplateSchema, "POST", {
                 id: 0,
-                name: name.trim(),
+                name: cleanName,
                 protocol,
                 system_prompt: sysPrompt,
-                user_prompt: userPrompt,
+                user_prompt: cleanPrompt,
                 effort,
                 stream: true,
                 max_tokens: 2048,
                 match_kind: matchKind,
-                expected: expected.trim(),
+                expected: cleanExpected,
                 min_reasoning_tokens: 0,
                 max_ttft_ms: 0,
               });
               setName("");
+              setSysPrompt("");
               setUserPrompt("");
               setExpected("");
+              setEffort("");
               bump(v => v + 1);
             });
           }}

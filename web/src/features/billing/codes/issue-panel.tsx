@@ -38,7 +38,7 @@ export function IssuerAuditSection({
     {
       id: "actor",
       title: "签发人",
-      render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`#${r.actor_id}`} /> : "—",
+      render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`用户 ${r.actor_id}`} /> : "—",
     },
     {id: "kind", title: "类型", render: r => <Badge variant="tag">{({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}</Badge>},
     {id: "amt", title: "面额", align: "number", render: r => r.amount_cents ? money(r.amount_cents / 100) : "—"},

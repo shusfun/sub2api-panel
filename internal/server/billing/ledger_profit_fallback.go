@@ -74,7 +74,7 @@ func (h *handler) ledgerProfitFallback(ctx context.Context, db *ent.Client, star
 	for _, hour := range hours {
 		row := accountRows[hour.AccountID]
 		if row == nil {
-			row = &LedgerProfitAccountRow{AccountID: hour.AccountID, AccountName: "账号 #" + strconv.FormatInt(hour.AccountID, 10)}
+			row = &LedgerProfitAccountRow{AccountID: hour.AccountID, AccountName: "上游账号 " + strconv.FormatInt(hour.AccountID, 10)}
 			if account := accountByID[hour.AccountID]; account != nil {
 				if account.Name != "" {
 					row.AccountName = account.Name
@@ -144,7 +144,7 @@ func (h *handler) ledgerProfitAccountDetails(ctx context.Context, db *ent.Client
 	for i := range view.ByAccount {
 		row := &view.ByAccount[i]
 		if row.AccountName == "" {
-			row.AccountName = "账号 #" + strconv.FormatInt(row.AccountID, 10)
+			row.AccountName = "上游账号 " + strconv.FormatInt(row.AccountID, 10)
 		}
 		if account := accountByID[row.AccountID]; account != nil {
 			if account.Name != "" {

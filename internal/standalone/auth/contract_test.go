@@ -3,10 +3,12 @@ package auth
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestStandaloneAuthContractFixtures generates real backend JSON responses for
@@ -64,6 +66,13 @@ func TestStandaloneAuthContractFixtures(t *testing.T) {
 			})
 		case "/api/v1/user/totp/status":
 			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"enabled": true, "feature_enabled": true}})
+		case "/api/v1/auth/oauth/pending/exchange":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"requires_email_completion": true}})
+		case "/api/v1/auth/oauth/pending/create-account":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{"auth_result": "pending_session", "step": "choose_account_action_required", "email": "alice@example.com"},
+			})
 		}
 	})
 
@@ -74,16 +83,36 @@ func TestStandaloneAuthContractFixtures(t *testing.T) {
 	rr2FAOK := env.doJSON(http.MethodPost, "/api/session/login/2fa", map[string]any{"challenge_id": chal.ChallengeID, "totp_code": "123456"}, nil, "")
 	rrErrCred := env.doJSON(http.MethodPost, "/api/session/login", map[string]any{"email": "wrong@example.com", "password": "bad"}, nil, "")
 	rrErrExpired := env.doJSON(http.MethodPost, "/api/session/login/2fa", map[string]any{"challenge_id": chal.ChallengeID, "totp_code": "123456"}, nil, "")
-	failConfig = true
-	rrCfgDown := env.doJSON(http.MethodGet, "/api/config", nil, nil, "")
+	failConfig = false
+	env.now = env.now.Add(time.Minute)
+	// Trigger settings cache refresh with dingtalk enabled for oauth/complete fixture.
+	rrCfgDown := func() *httptest.ResponseRecorder {
+		failConfig = true
+		env.now = env.now.Add(time.Minute)
+		return env.doJSON(http.MethodGet, "/api/config", nil, nil, "")
+	}()
+	oauthKeysJSON, err := json.Marshal(AllowedOAuthPayloadKeys())
+	if err != nil {
+		t.Fatal(err)
+	}
+	bindFixture, err := json.Marshal(ChallengeBindResponse{
+		RequiresBind: true,
+		ChallengeID:  "cid-bind-example",
+		Email:        "alice@example.com",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	fixtures := map[string][]byte{
-		"standalone_login_ok.json":         rrLogin.Body.Bytes(),
-		"standalone_login_2fa.json":        rr2FA.Body.Bytes(),
-		"standalone_login_2fa_ok.json":     rr2FAOK.Body.Bytes(),
-		"standalone_err_invalid_creds.json": rrErrCred.Body.Bytes(),
-		"standalone_err_challenge_exp.json": rrErrExpired.Body.Bytes(),
-		"standalone_config_degraded.json":   rrCfgDown.Body.Bytes(),
+		"standalone_login_ok.json":                   rrLogin.Body.Bytes(),
+		"standalone_login_2fa.json":                  rr2FA.Body.Bytes(),
+		"standalone_login_2fa_ok.json":               rr2FAOK.Body.Bytes(),
+		"standalone_err_invalid_creds.json":          rrErrCred.Body.Bytes(),
+		"standalone_err_challenge_exp.json":          rrErrExpired.Body.Bytes(),
+		"standalone_config_degraded.json":            rrCfgDown.Body.Bytes(),
+		"standalone_oauth_payload_keys.json":         oauthKeysJSON,
+		"standalone_oauth_complete_email_bind.json":  bindFixture,
 	}
 	for _, body := range fixtures {
 		text := strings.TrimSpace(string(body))

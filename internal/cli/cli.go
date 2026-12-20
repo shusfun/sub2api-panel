@@ -261,7 +261,11 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 	app.GateHub = hub
 	hub.StartCheckpoint(ctx)
 	router.StartRuntime(ctx, app)
-	handler = router.NewHandlerWithGateHub(app, router.SPAFileServer(dist), hub)
+	staticHandler := router.SPAFileServer(dist)
+	if role == core.DeployRoleStandalone {
+		staticHandler = router.SPAFileServerForStandalone(dist)
+	}
+	handler = router.NewHandlerWithGateHub(app, staticHandler, hub)
 	if cmd == "standalone" {
 		onReady = func(boundAddr string) {
 			go func() {

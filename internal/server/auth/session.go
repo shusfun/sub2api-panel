@@ -186,7 +186,7 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		SiteName      string                 `json:"site_name"`
 		SetupRequired bool                   `json:"setup_required"`
 		Platforms     []platformcfg.Spec     `json:"platforms"`
-		DevAccounts   []core.DevLoginAccount `json:"dev_accounts"`
+		DevAccounts   []core.DevLoginAccount `json:"dev_accounts,omitempty"`
 	}{
 		Mode:          "center",
 		SiteName:      "Sub2API 中控台",

@@ -1,6 +1,7 @@
 package userproxy
 
 import (
+	"encoding/json"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -53,6 +54,26 @@ func TestUserProxyContractFixtures(t *testing.T) {
 			t.Fatalf("%s (%s %s) expected 200, got %d (%s)", tc.file, tc.method, tc.path, rr.Code, rr.Body.String())
 		}
 		if err := os.WriteFile(filepath.Join(outDir, tc.file), rr.Body.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quotaFixture, err := projectPublicKeyUsage(json.RawMessage(`{"mode":"quota_limited","isValid":true,"status":"active","expires_at":"2027-01-01T00:00:00Z","quota":{"limit":10,"used":2.5,"remaining":7.5},"rate_limits":[{"window":"1d","limit":5,"used":1.25,"remaining":3.75,"reset_at":"2026-12-22T00:00:00Z"}],"usage":{"today":{"requests":4,"input_tokens":500,"output_tokens":600,"total_tokens":1100,"cost":2,"actual_cost":1.25},"total":{"requests":10,"input_tokens":1000,"output_tokens":2000,"total_tokens":3000,"cost":5,"actual_cost":2.5}},"daily_usage":[{"date":"2026-12-21","requests":4,"total_tokens":1100,"cost":2,"actual_cost":1.25}],"model_stats":[{"model":"gpt-4o","requests":4,"total_tokens":1100,"cost":2,"actual_cost":1.25,"account_cost":0.5}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unresFixture, err := projectPublicKeyUsage(json.RawMessage(`{"mode":"unrestricted","isValid":true,"planName":"Plus","remaining":-1,"balance":12.345678,"usage":{"today":{"requests":3,"input_tokens":100,"output_tokens":200,"total_tokens":300,"cost":0.5}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, val := range map[string]any{
+		"up_public_key_usage_quota.json":        quotaFixture,
+		"up_public_key_usage_unrestricted.json": unresFixture,
+	} {
+		data, mErr := json.Marshal(val)
+		if mErr != nil {
+			t.Fatal(mErr)
+		}
+		if err := os.WriteFile(filepath.Join(outDir, name), data, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

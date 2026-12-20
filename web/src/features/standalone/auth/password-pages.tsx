@@ -2,7 +2,7 @@ import {useCallback, useEffect, useState, type FormEvent} from "react";
 import {ApiError, api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import type {StandaloneConfig} from "@/schemas";
-import {standaloneOkResponseSchema} from "@/schemas/standalone-auth";
+import {standaloneOKResponseSchema} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
 import {
   Button,
@@ -67,7 +67,7 @@ export function StandaloneForgotPasswordPage({
       try {
         await api(
           "/session/password/forgot",
-          standaloneOkResponseSchema,
+          standaloneOKResponseSchema,
           "POST",
           {
             email: email.trim(),
@@ -194,7 +194,7 @@ export function StandaloneResetPasswordPage({
       try {
         await api(
           "/session/password/reset",
-          standaloneOkResponseSchema,
+          standaloneOKResponseSchema,
           "POST",
           {
             email: email.trim(),

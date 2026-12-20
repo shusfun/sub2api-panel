@@ -3,19 +3,10 @@ package auth
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"strings"
-	"sync"
-	"time"
 
 	"sub2api-panel/internal/platformcfg"
 	"sub2api-panel/internal/server/core"
-)
-
-const (
-	configCacheTTL     = 30 * time.Second
-	configFailCacheTTL = 5 * time.Second
-	pathPublicSettings = "/api/v1/settings/public"
 )
 
 // officialPublicSettings mirrors the public DTO returned by GET /api/v1/settings/public.
@@ -107,46 +98,19 @@ type officialPublicSettingsRaw struct {
 	TOTPEnabled bool `json:"totp_enabled"`
 }
 
-type configCache struct {
-	mu      sync.Mutex
-	cached  officialPublicSettingsRaw
-	hasData bool
-	ok      bool
-	expires time.Time
-}
-
 func (h *handler) fetchPublicSettings(ctx context.Context) (officialPublicSettingsRaw, bool) {
-	now := h.nowFn()
-	h.cfgCache.mu.Lock()
-	if h.cfgCache.hasData && now.Before(h.cfgCache.expires) {
-		val := h.cfgCache.cached
-		ok := h.cfgCache.ok
-		h.cfgCache.mu.Unlock()
-		return val, ok
-	}
-	h.cfgCache.mu.Unlock()
-
 	if h.s == nil || h.s.OfficialClient == nil {
 		return officialPublicSettingsRaw{}, false
 	}
-	res, upErr := h.s.OfficialClient.DoAuth(ctx, http.MethodGet, pathPublicSettings, "", nil, nil)
+	snap, ok := h.s.OfficialClient.GetPublicSettings(ctx)
+	if !ok || len(snap.Raw) == 0 {
+		return officialPublicSettingsRaw{}, false
+	}
 	var parsed officialPublicSettingsRaw
-	ok := false
-	if upErr == nil && len(res.Data) > 0 && json.Unmarshal(res.Data, &parsed) == nil {
-		ok = true
+	if json.Unmarshal(snap.Raw, &parsed) != nil {
+		return officialPublicSettingsRaw{}, false
 	}
-
-	ttl := configFailCacheTTL
-	if ok {
-		ttl = configCacheTTL
-	}
-	h.cfgCache.mu.Lock()
-	h.cfgCache.cached = parsed
-	h.cfgCache.hasData = true
-	h.cfgCache.ok = ok
-	h.cfgCache.expires = now.Add(ttl)
-	h.cfgCache.mu.Unlock()
-	return parsed, ok
+	return parsed, true
 }
 
 func (h *handler) buildStandaloneConfig(ctx context.Context) StandaloneConfigResponse {

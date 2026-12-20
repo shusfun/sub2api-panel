@@ -39,7 +39,7 @@ export const centerConfigSchema = z.object({
   site_name: z.string(),
   setup_required: z.boolean(),
   platforms: z.array(platformSpecSchema),
-  dev_accounts: z.array(devAccountSchema),
+  dev_accounts: z.array(devAccountSchema).optional().default([]),
 }).strict();
 
 export const standaloneCaptchaSchema = z.object({

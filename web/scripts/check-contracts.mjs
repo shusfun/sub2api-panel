@@ -184,6 +184,8 @@ try {
     ["standalone_err_invalid_creds.json", mods["auth"].standaloneAuthErrorSchema],
     ["standalone_err_challenge_exp.json", mods["auth"].standaloneAuthErrorSchema],
     ["standalone_config_degraded.json", mods["common"].standaloneConfigSchema],
+    ["standalone_oauth_complete_email_bind.json", mods["auth"].standaloneOAuthCompleteEmailResponseSchema],
+    ["standalone_oauth_complete_email_bind.json", mods["auth"].standaloneChallengeBindSchema],
     ["up_profile.json", mods["user"].userProfileSchema],
     ["up_message.json", mods["user"].userMessageSchema],
     ["up_keys.json", mods["user"].userKeyPageSchema],
@@ -203,6 +205,8 @@ try {
     ["up_totp_success.json", mods["user"].userSuccessSchema],
     ["up_channels.json", mods["user"].userChannelsListSchema],
     ["up_models.json", mods["user"].userModelPlazaSchema],
+    ["up_public_key_usage_quota.json", mods["auth"].standalonePublicKeyUsageSchema],
+    ["up_public_key_usage_unrestricted.json", mods["auth"].standalonePublicKeyUsageSchema],
   ];
   for (const file of readdirSync(fixturesDir)) {
     if (file.startsWith("admin_setting_section_") && file.endsWith(".json")) {
@@ -493,6 +497,49 @@ try {
     ["standalone_auth_error unknown code", mods["auth"].standaloneAuthErrorSchema, {code: "raw_upstream_error", hint: "x", request_id: "1"}],
   ];
   for (const [label, schema, sample] of modeRejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
+    }
+    negativeCases++;
+  }
+
+  // Verify frontend OAUTH_CALLBACK_PAYLOAD_KEYS matches backend allowedOAuthPayloadKeys exactly.
+  const routeTablesSrc = readFileSync(join(webDir, "src", "app", "route-tables.ts"), "utf8");
+  const routeTablesOut = ts.transpileModule(routeTablesSrc, {
+    fileName: "route-tables.ts",
+    compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
+  }).outputText;
+  writeFileSync(join(compiledDir, "route-tables.mjs"), routeTablesOut, "utf8");
+  const logicSrc = readFileSync(join(webDir, "src", "features", "standalone", "auth", "logic.ts"), "utf8");
+  const logicOut = ts.transpileModule(logicSrc, {
+    fileName: "logic.ts",
+    compilerOptions: {module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022},
+  }).outputText
+    .replace(/from\s+"\.\.\/\.\.\/\.\.\/app\/route-tables"/g, 'from "./route-tables.mjs"')
+    .replace(/from\s+"\.\.\/\.\.\/\.\.\/schemas\/auth"/g, 'from "./auth.mjs"')
+    .replace(/from\s+"\.\.\/\.\.\/\.\.\/schemas\/common"/g, 'from "./common.mjs"');
+  writeFileSync(join(compiledDir, "logic.mjs"), logicOut, "utf8");
+  const logicMod = await import(pathToFileURL(join(compiledDir, "logic.mjs")).href);
+  const backendOAuthKeys = JSON.parse(readFileSync(join(fixturesDir, "standalone_oauth_payload_keys.json"), "utf8"));
+  const frontendOAuthKeys = [...logicMod.OAUTH_CALLBACK_PAYLOAD_KEYS].sort();
+  if (JSON.stringify(frontendOAuthKeys) !== JSON.stringify(backendOAuthKeys)) {
+    failures.push(`OAUTH_CALLBACK_PAYLOAD_KEYS mismatch: frontend=${JSON.stringify(frontendOAuthKeys)} backend=${JSON.stringify(backendOAuthKeys)}`);
+  }
+
+  // Strict rejection checks for standalone public key usage and center omitted dev_accounts.
+  const {dev_accounts: _droppedDevAccounts, ...centerCfgNoDev} = centerCfg;
+  if (!mods["common"].centerConfigSchema.safeParse(centerCfgNoDev).success) {
+    failures.push("center_config without dev_accounts: centerConfigSchema unexpectedly rejected omitted dev_accounts");
+  }
+  const quotaFixture = JSON.parse(readFileSync(join(fixturesDir, "up_public_key_usage_quota.json"), "utf8"));
+  const publicRejectChecks = [
+    ["public_key_usage echoed key leak", mods["auth"].standalonePublicKeyUsageSchema, {...quotaFixture, key: "sk-leak"}],
+    ["public_key_usage echoed api_key leak", mods["auth"].standalonePublicKeyUsageSchema, {...quotaFixture, api_key: "sk-leak"}],
+    ["public_key_usage account_cost leak", mods["auth"].standalonePublicKeyUsageSchema, {...quotaFixture, model_stats: [{...quotaFixture.model_stats[0], account_cost: 0.5}]}],
+    ["public_key_usage float limit_micros", mods["auth"].standalonePublicKeyUsageSchema, {...quotaFixture, limit_micros: 1.5}],
+    ["oauth_complete_email_bind temp_token leak", mods["auth"].standaloneOAuthCompleteEmailResponseSchema, {requires_bind: true, challenge_id: "c1", temp_token: "leak"}],
+  ];
+  for (const [label, schema, sample] of publicRejectChecks) {
     if (schema.safeParse(sample).success) {
       failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
     }

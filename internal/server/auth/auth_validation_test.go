@@ -214,16 +214,26 @@ func TestPublicConfigCenterReturnsExactFieldsWithoutOTP(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 				t.Fatalf("decode config json: %v", err)
 			}
-			if len(payload) != 5 {
-				t.Fatalf("expected exactly 5 keys in /api/config response, got %d: %v", len(payload), payload)
+			wantKeys := []string{"mode", "site_name", "setup_required", "platforms"}
+			if tc.wantLen > 0 {
+				wantKeys = append(wantKeys, "dev_accounts")
 			}
-			for _, key := range []string{"mode", "site_name", "setup_required", "platforms", "dev_accounts"} {
+			if len(payload) != len(wantKeys) {
+				t.Fatalf("expected exactly %d keys in /api/config response, got %d: %v", len(wantKeys), len(payload), payload)
+			}
+			for _, key := range wantKeys {
 				if _, ok := payload[key]; !ok {
 					t.Fatalf("missing required key %q in /api/config response", key)
 				}
 			}
 			if payload["mode"] != "center" {
 				t.Fatalf("expected mode=center, got %v", payload["mode"])
+			}
+			if tc.wantLen == 0 {
+				if _, exists := payload["dev_accounts"]; exists {
+					t.Fatalf("expected dev_accounts key to be omitted when empty, got %v", payload["dev_accounts"])
+				}
+				return
 			}
 			rawAccounts, ok := payload["dev_accounts"].([]any)
 			if !ok {

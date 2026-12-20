@@ -115,12 +115,19 @@ func newTestEnv(t *testing.T, origin string, officialHandler http.HandlerFunc) *
 	off := httptest.NewServer(officialHandler)
 	t.Cleanup(off.Close)
 
-	oc, err := official.NewClient(off.URL)
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
+	env := &testEnv{
+		origin:     origin,
+		official:   off,
+		now:        now,
+		logBuf:     &logBuf,
+		origLogger: orig,
+	}
+	oc, err := official.NewClient(off.URL, official.WithNow(func() time.Time { return env.now }))
 	if err != nil {
 		t.Fatal(err)
 	}
 	kv := newFakeKV()
-	now := time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC)
 	box := platform.NewSecretBox("standalone-auth-unit-test-secret-32b!")
 	mgr := standalone.NewSessionManager(nil, box, oc)
 	srv := &core.Server{
@@ -134,16 +141,9 @@ func newTestEnv(t *testing.T, origin string, officialHandler http.HandlerFunc) *
 	}
 	srv.SetStandaloneSiteKey("site-alpha")
 	mux := http.NewServeMux()
-	env := &testEnv{
-		origin:     origin,
-		srv:        srv,
-		mux:        mux,
-		kv:         kv,
-		official:   off,
-		now:        now,
-		logBuf:     &logBuf,
-		origLogger: orig,
-	}
+	env.srv = srv
+	env.mux = mux
+	env.kv = kv
 	RegisterRoutes(mux, srv, Options{
 		KV:    kv,
 		NowFn: func() time.Time { return env.now },
@@ -661,4 +661,197 @@ func TestPasskeyAndOAuthFlowsAndRedirectValidation(t *testing.T) {
 	if rrLD.Code != http.StatusOK || !strings.Contains(rrLD.Body.String(), `"requires_email":true`) {
 		t.Fatalf("expected requires_email=true, got %d %s", rrLD.Code, rrLD.Body.String())
 	}
+}
+
+func TestOAuthCompleteEmailAndAliyunCaptcha(t *testing.T) {
+	var seenCookies []string
+	var seenPath string
+	var seenBody map[string]any
+	mode := "created"
+
+	env := newTestEnv(t, "https://site.example.test", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/settings/public":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"dingtalk_oauth_enabled":  true,
+					"aliyun_captcha_enabled":  true,
+					"aliyun_captcha_scene_id": "scene-123",
+					"aliyun_captcha_prefix":   "pref-1",
+					"aliyun_captcha_region":   "cn",
+				},
+			})
+		case "/api/v1/auth/oauth/pending/exchange":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{"requires_email_completion": true, "step": "email_completion"},
+			})
+		case "/api/v1/auth/oauth/pending/create-account":
+			seenPath = r.URL.Path
+			seenCookies = nil
+			for _, ck := range r.Cookies() {
+				seenCookies = append(seenCookies, ck.Name)
+			}
+			_ = json.NewDecoder(r.Body).Decode(&seenBody)
+			if mode == "existing" {
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"code": 0,
+					"data": map[string]any{
+						"auth_result": "pending_session",
+						"step":        "choose_account_action_required",
+						"email":       "bob@example.com",
+					},
+				})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"access_token":  "at-oauth-email-secret",
+					"refresh_token": "rt-oauth-email-secret",
+					"expires_in":    3600,
+					"user":          map[string]any{"id": 9, "email": "new@example.com", "username": "newu", "role": "user", "balance": 1.25},
+				},
+			})
+		case "/api/v1/auth/oauth/pending/bind-login":
+			seenPath = r.URL.Path
+			seenCookies = nil
+			for _, ck := range r.Cookies() {
+				seenCookies = append(seenCookies, ck.Name)
+			}
+			_ = json.NewDecoder(r.Body).Decode(&seenBody)
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"requires_2fa":      true,
+					"temp_token":        "temp-bind-secret",
+					"user_email_masked": "b***@example.com",
+				},
+			})
+		case "/api/v1/auth/login/2fa":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"access_token":  "at-bind-2fa-secret",
+					"refresh_token": "rt-bind-2fa-secret",
+					"expires_in":    3600,
+					"user":          map[string]any{"id": 10, "email": "bob@example.com", "username": "bob", "role": "user", "balance": 5.0},
+				},
+			})
+		case "/api/v1/user/totp/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"enabled": true, "feature_enabled": true}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	// 1. Aliyun captcha is surfaced in /api/config.
+	rrCfg := env.doJSON(http.MethodGet, "/api/config", nil, nil, "")
+	if rrCfg.Code != http.StatusOK || !strings.Contains(rrCfg.Body.String(), `"provider":"aliyun"`) {
+		t.Fatalf("expected aliyun captcha in /api/config, got %d (%s)", rrCfg.Code, rrCfg.Body.String())
+	}
+
+	startPending := func() string {
+		req := httptest.NewRequest(http.MethodPost, "/api/session/oauth/complete", strings.NewReader(`{"provider":"dingtalk","payload":{"mode":"web"}}`))
+		req.RemoteAddr = "203.0.113.10:12345"
+		req.Header.Set("Origin", env.origin)
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(&http.Cookie{Name: "oauth_pending_session", Value: "ps-1"})
+		req.AddCookie(&http.Cookie{Name: "oauth_pending_browser_session", Value: "pb-1"})
+		req.AddCookie(&http.Cookie{Name: standalone.CookieName, Value: "panel-secret-must-not-forward"})
+		rr := httptest.NewRecorder()
+		env.mux.ServeHTTP(rr, req)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("oauth/complete expected 200, got %d (%s)", rr.Code, rr.Body.String())
+		}
+		var chal ChallengeEmailResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &chal); err != nil || !chal.RequiresEmail || chal.ChallengeID == "" {
+			t.Fatalf("unexpected oauth/complete response: %s", rr.Body.String())
+		}
+		return chal.ChallengeID
+	}
+
+	// 2. Validation rejects short password & invalid action.
+	rrBad := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": "any", "email": "new@example.com", "password": "123",
+	}, nil, "")
+	if rrBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for short password, got %d (%s)", rrBad.Code, rrBad.Body.String())
+	}
+	rrBadAct := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": "any", "email": "new@example.com", "password": "password1", "action": "unknown",
+	}, nil, "")
+	if rrBadAct.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid action, got %d (%s)", rrBadAct.Code, rrBadAct.Body.String())
+	}
+
+	// 3. Create account succeeds with Aliyun captcha forwarded as turnstile_token, cookies merged, panel cookie excluded.
+	cid := startPending()
+	rrCreate := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id":    cid,
+		"email":           "new@example.com",
+		"password":        "password1",
+		"turnstile_token": "ali-proof-token",
+	}, nil, "")
+	if rrCreate.Code != http.StatusOK {
+		t.Fatalf("create-account expected 200, got %d (%s)", rrCreate.Code, rrCreate.Body.String())
+	}
+	if seenPath != pathOAuthPendingCreate {
+		t.Fatalf("expected %s, got %s", pathOAuthPendingCreate, seenPath)
+	}
+	if seenBody["turnstile_token"] != "ali-proof-token" {
+		t.Fatalf("expected turnstile_token forwarded, got %#v", seenBody)
+	}
+	cookieJoined := strings.Join(seenCookies, ",")
+	if !strings.Contains(cookieJoined, "oauth_pending_session") || !strings.Contains(cookieJoined, "oauth_pending_browser_session") {
+		t.Fatalf("expected both official pending cookies forwarded, got %v", seenCookies)
+	}
+	if strings.Contains(cookieJoined, standalone.CookieName) {
+		t.Fatalf("panel session cookie leaked to official backend: %v", seenCookies)
+	}
+	assertNoSecretLeak(t, rrCreate.Body.String(), env.logBuf.String(), "at-oauth-email-secret", "rt-oauth-email-secret", "panel-secret-must-not-forward")
+
+	// Reusing single-use challenge returns 401 challenge_expired.
+	rrReuse := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": cid, "email": "new@example.com", "password": "password1",
+	}, nil, "")
+	if rrReuse.Code != http.StatusUnauthorized || !strings.Contains(rrReuse.Body.String(), `"challenge_expired"`) {
+		t.Fatalf("expected 401 challenge_expired on reuse, got %d (%s)", rrReuse.Code, rrReuse.Body.String())
+	}
+
+	// 4. Existing account returns requires_bind with fresh challenge -> bind-login returns requires_2fa -> 2fa completes.
+	mode = "existing"
+	cid2 := startPending()
+	rrExist := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": cid2, "email": "bob@example.com", "password": "password1",
+	}, nil, "")
+	if rrExist.Code != http.StatusOK {
+		t.Fatalf("existing account expected 200, got %d (%s)", rrExist.Code, rrExist.Body.String())
+	}
+	var bindResp ChallengeBindResponse
+	if err := json.Unmarshal(rrExist.Body.Bytes(), &bindResp); err != nil || !bindResp.RequiresBind || bindResp.ChallengeID == "" || bindResp.Email != "bob@example.com" {
+		t.Fatalf("unexpected requires_bind payload: %s", rrExist.Body.String())
+	}
+	rrBind := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": bindResp.ChallengeID, "email": "bob@example.com", "password": "password1", "action": "bind",
+	}, nil, "")
+	if rrBind.Code != http.StatusOK {
+		t.Fatalf("bind-login expected 200, got %d (%s)", rrBind.Code, rrBind.Body.String())
+	}
+	if seenPath != pathOAuthPendingBindLogin {
+		t.Fatalf("expected %s, got %s", pathOAuthPendingBindLogin, seenPath)
+	}
+	var twoFA Challenge2FAResponse
+	if err := json.Unmarshal(rrBind.Body.Bytes(), &twoFA); err != nil || !twoFA.Requires2FA || twoFA.ChallengeID == "" {
+		t.Fatalf("unexpected bind 2FA response: %s", rrBind.Body.String())
+	}
+	assertNoSecretLeak(t, rrBind.Body.String(), env.logBuf.String(), "temp-bind-secret")
+	rr2FA := env.doJSON(http.MethodPost, "/api/session/login/2fa", map[string]any{
+		"challenge_id": twoFA.ChallengeID, "totp_code": "123456",
+	}, nil, "")
+	if rr2FA.Code != http.StatusOK || !strings.Contains(rr2FA.Body.String(), `"email":"bob@example.com"`) {
+		t.Fatalf("bind 2FA finish expected 200, got %d (%s)", rr2FA.Code, rr2FA.Body.String())
+	}
+	assertNoSecretLeak(t, rr2FA.Body.String(), env.logBuf.String(), "at-bind-2fa-secret", "rt-bind-2fa-secret")
 }

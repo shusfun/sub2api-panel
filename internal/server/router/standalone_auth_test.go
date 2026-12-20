@@ -257,6 +257,9 @@ func TestRouterCenterRegression(t *testing.T) {
 		{http.MethodPost, "/api/session/passkey/finish"},
 		{http.MethodGet, "/api/session/oauth/github/start"},
 		{http.MethodPost, "/api/session/oauth/complete"},
+		{http.MethodPost, "/api/session/oauth/complete-email"},
+		{http.MethodGet, "/api/public/key-usage"},
+		{http.MethodGet, "/api/public/model-plaza"},
 	} {
 		req := httptest.NewRequest(tc.method, tc.path, bytes.NewBufferString("{}"))
 		req.Header.Set("Origin", s.Origin)
@@ -266,5 +269,78 @@ func TestRouterCenterRegression(t *testing.T) {
 		if rr.Code != http.StatusNotFound {
 			t.Fatalf("center %s %s expected 404, got %d (%s)", tc.method, tc.path, rr.Code, rr.Body.String())
 		}
+	}
+}
+
+func TestRouterStandaloneCSPByRoleAndHomeOrigin(t *testing.T) {
+	homeContent := "https://landing.example.org/welcome?x=1"
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	off := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/settings/public" {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{"home_content": homeContent},
+			})
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer off.Close()
+
+	oc, err := official.NewClient(off.URL, official.WithNow(func() time.Time { return now }))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &core.Server{
+		Role:           core.DeployRoleStandalone,
+		Origin:         "https://site.example.test",
+		Official:       off.URL,
+		OfficialClient: oc,
+	}
+	standaloneHandler := NewHandler(s, SPAFileServerForStandalone(fstest.MapFS{"index.html": {Data: []byte("ok")}}))
+
+	// Valid external URL on /home widens frame-src strictly to that origin.
+	rrHome := httptest.NewRecorder()
+	standaloneHandler.ServeHTTP(rrHome, httptest.NewRequest(http.MethodGet, "/home", nil))
+	if csp := rrHome.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self' https://landing.example.org;") {
+		t.Fatalf("expected standalone /home CSP widened to origin only, got %q", csp)
+	}
+
+	// Standalone /custom/:id matches IsStandaloneDocumentRoute.
+	rrCustom := httptest.NewRecorder()
+	standaloneHandler.ServeHTTP(rrCustom, httptest.NewRequest(http.MethodGet, "/custom/faq", nil))
+	if csp := rrCustom.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src https: http:;") {
+		t.Fatalf("expected standalone /custom/faq CSP widened, got %q", csp)
+	}
+	rrCustomBad := httptest.NewRecorder()
+	standaloneHandler.ServeHTTP(rrCustomBad, httptest.NewRequest(http.MethodGet, "/custom/bad/path", nil))
+	if csp := rrCustomBad.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self';") {
+		t.Fatalf("expected invalid /custom/bad/path CSP kept strict, got %q", csp)
+	}
+
+	// Invalid home_content URLs must never widen frame-src.
+	for _, bad := range []string{
+		"",
+		"# markdown home",
+		"javascript:alert(1)",
+		"https://evil.test; script-src *",
+		"https://user:pass@evil.test/page",
+		"https://evil.test page",
+	} {
+		homeContent = bad
+		now = now.Add(official.PublicSettingsCacheTTL + time.Second)
+		rr := httptest.NewRecorder()
+		standaloneHandler.ServeHTTP(rr, httptest.NewRequest(http.MethodGet, "/home", nil))
+		if csp := rr.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self';") {
+			t.Fatalf("expected invalid home_content %q to keep frame-src 'self', got %q", bad, csp)
+		}
+	}
+
+	// Center /home stays unchanged.
+	centerHandler := NewHandler(&core.Server{Role: core.DeployRoleCenter, Origin: "https://panel.example.test", OfficialClient: oc}, SPAFileServer(fstest.MapFS{"index.html": {Data: []byte("center")}}))
+	rrCenter := httptest.NewRecorder()
+	centerHandler.ServeHTTP(rrCenter, httptest.NewRequest(http.MethodGet, "/home", nil))
+	if csp := rrCenter.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-src 'self';") {
+		t.Fatalf("expected center /home CSP unchanged, got %q", csp)
 	}
 }

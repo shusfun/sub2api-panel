@@ -35,6 +35,8 @@ type Client struct {
 	baseURL      string
 	httpClient   *http.Client
 	maxRespBytes int64
+	nowFn        func() time.Time
+	settings     publicSettingsCache
 }
 
 // Option customizes a loopback official Client.
@@ -69,6 +71,15 @@ func WithTransport(rt http.RoundTripper) Option {
 	}
 }
 
+// WithNow injects a clock function for deterministic public settings cache tests.
+func WithNow(fn func() time.Time) Option {
+	return func(c *Client) {
+		if fn != nil {
+			c.nowFn = fn
+		}
+	}
+}
+
 // NewClient constructs a loopback-only HTTP client for the local official Sub2API backend.
 func NewClient(rawBaseURL string, opts ...Option) (*Client, error) {
 	cleanURL, err := gate.ValidateLocalOfficialURL(rawBaseURL)
@@ -84,6 +95,7 @@ func NewClient(rawBaseURL string, opts ...Option) (*Client, error) {
 			},
 		},
 		maxRespBytes: DefaultMaxResponseBytes,
+		nowFn:        time.Now,
 	}
 	for _, opt := range opts {
 		if opt != nil {

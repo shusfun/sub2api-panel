@@ -5,7 +5,7 @@ import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import {
   standaloneRegisterResponseSchema,
   standaloneSendCodeResponseSchema,
-} from "@/schemas/standalone-auth";
+} from "@/schemas/auth";
 import {navigatePath} from "@/app/route";
 import {
   Button,

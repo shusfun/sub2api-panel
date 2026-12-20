@@ -127,9 +127,24 @@ export const standaloneChallenge2FASchema = z.object({
   user_email_masked: z.string(),
 }).strict();
 
+export const standaloneOAuthProviderSchema = z.enum([
+  "linuxdo",
+  "github",
+  "google",
+  "wechat",
+  "dingtalk",
+  "oidc",
+]);
+
 export const standaloneChallengeEmailSchema = z.object({
   requires_email: z.literal(true),
   challenge_id: z.string().min(1),
+}).strict();
+
+export const standaloneChallengeBindSchema = z.object({
+  requires_bind: z.literal(true),
+  challenge_id: z.string().min(1),
+  email: z.string().optional(),
 }).strict();
 
 export const standaloneLoginResponseSchema = z.union([
@@ -144,6 +159,59 @@ export const standaloneOAuthCompleteResponseSchema = z.union([
   standaloneChallenge2FASchema,
   standaloneChallengeEmailSchema,
 ]);
+
+export const standaloneOAuthCompleteEmailResponseSchema = z.union([
+  standaloneSessionSchema,
+  standaloneChallenge2FASchema,
+  standaloneChallengeBindSchema,
+]);
+
+export const standaloneKeyUsageTotalsSchema = z.object({
+  requests: z.number().int().nonnegative(),
+  input_tokens: z.number().int().nonnegative(),
+  output_tokens: z.number().int().nonnegative(),
+  total_tokens: z.number().int().nonnegative(),
+  actual_cost_micros: z.number().int().safe(),
+}).strict();
+
+export const standaloneKeyUsageRateLimitSchema = z.object({
+  window: z.string(),
+  limit_micros: z.number().int().safe(),
+  used_micros: z.number().int().safe(),
+  remaining_micros: z.number().int().safe(),
+  reset_at: z.string().optional(),
+}).strict();
+
+export const standaloneKeyUsageDailySchema = z.object({
+  date: z.string(),
+  requests: z.number().int().nonnegative(),
+  total_tokens: z.number().int().nonnegative(),
+  actual_cost_micros: z.number().int().safe(),
+}).strict();
+
+export const standaloneKeyUsageModelSchema = z.object({
+  model: z.string(),
+  requests: z.number().int().nonnegative(),
+  total_tokens: z.number().int().nonnegative(),
+  actual_cost_micros: z.number().int().safe(),
+}).strict();
+
+export const standalonePublicKeyUsageSchema = z.object({
+  mode: z.enum(["quota_limited", "unrestricted"]),
+  is_valid: z.boolean(),
+  status: z.string().optional(),
+  plan_name: z.string().optional(),
+  balance_micros: z.number().int().safe().optional(),
+  limit_micros: z.number().int().safe().optional(),
+  used_micros: z.number().int().safe().optional(),
+  remaining_micros: z.number().int().safe().optional(),
+  expires_at: z.string().optional(),
+  today: standaloneKeyUsageTotalsSchema.optional(),
+  total: standaloneKeyUsageTotalsSchema.optional(),
+  rate_limits: z.array(standaloneKeyUsageRateLimitSchema).optional(),
+  daily_usage: z.array(standaloneKeyUsageDailySchema).optional(),
+  model_stats: z.array(standaloneKeyUsageModelSchema).optional(),
+}).strict();
 
 export const standaloneRegisterPendingSchema = z.object({
   ok: z.literal(true),
@@ -203,10 +271,14 @@ export const standaloneAuthErrorSchema = z.object({
   fields: z.record(z.string(), z.string()).optional(),
 }).strict();
 
+export type StandaloneOAuthProvider = z.infer<typeof standaloneOAuthProviderSchema>;
 export type StandaloneChallenge2FA = z.infer<typeof standaloneChallenge2FASchema>;
 export type StandaloneChallengeEmail = z.infer<typeof standaloneChallengeEmailSchema>;
+export type StandaloneChallengeBind = z.infer<typeof standaloneChallengeBindSchema>;
 export type StandaloneLoginResponse = z.infer<typeof standaloneLoginResponseSchema>;
 export type StandaloneOAuthCompleteResponse = z.infer<typeof standaloneOAuthCompleteResponseSchema>;
+export type StandaloneOAuthCompleteEmailResponse = z.infer<typeof standaloneOAuthCompleteEmailResponseSchema>;
+export type StandalonePublicKeyUsage = z.infer<typeof standalonePublicKeyUsageSchema>;
 export type StandaloneRegisterResponse = z.infer<typeof standaloneRegisterResponseSchema>;
 export type StandaloneSendCodeResponse = z.infer<typeof standaloneSendCodeResponseSchema>;
 export type StandalonePasskeyBeginResponse = z.infer<typeof standalonePasskeyBeginResponseSchema>;

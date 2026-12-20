@@ -10,7 +10,6 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"sub2api-panel/internal/platform"
@@ -18,31 +17,32 @@ import (
 	"sub2api-panel/internal/standalone/official"
 )
 
-const (
-	toggleCacheTTL   = 30 * time.Second
-	pathPublicConfig = "/api/v1/settings/public"
-)
-
 // Deps supplies the runtime dependencies for Register.
 type Deps struct {
-	// Enabled must be true only in standalone mode; when false, /api/user/* returns 404.
+	// Enabled must be true only in standalone mode; when false, /api/user/* and /api/public/* return 404.
 	Enabled      bool
 	Origin       string
 	Sessions     *standalone.SessionManager
 	Official     *official.Client
+	KV           platform.KV
+	ClientIP     func(*http.Request) string
 	Now          func() time.Time
 	FeatureCheck func(ctx context.Context, flag string) bool
 }
 
-// Register mounts the explicit standalone user proxy route table on mux.
-// In center mode (deps.Enabled == false), every /api/user/* request returns 404.
+// Register mounts the explicit standalone user proxy and public route tables on mux.
+// In center mode (deps.Enabled == false), every /api/user/* and /api/public/* request returns 404.
 func Register(mux *http.ServeMux, deps Deps) {
-	if !deps.Enabled {
-		mux.HandleFunc("/api/user/", func(w http.ResponseWriter, r *http.Request) {
-			r, end := platform.TraceRequest(r, w, "/api/user/")
+	notFound := func(pattern string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			r, end := platform.TraceRequest(r, w, pattern)
 			defer end()
 			platform.WriteError(w, r, platform.Fail(http.StatusNotFound, "not_found"))
-		})
+		}
+	}
+	if !deps.Enabled {
+		mux.HandleFunc("/api/user/", notFound("/api/user/"))
+		mux.HandleFunc("/api/public/", notFound("/api/public/"))
 		return
 	}
 	if deps.Now == nil {
@@ -50,12 +50,19 @@ func Register(mux *http.ServeMux, deps Deps) {
 	}
 	p := &proxy{
 		deps:    deps,
-		toggles: &toggleCache{official: deps.Official, now: deps.Now},
+		limiter: standalone.NewRateLimiter(deps.KV, deps.Now),
 	}
-	mux.HandleFunc("/api/user/", func(w http.ResponseWriter, r *http.Request) {
-		r, end := platform.TraceRequest(r, w, "/api/user/")
+	mux.HandleFunc("/api/user/", notFound("/api/user/"))
+	mux.HandleFunc("/api/public/", notFound("/api/public/"))
+	mux.HandleFunc("GET /api/public/key-usage", func(w http.ResponseWriter, r *http.Request) {
+		r, end := platform.TraceRequest(r, w, "GET /api/public/key-usage")
 		defer end()
-		platform.WriteError(w, r, platform.Fail(http.StatusNotFound, "not_found"))
+		p.handlePublicKeyUsage(w, r)
+	})
+	mux.HandleFunc("GET /api/public/model-plaza", func(w http.ResponseWriter, r *http.Request) {
+		r, end := platform.TraceRequest(r, w, "GET /api/public/model-plaza")
+		defer end()
+		p.handlePublicModelPlaza(w, r)
 	})
 	for _, spec := range BuildRouteTable() {
 		pattern := spec.Method + " " + spec.PanelPath
@@ -70,54 +77,29 @@ func Register(mux *http.ServeMux, deps Deps) {
 
 type proxy struct {
 	deps    Deps
-	toggles *toggleCache
+	limiter *standalone.RateLimiter
 }
 
-type toggleCache struct {
-	mu                sync.Mutex
-	official          *official.Client
-	now               func() time.Time
-	loaded            bool
-	expiresAt         time.Time
-	availableChannels bool
-	modelPlaza        bool
+func (p *proxy) clientIP(r *http.Request) string {
+	if p.deps.ClientIP != nil {
+		return p.deps.ClientIP(r)
+	}
+	return platform.ClientIP(r, nil)
 }
 
-func (c *toggleCache) enabled(ctx context.Context, flag string) bool {
-	if c == nil || c.official == nil {
+func (p *proxy) featureEnabled(ctx context.Context, flag string) bool {
+	if p.deps.FeatureCheck != nil {
+		return p.deps.FeatureCheck(ctx, flag)
+	}
+	snap, ok := p.deps.Official.GetPublicSettings(ctx)
+	if !ok {
 		return false
 	}
-	now := c.now()
-	c.mu.Lock()
-	if c.loaded && now.Before(c.expiresAt) {
-		av, mp := c.availableChannels, c.modelPlaza
-		c.mu.Unlock()
-		return pickToggle(flag, av, mp)
-	}
-	c.mu.Unlock()
-
-	var wire struct {
-		AvailableChannels bool `json:"available_channels_enabled"`
-		ModelPlaza        bool `json:"model_plaza_enabled"`
-	}
-	if err := c.official.DoJSON(ctx, http.MethodGet, pathPublicConfig, "", nil, &wire); err != nil {
-		return false
-	}
-	c.mu.Lock()
-	c.loaded = true
-	c.expiresAt = now.Add(toggleCacheTTL)
-	c.availableChannels = wire.AvailableChannels
-	c.modelPlaza = wire.ModelPlaza
-	c.mu.Unlock()
-	return pickToggle(flag, wire.AvailableChannels, wire.ModelPlaza)
-}
-
-func pickToggle(flag string, availableChannels, modelPlaza bool) bool {
 	switch flag {
 	case FlagAvailableChannels:
-		return availableChannels
+		return snap.AvailableChannelsEnabled
 	case FlagModelPlaza:
-		return modelPlaza
+		return snap.ModelPlazaEnabled
 	default:
 		return false
 	}
@@ -135,13 +117,7 @@ func (p *proxy) handle(w http.ResponseWriter, r *http.Request, spec RouteSpec) {
 		return
 	}
 	if spec.FeatureFlag != "" {
-		enabled := false
-		if p.deps.FeatureCheck != nil {
-			enabled = p.deps.FeatureCheck(r.Context(), spec.FeatureFlag)
-		} else {
-			enabled = p.toggles.enabled(r.Context(), spec.FeatureFlag)
-		}
-		if !enabled {
+		if !p.featureEnabled(r.Context(), spec.FeatureFlag) {
 			platform.WriteError(w, r, platform.Fail(http.StatusForbidden, "not_allowed"))
 			return
 		}
@@ -149,12 +125,12 @@ func (p *proxy) handle(w http.ResponseWriter, r *http.Request, spec RouteSpec) {
 
 	officialPath, err := buildOfficialPath(spec, r)
 	if err != nil {
-		writeErr(w, r, err)
+		platform.WriteError(w, r, err)
 		return
 	}
 	reqBody, err := parseStrictRequestBody(w, r, spec)
 	if err != nil {
-		writeErr(w, r, err)
+		platform.WriteError(w, r, err)
 		return
 	}
 
@@ -172,7 +148,7 @@ func (p *proxy) handle(w http.ResponseWriter, r *http.Request, spec RouteSpec) {
 		return nil
 	})
 	if err != nil {
-		writeErr(w, r, err)
+		platform.WriteError(w, r, err)
 		return
 	}
 	platform.WriteJSON(w, http.StatusOK, projected)
@@ -372,19 +348,4 @@ func validateRequiredFields(spec RouteSpec, fields map[string]json.RawMessage) e
 		}
 	}
 	return nil
-}
-
-func writeErr(w http.ResponseWriter, r *http.Request, err error) {
-	var prob *platform.Problem
-	if errors.As(err, &prob) && prob.Code == "invalid_request" {
-		id := platform.Meta(r.Context()).Trace
-		platform.WriteJSON(w, prob.Status, platform.ProblemResponse{
-			Code:   prob.Code,
-			Hint:   "请检查请求参数。",
-			ID:     id,
-			Fields: prob.Fields,
-		})
-		return
-	}
-	platform.WriteError(w, r, err)
 }

@@ -70,7 +70,7 @@ export const auditEventSchema = z.object({
   operator_email: z.string(),
   role_code: z.string(),
   action: z.string(),
-  site_id: z.number().int().nonnegative(),
+  site_key: permissionRuleScopeSchema,
   target_type: z.string(),
   target_key: z.string(),
   result: z.enum(["success", "denied", "error"]),
@@ -81,7 +81,7 @@ export const auditEventSchema = z.object({
   path: z.string(),
   reason: z.string().optional().default(""),
   created_at: z.string(),
-});
+}).strict();
 
 export const auditPageSchema = page(auditEventSchema);
 

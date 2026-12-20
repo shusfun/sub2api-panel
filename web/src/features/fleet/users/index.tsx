@@ -38,7 +38,7 @@ import {
   type FleetUserActionType,
 } from "@/schemas/fleet-users";
 import {buildScopeParams, useUrlSearchParams} from "../supply/supply-helpers";
-import {KeyPurposeDialog, UserBatchDialog} from "./user-dialogs";
+import {KeyPurposeDialog, UserBatchDialog, type FleetUserKeyTarget} from "./user-dialogs";
 
 function userRowKey(row: FleetUser): string {
   if (row.site_key !== null && row.user_id !== null) {
@@ -86,7 +86,7 @@ export function UsersPage({
   const [revision, setRevision] = useState(0);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [batchAction, setBatchAction] = useState<FleetUserActionType | null>(null);
-  const [purposeDialog, setPurposeDialog] = useState<{title: string; defaultPurpose: FleetKeyPurpose} | null>(null);
+  const [purposeDialog, setPurposeDialog] = useState<{title: string; target: FleetUserKeyTarget; defaultPurpose: FleetKeyPurpose} | null>(null);
 
   const effectiveSite = baseSite || localSiteFilter;
   const scopeQuery = useMemo(() => buildScopeParams(effectiveSite, effectiveSite ? "" : baseTag), [baseTag, effectiveSite]);
@@ -113,7 +113,15 @@ export function UsersPage({
   const canWriteUser = (row: FleetUser): boolean =>
     row.site_key !== null && canOperatorAt(session, "user.write", row.site_key);
   const canWriteKeyPurpose = (row: FleetUser): boolean =>
-    row.site_key !== null && canOperatorAt(session, "pool.write", row.site_key);
+    row.site_key !== null && row.user_id !== null && canOperatorAt(session, "pool.write", row.site_key);
+  const openPurposeDialog = (row: FleetUser, title: string, defaultPurpose: FleetKeyPurpose) => {
+    if (row.site_key === null || row.user_id === null) return;
+    setPurposeDialog({
+      title,
+      target: {site_key: row.site_key, user_id: row.user_id},
+      defaultPurpose,
+    });
+  };
 
   const columns: Column<FleetUser>[] = [
     {
@@ -189,10 +197,8 @@ export function UsersPage({
             size="sm"
             variant="ghost"
             disabled={!canWriteKeyPurpose(row)}
-            onClick={() => setPurposeDialog({
-              title: `设置 Key 用途 · ${row.email}`,
-              defaultPurpose: row.purpose,
-            })}
+            title={row.site_key === null || row.user_id === null ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
+            onClick={() => openPurposeDialog(row, `设置 Key 用途 · ${row.email}`, row.purpose)}
           >
             Key 用途
           </Button>
@@ -310,15 +316,21 @@ export function UsersPage({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!canWritePurposeSelected}
-                  onClick={() => setPurposeDialog({
-                    title: `标记为下游 · 已选 ${selectedUsers.length} 位`,
-                    defaultPurpose: "downstream",
-                  })}
+                  disabled={!canWritePurposeSelected || selectedUsers.length !== 1}
+                  title={selectedUsers.length > 1 ? "请每次选择一位用户设置 Key 用途" : selectedUsers.some(u => u.site_key === null || u.user_id === null) ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
+                  onClick={() => {
+                    const first = selectedUsers[0];
+                    if (first && selectedUsers.length === 1) {
+                      openPurposeDialog(first, `标记为下游 · ${first.email}`, "downstream");
+                    }
+                  }}
                 >
                   标记为下游
                 </Button>
-                {(!canWriteSelected || !canWritePurposeSelected) && selectedUsers.length > 0 && (
+                {selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
+                  <span className="muted text-xs">合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」</span>
+                )}
+                {(!canWriteSelected || !canWritePurposeSelected) && selectedUsers.length > 0 && !selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
                   <span className="muted text-xs">所选包含无操作权限的站点</span>
                 )}
               </BatchBar>
@@ -381,10 +393,8 @@ export function UsersPage({
                               size="sm"
                               variant="ghost"
                               disabled={!canWriteKeyPurpose(row)}
-                              onClick={() => setPurposeDialog({
-                                title: `设置 Key 用途 · ${row.email}`,
-                                defaultPurpose: row.purpose,
-                              })}
+                              title={row.site_key === null || row.user_id === null ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
+                              onClick={() => openPurposeDialog(row, `设置 Key 用途 · ${row.email}`, row.purpose)}
                             >
                               Key 用途
                             </Button>
@@ -432,7 +442,7 @@ export function UsersPage({
       <KeyPurposeDialog
         open={purposeDialog !== null}
         title={purposeDialog?.title ?? "设置 Key 用途"}
-        keys={[]}
+        target={purposeDialog?.target ?? null}
         defaultPurpose={purposeDialog?.defaultPurpose ?? "downstream"}
         onClose={() => setPurposeDialog(null)}
         onDone={() => {

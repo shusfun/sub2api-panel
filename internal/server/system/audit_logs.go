@@ -19,7 +19,7 @@ type AuditEntry struct {
 	OperatorEmail string    `json:"actor_email"`
 	RoleCode      string    `json:"actor_role"`
 	Action        string    `json:"action"`
-	SiteID        int64     `json:"site_id"`
+	SiteKey       string    `json:"site_key"`
 	TargetType    string    `json:"target_type,omitempty"`
 	TargetKey     string    `json:"target_key,omitempty"`
 	Result        string    `json:"result"`
@@ -41,7 +41,7 @@ func auditEntryFromView(v platform.AuditEventView) AuditEntry {
 		OperatorEmail: v.OperatorEmail,
 		RoleCode:      v.RoleCode,
 		Action:        v.Action,
-		SiteID:        v.SiteID,
+		SiteKey:       v.SiteKey,
 		TargetType:    v.TargetType,
 		TargetKey:     v.TargetKey,
 		Result:        v.Result,
@@ -75,8 +75,10 @@ func (h *handler) auditLogList(w http.ResponseWriter, r *http.Request, a core.Se
 		PageSize: pageSize,
 	}
 	filter.AllowedAllSites, filter.AllowedSiteIDs = platform.AllowedSiteIDs(a.Operator, platform.ActionAuditRead)
-	if rawSite := strings.TrimSpace(r.URL.Query().Get("site_id")); rawSite != "" {
-		sid, pErr := platform.ParseNonNegativeID(rawSite)
+	q := r.URL.Query()
+	if q.Has("site_key") {
+		rawSite := strings.TrimSpace(q.Get("site_key"))
+		sid, pErr := platform.LookupSiteIDByKey(r.Context(), h.s.Database, rawSite)
 		if pErr != nil {
 			return pErr
 		}
@@ -136,6 +138,14 @@ func (h *handler) auditLogDetail(w http.ResponseWriter, r *http.Request, a core.
 	if !platform.Can(a.Operator, platform.ActionAuditRead, row.SiteID) {
 		return platform.Fail(http.StatusForbidden, "not_allowed")
 	}
+	siteKey := ""
+	if row.SiteID > 0 {
+		siteKeys, lookupErr := platform.LookupSiteKeysByIDs(r.Context(), h.s.Database, []int64{row.SiteID})
+		if lookupErr != nil {
+			return lookupErr
+		}
+		siteKey = siteKeys[row.SiteID]
+	}
 	p, _, _ := strings.Cut(row.Path, "?")
 	w.Header().Set("Cache-Control", "no-store")
 	platform.WriteJSON(w, http.StatusOK, AuditEntry{
@@ -145,7 +155,7 @@ func (h *handler) auditLogDetail(w http.ResponseWriter, r *http.Request, a core.
 		OperatorEmail: row.OperatorEmail,
 		RoleCode:      row.RoleCode,
 		Action:        row.Action,
-		SiteID:        row.SiteID,
+		SiteKey:       siteKey,
 		TargetType:    row.TargetType,
 		TargetKey:     row.TargetKey,
 		Result:        string(row.Result),

@@ -39,6 +39,23 @@ export const fleetUserActionResponseSchema = z.object({
   job_id: fleetSegmentIdSchema,
 }).strict();
 
+export const fleetUserKeySchema = z.object({
+  site_key: siteKeySchema,
+  key_id: fleetObjectIdSchema,
+  name: z.string(),
+  prefix: z.string(),
+  mask: z.string(),
+  status: z.string(),
+  purpose: fleetKeyPurposeSchema,
+  downstream_name: z.string(),
+  updated_at: z.string().nullable(),
+}).strict();
+export type FleetUserKey = z.infer<typeof fleetUserKeySchema>;
+
+export const fleetUserKeysResponseSchema = z.object({
+  items: z.array(fleetUserKeySchema),
+}).strict();
+
 export const fleetKeyPurposeUpdateResponseSchema = z.object({
   site_key: siteKeySchema,
   key_id: fleetObjectIdSchema,

@@ -79,6 +79,7 @@ try {
     ["session_owner.json", mods["auth"].sessionProbeSchema],
     ["session_operator_site.json", mods["auth"].sessionSchema],
     ["session_operator_global.json", mods["auth"].sessionSchema],
+    ["audit.json", mods["auth"].auditPageSchema],
     ["overview.json", mods["fleet-overview"].fleetOverviewSchema],
     ["todos.json", mods["fleet-overview"].fleetTodosResponseSchema],
     ["sites.json", mods["fleet-sites"].fleetSitesResponseSchema],
@@ -90,6 +91,7 @@ try {
     ["groups.json", mods["fleet-supply"].fleetGroupsResponseSchema],
     ["users.json", mods["fleet-users"].fleetUsersResponseSchema],
     ["users_merged.json", mods["fleet-users"].fleetUsersResponseSchema],
+    ["user_keys.json", mods["fleet-users"].fleetUserKeysResponseSchema],
     ["jobs_list.json", mods["fleet-jobs"].fleetJobsResponseSchema],
     ["job_plan.json", mods["fleet-jobs"].fleetJobPlanResponseSchema],
     ["job_detail.json", mods["fleet-jobs"].fleetJobDetailSchema],
@@ -145,6 +147,36 @@ try {
   negativeCases++;
   if (mods["auth"].permissionSnapshotSchema.safeParse({...sessionSiteFixture.permissions, extra: true}).success) {
     failures.push("session_operator_site.json: permissionSnapshotSchema unexpectedly accepted unknown field");
+  }
+  negativeCases++;
+  const auditFixture = JSON.parse(readFileSync(join(fixturesDir, "audit.json"), "utf8"));
+  if (mods["auth"].auditEventSchema.safeParse({...auditFixture.items[0], site_id: 1}).success) {
+    failures.push("audit.json: auditEventSchema unexpectedly accepted legacy site_id");
+  }
+  negativeCases++;
+  if (mods["auth"].auditEventSchema.safeParse({...auditFixture.items[0], site_key: 1}).success) {
+    failures.push("audit.json: auditEventSchema unexpectedly accepted numeric site_key");
+  }
+  negativeCases++;
+  if (mods["auth"].auditEventSchema.safeParse({...auditFixture.items[0], site_key: "bad key!"}).success) {
+    failures.push("audit.json: auditEventSchema unexpectedly accepted invalid site_key");
+  }
+  negativeCases++;
+  if (mods["auth"].auditEventSchema.safeParse({...auditFixture.items[0], extra: true}).success) {
+    failures.push("audit.json: auditEventSchema unexpectedly accepted unknown field");
+  }
+  negativeCases++;
+  const userKeysFixture = JSON.parse(readFileSync(join(fixturesDir, "user_keys.json"), "utf8"));
+  if (mods["fleet-users"].fleetUserKeySchema.safeParse({...userKeysFixture.items[0], key: "sk-plaintext"}).success) {
+    failures.push("user_keys.json: fleetUserKeySchema unexpectedly accepted plaintext key field");
+  }
+  negativeCases++;
+  if (mods["fleet-users"].fleetUserKeySchema.safeParse({...userKeysFixture.items[0], site_id: 1}).success) {
+    failures.push("user_keys.json: fleetUserKeySchema unexpectedly accepted legacy site_id");
+  }
+  negativeCases++;
+  if (mods["fleet-users"].fleetUserKeySchema.safeParse({...userKeysFixture.items[0], key_id: 1}).success) {
+    failures.push("user_keys.json: fleetUserKeySchema unexpectedly accepted numeric key_id");
   }
   negativeCases++;
 

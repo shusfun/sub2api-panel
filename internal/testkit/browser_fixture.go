@@ -117,11 +117,6 @@ func RunBrowserFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := setupFixture(t, frontend, "http://"+listener.Addr().String())
-	devSecret := strings.TrimSpace(os.Getenv("PANEL_TEST_SESSION_SECRET"))
-	if devSecret == "" {
-		devSecret = "sub2api-panel-dev-browser-fixture-session-secret-v1"
-	}
 	var previewKV platform.KV
 	if rawRedis := strings.TrimSpace(os.Getenv("PANEL_TEST_REDIS_URL")); rawRedis != "" {
 		kv, err := platform.OpenRedis(context.Background(), rawRedis)
@@ -131,10 +126,15 @@ func RunBrowserFixture(t *testing.T) {
 		t.Cleanup(func() { _ = kv.Close() })
 		previewKV = kv
 	}
+	f := setupFixtureWithKV(t, frontend, previewKV, "http://"+listener.Addr().String())
+	devSecret := strings.TrimSpace(os.Getenv("PANEL_TEST_SESSION_SECRET"))
+	if devSecret == "" {
+		devSecret = "sub2api-panel-dev-browser-fixture-session-secret-v1"
+	}
 	f.panel.Secret = devSecret
 	f.panel.SecretBox = nil
 	f.panel.Sessions = platform.NewSessionsWithStores(f.panel.Database, previewKV, devSecret)
-	t.Logf("preview sessions persisted in PostgreSQL (redis=%v)", previewKV != nil)
+	t.Logf("preview sessions and gatehub initialized (redis=%v prefix=%s)", previewKV != nil, platform.RedisPrefix)
 	if f.panel != nil && f.panel.Database != nil {
 		if err := seedFleetPreview(context.Background(), f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
 			t.Fatalf("seed fleet preview: %v", err)

@@ -330,6 +330,24 @@ type UserView struct {
 	Status           string  `json:"status"`
 }
 
+// UserKeysListView is returned by GET /api/fleet/users/{site_key}/{user_id}/keys.
+type UserKeysListView struct {
+	Items []UserKeyView `json:"items"`
+}
+
+// UserKeyView represents a sanitized API key owned by a user without plaintext secrets.
+type UserKeyView struct {
+	SiteKey        string  `json:"site_key"`
+	KeyID          string  `json:"key_id"`
+	Name           string  `json:"name"`
+	Prefix         string  `json:"prefix"`
+	Mask           string  `json:"mask"`
+	Status         string  `json:"status"`
+	Purpose        string  `json:"purpose"`
+	DownstreamName string  `json:"downstream_name"`
+	UpdatedAt      *string `json:"updated_at"`
+}
+
 // CommandQueuedView is returned when a write action enqueues a Gate command.
 type CommandQueuedView struct {
 	CommandID string `json:"command_id"`

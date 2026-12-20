@@ -67,6 +67,7 @@ func RegisterRoutes(mux *http.ServeMux, cfg Config) *Handler {
 	h.mount(mux, "POST /api/fleet/accounts/{site_key}/{account_id}/actions", h.postAccountAction)
 	h.mount(mux, "GET /api/fleet/groups", h.getGroups)
 	h.mount(mux, "GET /api/fleet/users", h.getUsers)
+	h.mount(mux, "GET /api/fleet/users/{site_key}/{user_id}/keys", h.getUserKeys)
 	h.mount(mux, "POST /api/fleet/users/actions", h.postUserActions)
 	h.mount(mux, "PUT /api/fleet/keys/{site_key}/{key_id}/purpose", h.putKeyPurpose)
 	h.mount(mux, "GET /api/fleet/commands/{id}", h.getCommand)

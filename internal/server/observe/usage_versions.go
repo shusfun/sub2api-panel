@@ -21,13 +21,17 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-const retainedUsageVersions = 64
-const usageCacheRetentionDays = 95
+const (
+	retainedUsageVersions   = 64
+	usageCacheRetentionDays = 95
+	usageCachePruneBatch    = 500
+)
 
 var lastUsageCachePruneUnix atomic.Int64
 
+// maybePruneUsageCache performs bounded, idle-zero-write cache pruning at most once per hour.
 func maybePruneUsageCache(s *core.Server, ctx context.Context) {
-	if s.Database == nil {
+	if s == nil || s.Database == nil {
 		return
 	}
 	now := time.Now().Unix()
@@ -39,10 +43,31 @@ func maybePruneUsageCache(s *core.Server, ctx context.Context) {
 	defer end()
 	cutoffTime := time.Now().AddDate(0, 0, -usageCacheRetentionDays)
 	cutoffMillis := cutoffTime.UnixMilli()
-	_, _ = s.Database.UsageObservation.Delete().Where(usageobservation.CreatedAtLT(cutoffTime)).Exec(bg)
-	_, _ = s.Database.UsageCursor.Delete().Where(usagecursor.UpdatedLT(cutoffMillis)).Exec(bg)
-	_, _ = s.Database.UsageSnapshot.Delete().Where(usagesnapshot.SampledAtLT(cutoffMillis)).Exec(bg)
-	_, _ = s.Database.UsageVersion.Delete().Where(usageversion.ValidFromLT(cutoffMillis)).Exec(bg)
+
+	if ids, err := s.Database.UsageObservation.Query().
+		Where(usageobservation.CreatedAtLT(cutoffTime)).
+		Limit(usageCachePruneBatch).
+		IDs(bg); err == nil && len(ids) > 0 {
+		_, _ = s.Database.UsageObservation.Delete().Where(usageobservation.IDIn(ids...)).Exec(bg)
+	}
+	if ids, err := s.Database.UsageCursor.Query().
+		Where(usagecursor.UpdatedLT(cutoffMillis)).
+		Limit(usageCachePruneBatch).
+		IDs(bg); err == nil && len(ids) > 0 {
+		_, _ = s.Database.UsageCursor.Delete().Where(usagecursor.IDIn(ids...)).Exec(bg)
+	}
+	if ids, err := s.Database.UsageSnapshot.Query().
+		Where(usagesnapshot.SampledAtLT(cutoffMillis)).
+		Limit(usageCachePruneBatch).
+		IDs(bg); err == nil && len(ids) > 0 {
+		_, _ = s.Database.UsageSnapshot.Delete().Where(usagesnapshot.IDIn(ids...)).Exec(bg)
+	}
+	if ids, err := s.Database.UsageVersion.Query().
+		Where(usageversion.ValidFromLT(cutoffMillis)).
+		Limit(usageCachePruneBatch).
+		IDs(bg); err == nil && len(ids) > 0 {
+		_, _ = s.Database.UsageVersion.Delete().Where(usageversion.IDIn(ids...)).Exec(bg)
+	}
 }
 
 func CommitUsageSnapshot(s *core.Server) func(context.Context, string, []byte) (int64, error) {

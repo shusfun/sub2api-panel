@@ -2,28 +2,65 @@ package observe
 
 import (
 	"context"
+	"time"
 
+	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/server/core"
 )
 
-// GateDataUnavailableNotice is returned when a center endpoint previously backed
-// by direct official database access awaits Gate reporting integration.
-const GateDataUnavailableNotice = "数据由站点 Gate 提供，尚未接入"
-
-// ObserveGroupTraffic returns zero traffic until site Gate reporting is wired.
-// Direct official database reads from the center process have been removed per ADR 0012.
-func ObserveGroupTraffic(_ context.Context, _ *core.Server, _ int64, _ int) (activeUsers int, requests int64) {
-	return 0, 0
+// ObserveGroupTraffic reads recent request counts for a group strictly from the
+// center UsageHour rollup table (no direct official DB access).
+// Distinct active user counts are not stored in hourly rollups and remain 0.
+func ObserveGroupTraffic(ctx context.Context, s *core.Server, groupID int64, windowMinutes int) (activeUsers int, requests int64) {
+	if s == nil || s.Database == nil || groupID < 1 {
+		return 0, 0
+	}
+	if windowMinutes < 1 {
+		windowMinutes = 15
+	}
+	now := time.Now().UTC()
+	startHour := now.Add(-time.Duration(windowMinutes) * time.Minute).Truncate(time.Hour).Unix()
+	rows, err := s.Database.UsageHour.Query().
+		Where(
+			usagehour.GroupIDEQ(groupID),
+			usagehour.HourGTE(startHour),
+		).
+		Select(usagehour.FieldRequests).
+		Limit(5000).
+		All(ctx)
+	if err != nil {
+		return 0, 0
+	}
+	for _, r := range rows {
+		requests += r.Requests
+	}
+	return 0, requests
 }
 
-// ObserveAccountTraffic returns zero traffic until site Gate reporting is wired.
-// Direct official database reads from the center process have been removed per ADR 0012.
-func ObserveAccountTraffic(_ context.Context, _ *core.Server, _ int64, _ int) (activeUsers int, requests int64) {
-	return 0, 0
-}
-
-// officialUsageModelSeries is disabled in the center process; model-level
-// hourly series are collected by site Gates and will be served from center rollups.
-func officialUsageModelSeries(_ context.Context, _ *core.Server, _ UsageFilter, _ int64, _ *UsageSummary) (bool, error) {
-	return false, nil
+// ObserveAccountTraffic reads recent request counts for an account strictly from
+// the center UsageHour rollup table (no direct official DB access).
+func ObserveAccountTraffic(ctx context.Context, s *core.Server, accountID int64, windowMinutes int) (activeUsers int, requests int64) {
+	if s == nil || s.Database == nil || accountID < 1 {
+		return 0, 0
+	}
+	if windowMinutes < 1 {
+		windowMinutes = 15
+	}
+	now := time.Now().UTC()
+	startHour := now.Add(-time.Duration(windowMinutes) * time.Minute).Truncate(time.Hour).Unix()
+	rows, err := s.Database.UsageHour.Query().
+		Where(
+			usagehour.AccountIDEQ(accountID),
+			usagehour.HourGTE(startHour),
+		).
+		Select(usagehour.FieldRequests).
+		Limit(5000).
+		All(ctx)
+	if err != nil {
+		return 0, 0
+	}
+	for _, r := range rows {
+		requests += r.Requests
+	}
+	return 0, requests
 }

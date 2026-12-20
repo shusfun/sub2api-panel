@@ -1,10 +1,15 @@
 package system
 
 import (
+	"context"
 	"net/http"
+	"time"
 
+	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+const siteCallTimeout = 15 * time.Second
 
 type handler struct {
 	s *core.Server
@@ -12,16 +17,57 @@ type handler struct {
 
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	h := &handler{s: s}
-	s.Route(mux, "GET /api/admin/custom-menu", true, h.adminCustomMenu)
-	s.Route(mux, "GET /api/admin/compliance", true, h.adminCompliance)
-	s.Route(mux, "POST /api/admin/compliance/accept", true, h.adminCompliance)
-	s.Route(mux, "GET /api/admin/audit-logs", true, h.auditLogList)
-	s.Route(mux, "GET /api/admin/audit-logs/{id}", true, h.auditLogDetail)
-	s.Route(mux, "POST /api/admin/audit-logs/clear", true, h.auditLogClear)
+	s.Route(mux, "GET /api/admin/custom-menu", false, h.adminCustomMenu)
+	s.Route(mux, "GET /api/admin/compliance", false, h.adminCompliance)
+	s.Route(mux, "POST /api/admin/compliance/accept", false, h.adminCompliance)
+	s.Route(mux, "GET /api/admin/audit-logs", false, h.auditLogList)
+	s.Route(mux, "GET /api/admin/audit-logs/{id}", false, h.auditLogDetail)
+	s.Route(mux, "POST /api/admin/audit-logs/clear", false, h.auditLogClear)
 	h.settingsRoutes(mux)
 	h.pluginRoutes(mux)
 	h.siteContentRoutes(mux)
 	h.backupRoutes(mux)
 	h.riskRoutes(mux)
 	h.promptAuditRoutes(mux)
+}
+
+func (h *handler) resolveSiteRead(r *http.Request, a core.SessionAuth) (int64, error) {
+	return h.s.ResolveSiteID(r.Context(), r, a.Operator)
+}
+
+func (h *handler) resolveSiteWrite(r *http.Request, a core.SessionAuth) (int64, error) {
+	siteID, err := h.s.ResolveSiteID(r.Context(), r, a.Operator)
+	if err != nil {
+		return 0, err
+	}
+	if err := platform.CheckAccess(a.Operator, platform.ActionSiteWrite, siteID); err != nil {
+		return 0, err
+	}
+	return siteID, nil
+}
+
+func siteQueryAs[T any](s *core.Server, ctx context.Context, siteID int64, endpointID string, pathParams map[string]string, query map[string][]string) (T, error) {
+	var zero T
+	raw, err := s.SiteQuery(ctx, siteID, endpointID, pathParams, query, siteCallTimeout)
+	if err != nil {
+		return zero, err
+	}
+	out, ok := raw.(T)
+	if !ok {
+		return zero, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return out, nil
+}
+
+func siteMutateAs[T any](s *core.Server, ctx context.Context, siteID int64, endpointID string, pathParams map[string]string, query map[string][]string, body any, opID string) (T, error) {
+	var zero T
+	raw, err := s.SiteMutate(ctx, siteID, endpointID, pathParams, query, body, opID, siteCallTimeout)
+	if err != nil {
+		return zero, err
+	}
+	out, ok := raw.(T)
+	if !ok {
+		return zero, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return out, nil
 }

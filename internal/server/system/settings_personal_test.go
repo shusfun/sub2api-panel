@@ -1,7 +1,6 @@
 package system
 
 import (
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,75 +10,41 @@ import (
 	"sub2api-panel/internal/server/core"
 )
 
-func TestSendProfileSerializesNilExtraEmailsAsEmptyArray(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/settings/public" {
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"code": 0,
-				"data": map[string]any{"balance_low_notify_enabled": false},
-			})
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
+func TestPersonalSettingsInputValidation(t *testing.T) {
+	h := &handler{s: &core.Server{Origin: "http://127.0.0.1:28741"}}
+	auth := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       1,
+			Email:    "owner@example.com",
+			RoleCode: platform.RoleOwner,
+			Status:   platform.OperatorStatusActive,
+		},
+	}
 
-	h := &handler{s: &core.Server{Upstream: platform.NewClient(srv.URL)}}
-	auth := core.SessionAuth{User: platform.Identity{ID: 7, Role: "user"}}
-	bal := 10.5
-	conc := 2
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/api/settings/profile", nil)
-	err := h.sendProfile(rec, req, auth, profileWire{
-		ID:          7,
-		Email:       "user@example.test",
-		Username:    "demo",
-		Role:        "user",
-		Balance:     &bal,
-		Concurrency: &conc,
-		Extra:       nil,
+	t.Run("nil DB fails closed with 503", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/settings/profile", nil)
+		assertHTTPProblem(t, h.profile(rec, req, auth), http.StatusServiceUnavailable, "service_unavailable")
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPut, "/api/settings/profile", strings.NewReader(`{"display_name":"Boss"}`))
+		req.Header.Set("Content-Type", "application/json")
+		assertHTTPProblem(t, h.updateProfile(rec, req, auth), http.StatusServiceUnavailable, "service_unavailable")
+
+		rec = httptest.NewRecorder()
+		req = httptest.NewRequest(http.MethodPut, "/api/settings/password", strings.NewReader(`{"old_password":"oldpassword123","new_password":"newpassword123"}`))
+		req.Header.Set("Content-Type", "application/json")
+		assertHTTPProblem(t, h.changePassword(rec, req, auth), http.StatusServiceUnavailable, "service_unavailable")
 	})
-	if err != nil {
-		t.Fatalf("sendProfile error: %v", err)
-	}
-	if !strings.Contains(rec.Body.String(), `"notify_emails":[]`) {
-		t.Fatalf("expected notify_emails to be [], got %s", rec.Body.String())
-	}
-}
 
-func TestBindIdentityUsesPathSettingsRedirect(t *testing.T) {
-	var capturedRedirect string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/user/auth-identities/bind/start" {
-			var body struct {
-				Redirect string `json:"redirect_to"`
-			}
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			capturedRedirect = body.Redirect
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"code": 0,
-				"data": map[string]any{"authorize_url": "https://example.test/oauth"},
-			})
-			return
+	t.Run("totp verification method reports password", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodGet, "/api/settings/totp/verification-method", nil)
+		if err := h.totpVerificationMethod(rec, req, auth); err != nil {
+			t.Fatalf("totpVerificationMethod error: %v", err)
 		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer srv.Close()
-
-	h := &handler{s: &core.Server{
-		Origin:   "http://127.0.0.1:28741",
-		Official: "https://official.example.test",
-		Upstream: platform.NewClient(srv.URL),
-	}}
-	auth := core.SessionAuth{User: platform.Identity{ID: 7, Role: "user"}, Tokens: platform.Credentials{Access: "tok"}}
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/settings/identities/github/bind", nil)
-	req.SetPathValue("provider", "github")
-	if err := h.bindIdentity(rec, req, auth); err != nil {
-		t.Fatalf("bindIdentity error: %v", err)
-	}
-	want := "http://127.0.0.1:28741/settings?section=identities"
-	if capturedRedirect != want {
-		t.Fatalf("redirect_to = %q, want %q", capturedRedirect, want)
-	}
+		if !strings.Contains(rec.Body.String(), `"method":"password"`) {
+			t.Fatalf("unexpected response: %s", rec.Body.String())
+		}
+	})
 }

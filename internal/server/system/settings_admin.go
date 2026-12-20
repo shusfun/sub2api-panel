@@ -2,17 +2,19 @@ package system
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"math"
 	"net/http"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-// 站点设置：把官方 /admin/settings 及其子接口按「管理员要办的事」重组为分区。
+// 站点设置：通过 Gate sitecall 白名单通道读写目标站点的 /admin/settings 及其子接口。
 // 目录（settings_catalog.go）是唯一的字段白名单：读取时只投影目录里的字段，
 // 写入时只接受目录里的字段并按类型校验，再按来源做部分更新。
 
@@ -24,13 +26,16 @@ const (
 )
 
 func (h *handler) adminSettingsRoutes(mux *http.ServeMux) {
-	h.s.Route(mux, "GET /api/admin/settings", true, h.adminSettingSections)
-	h.s.Route(mux, "GET /api/admin/settings/{section}", true, h.adminSettingSection)
-	h.s.Route(mux, "PUT /api/admin/settings/{section}", true, h.updateAdminSettingSection)
+	h.s.Route(mux, "GET /api/admin/settings", false, h.adminSettingSections)
+	h.s.Route(mux, "GET /api/admin/settings/{section}", false, h.adminSettingSection)
+	h.s.Route(mux, "PUT /api/admin/settings/{section}", false, h.updateAdminSettingSection)
 	h.adminSettingToolRoutes(mux)
 }
 
-func (h *handler) adminSettingSections(w http.ResponseWriter, _ *http.Request, _ core.SessionAuth) error {
+func (h *handler) adminSettingSections(w http.ResponseWriter, _ *http.Request, a core.SessionAuth) error {
+	if !platform.CanAny(a.Operator, platform.ActionSiteRead) {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	type entry struct {
 		ID     string `json:"id"`
 		Title  string `json:"title"`
@@ -41,18 +46,21 @@ func (h *handler) adminSettingSections(w http.ResponseWriter, _ *http.Request, _
 	for _, section := range SettingCatalog {
 		list = append(list, entry{section.ID, section.Title, section.Hint, section.StepUp})
 	}
-	platform.WriteJSON(w, 200, struct {
+	platform.WriteJSON(w, http.StatusOK, struct {
 		Items []entry `json:"items"`
 	}{list})
 	return nil
 }
 
-func (h *handler) readSettingSource(r *http.Request, token, source string) (map[string]json.RawMessage, error) {
-	path := "/admin/settings"
-	if source != "" {
-		path = SettingSources[source]
+func settingEndpointID(source, op string) string {
+	if source == "" {
+		return "system.settings." + op
 	}
-	data, err := platform.Upstream[map[string]json.RawMessage](r.Context(), h.s.Upstream, "GET", path, token, "", "", nil)
+	return "system.settings." + source + "." + op
+}
+
+func (h *handler) readSettingSource(ctx context.Context, siteID int64, source string) (map[string]json.RawMessage, error) {
+	data, err := siteQueryAs[sitecall.SettingsMapView](h.s, ctx, siteID, settingEndpointID(source, "get"), nil, nil)
 	if source != "" {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && prob != nil && prob.Status == http.StatusNotFound {
@@ -60,22 +68,26 @@ func (h *handler) readSettingSource(r *http.Request, token, source string) (map[
 		}
 	}
 	if err == nil && data == nil {
-		err = platform.Fail(502, "invalid_upstream")
+		err = platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	return data, err
 }
 
 func (h *handler) adminSettingSection(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolveSiteRead(r, a)
+	if err != nil {
+		return err
+	}
 	section, ok := findSettingSection(r.PathValue("section"))
 	if !ok {
-		return platform.Fail(404, "not_found")
+		return platform.Fail(http.StatusNotFound, "not_found")
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	loaded := map[string]map[string]json.RawMessage{}
 	for _, source := range section.sources() {
-		data, err := h.readSettingSource(r, a.Tokens.Access, source)
-		if err != nil {
-			return err
+		data, sErr := h.readSettingSource(r.Context(), siteID, source)
+		if sErr != nil {
+			return sErr
 		}
 		loaded[source] = data
 	}
@@ -83,15 +95,15 @@ func (h *handler) adminSettingSection(w http.ResponseWriter, r *http.Request, a 
 	for _, group := range section.Groups {
 		out := SettingGroup{Title: group.Title, Hint: group.Hint, When: group.When}
 		for _, field := range group.Fields {
-			projected, err := projectSetting(field, loaded[field.source])
-			if err != nil {
-				return err
+			projected, pErr := projectSetting(field, loaded[field.source])
+			if pErr != nil {
+				return pErr
 			}
 			out.Fields = append(out.Fields, projected)
 		}
 		view.Groups = append(view.Groups, out)
 	}
-	platform.WriteJSON(w, 200, view)
+	platform.WriteJSON(w, http.StatusOK, view)
 	return nil
 }
 
@@ -101,7 +113,7 @@ func projectSetting(field SettingField, data map[string]json.RawMessage) (Settin
 		if field.configured != "" {
 			var set bool
 			if raw, ok := data[field.configured]; ok && json.Unmarshal(raw, &set) != nil {
-				return field, platform.Fail(502, "invalid_upstream")
+				return field, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 			}
 			field.Configured = &set
 		}
@@ -111,7 +123,7 @@ func projectSetting(field SettingField, data map[string]json.RawMessage) (Settin
 	if field.wrap != "" && ok {
 		var holder map[string]json.RawMessage
 		if json.Unmarshal(raw, &holder) != nil {
-			return field, platform.Fail(502, "invalid_upstream")
+			return field, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
 		raw, ok = holder[field.wrap]
 	}
@@ -120,7 +132,7 @@ func projectSetting(field SettingField, data map[string]json.RawMessage) (Settin
 	}
 	clean, err := checkSetting(field.Kind, field.Options, field.Columns, nil, nil, raw, true)
 	if err != nil {
-		return field, platform.Fail(502, "invalid_upstream")
+		return field, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	field.Value = clean
 	return field, nil
@@ -145,7 +157,7 @@ func settingZero(kind string) json.RawMessage {
 // checkSetting 按类型校验并规整一个值。fromUpstream 为真时用于投影上游数据：
 // 丢弃未声明的列、密钥列只保留「已配置」标记，不做范围限制。
 func checkSetting(kind string, options []SettingOption, columns []SettingColumn, min, max *float64, raw json.RawMessage, fromUpstream bool) (json.RawMessage, error) {
-	bad := platform.Fail(400, "invalid_input")
+	bad := platform.Fail(http.StatusBadRequest, "invalid_input")
 	decode := func(target any) error {
 		decoder := json.NewDecoder(bytes.NewReader(raw))
 		if decoder.Decode(target) != nil || decoder.More() {
@@ -272,7 +284,7 @@ func checkSetting(kind string, options []SettingOption, columns []SettingColumn,
 }
 
 func checkSettingRows(columns []SettingColumn, raw json.RawMessage, fromUpstream bool) (json.RawMessage, error) {
-	bad := platform.Fail(400, "invalid_input")
+	bad := platform.Fail(http.StatusBadRequest, "invalid_input")
 	var rows []map[string]json.RawMessage
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	if decoder.Decode(&rows) != nil || decoder.More() || len(rows) > settingRowLimit {
@@ -324,16 +336,20 @@ func checkSettingRows(columns []SettingColumn, raw json.RawMessage, fromUpstream
 }
 
 func (h *handler) updateAdminSettingSection(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolveSiteWrite(r, a)
+	if err != nil {
+		return err
+	}
 	section, ok := findSettingSection(r.PathValue("section"))
 	if !ok {
-		return platform.Fail(404, "not_found")
+		return platform.Fail(http.StatusNotFound, "not_found")
 	}
 	input, err := platform.DecodeBody[struct {
 		Values map[string]json.RawMessage `json:"values"`
 		TOTP   string                     `json:"totp"`
 	}](r)
 	if err != nil || len(input.Values) == 0 || len(input.Values) > 400 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	fields := map[string]SettingField{}
 	for _, group := range section.Groups {
@@ -341,18 +357,18 @@ func (h *handler) updateAdminSettingSection(w http.ResponseWriter, r *http.Reque
 			fields[field.Key] = field
 		}
 	}
-	// 先全部校验，再写上游：任何一项不合法都不产生部分写入。
+	// 先全部校验，再写目标站点：任何一项不合法都不产生部分写入。
 	changes := map[string]map[string]json.RawMessage{}
 	for key, raw := range input.Values {
 		field, known := fields[key]
 		if !known || field.Fixed || field.Kind == "info" {
-			return platform.Fail(400, "invalid_input")
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		var value json.RawMessage
 		if field.Kind == "secret" {
 			var secret string
 			if json.Unmarshal(raw, &secret) != nil || len(secret) > settingTextLimit {
-				return platform.Fail(400, "invalid_input")
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
 			}
 			if secret == "" {
 				continue
@@ -370,7 +386,7 @@ func (h *handler) updateAdminSettingSection(w http.ResponseWriter, r *http.Reque
 		changes[field.source][field.name] = value
 	}
 	if len(changes) == 0 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if section.StepUp {
 		if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
@@ -379,23 +395,22 @@ func (h *handler) updateAdminSettingSection(w http.ResponseWriter, r *http.Reque
 	}
 	for source, values := range changes {
 		if source == "" {
-			// 官方 PUT /admin/settings 只更新出现的字段，未出现的字段和密钥保持原值。
-			if _, err := platform.Upstream[json.RawMessage](r.Context(), h.s.Upstream, "PUT", "/admin/settings", a.Tokens.Access, "", "", values); err != nil {
+			if _, err := siteMutateAs[sitecall.AckView](h.s, r.Context(), siteID, settingEndpointID("", "update"), nil, nil, values, ""); err != nil {
 				return err
 			}
 			continue
 		}
-		current, err := h.readSettingSource(r, a.Tokens.Access, source)
+		current, err := h.readSettingSource(r.Context(), siteID, source)
 		if err != nil {
 			return err
 		}
 		for name, value := range values {
 			current[name] = value
 		}
-		if _, err := platform.Upstream[json.RawMessage](r.Context(), h.s.Upstream, "PUT", SettingSources[source], a.Tokens.Access, "", "", current); err != nil {
+		if _, err := siteMutateAs[sitecall.AckView](h.s, r.Context(), siteID, settingEndpointID(source, "update"), nil, nil, current, ""); err != nil {
 			return err
 		}
 	}
-	platform.WriteJSON(w, 200, struct{}{})
+	platform.WriteJSON(w, http.StatusOK, struct{}{})
 	return nil
 }

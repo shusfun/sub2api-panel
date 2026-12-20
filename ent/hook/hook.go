@@ -404,6 +404,18 @@ func (f SiteUserFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, er
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteUserMutation", m)
 }
 
+// The StandaloneSessionFunc type is an adapter to allow the use of ordinary
+// function as StandaloneSession mutator.
+type StandaloneSessionFunc func(context.Context, *ent.StandaloneSessionMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f StandaloneSessionFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.StandaloneSessionMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.StandaloneSessionMutation", m)
+}
+
 // The SupplierFunc type is an adapter to allow the use of ordinary
 // function as Supplier mutator.
 type SupplierFunc func(context.Context, *ent.SupplierMutation) (ent.Value, error)

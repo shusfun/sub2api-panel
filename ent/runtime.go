@@ -37,6 +37,7 @@ import (
 	"sub2api-panel/ent/sitegroup"
 	"sub2api-panel/ent/sitetemplatebinding"
 	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/standalonesession"
 	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/upgradeplan"
 	"sub2api-panel/ent/upgradewave"
@@ -1401,6 +1402,80 @@ func init() {
 	siteuserDescUpdatedAt := siteuserFields[10].Descriptor()
 	// siteuser.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	siteuser.UpdatedAtValidator = siteuserDescUpdatedAt.Validators[0].(func(int64) error)
+	standalonesessionFields := schema.StandaloneSession{}.Fields()
+	_ = standalonesessionFields
+	// standalonesessionDescTokenHash is the schema descriptor for token_hash field.
+	standalonesessionDescTokenHash := standalonesessionFields[0].Descriptor()
+	// standalonesession.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
+	standalonesession.TokenHashValidator = standalonesessionDescTokenHash.Validators[0].(func(string) error)
+	// standalonesessionDescOfficialUserID is the schema descriptor for official_user_id field.
+	standalonesessionDescOfficialUserID := standalonesessionFields[1].Descriptor()
+	// standalonesession.OfficialUserIDValidator is a validator for the "official_user_id" field. It is called by the builders before save.
+	standalonesession.OfficialUserIDValidator = standalonesessionDescOfficialUserID.Validators[0].(func(int64) error)
+	// standalonesessionDescEmail is the schema descriptor for email field.
+	standalonesessionDescEmail := standalonesessionFields[3].Descriptor()
+	// standalonesession.DefaultEmail holds the default value on creation for the email field.
+	standalonesession.DefaultEmail = standalonesessionDescEmail.Default.(string)
+	// standalonesessionDescUsername is the schema descriptor for username field.
+	standalonesessionDescUsername := standalonesessionFields[4].Descriptor()
+	// standalonesession.DefaultUsername holds the default value on creation for the username field.
+	standalonesession.DefaultUsername = standalonesessionDescUsername.Default.(string)
+	// standalonesessionDescDisplayName is the schema descriptor for display_name field.
+	standalonesessionDescDisplayName := standalonesessionFields[5].Descriptor()
+	// standalonesession.DefaultDisplayName holds the default value on creation for the display_name field.
+	standalonesession.DefaultDisplayName = standalonesessionDescDisplayName.Default.(string)
+	// standalonesessionDescCsrfToken is the schema descriptor for csrf_token field.
+	standalonesessionDescCsrfToken := standalonesessionFields[6].Descriptor()
+	// standalonesession.CsrfTokenValidator is a validator for the "csrf_token" field. It is called by the builders before save.
+	standalonesession.CsrfTokenValidator = standalonesessionDescCsrfToken.Validators[0].(func(string) error)
+	// standalonesessionDescCredsEnc is the schema descriptor for creds_enc field.
+	standalonesessionDescCredsEnc := standalonesessionFields[7].Descriptor()
+	// standalonesession.CredsEncValidator is a validator for the "creds_enc" field. It is called by the builders before save.
+	standalonesession.CredsEncValidator = standalonesessionDescCredsEnc.Validators[0].(func(string) error)
+	// standalonesessionDescAccessExpiresAt is the schema descriptor for access_expires_at field.
+	standalonesessionDescAccessExpiresAt := standalonesessionFields[8].Descriptor()
+	// standalonesession.DefaultAccessExpiresAt holds the default value on creation for the access_expires_at field.
+	standalonesession.DefaultAccessExpiresAt = standalonesessionDescAccessExpiresAt.Default.(int64)
+	// standalonesessionDescDeviceLabel is the schema descriptor for device_label field.
+	standalonesessionDescDeviceLabel := standalonesessionFields[9].Descriptor()
+	// standalonesession.DefaultDeviceLabel holds the default value on creation for the device_label field.
+	standalonesession.DefaultDeviceLabel = standalonesessionDescDeviceLabel.Default.(string)
+	// standalonesessionDescIP is the schema descriptor for ip field.
+	standalonesessionDescIP := standalonesessionFields[10].Descriptor()
+	// standalonesession.DefaultIP holds the default value on creation for the ip field.
+	standalonesession.DefaultIP = standalonesessionDescIP.Default.(string)
+	// standalonesessionDescUserAgent is the schema descriptor for user_agent field.
+	standalonesessionDescUserAgent := standalonesessionFields[11].Descriptor()
+	// standalonesession.DefaultUserAgent holds the default value on creation for the user_agent field.
+	standalonesession.DefaultUserAgent = standalonesessionDescUserAgent.Default.(string)
+	// standalonesessionDescRemember is the schema descriptor for remember field.
+	standalonesessionDescRemember := standalonesessionFields[12].Descriptor()
+	// standalonesession.DefaultRemember holds the default value on creation for the remember field.
+	standalonesession.DefaultRemember = standalonesessionDescRemember.Default.(bool)
+	// standalonesessionDescTTLSeconds is the schema descriptor for ttl_seconds field.
+	standalonesessionDescTTLSeconds := standalonesessionFields[13].Descriptor()
+	// standalonesession.TTLSecondsValidator is a validator for the "ttl_seconds" field. It is called by the builders before save.
+	standalonesession.TTLSecondsValidator = standalonesessionDescTTLSeconds.Validators[0].(func(int) error)
+	// standalonesessionDescCreatedAt is the schema descriptor for created_at field.
+	standalonesessionDescCreatedAt := standalonesessionFields[14].Descriptor()
+	// standalonesession.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	standalonesession.CreatedAtValidator = standalonesessionDescCreatedAt.Validators[0].(func(int64) error)
+	// standalonesessionDescLastSeenAt is the schema descriptor for last_seen_at field.
+	standalonesessionDescLastSeenAt := standalonesessionFields[15].Descriptor()
+	// standalonesession.LastSeenAtValidator is a validator for the "last_seen_at" field. It is called by the builders before save.
+	standalonesession.LastSeenAtValidator = standalonesessionDescLastSeenAt.Validators[0].(func(int64) error)
+	// standalonesessionDescExpiresAt is the schema descriptor for expires_at field.
+	standalonesessionDescExpiresAt := standalonesessionFields[16].Descriptor()
+	// standalonesession.ExpiresAtValidator is a validator for the "expires_at" field. It is called by the builders before save.
+	standalonesession.ExpiresAtValidator = standalonesessionDescExpiresAt.Validators[0].(func(int64) error)
+	// standalonesessionDescAbsoluteExpiresAt is the schema descriptor for absolute_expires_at field.
+	standalonesessionDescAbsoluteExpiresAt := standalonesessionFields[17].Descriptor()
+	// standalonesession.AbsoluteExpiresAtValidator is a validator for the "absolute_expires_at" field. It is called by the builders before save.
+	standalonesession.AbsoluteExpiresAtValidator = standalonesessionDescAbsoluteExpiresAt.Validators[0].(func(int64) error)
+	// standalonesessionDescRevokedAt is the schema descriptor for revoked_at field.
+	standalonesessionDescRevokedAt := standalonesessionFields[18].Descriptor()
+	// standalonesession.DefaultRevokedAt holds the default value on creation for the revoked_at field.
+	standalonesession.DefaultRevokedAt = standalonesessionDescRevokedAt.Default.(int64)
 	supplierFields := schema.Supplier{}.Fields()
 	_ = supplierFields
 	// supplierDescHost is the schema descriptor for host field.

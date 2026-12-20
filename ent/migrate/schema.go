@@ -1083,6 +1083,47 @@ var (
 			},
 		},
 	}
+	// StandaloneSessionsColumns holds the columns for the "standalone_sessions" table.
+	StandaloneSessionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "token_hash", Type: field.TypeString, Unique: true},
+		{Name: "official_user_id", Type: field.TypeInt64},
+		{Name: "official_role", Type: field.TypeEnum, Enums: []string{"admin", "user"}},
+		{Name: "email", Type: field.TypeString, Default: ""},
+		{Name: "username", Type: field.TypeString, Default: ""},
+		{Name: "display_name", Type: field.TypeString, Default: ""},
+		{Name: "csrf_token", Type: field.TypeString},
+		{Name: "creds_enc", Type: field.TypeString},
+		{Name: "access_expires_at", Type: field.TypeInt64, Default: 0},
+		{Name: "device_label", Type: field.TypeString, Default: "Browser"},
+		{Name: "ip", Type: field.TypeString, Default: ""},
+		{Name: "user_agent", Type: field.TypeString, Default: ""},
+		{Name: "remember", Type: field.TypeBool, Default: false},
+		{Name: "ttl_seconds", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "last_seen_at", Type: field.TypeInt64},
+		{Name: "expires_at", Type: field.TypeInt64},
+		{Name: "absolute_expires_at", Type: field.TypeInt64},
+		{Name: "revoked_at", Type: field.TypeInt64, Default: 0},
+	}
+	// StandaloneSessionsTable holds the schema information for the "standalone_sessions" table.
+	StandaloneSessionsTable = &schema.Table{
+		Name:       "standalone_sessions",
+		Columns:    StandaloneSessionsColumns,
+		PrimaryKey: []*schema.Column{StandaloneSessionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "standalonesession_official_user_id_revoked_at_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{StandaloneSessionsColumns[2], StandaloneSessionsColumns[19], StandaloneSessionsColumns[17]},
+			},
+			{
+				Name:    "standalonesession_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{StandaloneSessionsColumns[17]},
+			},
+		},
+	}
 	// SuppliersColumns holds the columns for the "suppliers" table.
 	SuppliersColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -1416,6 +1457,7 @@ var (
 		SiteGroupsTable,
 		SiteTemplateBindingsTable,
 		SiteUsersTable,
+		StandaloneSessionsTable,
 		SuppliersTable,
 		UpgradePlansTable,
 		UpgradeWavesTable,

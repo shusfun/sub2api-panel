@@ -105,6 +105,9 @@ type SiteTemplateBinding func(*sql.Selector)
 // SiteUser is the predicate function for siteuser builders.
 type SiteUser func(*sql.Selector)
 
+// StandaloneSession is the predicate function for standalonesession builders.
+type StandaloneSession func(*sql.Selector)
+
 // Supplier is the predicate function for supplier builders.
 type Supplier func(*sql.Selector)
 

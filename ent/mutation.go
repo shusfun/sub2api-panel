@@ -42,6 +42,7 @@ import (
 	"sub2api-panel/ent/sitegroup"
 	"sub2api-panel/ent/sitetemplatebinding"
 	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/standalonesession"
 	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/upgradeplan"
 	"sub2api-panel/ent/upgradewave"
@@ -101,6 +102,7 @@ const (
 	TypeSiteGroup           = "SiteGroup"
 	TypeSiteTemplateBinding = "SiteTemplateBinding"
 	TypeSiteUser            = "SiteUser"
+	TypeStandaloneSession   = "StandaloneSession"
 	TypeSupplier            = "Supplier"
 	TypeUpgradePlan         = "UpgradePlan"
 	TypeUpgradeWave         = "UpgradeWave"
@@ -36199,6 +36201,1571 @@ func (m *SiteUserMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *SiteUserMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown SiteUser edge %s", name)
+}
+
+// StandaloneSessionMutation represents an operation that mutates the StandaloneSession nodes in the graph.
+type StandaloneSessionMutation struct {
+	config
+	op                     Op
+	typ                    string
+	id                     *int
+	token_hash             *string
+	official_user_id       *int64
+	addofficial_user_id    *int64
+	official_role          *standalonesession.OfficialRole
+	email                  *string
+	username               *string
+	display_name           *string
+	csrf_token             *string
+	creds_enc              *string
+	access_expires_at      *int64
+	addaccess_expires_at   *int64
+	device_label           *string
+	ip                     *string
+	user_agent             *string
+	remember               *bool
+	ttl_seconds            *int
+	addttl_seconds         *int
+	created_at             *int64
+	addcreated_at          *int64
+	last_seen_at           *int64
+	addlast_seen_at        *int64
+	expires_at             *int64
+	addexpires_at          *int64
+	absolute_expires_at    *int64
+	addabsolute_expires_at *int64
+	revoked_at             *int64
+	addrevoked_at          *int64
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*StandaloneSession, error)
+	predicates             []predicate.StandaloneSession
+}
+
+var _ ent.Mutation = (*StandaloneSessionMutation)(nil)
+
+// standalonesessionOption allows management of the mutation configuration using functional options.
+type standalonesessionOption func(*StandaloneSessionMutation)
+
+// newStandaloneSessionMutation creates new mutation for the StandaloneSession entity.
+func newStandaloneSessionMutation(c config, op Op, opts ...standalonesessionOption) *StandaloneSessionMutation {
+	m := &StandaloneSessionMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeStandaloneSession,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withStandaloneSessionID sets the ID field of the mutation.
+func withStandaloneSessionID(id int) standalonesessionOption {
+	return func(m *StandaloneSessionMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *StandaloneSession
+		)
+		m.oldValue = func(ctx context.Context) (*StandaloneSession, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().StandaloneSession.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withStandaloneSession sets the old StandaloneSession of the mutation.
+func withStandaloneSession(node *StandaloneSession) standalonesessionOption {
+	return func(m *StandaloneSessionMutation) {
+		m.oldValue = func(context.Context) (*StandaloneSession, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m StandaloneSessionMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m StandaloneSessionMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *StandaloneSessionMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *StandaloneSessionMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().StandaloneSession.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTokenHash sets the "token_hash" field.
+func (m *StandaloneSessionMutation) SetTokenHash(s string) {
+	m.token_hash = &s
+}
+
+// TokenHash returns the value of the "token_hash" field in the mutation.
+func (m *StandaloneSessionMutation) TokenHash() (r string, exists bool) {
+	v := m.token_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenHash returns the old "token_hash" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldTokenHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenHash: %w", err)
+	}
+	return oldValue.TokenHash, nil
+}
+
+// ResetTokenHash resets all changes to the "token_hash" field.
+func (m *StandaloneSessionMutation) ResetTokenHash() {
+	m.token_hash = nil
+}
+
+// SetOfficialUserID sets the "official_user_id" field.
+func (m *StandaloneSessionMutation) SetOfficialUserID(i int64) {
+	m.official_user_id = &i
+	m.addofficial_user_id = nil
+}
+
+// OfficialUserID returns the value of the "official_user_id" field in the mutation.
+func (m *StandaloneSessionMutation) OfficialUserID() (r int64, exists bool) {
+	v := m.official_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOfficialUserID returns the old "official_user_id" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldOfficialUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOfficialUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOfficialUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOfficialUserID: %w", err)
+	}
+	return oldValue.OfficialUserID, nil
+}
+
+// AddOfficialUserID adds i to the "official_user_id" field.
+func (m *StandaloneSessionMutation) AddOfficialUserID(i int64) {
+	if m.addofficial_user_id != nil {
+		*m.addofficial_user_id += i
+	} else {
+		m.addofficial_user_id = &i
+	}
+}
+
+// AddedOfficialUserID returns the value that was added to the "official_user_id" field in this mutation.
+func (m *StandaloneSessionMutation) AddedOfficialUserID() (r int64, exists bool) {
+	v := m.addofficial_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOfficialUserID resets all changes to the "official_user_id" field.
+func (m *StandaloneSessionMutation) ResetOfficialUserID() {
+	m.official_user_id = nil
+	m.addofficial_user_id = nil
+}
+
+// SetOfficialRole sets the "official_role" field.
+func (m *StandaloneSessionMutation) SetOfficialRole(sr standalonesession.OfficialRole) {
+	m.official_role = &sr
+}
+
+// OfficialRole returns the value of the "official_role" field in the mutation.
+func (m *StandaloneSessionMutation) OfficialRole() (r standalonesession.OfficialRole, exists bool) {
+	v := m.official_role
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOfficialRole returns the old "official_role" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldOfficialRole(ctx context.Context) (v standalonesession.OfficialRole, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOfficialRole is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOfficialRole requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOfficialRole: %w", err)
+	}
+	return oldValue.OfficialRole, nil
+}
+
+// ResetOfficialRole resets all changes to the "official_role" field.
+func (m *StandaloneSessionMutation) ResetOfficialRole() {
+	m.official_role = nil
+}
+
+// SetEmail sets the "email" field.
+func (m *StandaloneSessionMutation) SetEmail(s string) {
+	m.email = &s
+}
+
+// Email returns the value of the "email" field in the mutation.
+func (m *StandaloneSessionMutation) Email() (r string, exists bool) {
+	v := m.email
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEmail returns the old "email" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldEmail(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEmail is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEmail requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEmail: %w", err)
+	}
+	return oldValue.Email, nil
+}
+
+// ResetEmail resets all changes to the "email" field.
+func (m *StandaloneSessionMutation) ResetEmail() {
+	m.email = nil
+}
+
+// SetUsername sets the "username" field.
+func (m *StandaloneSessionMutation) SetUsername(s string) {
+	m.username = &s
+}
+
+// Username returns the value of the "username" field in the mutation.
+func (m *StandaloneSessionMutation) Username() (r string, exists bool) {
+	v := m.username
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsername returns the old "username" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldUsername(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsername is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsername requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsername: %w", err)
+	}
+	return oldValue.Username, nil
+}
+
+// ResetUsername resets all changes to the "username" field.
+func (m *StandaloneSessionMutation) ResetUsername() {
+	m.username = nil
+}
+
+// SetDisplayName sets the "display_name" field.
+func (m *StandaloneSessionMutation) SetDisplayName(s string) {
+	m.display_name = &s
+}
+
+// DisplayName returns the value of the "display_name" field in the mutation.
+func (m *StandaloneSessionMutation) DisplayName() (r string, exists bool) {
+	v := m.display_name
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDisplayName returns the old "display_name" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldDisplayName(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDisplayName is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDisplayName requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDisplayName: %w", err)
+	}
+	return oldValue.DisplayName, nil
+}
+
+// ResetDisplayName resets all changes to the "display_name" field.
+func (m *StandaloneSessionMutation) ResetDisplayName() {
+	m.display_name = nil
+}
+
+// SetCsrfToken sets the "csrf_token" field.
+func (m *StandaloneSessionMutation) SetCsrfToken(s string) {
+	m.csrf_token = &s
+}
+
+// CsrfToken returns the value of the "csrf_token" field in the mutation.
+func (m *StandaloneSessionMutation) CsrfToken() (r string, exists bool) {
+	v := m.csrf_token
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCsrfToken returns the old "csrf_token" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldCsrfToken(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCsrfToken is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCsrfToken requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCsrfToken: %w", err)
+	}
+	return oldValue.CsrfToken, nil
+}
+
+// ResetCsrfToken resets all changes to the "csrf_token" field.
+func (m *StandaloneSessionMutation) ResetCsrfToken() {
+	m.csrf_token = nil
+}
+
+// SetCredsEnc sets the "creds_enc" field.
+func (m *StandaloneSessionMutation) SetCredsEnc(s string) {
+	m.creds_enc = &s
+}
+
+// CredsEnc returns the value of the "creds_enc" field in the mutation.
+func (m *StandaloneSessionMutation) CredsEnc() (r string, exists bool) {
+	v := m.creds_enc
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredsEnc returns the old "creds_enc" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldCredsEnc(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredsEnc is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredsEnc requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredsEnc: %w", err)
+	}
+	return oldValue.CredsEnc, nil
+}
+
+// ResetCredsEnc resets all changes to the "creds_enc" field.
+func (m *StandaloneSessionMutation) ResetCredsEnc() {
+	m.creds_enc = nil
+}
+
+// SetAccessExpiresAt sets the "access_expires_at" field.
+func (m *StandaloneSessionMutation) SetAccessExpiresAt(i int64) {
+	m.access_expires_at = &i
+	m.addaccess_expires_at = nil
+}
+
+// AccessExpiresAt returns the value of the "access_expires_at" field in the mutation.
+func (m *StandaloneSessionMutation) AccessExpiresAt() (r int64, exists bool) {
+	v := m.access_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAccessExpiresAt returns the old "access_expires_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldAccessExpiresAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAccessExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAccessExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAccessExpiresAt: %w", err)
+	}
+	return oldValue.AccessExpiresAt, nil
+}
+
+// AddAccessExpiresAt adds i to the "access_expires_at" field.
+func (m *StandaloneSessionMutation) AddAccessExpiresAt(i int64) {
+	if m.addaccess_expires_at != nil {
+		*m.addaccess_expires_at += i
+	} else {
+		m.addaccess_expires_at = &i
+	}
+}
+
+// AddedAccessExpiresAt returns the value that was added to the "access_expires_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedAccessExpiresAt() (r int64, exists bool) {
+	v := m.addaccess_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAccessExpiresAt resets all changes to the "access_expires_at" field.
+func (m *StandaloneSessionMutation) ResetAccessExpiresAt() {
+	m.access_expires_at = nil
+	m.addaccess_expires_at = nil
+}
+
+// SetDeviceLabel sets the "device_label" field.
+func (m *StandaloneSessionMutation) SetDeviceLabel(s string) {
+	m.device_label = &s
+}
+
+// DeviceLabel returns the value of the "device_label" field in the mutation.
+func (m *StandaloneSessionMutation) DeviceLabel() (r string, exists bool) {
+	v := m.device_label
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceLabel returns the old "device_label" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldDeviceLabel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceLabel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceLabel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceLabel: %w", err)
+	}
+	return oldValue.DeviceLabel, nil
+}
+
+// ResetDeviceLabel resets all changes to the "device_label" field.
+func (m *StandaloneSessionMutation) ResetDeviceLabel() {
+	m.device_label = nil
+}
+
+// SetIP sets the "ip" field.
+func (m *StandaloneSessionMutation) SetIP(s string) {
+	m.ip = &s
+}
+
+// IP returns the value of the "ip" field in the mutation.
+func (m *StandaloneSessionMutation) IP() (r string, exists bool) {
+	v := m.ip
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIP returns the old "ip" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldIP(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIP is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIP requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIP: %w", err)
+	}
+	return oldValue.IP, nil
+}
+
+// ResetIP resets all changes to the "ip" field.
+func (m *StandaloneSessionMutation) ResetIP() {
+	m.ip = nil
+}
+
+// SetUserAgent sets the "user_agent" field.
+func (m *StandaloneSessionMutation) SetUserAgent(s string) {
+	m.user_agent = &s
+}
+
+// UserAgent returns the value of the "user_agent" field in the mutation.
+func (m *StandaloneSessionMutation) UserAgent() (r string, exists bool) {
+	v := m.user_agent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserAgent returns the old "user_agent" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldUserAgent(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserAgent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserAgent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserAgent: %w", err)
+	}
+	return oldValue.UserAgent, nil
+}
+
+// ResetUserAgent resets all changes to the "user_agent" field.
+func (m *StandaloneSessionMutation) ResetUserAgent() {
+	m.user_agent = nil
+}
+
+// SetRemember sets the "remember" field.
+func (m *StandaloneSessionMutation) SetRemember(b bool) {
+	m.remember = &b
+}
+
+// Remember returns the value of the "remember" field in the mutation.
+func (m *StandaloneSessionMutation) Remember() (r bool, exists bool) {
+	v := m.remember
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRemember returns the old "remember" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldRemember(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRemember is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRemember requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRemember: %w", err)
+	}
+	return oldValue.Remember, nil
+}
+
+// ResetRemember resets all changes to the "remember" field.
+func (m *StandaloneSessionMutation) ResetRemember() {
+	m.remember = nil
+}
+
+// SetTTLSeconds sets the "ttl_seconds" field.
+func (m *StandaloneSessionMutation) SetTTLSeconds(i int) {
+	m.ttl_seconds = &i
+	m.addttl_seconds = nil
+}
+
+// TTLSeconds returns the value of the "ttl_seconds" field in the mutation.
+func (m *StandaloneSessionMutation) TTLSeconds() (r int, exists bool) {
+	v := m.ttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTTLSeconds returns the old "ttl_seconds" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldTTLSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTTLSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTTLSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTTLSeconds: %w", err)
+	}
+	return oldValue.TTLSeconds, nil
+}
+
+// AddTTLSeconds adds i to the "ttl_seconds" field.
+func (m *StandaloneSessionMutation) AddTTLSeconds(i int) {
+	if m.addttl_seconds != nil {
+		*m.addttl_seconds += i
+	} else {
+		m.addttl_seconds = &i
+	}
+}
+
+// AddedTTLSeconds returns the value that was added to the "ttl_seconds" field in this mutation.
+func (m *StandaloneSessionMutation) AddedTTLSeconds() (r int, exists bool) {
+	v := m.addttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTTLSeconds resets all changes to the "ttl_seconds" field.
+func (m *StandaloneSessionMutation) ResetTTLSeconds() {
+	m.ttl_seconds = nil
+	m.addttl_seconds = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *StandaloneSessionMutation) SetCreatedAt(i int64) {
+	m.created_at = &i
+	m.addcreated_at = nil
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *StandaloneSessionMutation) CreatedAt() (r int64, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldCreatedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// AddCreatedAt adds i to the "created_at" field.
+func (m *StandaloneSessionMutation) AddCreatedAt(i int64) {
+	if m.addcreated_at != nil {
+		*m.addcreated_at += i
+	} else {
+		m.addcreated_at = &i
+	}
+}
+
+// AddedCreatedAt returns the value that was added to the "created_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedCreatedAt() (r int64, exists bool) {
+	v := m.addcreated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *StandaloneSessionMutation) ResetCreatedAt() {
+	m.created_at = nil
+	m.addcreated_at = nil
+}
+
+// SetLastSeenAt sets the "last_seen_at" field.
+func (m *StandaloneSessionMutation) SetLastSeenAt(i int64) {
+	m.last_seen_at = &i
+	m.addlast_seen_at = nil
+}
+
+// LastSeenAt returns the value of the "last_seen_at" field in the mutation.
+func (m *StandaloneSessionMutation) LastSeenAt() (r int64, exists bool) {
+	v := m.last_seen_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastSeenAt returns the old "last_seen_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldLastSeenAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastSeenAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastSeenAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastSeenAt: %w", err)
+	}
+	return oldValue.LastSeenAt, nil
+}
+
+// AddLastSeenAt adds i to the "last_seen_at" field.
+func (m *StandaloneSessionMutation) AddLastSeenAt(i int64) {
+	if m.addlast_seen_at != nil {
+		*m.addlast_seen_at += i
+	} else {
+		m.addlast_seen_at = &i
+	}
+}
+
+// AddedLastSeenAt returns the value that was added to the "last_seen_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedLastSeenAt() (r int64, exists bool) {
+	v := m.addlast_seen_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLastSeenAt resets all changes to the "last_seen_at" field.
+func (m *StandaloneSessionMutation) ResetLastSeenAt() {
+	m.last_seen_at = nil
+	m.addlast_seen_at = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *StandaloneSessionMutation) SetExpiresAt(i int64) {
+	m.expires_at = &i
+	m.addexpires_at = nil
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *StandaloneSessionMutation) ExpiresAt() (r int64, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldExpiresAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// AddExpiresAt adds i to the "expires_at" field.
+func (m *StandaloneSessionMutation) AddExpiresAt(i int64) {
+	if m.addexpires_at != nil {
+		*m.addexpires_at += i
+	} else {
+		m.addexpires_at = &i
+	}
+}
+
+// AddedExpiresAt returns the value that was added to the "expires_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedExpiresAt() (r int64, exists bool) {
+	v := m.addexpires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *StandaloneSessionMutation) ResetExpiresAt() {
+	m.expires_at = nil
+	m.addexpires_at = nil
+}
+
+// SetAbsoluteExpiresAt sets the "absolute_expires_at" field.
+func (m *StandaloneSessionMutation) SetAbsoluteExpiresAt(i int64) {
+	m.absolute_expires_at = &i
+	m.addabsolute_expires_at = nil
+}
+
+// AbsoluteExpiresAt returns the value of the "absolute_expires_at" field in the mutation.
+func (m *StandaloneSessionMutation) AbsoluteExpiresAt() (r int64, exists bool) {
+	v := m.absolute_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAbsoluteExpiresAt returns the old "absolute_expires_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldAbsoluteExpiresAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAbsoluteExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAbsoluteExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAbsoluteExpiresAt: %w", err)
+	}
+	return oldValue.AbsoluteExpiresAt, nil
+}
+
+// AddAbsoluteExpiresAt adds i to the "absolute_expires_at" field.
+func (m *StandaloneSessionMutation) AddAbsoluteExpiresAt(i int64) {
+	if m.addabsolute_expires_at != nil {
+		*m.addabsolute_expires_at += i
+	} else {
+		m.addabsolute_expires_at = &i
+	}
+}
+
+// AddedAbsoluteExpiresAt returns the value that was added to the "absolute_expires_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedAbsoluteExpiresAt() (r int64, exists bool) {
+	v := m.addabsolute_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAbsoluteExpiresAt resets all changes to the "absolute_expires_at" field.
+func (m *StandaloneSessionMutation) ResetAbsoluteExpiresAt() {
+	m.absolute_expires_at = nil
+	m.addabsolute_expires_at = nil
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *StandaloneSessionMutation) SetRevokedAt(i int64) {
+	m.revoked_at = &i
+	m.addrevoked_at = nil
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *StandaloneSessionMutation) RevokedAt() (r int64, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the StandaloneSession entity.
+// If the StandaloneSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *StandaloneSessionMutation) OldRevokedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// AddRevokedAt adds i to the "revoked_at" field.
+func (m *StandaloneSessionMutation) AddRevokedAt(i int64) {
+	if m.addrevoked_at != nil {
+		*m.addrevoked_at += i
+	} else {
+		m.addrevoked_at = &i
+	}
+}
+
+// AddedRevokedAt returns the value that was added to the "revoked_at" field in this mutation.
+func (m *StandaloneSessionMutation) AddedRevokedAt() (r int64, exists bool) {
+	v := m.addrevoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *StandaloneSessionMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	m.addrevoked_at = nil
+}
+
+// Where appends a list predicates to the StandaloneSessionMutation builder.
+func (m *StandaloneSessionMutation) Where(ps ...predicate.StandaloneSession) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the StandaloneSessionMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *StandaloneSessionMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.StandaloneSession, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *StandaloneSessionMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *StandaloneSessionMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (StandaloneSession).
+func (m *StandaloneSessionMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *StandaloneSessionMutation) Fields() []string {
+	fields := make([]string, 0, 19)
+	if m.token_hash != nil {
+		fields = append(fields, standalonesession.FieldTokenHash)
+	}
+	if m.official_user_id != nil {
+		fields = append(fields, standalonesession.FieldOfficialUserID)
+	}
+	if m.official_role != nil {
+		fields = append(fields, standalonesession.FieldOfficialRole)
+	}
+	if m.email != nil {
+		fields = append(fields, standalonesession.FieldEmail)
+	}
+	if m.username != nil {
+		fields = append(fields, standalonesession.FieldUsername)
+	}
+	if m.display_name != nil {
+		fields = append(fields, standalonesession.FieldDisplayName)
+	}
+	if m.csrf_token != nil {
+		fields = append(fields, standalonesession.FieldCsrfToken)
+	}
+	if m.creds_enc != nil {
+		fields = append(fields, standalonesession.FieldCredsEnc)
+	}
+	if m.access_expires_at != nil {
+		fields = append(fields, standalonesession.FieldAccessExpiresAt)
+	}
+	if m.device_label != nil {
+		fields = append(fields, standalonesession.FieldDeviceLabel)
+	}
+	if m.ip != nil {
+		fields = append(fields, standalonesession.FieldIP)
+	}
+	if m.user_agent != nil {
+		fields = append(fields, standalonesession.FieldUserAgent)
+	}
+	if m.remember != nil {
+		fields = append(fields, standalonesession.FieldRemember)
+	}
+	if m.ttl_seconds != nil {
+		fields = append(fields, standalonesession.FieldTTLSeconds)
+	}
+	if m.created_at != nil {
+		fields = append(fields, standalonesession.FieldCreatedAt)
+	}
+	if m.last_seen_at != nil {
+		fields = append(fields, standalonesession.FieldLastSeenAt)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, standalonesession.FieldExpiresAt)
+	}
+	if m.absolute_expires_at != nil {
+		fields = append(fields, standalonesession.FieldAbsoluteExpiresAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, standalonesession.FieldRevokedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *StandaloneSessionMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case standalonesession.FieldTokenHash:
+		return m.TokenHash()
+	case standalonesession.FieldOfficialUserID:
+		return m.OfficialUserID()
+	case standalonesession.FieldOfficialRole:
+		return m.OfficialRole()
+	case standalonesession.FieldEmail:
+		return m.Email()
+	case standalonesession.FieldUsername:
+		return m.Username()
+	case standalonesession.FieldDisplayName:
+		return m.DisplayName()
+	case standalonesession.FieldCsrfToken:
+		return m.CsrfToken()
+	case standalonesession.FieldCredsEnc:
+		return m.CredsEnc()
+	case standalonesession.FieldAccessExpiresAt:
+		return m.AccessExpiresAt()
+	case standalonesession.FieldDeviceLabel:
+		return m.DeviceLabel()
+	case standalonesession.FieldIP:
+		return m.IP()
+	case standalonesession.FieldUserAgent:
+		return m.UserAgent()
+	case standalonesession.FieldRemember:
+		return m.Remember()
+	case standalonesession.FieldTTLSeconds:
+		return m.TTLSeconds()
+	case standalonesession.FieldCreatedAt:
+		return m.CreatedAt()
+	case standalonesession.FieldLastSeenAt:
+		return m.LastSeenAt()
+	case standalonesession.FieldExpiresAt:
+		return m.ExpiresAt()
+	case standalonesession.FieldAbsoluteExpiresAt:
+		return m.AbsoluteExpiresAt()
+	case standalonesession.FieldRevokedAt:
+		return m.RevokedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *StandaloneSessionMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case standalonesession.FieldTokenHash:
+		return m.OldTokenHash(ctx)
+	case standalonesession.FieldOfficialUserID:
+		return m.OldOfficialUserID(ctx)
+	case standalonesession.FieldOfficialRole:
+		return m.OldOfficialRole(ctx)
+	case standalonesession.FieldEmail:
+		return m.OldEmail(ctx)
+	case standalonesession.FieldUsername:
+		return m.OldUsername(ctx)
+	case standalonesession.FieldDisplayName:
+		return m.OldDisplayName(ctx)
+	case standalonesession.FieldCsrfToken:
+		return m.OldCsrfToken(ctx)
+	case standalonesession.FieldCredsEnc:
+		return m.OldCredsEnc(ctx)
+	case standalonesession.FieldAccessExpiresAt:
+		return m.OldAccessExpiresAt(ctx)
+	case standalonesession.FieldDeviceLabel:
+		return m.OldDeviceLabel(ctx)
+	case standalonesession.FieldIP:
+		return m.OldIP(ctx)
+	case standalonesession.FieldUserAgent:
+		return m.OldUserAgent(ctx)
+	case standalonesession.FieldRemember:
+		return m.OldRemember(ctx)
+	case standalonesession.FieldTTLSeconds:
+		return m.OldTTLSeconds(ctx)
+	case standalonesession.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case standalonesession.FieldLastSeenAt:
+		return m.OldLastSeenAt(ctx)
+	case standalonesession.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case standalonesession.FieldAbsoluteExpiresAt:
+		return m.OldAbsoluteExpiresAt(ctx)
+	case standalonesession.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown StandaloneSession field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *StandaloneSessionMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case standalonesession.FieldTokenHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenHash(v)
+		return nil
+	case standalonesession.FieldOfficialUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOfficialUserID(v)
+		return nil
+	case standalonesession.FieldOfficialRole:
+		v, ok := value.(standalonesession.OfficialRole)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOfficialRole(v)
+		return nil
+	case standalonesession.FieldEmail:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEmail(v)
+		return nil
+	case standalonesession.FieldUsername:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsername(v)
+		return nil
+	case standalonesession.FieldDisplayName:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDisplayName(v)
+		return nil
+	case standalonesession.FieldCsrfToken:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCsrfToken(v)
+		return nil
+	case standalonesession.FieldCredsEnc:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredsEnc(v)
+		return nil
+	case standalonesession.FieldAccessExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAccessExpiresAt(v)
+		return nil
+	case standalonesession.FieldDeviceLabel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceLabel(v)
+		return nil
+	case standalonesession.FieldIP:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIP(v)
+		return nil
+	case standalonesession.FieldUserAgent:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserAgent(v)
+		return nil
+	case standalonesession.FieldRemember:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRemember(v)
+		return nil
+	case standalonesession.FieldTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTTLSeconds(v)
+		return nil
+	case standalonesession.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case standalonesession.FieldLastSeenAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastSeenAt(v)
+		return nil
+	case standalonesession.FieldExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case standalonesession.FieldAbsoluteExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAbsoluteExpiresAt(v)
+		return nil
+	case standalonesession.FieldRevokedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown StandaloneSession field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *StandaloneSessionMutation) AddedFields() []string {
+	var fields []string
+	if m.addofficial_user_id != nil {
+		fields = append(fields, standalonesession.FieldOfficialUserID)
+	}
+	if m.addaccess_expires_at != nil {
+		fields = append(fields, standalonesession.FieldAccessExpiresAt)
+	}
+	if m.addttl_seconds != nil {
+		fields = append(fields, standalonesession.FieldTTLSeconds)
+	}
+	if m.addcreated_at != nil {
+		fields = append(fields, standalonesession.FieldCreatedAt)
+	}
+	if m.addlast_seen_at != nil {
+		fields = append(fields, standalonesession.FieldLastSeenAt)
+	}
+	if m.addexpires_at != nil {
+		fields = append(fields, standalonesession.FieldExpiresAt)
+	}
+	if m.addabsolute_expires_at != nil {
+		fields = append(fields, standalonesession.FieldAbsoluteExpiresAt)
+	}
+	if m.addrevoked_at != nil {
+		fields = append(fields, standalonesession.FieldRevokedAt)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *StandaloneSessionMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case standalonesession.FieldOfficialUserID:
+		return m.AddedOfficialUserID()
+	case standalonesession.FieldAccessExpiresAt:
+		return m.AddedAccessExpiresAt()
+	case standalonesession.FieldTTLSeconds:
+		return m.AddedTTLSeconds()
+	case standalonesession.FieldCreatedAt:
+		return m.AddedCreatedAt()
+	case standalonesession.FieldLastSeenAt:
+		return m.AddedLastSeenAt()
+	case standalonesession.FieldExpiresAt:
+		return m.AddedExpiresAt()
+	case standalonesession.FieldAbsoluteExpiresAt:
+		return m.AddedAbsoluteExpiresAt()
+	case standalonesession.FieldRevokedAt:
+		return m.AddedRevokedAt()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *StandaloneSessionMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case standalonesession.FieldOfficialUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOfficialUserID(v)
+		return nil
+	case standalonesession.FieldAccessExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAccessExpiresAt(v)
+		return nil
+	case standalonesession.FieldTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTTLSeconds(v)
+		return nil
+	case standalonesession.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCreatedAt(v)
+		return nil
+	case standalonesession.FieldLastSeenAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLastSeenAt(v)
+		return nil
+	case standalonesession.FieldExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExpiresAt(v)
+		return nil
+	case standalonesession.FieldAbsoluteExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAbsoluteExpiresAt(v)
+		return nil
+	case standalonesession.FieldRevokedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown StandaloneSession numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *StandaloneSessionMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *StandaloneSessionMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *StandaloneSessionMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown StandaloneSession nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *StandaloneSessionMutation) ResetField(name string) error {
+	switch name {
+	case standalonesession.FieldTokenHash:
+		m.ResetTokenHash()
+		return nil
+	case standalonesession.FieldOfficialUserID:
+		m.ResetOfficialUserID()
+		return nil
+	case standalonesession.FieldOfficialRole:
+		m.ResetOfficialRole()
+		return nil
+	case standalonesession.FieldEmail:
+		m.ResetEmail()
+		return nil
+	case standalonesession.FieldUsername:
+		m.ResetUsername()
+		return nil
+	case standalonesession.FieldDisplayName:
+		m.ResetDisplayName()
+		return nil
+	case standalonesession.FieldCsrfToken:
+		m.ResetCsrfToken()
+		return nil
+	case standalonesession.FieldCredsEnc:
+		m.ResetCredsEnc()
+		return nil
+	case standalonesession.FieldAccessExpiresAt:
+		m.ResetAccessExpiresAt()
+		return nil
+	case standalonesession.FieldDeviceLabel:
+		m.ResetDeviceLabel()
+		return nil
+	case standalonesession.FieldIP:
+		m.ResetIP()
+		return nil
+	case standalonesession.FieldUserAgent:
+		m.ResetUserAgent()
+		return nil
+	case standalonesession.FieldRemember:
+		m.ResetRemember()
+		return nil
+	case standalonesession.FieldTTLSeconds:
+		m.ResetTTLSeconds()
+		return nil
+	case standalonesession.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case standalonesession.FieldLastSeenAt:
+		m.ResetLastSeenAt()
+		return nil
+	case standalonesession.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case standalonesession.FieldAbsoluteExpiresAt:
+		m.ResetAbsoluteExpiresAt()
+		return nil
+	case standalonesession.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown StandaloneSession field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *StandaloneSessionMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *StandaloneSessionMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *StandaloneSessionMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *StandaloneSessionMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *StandaloneSessionMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *StandaloneSessionMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *StandaloneSessionMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown StandaloneSession unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *StandaloneSessionMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown StandaloneSession edge %s", name)
 }
 
 // SupplierMutation represents an operation that mutates the Supplier nodes in the graph.

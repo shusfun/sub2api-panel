@@ -43,6 +43,9 @@ func (s *Server) ResolveSiteID(ctx context.Context, r *http.Request, op platform
 	if q.Has("site") || q.Has("site_id") || r.PathValue("site_id") != "" {
 		return 0, platform.FailField("site_key", "请使用 site_key 参数，不支持数字 site 或 site_id")
 	}
+	if s != nil && s.IsStandalone() {
+		return s.resolveStandaloneSiteIDForRequest(ctx, q, op)
+	}
 	if !q.Has("site_key") {
 		allSites, allowedIDs := platform.AllowedSiteIDs(op, platform.ActionSiteRead)
 		if !allSites && len(allowedIDs) == 0 {

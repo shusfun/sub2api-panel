@@ -1,12 +1,14 @@
 package fleetproto
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io"
 	"strings"
 	"time"
 )
@@ -91,12 +93,19 @@ type commandCanonical struct {
 }
 
 // SigningBytes produces the exact canonical bytes signed by center and verified by Gate.
+// JSON payloads are canonicalized (sorted object keys, compact whitespace, exact numbers,
+// unescaped HTML characters) so persistence round-trips through PostgreSQL jsonb do not
+// invalidate center signatures.
 func (e CommandEnvelope) SigningBytes() ([]byte, error) {
 	payload := e.Payload
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
-	sum := sha256.Sum256(payload)
+	canonPayload, err := canonicalJSON(payload)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(canonPayload)
 	canon := commandCanonical{
 		CommandID:     e.CommandID,
 		OpID:          e.OpID,
@@ -110,6 +119,25 @@ func (e CommandEnvelope) SigningBytes() ([]byte, error) {
 		KeyID:         e.KeyID,
 	}
 	return json.Marshal(canon)
+}
+
+func canonicalJSON(raw []byte) ([]byte, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var val any
+	if err := dec.Decode(&val); err != nil {
+		return nil, err
+	}
+	if err := dec.Decode(new(any)); err != io.EOF {
+		return nil, errors.New("trailing json data")
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(val); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
 }
 
 // SignCommand sets KeyID and computes Signature over env's canonical bytes.

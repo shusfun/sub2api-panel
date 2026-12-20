@@ -50,6 +50,12 @@ func NewCenterClient(cfg Config) (*CenterClient, error) {
 	return newCenterClientWithHTTP(cfg, short, long)
 }
 
+// NewCenterClientWithHTTP constructs a CenterClient using caller-supplied HTTP
+// clients (for example, an in-process RoundTripper in tests or preview fixtures).
+func NewCenterClientWithHTTP(cfg Config, short, long *http.Client) (*CenterClient, error) {
+	return newCenterClientWithHTTP(cfg, short, long)
+}
+
 func newCenterClientWithHTTP(cfg Config, short, long *http.Client) (*CenterClient, error) {
 	if err := fleetproto.ValidateCenterURL(cfg.Center); err != nil {
 		return nil, err

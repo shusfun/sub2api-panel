@@ -164,6 +164,11 @@ func RunBrowserFixture(t *testing.T) {
 	f.panel.DevAccounts = previewOperatorDevAccounts()
 	seedPreviewPatrol(t, f.panel)
 	seedPreviewLedger(t, f)
+	onlineCount, offlineCount, err := f.startPreviewGates(t, context.Background())
+	if err != nil {
+		t.Fatalf("start preview gates: %v", err)
+	}
+	t.Logf("started %d in-process preview gate agents (%d intentionally offline: %s)", onlineCount, offlineCount, previewOfflineSiteKey)
 	previewMux := http.NewServeMux()
 	previewMux.Handle("/", f.app)
 	previewMux.HandleFunc("GET /v1/usage", f.previewPublicKeyUsage)

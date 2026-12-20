@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"fmt"
@@ -40,10 +41,17 @@ type previewKeySpec struct {
 	keyID, userID, groupID, quotaMicros, quotaUsed       int64
 }
 
+const (
+	previewSingleSiteOperatorEmail = "ops-site@example.test"
+	previewSingleSiteKey           = "site-caowo"
+	previewOfflineSiteKey          = "site-jp-03"
+)
+
 func previewOperatorDevAccounts() []core.DevLoginAccount {
 	return []core.DevLoginAccount{
 		{Label: "站长", Email: "admin@example.test", Password: fixturePassword},
 		{Label: "运营", Email: "ops@example.test", Password: fixturePassword},
+		{Label: "单站运营", Email: previewSingleSiteOperatorEmail, Password: fixturePassword},
 		{Label: "只读", Email: "viewer@example.test", Password: fixturePassword},
 	}
 }
@@ -51,9 +59,45 @@ func previewOperatorDevAccounts() []core.DevLoginAccount {
 func intPtr(v int) *int       { return &v }
 func strPtr(v string) *string { return &v }
 
+func previewDeviceKeyPair(deviceID string) (ed25519.PublicKey, ed25519.PrivateKey) {
+	seed := sha256.Sum256([]byte("preview-gate-device:" + deviceID))
+	priv := ed25519.NewKeyFromSeed(seed[:])
+	pub := priv.Public().(ed25519.PublicKey)
+	return pub, priv
+}
+
 func previewDevicePublicKey(deviceID string) string {
-	sum := sha256.Sum256([]byte("preview-gate-device:" + deviceID))
-	return base64.StdEncoding.EncodeToString(sum[:])
+	pub, _ := previewDeviceKeyPair(deviceID)
+	return base64.StdEncoding.EncodeToString(pub)
+}
+
+func previewSiteSpecs() []previewSiteSpec {
+	return []previewSiteSpec{
+		{
+			siteKey: "site-caowo", name: "caowo.fun", domain: "caowo.fun", region: "ap-east",
+			tags: []string{"主力", "生产"}, deployMode: "standalone", sub2apiVersion: "0.2.23",
+			healthStatus: "ok", errorRatePPM: 1800, latencyMS: 420,
+			deviceID: "gate-caowo-01", hostname: "caowo-main-01", online: true,
+		},
+		{
+			siteKey: "site-hk-01", name: "hk-01.example", domain: "hk-01.example", region: "hk",
+			tags: []string{"生产", "亚太"}, deployMode: "gate", sub2apiVersion: "0.2.24",
+			healthStatus: "ok", errorRatePPM: 950, latencyMS: 360,
+			deviceID: "gate-hk-01", hostname: "hk-edge-01", online: true,
+		},
+		{
+			siteKey: "site-sg-02", name: "sg-02.example", domain: "sg-02.example", region: "sg",
+			tags: []string{"生产", "灰度"}, deployMode: "gate", sub2apiVersion: "0.2.22",
+			healthStatus: "warn", healthError: "配置与默认模板存在 2 项偏差", errorRatePPM: 6400, latencyMS: 780, driftCount: 2,
+			deviceID: "gate-sg-02", hostname: "sg-edge-02", online: true,
+		},
+		{
+			siteKey: previewOfflineSiteKey, name: "jp-03.example", domain: "jp-03.example", region: "jp",
+			tags: []string{"旧版", "待迁移"}, deployMode: "gate", sub2apiVersion: "0.2.19",
+			healthStatus: "bad", healthError: "版本低于 0.2.22，不支持自动升级", errorRatePPM: 12500, latencyMS: 1120,
+			deviceID: "gate-jp-03", hostname: "jp-legacy-03", online: false,
+		},
+	}
 }
 
 func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox) error {
@@ -73,12 +117,29 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox
 		return fmt.Errorf("count sites: %w", err)
 	}
 	if existingSites > 0 {
+		// Converge online preview Gate device public keys and single-site operator grant
+		// on already-seeded dev databases without rewriting unrelated data.
+		if err := convergePreviewDeviceKeys(ctx, db, nowUnix); err != nil {
+			return err
+		}
+		targetSite, err := db.Site.Query().Where(site.SiteKeyEQ(previewSingleSiteKey)).Only(ctx)
+		if err == nil {
+			return ensurePreviewOperatorSiteGrant(ctx, db, previewSingleSiteOperatorEmail, platform.RoleOperator, int64(targetSite.ID), nowUnix)
+		}
+		if !ent.IsNotFound(err) {
+			return fmt.Errorf("lookup site %s: %w", previewSingleSiteKey, err)
+		}
 		return nil
 	}
 
 	siteIDByKey, err := seedPreviewSitesAndDevices(ctx, db, nowUnix)
 	if err != nil {
 		return err
+	}
+	if targetID, ok := siteIDByKey[previewSingleSiteKey]; ok && targetID > 0 {
+		if err := ensurePreviewOperatorSiteGrant(ctx, db, previewSingleSiteOperatorEmail, platform.RoleOperator, targetID, nowUnix); err != nil {
+			return err
+		}
 	}
 	store := fleetstore.NewEntStore(db)
 	if err := seedPreviewSuppliers(ctx, store, nowUnix); err != nil {
@@ -97,6 +158,7 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) er
 	}{
 		{"admin@example.test", "站长", platform.RoleOwner, false},
 		{"ops@example.test", "运营", platform.RoleOperator, true},
+		{previewSingleSiteOperatorEmail, "单站运营", platform.RoleOperator, false},
 		{"viewer@example.test", "只读", platform.RoleViewer, true},
 	}
 	var passwordHash string
@@ -106,13 +168,26 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) er
 			return fmt.Errorf("check operator %s: %w", spec.email, err)
 		}
 		if err == nil {
-			if existing.TotpEnabled || existing.TotpSecretEnc != "" {
+			needsUpdate := existing.TotpEnabled ||
+				existing.TotpSecretEnc != "" ||
+				existing.DisplayName != spec.displayName ||
+				existing.Status != operator.StatusActive ||
+				string(existing.RoleCode) != spec.roleCode
+			if needsUpdate {
 				if err := db.Operator.UpdateOneID(existing.ID).
+					SetDisplayName(spec.displayName).
+					SetStatus(operator.StatusActive).
+					SetRoleCode(operator.RoleCode(spec.roleCode)).
 					SetTotpEnabled(false).
 					SetTotpSecretEnc("").
 					SetUpdatedAt(nowUnix).
 					Exec(ctx); err != nil {
-					return fmt.Errorf("disable totp for operator %s: %w", spec.email, err)
+					return fmt.Errorf("converge operator %s: %w", spec.email, err)
+				}
+			}
+			if spec.grantAll {
+				if err := ensurePreviewOperatorSiteGrant(ctx, db, spec.email, spec.roleCode, 0, nowUnix); err != nil {
+					return err
 				}
 			}
 			continue
@@ -140,53 +215,79 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) er
 		if !spec.grantAll {
 			continue
 		}
-		grantExists, err := db.OperatorSiteGrant.Query().
-			Where(operatorsitegrant.OperatorIDEQ(int64(op.ID)), operatorsitegrant.SiteIDEQ(0)).
-			Exist(ctx)
-		if err != nil {
-			return fmt.Errorf("check grant for %s: %w", spec.email, err)
+		if _, err := db.OperatorSiteGrant.Create().
+			SetOperatorID(int64(op.ID)).
+			SetRoleCode(operatorsitegrant.RoleCode(operatorrole.Code(spec.roleCode))).
+			SetSiteID(0).
+			SetCreatedAt(nowUnix).
+			Save(ctx); err != nil {
+			return fmt.Errorf("create grant for %s: %w", spec.email, err)
 		}
-		if !grantExists {
-			if _, err := db.OperatorSiteGrant.Create().
-				SetOperatorID(int64(op.ID)).
-				SetRoleCode(operatorsitegrant.RoleCode(operatorrole.Code(spec.roleCode))).
-				SetSiteID(0).
-				SetCreatedAt(nowUnix).
-				Save(ctx); err != nil {
-				return fmt.Errorf("create grant for %s: %w", spec.email, err)
+	}
+	return nil
+}
+
+// ensurePreviewOperatorSiteGrant converges an operator's site grants to exactly
+// one (roleCode, siteID) grant, performing zero DB writes when already converged.
+func ensurePreviewOperatorSiteGrant(ctx context.Context, db *ent.Client, email, roleCode string, siteID int64, nowUnix int64) error {
+	op, err := db.Operator.Query().Where(operator.EmailEQ(email)).Only(ctx)
+	if err != nil {
+		return fmt.Errorf("lookup operator %s for grant: %w", email, err)
+	}
+	grants, err := db.OperatorSiteGrant.Query().
+		Where(operatorsitegrant.OperatorIDEQ(int64(op.ID))).
+		All(ctx)
+	if err != nil {
+		return fmt.Errorf("list grants for %s: %w", email, err)
+	}
+	if len(grants) == 1 && grants[0].SiteID == siteID && string(grants[0].RoleCode) == roleCode {
+		return nil
+	}
+	if _, err := db.OperatorSiteGrant.Delete().
+		Where(operatorsitegrant.OperatorIDEQ(int64(op.ID))).
+		Exec(ctx); err != nil {
+		return fmt.Errorf("clear stale grants for %s: %w", email, err)
+	}
+	if _, err := db.OperatorSiteGrant.Create().
+		SetOperatorID(int64(op.ID)).
+		SetRoleCode(operatorsitegrant.RoleCode(operatorrole.Code(roleCode))).
+		SetSiteID(siteID).
+		SetCreatedAt(nowUnix).
+		Save(ctx); err != nil {
+		return fmt.Errorf("create grant for %s: %w", email, err)
+	}
+	return nil
+}
+
+func convergePreviewDeviceKeys(ctx context.Context, db *ent.Client, nowUnix int64) error {
+	for _, s := range previewSiteSpecs() {
+		if !s.online {
+			continue
+		}
+		dev, err := db.GateDevice.Query().Where(gatedevice.DeviceIDEQ(s.deviceID)).Only(ctx)
+		if err != nil {
+			if ent.IsNotFound(err) {
+				continue
 			}
+			return fmt.Errorf("lookup gate device %s: %w", s.deviceID, err)
+		}
+		wantPub := previewDevicePublicKey(s.deviceID)
+		if dev.PublicKey == wantPub && dev.Status == gatedevice.StatusActive {
+			continue
+		}
+		if err := db.GateDevice.UpdateOneID(dev.ID).
+			SetPublicKey(wantPub).
+			SetStatus(gatedevice.StatusActive).
+			SetUpdatedAt(nowUnix).
+			Exec(ctx); err != nil {
+			return fmt.Errorf("converge gate device %s: %w", s.deviceID, err)
 		}
 	}
 	return nil
 }
 
 func seedPreviewSitesAndDevices(ctx context.Context, db *ent.Client, nowUnix int64) (map[string]int64, error) {
-	specs := []previewSiteSpec{
-		{
-			siteKey: "site-caowo", name: "caowo.fun", domain: "caowo.fun", region: "ap-east",
-			tags: []string{"主力", "生产"}, deployMode: "standalone", sub2apiVersion: "0.2.23",
-			healthStatus: "ok", errorRatePPM: 1800, latencyMS: 420,
-			deviceID: "gate-caowo-01", hostname: "caowo-main-01", online: true,
-		},
-		{
-			siteKey: "site-hk-01", name: "hk-01.example", domain: "hk-01.example", region: "hk",
-			tags: []string{"生产", "亚太"}, deployMode: "gate", sub2apiVersion: "0.2.24",
-			healthStatus: "ok", errorRatePPM: 950, latencyMS: 360,
-			deviceID: "gate-hk-01", hostname: "hk-edge-01", online: true,
-		},
-		{
-			siteKey: "site-sg-02", name: "sg-02.example", domain: "sg-02.example", region: "sg",
-			tags: []string{"生产", "灰度"}, deployMode: "gate", sub2apiVersion: "0.2.22",
-			healthStatus: "warn", healthError: "配置与默认模板存在 2 项偏差", errorRatePPM: 6400, latencyMS: 780, driftCount: 2,
-			deviceID: "gate-sg-02", hostname: "sg-edge-02", online: true,
-		},
-		{
-			siteKey: "site-jp-03", name: "jp-03.example", domain: "jp-03.example", region: "jp",
-			tags: []string{"旧版", "待迁移"}, deployMode: "gate", sub2apiVersion: "0.2.19",
-			healthStatus: "bad", healthError: "版本低于 0.2.22，不支持自动升级", errorRatePPM: 12500, latencyMS: 1120,
-			deviceID: "gate-jp-03", hostname: "jp-legacy-03", online: false,
-		},
-	}
+	specs := previewSiteSpecs()
 
 	siteIDByKey := make(map[string]int64, len(specs))
 	for _, s := range specs {
@@ -217,7 +318,7 @@ func seedPreviewSitesAndDevices(ctx context.Context, db *ent.Client, nowUnix int
 			if _, err := db.GateDevice.Create().
 				SetDeviceID(s.deviceID).SetSiteKey(s.siteKey).SetName(s.name).
 				SetPublicKey(previewDevicePublicKey(s.deviceID)).SetStatus(gatedevice.StatusActive).
-				SetVersion("0.9.0").SetArch("linux/amd64").SetHostname(s.hostname).
+				SetVersion("0.9.0").SetArch(previewGateArch).SetHostname(s.hostname).
 				SetCenterURL("http://" + browserFixtureAddr).SetDeployMode(s.deployMode).
 				SetSub2apiVersion(s.sub2apiVersion).SetLastSeenAt(lastSeen).
 				SetCreatedAt(nowUnix).SetUpdatedAt(nowUnix).

@@ -262,6 +262,7 @@ type fixtureUsageRow struct {
 type fixture struct {
 	app               http.Handler
 	panel             *core.Server
+	upstreamURL       string
 	issues            atomic.Int64
 	issueStatus       atomic.Int64
 	invitation        atomic.Bool

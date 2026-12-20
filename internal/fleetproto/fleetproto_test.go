@@ -180,6 +180,35 @@ func TestCommandSigningAndValidation(t *testing.T) {
 	if err := VerifyCommandSignature(tampered, pub); err == nil {
 		t.Fatal("expected tampered payload rejected")
 	}
+	// PostgreSQL jsonb key reordering, whitespace, and unescaped HTML characters
+	// must verify cleanly against the center signature.
+	pgEnv := CommandEnvelope{
+		CommandID:  "cmd_jsonb_roundtrip_1",
+		OpID:       "op-jsonb-roundtrip-1",
+		DeviceID:   "gate_0123456789ab",
+		SiteKey:    "site_0123456789ab",
+		Kind:       CommandSiteMutate,
+		Version:    1,
+		Payload:    json.RawMessage(`{"endpoint_id":"system.settings.update","body":{"site_name":"A & B <test>","id":9007199254740993}}`),
+		IssuedAt:   now.Unix(),
+		ExpiresAt:  now.Add(5 * time.Minute).Unix(),
+		Attempt:    1,
+		LeaseToken: strings.Repeat("l", 32),
+		LeaseUntil: now.Add(time.Minute).Unix(),
+	}
+	if err := SignCommand(&pgEnv, priv, "cmd-key1"); err != nil {
+		t.Fatal(err)
+	}
+	reordered := pgEnv
+	reordered.Payload = json.RawMessage(`{"body": {"id": 9007199254740993, "site_name": "A & B <test>"}, "endpoint_id": "system.settings.update"}`)
+	if err := VerifyCommandSignature(reordered, pub); err != nil {
+		t.Fatalf("expected signature valid after jsonb canonicalization: %v", err)
+	}
+	tamperedNum := reordered
+	tamperedNum.Payload = json.RawMessage(`{"body": {"id": 9007199254740992, "site_name": "A & B <test>"}, "endpoint_id": "system.settings.update"}`)
+	if err := VerifyCommandSignature(tamperedNum, pub); err == nil {
+		t.Fatal("expected large integer mutation rejected")
+	}
 	// Expired command MUST fail validation.
 	if err := ValidateCommandEnvelope(env, now.Add(10*time.Minute)); err == nil || !strings.Contains(err.Error(), ErrCodeCommandExpired) {
 		t.Fatalf("expected command_expired, got %v", err)

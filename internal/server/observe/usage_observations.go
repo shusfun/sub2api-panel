@@ -26,7 +26,7 @@ type observedUsageDay struct {
 	Models     []UsageModelBucket `json:"models"`
 }
 
-func DashboardScope(s *core.Server, actor int64, query url.Values, admin bool) string {
+func dashboardScopeSuffix(s *core.Server, actor int64, query url.Values, admin bool, source string) string {
 	filter, _ := ParseUsageFilter(query, time.Now().In(s.UsageZone()), !query.Has("model"))
 	target, _ := usageTarget(query, actor)
 	dates := filter.Start.Format(UsageDateLayout) + "/" + filter.End.Format(UsageDateLayout)
@@ -40,11 +40,24 @@ func DashboardScope(s *core.Server, actor int64, query url.Values, admin bool) s
 	if sk := strings.TrimSpace(query.Get("site_key")); sk != "" {
 		extra += "|s:" + sk
 	}
-	source := "center"
 	if s.UsageSampleVersion != "" {
 		source = "preview:" + s.UsageSampleVersion
 	}
-	return core.UsageScope(actor, fmt.Sprintf("dashboard3|%s|%t|%d|%d|%s|%s|%s|%t%s", source, admin, target, filter.Key, filter.Timezone, filter.Granularity, dates, query.Get("analysis") == "models", extra))
+	return fmt.Sprintf("dashboard3|%s|%t|%d|%d|%s|%s|%s|%t%s", source, admin, target, filter.Key, filter.Timezone, filter.Granularity, dates, query.Get("analysis") == "models", extra)
+}
+
+func DashboardScope(s *core.Server, actor int64, query url.Values, admin bool) string {
+	return core.UsageScope(actor, dashboardScopeSuffix(s, actor, query, admin, "center"))
+}
+
+// DashboardScopeForPrincipal computes a mode- and session-isolated usage stream
+// scope key. Standalone sessions never share sampling entries with center operators
+// or with other standalone sessions of the same official user.
+func DashboardScopeForPrincipal(s *core.Server, ref core.PrincipalRef, query url.Values, admin bool) string {
+	if ref.Standalone {
+		return core.PrincipalScope(ref, dashboardScopeSuffix(s, ref.OperatorID, query, admin, "standalone"))
+	}
+	return DashboardScope(s, ref.OperatorID, query, admin)
 }
 
 func observationScope(scope string, day time.Time) string {

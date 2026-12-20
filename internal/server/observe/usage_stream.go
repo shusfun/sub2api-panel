@@ -23,13 +23,21 @@ func BuildUsageStreamSnapshot(s *core.Server) func(context.Context, string, stri
 		if _, err := ParseUsageFilter(query, time.Now().In(s.UsageZone()), true); err != nil {
 			return nil, err
 		}
-		actor, err := strconv.ParseInt(query.Get("actor"), 10, 64)
-		if err != nil || actor < 1 {
-			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-		}
-		op, err := platform.LoadOperatorPrincipal(ctx, s.Database, actor)
-		if err != nil {
-			return nil, err
+		var op platform.OperatorPrincipal
+		if ref, ok := core.PrincipalRefFromContext(ctx); ok {
+			op, err = s.ResolvePrincipal(ctx, ref)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			actor, pErr := strconv.ParseInt(query.Get("actor"), 10, 64)
+			if pErr != nil || actor < 1 {
+				return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			op, err = s.ResolvePrincipalFromContext(ctx, actor)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if !platform.CanAny(op, platform.ActionSiteRead) {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
@@ -59,16 +67,21 @@ func openUsageStream(s *core.Server, w http.ResponseWriter, r *http.Request, a c
 	if s.UsageHub == nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
+	ref := s.PrincipalRefFromAuth(a)
 	cursor := query.Get("cursor")
 	query.Del("cursor")
-	query.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
+	if ref.Standalone {
+		query.Del("actor")
+	} else {
+		query.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
+	}
 	query.Set("admin", strconv.FormatBool(admin))
-	scope := DashboardScope(s, a.Operator.ID, query, admin)
+	scope := DashboardScopeForPrincipal(s, ref, query, admin)
 	previous, err := ResumeUsage(r.Context(), s, scope, cursor)
 	if err != nil {
 		return err
 	}
-	ch, unsubscribe := s.UsageHub.Subscribe(r.Context(), scope, "", query.Encode(), a.Operator.ID, platform.Meta(r.Context()))
+	ch, unsubscribe := s.UsageHub.Subscribe(core.WithPrincipalRef(r.Context(), ref), scope, "", query.Encode(), a.Operator.ID, platform.Meta(r.Context()))
 	defer unsubscribe()
 	flusher, ok := w.(http.Flusher)
 	if !ok {

@@ -279,6 +279,83 @@ func (m *SessionManager) revokeSessionDB(ctx context.Context, hashHex string, no
 	return err
 }
 
+// StreamKey returns a deterministic, non-secret session identifier suitable for
+// internal SSE sampling scope keys. It never exposes the raw session cookie or DB token_hash.
+func (s *Session) StreamKey() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	hashHex := s.hashHex
+	s.mu.Unlock()
+	if hashHex == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("standalone-stream:" + hashHex))
+	return hex.EncodeToString(sum[:])
+}
+
+// Verify checks whether an already-authenticated standalone session is still valid
+// (not revoked and not expired) without writing last_seen_at or extending expiry.
+// When DB backing is configured, revocation status is re-read once sessionDBCheckWindow elapses.
+func (m *SessionManager) Verify(ctx context.Context, active *Session, now time.Time) error {
+	if m == nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	if active == nil {
+		return platform.Fail(http.StatusUnauthorized, "sign_in_required")
+	}
+	active.mu.Lock()
+	snapHash := active.hash
+	snapHashHex := active.hashHex
+	snapValid := active.validLocked(now)
+	needDBCheck := m.db != nil && now.Sub(active.lastChecked) >= sessionDBCheckWindow
+	active.mu.Unlock()
+
+	if !snapValid {
+		m.evict(snapHash)
+		return platform.Fail(http.StatusUnauthorized, "sign_in_required")
+	}
+	if needDBCheck {
+		ok, dbExp, dbCreds, dbAccessExp, dbErr := m.fetchSessionStatusDB(ctx, snapHashHex)
+		if dbErr != nil {
+			return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
+		if !ok {
+			active.mu.Lock()
+			active.revoked = true
+			active.credsEnc = ""
+			active.mu.Unlock()
+			m.evict(snapHash)
+			return platform.Fail(http.StatusUnauthorized, "sign_in_required")
+		}
+		active.mu.Lock()
+		if active.revoked {
+			active.mu.Unlock()
+			m.evict(snapHash)
+			return platform.Fail(http.StatusUnauthorized, "sign_in_required")
+		}
+		active.lastChecked = now
+		if dbExp.After(active.expiresAt) {
+			active.expiresAt = dbExp
+		}
+		if dbCreds != "" && dbCreds != active.credsEnc && dbAccessExp.After(active.accessExpiresAt) {
+			active.credsEnc = dbCreds
+			active.accessExpiresAt = dbAccessExp
+		}
+		active.mu.Unlock()
+	}
+
+	active.mu.Lock()
+	stillValid := active.validLocked(now)
+	active.mu.Unlock()
+	if !stillValid {
+		m.evict(snapHash)
+		return platform.Fail(http.StatusUnauthorized, "sign_in_required")
+	}
+	return nil
+}
+
 // ListUserSessions returns active browser devices for the given official user ID.
 func (m *SessionManager) ListUserSessions(ctx context.Context, officialUserID int64, current *Session, now time.Time) ([]platform.SessionDevice, error) {
 	var currentHashHex string

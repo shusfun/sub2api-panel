@@ -59,37 +59,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 		var latestReleaseFn func() (string, bool)
 		if hub != nil {
 			s.GateHub = hub
-			resolveOp := func(r *http.Request) (platform.OperatorPrincipal, error) {
-				if s.IsStandalone() {
-					sess, ok := core.StandaloneSessionFromContext(r.Context())
-					if !ok {
-						if s.StandaloneSessions == nil {
-							return platform.OperatorPrincipal{}, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
-						}
-						var err error
-						sess, err = s.StandaloneSessions.Authenticate(nil, r, s.Origin, time.Now())
-						if err != nil {
-							return platform.OperatorPrincipal{}, err
-						}
-					}
-					if sess.OfficialRole() != standalone.RoleAdmin {
-						return platform.OperatorPrincipal{}, platform.Fail(http.StatusForbidden, "not_allowed")
-					}
-					var localID int64
-					if id, _, rErr := s.ResolveStandaloneSiteID(r.Context()); rErr == nil && id > 0 {
-						localID = id
-					}
-					return core.SynthesizeStandaloneAdminPrincipal(sess, localID), nil
-				}
-				if s.Sessions == nil || s.Database == nil {
-					return platform.OperatorPrincipal{}, platform.Fail(http.StatusUnauthorized, "sign_in_required")
-				}
-				active, err := s.Sessions.Authenticate(nil, r, s.Origin, time.Now())
-				if err != nil {
-					return platform.OperatorPrincipal{}, err
-				}
-				return platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
-			}
+			resolveOp := s.ResolveRequestOperator
 			verifyStepUp := s.VerifyOptionalOperatorStepUp
 			targetMux := mux
 			var standaloneFleetMux *http.ServeMux

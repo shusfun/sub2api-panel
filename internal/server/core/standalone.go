@@ -208,7 +208,7 @@ func (s *Server) handleAuthorizedStandalone(
 			return deny
 		}
 	}
-	r = r.WithContext(WithStandaloneSession(r.Context(), sess))
+	r = r.WithContext(WithPrincipalRef(WithStandaloneSession(r.Context(), sess), StandalonePrincipalRef(sess)))
 	err = run(w, r, SessionAuth{Operator: op, Standalone: sess})
 	if isMutatingMethod(r.Method) {
 		s.AuditRequest(r, op, target, err)

@@ -141,6 +141,8 @@ func TestArchGuard(t *testing.T) {
 			return true
 		})
 
+		inCorePkg := strings.HasPrefix(rel, "internal/server/core/")
+		inPlatformPkg := strings.HasPrefix(rel, "internal/platform/")
 		ast.Inspect(fileAST, func(n ast.Node) bool {
 			// 守卫生产代码不得读取或引用 PANEL_TEST_DATABASE_URL / PANEL_REQUIRE_DB_TESTS
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && isProdCode {
@@ -176,7 +178,7 @@ func TestArchGuard(t *testing.T) {
 				}
 			}
 
-			// 禁止业务代码绕过统一入口直接调用 .StepUp(...) 或 VerifyOperatorTOTP(...)
+			// 禁止业务代码绕过统一入口直接调用 .StepUp(...)、VerifyOperatorTOTP(...) 或 LoadOperatorPrincipal(...)
 			if call, ok := n.(*ast.CallExpr); ok {
 				switch fn := call.Fun.(type) {
 				case *ast.SelectorExpr:
@@ -192,12 +194,20 @@ func TestArchGuard(t *testing.T) {
 							t.Errorf("%s:%d direct VerifyOperatorTOTP( call bypasses unified VerifyOptionalOperatorStepUp entry", rel, pos.Line)
 						}
 					}
+					if fn.Sel.Name == "LoadOperatorPrincipal" && !inCorePkg && !inPlatformPkg {
+						pos := fset.Position(fn.Pos())
+						t.Errorf("%s:%d direct LoadOperatorPrincipal( call bypasses unified core.Server.ResolvePrincipal entry", rel, pos.Line)
+					}
 				case *ast.Ident:
 					if fn.Name == "VerifyOperatorTOTP" {
 						if _, allowed := allowedVerifyTOTPCalls[rel]; !allowed {
 							pos := fset.Position(fn.Pos())
 							t.Errorf("%s:%d direct VerifyOperatorTOTP( call bypasses unified VerifyOptionalOperatorStepUp entry", rel, pos.Line)
 						}
+					}
+					if fn.Name == "LoadOperatorPrincipal" && !inCorePkg && !inPlatformPkg {
+						pos := fset.Position(fn.Pos())
+						t.Errorf("%s:%d direct LoadOperatorPrincipal( call bypasses unified core.Server.ResolvePrincipal entry", rel, pos.Line)
 					}
 				}
 			}
@@ -287,10 +297,26 @@ func TestArchGuard(t *testing.T) {
 		if err != nil {
 			t.Fatalf("parse %s: %v", rel, err)
 		}
+		inCorePkg := strings.HasPrefix(rel, "internal/server/core/")
+		inPlatformPkg := strings.HasPrefix(rel, "internal/platform/")
 		ast.Inspect(fileAST, func(n ast.Node) bool {
 			if call, ok := n.(*ast.CallExpr); ok && isTestDBEnvAccess(call) {
 				pos := fset.Position(call.Pos())
 				t.Errorf("%s:%d test must use pgtest.RequireURL / pgtest.IsolatedURL instead of accessing PANEL_TEST_DATABASE_URL/PANEL_REQUIRE_DB_TESTS directly", rel, pos.Line)
+			}
+			if call, ok := n.(*ast.CallExpr); ok && !inCorePkg && !inPlatformPkg {
+				switch fn := call.Fun.(type) {
+				case *ast.SelectorExpr:
+					if fn.Sel.Name == "LoadOperatorPrincipal" {
+						pos := fset.Position(fn.Pos())
+						t.Errorf("%s:%d direct LoadOperatorPrincipal( call bypasses unified core.Server.ResolvePrincipal entry", rel, pos.Line)
+					}
+				case *ast.Ident:
+					if fn.Name == "LoadOperatorPrincipal" {
+						pos := fset.Position(fn.Pos())
+						t.Errorf("%s:%d direct LoadOperatorPrincipal( call bypasses unified core.Server.ResolvePrincipal entry", rel, pos.Line)
+					}
+				}
 			}
 			return true
 		})

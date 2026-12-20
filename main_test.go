@@ -54,6 +54,15 @@ func TestArchGuard(t *testing.T) {
 	allowedSQLFiles := map[string]bool{
 		"internal/platform/database.go": true,
 	}
+	// 敏感写二次验证统一入口守卫白名单（逐条注明原因）：
+	allowedStepUpCalls := map[string]string{
+		"internal/server/core/server.go":          "unified step-up entry point (RequireOptionalStepUp / VerifyOptionalOperatorStepUp)",
+		"internal/server/system/settings_totp.go": "totpDisable strictly verifies TOTP after confirming op.TotpEnabled == true from DB",
+	}
+	allowedVerifyTOTPCalls := map[string]string{
+		"internal/server/core/server.go":   "unified step-up entry point (RequireOptionalStepUp / VerifyOptionalOperatorStepUp)",
+		"internal/server/auth/session.go":  "login and 2FA challenge verification flow before an operator session is issued",
+	}
 	viewTypeSuffix := regexp.MustCompile(`(View|Row|Summary|Response)$`)
 	const maxLines = 600
 
@@ -96,6 +105,32 @@ func TestArchGuard(t *testing.T) {
 		}
 
 		ast.Inspect(fileAST, func(n ast.Node) bool {
+			// 禁止业务代码绕过统一入口直接调用 .StepUp(...) 或 VerifyOperatorTOTP(...)
+			if call, ok := n.(*ast.CallExpr); ok {
+				switch fn := call.Fun.(type) {
+				case *ast.SelectorExpr:
+					if fn.Sel.Name == "StepUp" {
+						if _, allowed := allowedStepUpCalls[rel]; !allowed {
+							pos := fset.Position(fn.Pos())
+							t.Errorf("%s:%d direct .StepUp( call bypasses unified RequireOptionalStepUp entry", rel, pos.Line)
+						}
+					}
+					if fn.Sel.Name == "VerifyOperatorTOTP" {
+						if _, allowed := allowedVerifyTOTPCalls[rel]; !allowed {
+							pos := fset.Position(fn.Pos())
+							t.Errorf("%s:%d direct VerifyOperatorTOTP( call bypasses unified VerifyOptionalOperatorStepUp entry", rel, pos.Line)
+						}
+					}
+				case *ast.Ident:
+					if fn.Name == "VerifyOperatorTOTP" {
+						if _, allowed := allowedVerifyTOTPCalls[rel]; !allowed {
+							pos := fset.Position(fn.Pos())
+							t.Errorf("%s:%d direct VerifyOperatorTOTP( call bypasses unified VerifyOptionalOperatorStepUp entry", rel, pos.Line)
+						}
+					}
+				}
+			}
+
 			// 禁止 decodeBody[...] / DecodeBody[...] 面板输入结构体使用 totp_code 异名字段
 			if call, ok := n.(*ast.CallExpr); ok {
 				if idx, ok := call.Fun.(*ast.IndexExpr); ok && isDecodeBodyFunc(idx.X) {

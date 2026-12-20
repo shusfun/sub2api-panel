@@ -64,17 +64,12 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				}
 				return platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
 			}
-			verifyTOTP := func(ctx context.Context, operatorID int64, code string, now time.Time) error {
-				if s.Database == nil {
-					return platform.Fail(http.StatusForbidden, "totp_required")
-				}
-				return platform.VerifyOperatorTOTP(ctx, s.Database, s.EnsureSecretBox(), operatorID, code, now)
-			}
+			verifyStepUp := s.VerifyOptionalOperatorStepUp
 			if jobsSvc, err := jobs.NewService(jobs.Options{
 				Store:      jobs.NewEntStore(s.Database),
 				Dispatcher: hub,
 				DB:         s.Database,
-				VerifyTOTP: verifyTOTP,
+				VerifyTOTP: verifyStepUp,
 			}); err == nil {
 				jobs.RegisterRoutes(mux, jobsSvc, resolveOp)
 			}
@@ -83,7 +78,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				Releases:   ghrelease.Client{},
 				Dispatcher: hub,
 				DB:         s.Database,
-				VerifyTOTP: verifyTOTP,
+				VerifyTOTP: verifyStepUp,
 			}); err == nil {
 				upgrade.RegisterRoutes(mux, upgradeSvc, resolveOp)
 			}

@@ -418,7 +418,7 @@ export function Workspace({
                   {route.page === "groups" && session.admin && <GroupsWorkspace queryString={route.queryString} />}
                   {route.page === "proxies" && session.admin && <ProxiesWorkspace queryString={route.queryString} />}
                   {route.page === "codes" && session.admin && <CodesWorkspace config={config} />}
-                  {route.page === "plugins" && session.admin && <PluginsWorkspace stepUpEnabled={session.step_up_enabled} />}
+                  {route.page === "plugins" && session.admin && <PluginsWorkspace />}
                   {route.page === "manage-announcements" && session.admin && <ManageAnnouncements onChanged={() => {}} />}
                   {route.page === "audit-logs" && session.admin && <AuditLogs />}
                   {route.page === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}

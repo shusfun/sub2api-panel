@@ -232,7 +232,7 @@ func (h *handler) putOperatorGrant(w http.ResponseWriter, r *http.Request, a cor
 	if !ok || input.Invites < 0 || input.Budget < 0 {
 		return platform.Fail(http.StatusBadRequest, "invalid_grant")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, platform.ActionGrantManage, 0, "grant", strconv.FormatInt(targetID, 10), err)
 		return err
 	}
@@ -306,7 +306,7 @@ func (h *handler) deleteOperatorGrant(w http.ResponseWriter, r *http.Request, a 
 	if err != nil {
 		return err
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, "")); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
 		h.auditWrite(r, a, platform.ActionGrantManage, 0, "grant", strconv.FormatInt(targetID, 10), err)
 		return err
 	}
@@ -373,7 +373,7 @@ func (h *handler) resolveIssue(w http.ResponseWriter, r *http.Request, a core.Se
 	if input.CodeID != nil && *input.CodeID <= 0 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, "")); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
 		h.auditWrite(r, a, "issue.resolve", 0, "redeem_issue", op, err)
 		return err
 	}

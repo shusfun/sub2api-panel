@@ -1,5 +1,5 @@
 import {useMemo, useState} from "react";
-import {Badge, Button, ErrorLine, Feedback, Field, Form, FormActions, InlineStack, Input, InsetGroup, InsetRow, OtpInput, Overlay, toast} from "@/ui";
+import {Badge, Button, ErrorLine, Feedback, Field, Form, FormActions, InlineStack, Input, InsetGroup, InsetRow, Overlay, StepUpDialog, toast} from "@/ui";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
 import {
@@ -47,7 +47,6 @@ export function SupplyBatchDialog({
   const action = useAction();
   const [groupName, setGroupName] = useState("");
   const [plan, setPlan] = useState<FleetJobPlanResponse | null>(null);
-  const [totp, setTotp] = useState("");
 
   const uniqueSites = useMemo(() => {
     const seen = new Set<string>();
@@ -68,7 +67,6 @@ export function SupplyBatchDialog({
 
   const closeAll = () => {
     setPlan(null);
-    setTotp("");
     setGroupName("");
     action.clearError();
     onClose();
@@ -93,7 +91,7 @@ export function SupplyBatchDialog({
     });
   };
 
-  const executePlan = () => {
+  const executePlan = (totp: string) => {
     if (!plan) return;
     void action.run(async () => {
       const result = await api(
@@ -104,12 +102,61 @@ export function SupplyBatchDialog({
       );
       toast(`批量任务已创建（${result.job_id}），正在由各站 Gate 分批执行`);
       setPlan(null);
-      setTotp("");
       setGroupName("");
       onDone();
       onClose();
     });
   };
+
+  if (plan) {
+    return (
+      <StepUpDialog
+        open
+        title={meta.title}
+        description={meta.description}
+        confirmLabel={meta.confirmLabel}
+        busy={action.busy}
+        error={action.error}
+        fieldErrors={action.fieldErrors}
+        onClose={closeAll}
+        onConfirm={({totp}) => executePlan(totp)}
+      >
+        <InsetGroup title="已选目标">
+          <InsetRow label={`共 ${accounts.length} 个账号`}>
+            <Badge variant="soft" tone="info">{uniqueSites.length} 个站点</Badge>
+          </InsetRow>
+        </InsetGroup>
+
+        <InsetGroup title="逐站变更预览">
+          {plan.items.map(item => (
+            <InsetRow
+              key={String(item.site_id)}
+              label={item.site_name}
+              hint={item.skip_reason ? `跳过：${item.skip_reason}` : item.changes.length ? undefined : "无变化"}
+              vertical={item.changes.length > 0}
+            >
+              {item.skip_reason ? (
+                <Badge variant="soft" tone="warn">跳过</Badge>
+              ) : item.changes.length > 0 ? (
+                <div className="stack">
+                  {item.changes.map((chg, idx) => (
+                    <InlineStack key={`${chg.field}-${idx}`} density="compact" wrap>
+                      <span className="font-medium">{chg.field}</span>
+                      <span className="muted code-mono">{chg.from || "—"}</span>
+                      <span className="muted">→</span>
+                      <span className="code-mono">{chg.to || "—"}</span>
+                    </InlineStack>
+                  ))}
+                </div>
+              ) : (
+                <Badge variant="tag">无变化</Badge>
+              )}
+            </InsetRow>
+          ))}
+        </InsetGroup>
+      </StepUpDialog>
+    );
+  }
 
   return (
     <Overlay
@@ -120,23 +167,13 @@ export function SupplyBatchDialog({
       footer={
         <FormActions>
           <Button variant="ghost" disabled={action.busy} onClick={closeAll}>取消</Button>
-          {!plan ? (
-            <Button
-              busy={action.busy}
-              disabled={needsGroup && !groupName.trim()}
-              onClick={generatePlan}
-            >
-              生成变更预览
-            </Button>
-          ) : (
-            <Button
-              busy={action.busy}
-              disabled={!/^\d{6}$/.test(totp.trim())}
-              onClick={executePlan}
-            >
-              {meta.confirmLabel}
-            </Button>
-          )}
+          <Button
+            busy={action.busy}
+            disabled={needsGroup && !groupName.trim()}
+            onClick={generatePlan}
+          >
+            生成变更预览
+          </Button>
         </FormActions>
       }
     >
@@ -147,62 +184,18 @@ export function SupplyBatchDialog({
         </InsetRow>
       </InsetGroup>
 
-      {!plan ? (
-        needsGroup && (
-          <Form busy={action.busy} errors={action.fieldErrors} onSubmit={generatePlan}>
-            <Field label="目标分组名称" name="group_name" hint="将所选账号移动到该分组，不存在的站点将在预览中跳过。">
-              <Input
-                name="group_name"
-                value={groupName}
-                onChange={e => setGroupName(e.currentTarget.value)}
-                placeholder="例如：GPT-Default"
-                required
-              />
-            </Field>
-          </Form>
-        )
-      ) : (
-        <div className="stack">
-          <InsetGroup title="逐站变更预览">
-            {plan.items.map(item => (
-              <InsetRow
-                key={String(item.site_id)}
-                label={item.site_name}
-                hint={item.skip_reason ? `跳过：${item.skip_reason}` : item.changes.length ? undefined : "无变化"}
-                vertical={item.changes.length > 0}
-              >
-                {item.skip_reason ? (
-                  <Badge variant="soft" tone="warn">跳过</Badge>
-                ) : item.changes.length > 0 ? (
-                  <div className="stack">
-                    {item.changes.map((chg, idx) => (
-                      <InlineStack key={`${chg.field}-${idx}`} density="compact" wrap>
-                        <span className="font-medium">{chg.field}</span>
-                        <span className="muted code-mono">{chg.from || "—"}</span>
-                        <span className="muted">→</span>
-                        <span className="code-mono">{chg.to || "—"}</span>
-                      </InlineStack>
-                    ))}
-                  </div>
-                ) : (
-                  <Badge variant="tag">无变化</Badge>
-                )}
-              </InsetRow>
-            ))}
-          </InsetGroup>
-
-          <Form busy={action.busy} errors={action.fieldErrors} onSubmit={executePlan}>
-            <Field label="验证器 6 位动态码" name="totp">
-              <OtpInput
-                name="totp"
-                autoFocus
-                value={totp}
-                onChange={e => setTotp(e.currentTarget.value)}
-                required
-              />
-            </Field>
-          </Form>
-        </div>
+      {needsGroup && (
+        <Form busy={action.busy} errors={action.fieldErrors} onSubmit={generatePlan}>
+          <Field label="目标分组名称" name="group_name" hint="将所选账号移动到该分组，不存在的站点将在预览中跳过。">
+            <Input
+              name="group_name"
+              value={groupName}
+              onChange={e => setGroupName(e.currentTarget.value)}
+              placeholder="例如：GPT-Default"
+              required
+            />
+          </Field>
+        </Form>
       )}
 
       <ErrorLine value={action.error} />

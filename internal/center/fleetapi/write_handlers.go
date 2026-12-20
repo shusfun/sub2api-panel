@@ -192,7 +192,7 @@ func (h *Handler) postAccountAction(w http.ResponseWriter, r *http.Request, a co
 	}
 	target.Action = "account." + action
 	if needsTOTP || strings.TrimSpace(input.TOTP) != "" {
-		if err := h.requireTOTP(r, a.Operator, input.TOTP); err != nil {
+		if err := h.requireStepUp(r, a.Operator, input.TOTP); err != nil {
 			h.audit(r, a.Operator, target, err)
 			return err
 		}
@@ -278,7 +278,7 @@ func (h *Handler) postUserActions(w http.ResponseWriter, r *http.Request, a core
 		target.SiteID = input.Targets[0].SiteID
 		target.TargetKey = fmt.Sprintf("%d/%d", input.Targets[0].SiteID, input.Targets[0].UserID)
 	}
-	if err := h.requireTOTP(r, a.Operator, input.TOTP); err != nil {
+	if err := h.requireStepUp(r, a.Operator, input.TOTP); err != nil {
 		h.audit(r, a.Operator, target, err)
 		return err
 	}

@@ -352,7 +352,7 @@ func (s *Server) LMFPDService() *probelmfpd.Service {
 // StepUpEnabled reports whether mandatory TOTP step-up verification is active
 // for the operator. On any lookup failure it returns true (fail-closed).
 func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
-	if s.Database == nil || operatorID <= 0 {
+	if s == nil || s.Database == nil || operatorID <= 0 {
 		return true
 	}
 	op, err := platform.LoadOperatorPrincipal(ctx, s.Database, operatorID)
@@ -362,22 +362,41 @@ func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
 	return op.TOTPEnabled
 }
 
+// VerifyOptionalOperatorStepUp is the single backend enforcement entry for
+// sensitive writes (ADR 0013): operators with TOTP enabled must provide a valid
+// code; operators without TOTP enabled proceed; any lookup failure denies (403).
+func (s *Server) VerifyOptionalOperatorStepUp(ctx context.Context, operatorID int64, code string, now time.Time) error {
+	if s == nil {
+		return platform.Fail(http.StatusForbidden, "totp_required")
+	}
+	if !s.StepUpEnabled(ctx, operatorID) {
+		return nil
+	}
+	return s.verifyStepUp(ctx, operatorID, code, now)
+}
+
 // RequireOptionalStepUp enforces TOTP verification whenever the operator has
 // TOTP enabled or when the lookup fails (strictly fail-closed).
 func (s *Server) RequireOptionalStepUp(r *http.Request, a SessionAuth, code string) error {
-	if !s.StepUpEnabled(r.Context(), a.Operator.ID) {
-		return nil
-	}
-	return s.StepUp(r, a, code)
+	return s.VerifyOptionalOperatorStepUp(r.Context(), a.Operator.ID, code, time.Now())
 }
 
+// StepUp unconditionally verifies a TOTP code. Reserved for flows that already
+// confirmed op.TotpEnabled == true from DB (such as disabling TOTP).
 func (s *Server) StepUp(r *http.Request, a SessionAuth, code string) error {
-	ctx, end := platform.StartFlow(r.Context(), "敏感操作二次验证", "operator_id", a.Operator.ID)
+	return s.verifyStepUp(r.Context(), a.Operator.ID, code, time.Now())
+}
+
+func (s *Server) verifyStepUp(ctx context.Context, operatorID int64, code string, now time.Time) error {
+	if s == nil {
+		return platform.Fail(http.StatusForbidden, "totp_required")
+	}
+	ctx, end := platform.StartFlow(ctx, "敏感操作二次验证", "operator_id", operatorID)
 	defer end()
 	if !platform.OTPPattern.MatchString(strings.TrimSpace(code)) {
-		return platform.Fail(403, "totp_required")
+		return platform.Fail(http.StatusForbidden, "totp_required")
 	}
-	return platform.VerifyOperatorTOTP(ctx, s.Database, s.EnsureSecretBox(), a.Operator.ID, code, time.Now())
+	return platform.VerifyOperatorTOTP(ctx, s.Database, s.EnsureSecretBox(), operatorID, code, now)
 }
 
 func (s *Server) ResolveUserLabels(ctx context.Context, token string, ids []int64) map[int64]string {

@@ -90,9 +90,7 @@ func NewHandler(cfg Config) *Handler {
 		authFn:          cfg.AuthFn,
 	}
 	if h.verifyTOTP == nil && cfg.Server != nil {
-		h.verifyTOTP = func(ctx context.Context, operatorID int64, code string, now time.Time) error {
-			return platform.VerifyOperatorTOTP(ctx, cfg.Server.Database, cfg.Server.EnsureSecretBox(), operatorID, code, now)
-		}
+		h.verifyTOTP = cfg.Server.VerifyOptionalOperatorStepUp
 	}
 	if h.recordAudit == nil && cfg.Server != nil {
 		h.recordAudit = cfg.Server.AuditRequest
@@ -134,12 +132,11 @@ func (h *Handler) audit(r *http.Request, op platform.OperatorPrincipal, target c
 	}
 }
 
-func (h *Handler) requireTOTP(r *http.Request, op platform.OperatorPrincipal, code string) error {
-	trimmed := strings.TrimSpace(code)
-	if !platform.OTPPattern.MatchString(trimmed) || h.verifyTOTP == nil {
+func (h *Handler) requireStepUp(r *http.Request, op platform.OperatorPrincipal, code string) error {
+	if h.verifyTOTP == nil {
 		return platform.Fail(http.StatusForbidden, "totp_required")
 	}
-	if err := h.verifyTOTP(r.Context(), op.ID, trimmed, h.nowFn()); err != nil {
+	if err := h.verifyTOTP(r.Context(), op.ID, strings.TrimSpace(code), h.nowFn()); err != nil {
 		return platform.Fail(http.StatusForbidden, "totp_required")
 	}
 	return nil

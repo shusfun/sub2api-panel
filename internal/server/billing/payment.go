@@ -94,7 +94,7 @@ func (h *handler) adminPaymentAction(w http.ResponseWriter, r *http.Request, a c
 		if input.Amount <= 0 || input.Amount > 1e9 || len(input.Reason) > 500 {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+		if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 			h.auditWrite(r, a, "payment.orders.refund", siteID, "payment_order", targetKey, err)
 			return err
 		}

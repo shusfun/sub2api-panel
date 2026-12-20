@@ -4,7 +4,7 @@ import {api} from "@/lib/http";
 import {count, date, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast, useTotpStatus,
+  Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow, RefreshButton, Resource, Status, StepUpDialog, toast,
 } from "@/ui";
 
 const base = "/admin/risk-control";
@@ -49,7 +49,6 @@ export function RiskStatusPanel() {
   const [hashDialog, setHashDialog] = useState<"one" | "all">();
   const [hash, setHash] = useState("");
   const status = useResource(() => api(base + "/status", statusSchema), "risk-status", true, revision);
-  const totp = useTotpStatus();
   const test = useAction();
   const clear = useAction();
 
@@ -109,7 +108,6 @@ export function RiskStatusPanel() {
             <StepUpDialog
               title={hashDialog === "all" ? "清空全部已标记哈希" : "删除单个已标记哈希"}
               description={hashDialog === "all" ? "清空后，此前被标记的内容会重新参与审核。" : undefined}
-              requireTotp={totp?.value?.enabled === true}
               critical={hashDialog === "all"}
               confirmLabel={hashDialog === "all" ? "确认清空" : "确认删除"}
               busy={clear.busy}

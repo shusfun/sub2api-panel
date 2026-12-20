@@ -373,7 +373,6 @@ function AccountDetailBody({
         title="验证敏感变更"
         description={`本次保存包含敏感配置，需要两步验证动态码，验证通过后将由 ${detail.site_name} 的 Gate 写入。`}
         confirmLabel="验证并保存"
-        requireTotp
         busy={saving}
         error={totpError}
         onClose={() => {
@@ -391,7 +390,6 @@ function AccountDetailBody({
         title="删除上游账号"
         description={`删除后将由 ${detail.site_name} 的 Gate 调用官方接口移除「${detail.name}」，请按住确认。`}
         confirmLabel="按住删除"
-        requireTotp
         critical
         busy={deleteBusy}
         error={deleteError}

@@ -30,7 +30,7 @@ type ConfigField = z.infer<typeof configFieldSchema>;
 type Action = "enable" | "disable" | "test" | "config" | "remove";
 const actions: Record<Action, string> = {enable: "启用", disable: "停用", test: "测试", config: "配置", remove: "卸载"};
 
-export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolean}) {
+export function OfficialPlugins() {
   const [revision, revise] = useState(0);
   const [selection, select] = useState<{row: Plugin; action: Action}>();
   const [accept, setAccept] = useState(false);
@@ -70,7 +70,6 @@ export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolea
       {uploading && (
         <StepUpDialog
           title="安装官方网关插件"
-          requireTotp={stepUpEnabled}
           confirmLabel="上传并安装"
           busy={upload.busy}
           error={upload.error}
@@ -108,7 +107,6 @@ export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolea
       {selection && selection.action === "config" && (
         <PluginConfigEditor
           row={selection.row}
-          stepUpEnabled={stepUpEnabled}
           onClose={() => select(undefined)}
           onSaved={() => {
             select(undefined);
@@ -122,7 +120,6 @@ export function OfficialPlugins({stepUpEnabled = false}: {stepUpEnabled?: boolea
         <StepUpDialog
           title={`${actions[selection.action]}「${selection.row.name}」`}
           description={selection.action === "remove" ? "卸载将移除此官方网关插件及其安装记录。" : undefined}
-          requireTotp={stepUpEnabled}
           critical={selection.action === "remove"}
           confirmLabel={actions[selection.action] + "插件"}
           busy={op.busy}
@@ -206,12 +203,10 @@ function toDraftItems(fields: readonly ConfigField[]): DraftItem[] {
 
 function PluginConfigEditor({
   row,
-  stepUpEnabled,
   onClose,
   onSaved,
 }: {
   row: Plugin;
-  stepUpEnabled: boolean;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -224,7 +219,6 @@ function PluginConfigEditor({
       <PluginConfigDialogInner
         row={row}
         initial={toDraftItems(loaded.value.fields)}
-        stepUpEnabled={stepUpEnabled}
         action={action}
         endpoint={endpoint}
         onClose={onClose}
@@ -248,7 +242,6 @@ function PluginConfigEditor({
 function PluginConfigDialogInner({
   row,
   initial,
-  stepUpEnabled,
   action,
   endpoint,
   onClose,
@@ -256,7 +249,6 @@ function PluginConfigDialogInner({
 }: {
   row: Plugin;
   initial: DraftItem[];
-  stepUpEnabled: boolean;
   action: ReturnType<typeof useAction>;
   endpoint: string;
   onClose: () => void;
@@ -271,7 +263,6 @@ function PluginConfigDialogInner({
   return (
     <StepUpDialog
       title={`配置「${row.name}」`}
-      requireTotp={stepUpEnabled}
       confirmLabel="保存插件配置"
       busy={action.busy}
       error={action.error}

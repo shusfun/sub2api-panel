@@ -220,7 +220,6 @@ export function AuditLogs() {
           title="清空全站审计日志"
           description="清空操作会永久移除现有历史审计日志，官方将单独记录本次清空事件。"
           critical
-          requireTotp
           confirmLabel="确认清空"
           busy={action.busy}
           error={action.error}

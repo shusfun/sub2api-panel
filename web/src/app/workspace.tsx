@@ -1,11 +1,11 @@
 import {z} from "zod";
-import {lazy, Suspense, useCallback, useEffect, useState} from "react";
+import {lazy, Suspense, useCallback, useEffect, useRef, useState} from "react";
 import {
   Activity, Bell, Boxes, ClipboardList, Compass, CreditCard, DatabaseBackup, Gauge, Gift, Images,
   KeyRound, Layers3, Megaphone, Network, Plug, Puzzle, Search, Server, Settings,
   ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, Wallet,
 } from "lucide-react";
-import {api, clearBrowserKey} from "@/lib/http";
+import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
 import {adminOverview, customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
 import {buildHref, customPageSlug, navigatePath, useRoute, type WorkspaceID} from "./route";
@@ -200,9 +200,17 @@ export function Workspace({
   const siteName = config.site_name || "Sub2API";
   const stageTitle = route.forbidden ? "无权访问" : (custom?.label ?? (slug ? "自定义页面" : active.label));
 
+  const mainContentRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     document.title = stageTitle + " · " + siteName;
     openMobile(false);
+    const root = mainContentRef.current;
+    if (root) {
+      root.scrollTop = 0;
+      const stageMain = root.querySelector<HTMLElement>(".swift-stage-main");
+      if (stageMain) stageMain.scrollTop = 0;
+    }
   }, [stageTitle, route.page, route.queryString, siteName]);
 
   useEffect(() => {
@@ -367,7 +375,7 @@ export function Workspace({
                   logoutBusy={action.busy}
                   onLogout={() => void action.run(async () => {
                     await api("/session/logout", empty, "POST");
-                    await clearBrowserKey();
+                    clearSessionState();
                     clearResourceCache();
                     navigatePath("/", true);
                     logout();
@@ -377,7 +385,7 @@ export function Workspace({
             }
           />
 
-          <main className="main-content" aria-label={stageTitle}>
+          <main ref={mainContentRef} className="main-content" aria-label={stageTitle}>
             <ErrorLine value={action.error} />
             {confirmation?.loading ? (
               <Feedback>正在读取管理员确认状态…</Feedback>

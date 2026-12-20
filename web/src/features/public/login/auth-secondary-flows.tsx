@@ -1,6 +1,5 @@
 import type {FormEvent, ReactNode} from "react";
-import {z} from "zod";
-import {api, newBrowserKey, saveBrowserKey} from "@/lib/http";
+import {api} from "@/lib/http";
 import {empty, sessionSchema, type Config, type SessionInfo} from "@/schemas";
 import {navigatePublic} from "@/app/route";
 import {
@@ -9,7 +8,7 @@ import {
 } from "@/ui";
 import {
   buildCaptchaFields, countdownSchema, loginSchema, oauthLabels, Verification,
-  type BrowserKey, type PendingOAuth,
+  type PendingOAuth,
 } from "./auth-helpers";
 
 type ActionState = {
@@ -47,7 +46,7 @@ export function OAuthCallbackView({
   countdown: number;
   setCountdown: (v: number) => void;
   affCode: string;
-  setPending: (next: {id: string; keys: BrowserKey; devOTP?: string}) => void;
+  setPending: (next: {id: string; devOTP?: string}) => void;
   onLogin: (session: SessionInfo) => void;
 }) {
   if (!oauthPending) {
@@ -75,18 +74,13 @@ export function OAuthCallbackView({
           onSubmit={e => {
             e.preventDefault();
             void action.run(async () => {
-              const keys = await newBrowserKey();
-              const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
               await api("/session/oauth/pending/create", empty, "POST", {
-                challenge,
-                browser_key: keys.public,
                 pending_auth_token: oauthPending.pending_auth_token,
                 email: credentials.email.trim() || undefined,
                 verify_code: verifyCode.trim() || undefined,
                 password: credentials.password || undefined,
                 aff_code: affCode.trim() || undefined,
-              }, keys.private);
-              await saveBrowserKey(keys.private);
+              }, false);
               window.history.replaceState(null, "", "/");
               onLogin(await api("/session", sessionSchema));
             });
@@ -136,20 +130,15 @@ export function OAuthCallbackView({
           onSubmit={e => {
             e.preventDefault();
             void action.run(async () => {
-              const keys = await newBrowserKey();
-              const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
               const res = await api("/session/oauth/pending/bind", loginSchema, "POST", {
-                challenge,
-                browser_key: keys.public,
                 pending_auth_token: oauthPending.pending_auth_token,
                 email: credentials.email.trim(),
                 password: credentials.password,
-              }, keys.private);
+              }, false);
               if (res.pending) {
-                setPending({id: res.pending, keys});
+                setPending({id: res.pending});
                 return;
               }
-              await saveBrowserKey(keys.private);
               window.history.replaceState(null, "", "/");
               onLogin(await api("/session", sessionSchema));
             });

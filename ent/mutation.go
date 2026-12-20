@@ -16,6 +16,7 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/predicate"
@@ -52,6 +53,7 @@ const (
 	TypeLedgerHour       = "LedgerHour"
 	TypeLedgerSample     = "LedgerSample"
 	TypeLedgerWallet     = "LedgerWallet"
+	TypePanelSession     = "PanelSession"
 	TypePatrolPolicy     = "PatrolPolicy"
 	TypePatrolRun        = "PatrolRun"
 	TypeProbeTemplate    = "ProbeTemplate"
@@ -9804,6 +9806,1268 @@ func (m *LedgerWalletMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *LedgerWalletMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown LedgerWallet edge %s", name)
+}
+
+// PanelSessionMutation represents an operation that mutates the PanelSession nodes in the graph.
+type PanelSessionMutation struct {
+	config
+	op                     Op
+	typ                    string
+	id                     *int
+	token_hash             *string
+	user_id                *int64
+	adduser_id             *int64
+	csrf_token             *string
+	creds_enc              *string
+	device_label           *string
+	ip                     *string
+	user_agent             *string
+	remember               *bool
+	ttl_seconds            *int
+	addttl_seconds         *int
+	created_at             *int64
+	addcreated_at          *int64
+	last_seen_at           *int64
+	addlast_seen_at        *int64
+	expires_at             *int64
+	addexpires_at          *int64
+	absolute_expires_at    *int64
+	addabsolute_expires_at *int64
+	revoked_at             *int64
+	addrevoked_at          *int64
+	clearedFields          map[string]struct{}
+	done                   bool
+	oldValue               func(context.Context) (*PanelSession, error)
+	predicates             []predicate.PanelSession
+}
+
+var _ ent.Mutation = (*PanelSessionMutation)(nil)
+
+// panelsessionOption allows management of the mutation configuration using functional options.
+type panelsessionOption func(*PanelSessionMutation)
+
+// newPanelSessionMutation creates new mutation for the PanelSession entity.
+func newPanelSessionMutation(c config, op Op, opts ...panelsessionOption) *PanelSessionMutation {
+	m := &PanelSessionMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePanelSession,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPanelSessionID sets the ID field of the mutation.
+func withPanelSessionID(id int) panelsessionOption {
+	return func(m *PanelSessionMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PanelSession
+		)
+		m.oldValue = func(ctx context.Context) (*PanelSession, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PanelSession.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPanelSession sets the old PanelSession of the mutation.
+func withPanelSession(node *PanelSession) panelsessionOption {
+	return func(m *PanelSessionMutation) {
+		m.oldValue = func(context.Context) (*PanelSession, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PanelSessionMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PanelSessionMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PanelSessionMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PanelSessionMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PanelSession.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetTokenHash sets the "token_hash" field.
+func (m *PanelSessionMutation) SetTokenHash(s string) {
+	m.token_hash = &s
+}
+
+// TokenHash returns the value of the "token_hash" field in the mutation.
+func (m *PanelSessionMutation) TokenHash() (r string, exists bool) {
+	v := m.token_hash
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTokenHash returns the old "token_hash" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldTokenHash(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTokenHash is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTokenHash requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTokenHash: %w", err)
+	}
+	return oldValue.TokenHash, nil
+}
+
+// ResetTokenHash resets all changes to the "token_hash" field.
+func (m *PanelSessionMutation) ResetTokenHash() {
+	m.token_hash = nil
+}
+
+// SetUserID sets the "user_id" field.
+func (m *PanelSessionMutation) SetUserID(i int64) {
+	m.user_id = &i
+	m.adduser_id = nil
+}
+
+// UserID returns the value of the "user_id" field in the mutation.
+func (m *PanelSessionMutation) UserID() (r int64, exists bool) {
+	v := m.user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserID returns the old "user_id" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldUserID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserID: %w", err)
+	}
+	return oldValue.UserID, nil
+}
+
+// AddUserID adds i to the "user_id" field.
+func (m *PanelSessionMutation) AddUserID(i int64) {
+	if m.adduser_id != nil {
+		*m.adduser_id += i
+	} else {
+		m.adduser_id = &i
+	}
+}
+
+// AddedUserID returns the value that was added to the "user_id" field in this mutation.
+func (m *PanelSessionMutation) AddedUserID() (r int64, exists bool) {
+	v := m.adduser_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUserID resets all changes to the "user_id" field.
+func (m *PanelSessionMutation) ResetUserID() {
+	m.user_id = nil
+	m.adduser_id = nil
+}
+
+// SetCsrfToken sets the "csrf_token" field.
+func (m *PanelSessionMutation) SetCsrfToken(s string) {
+	m.csrf_token = &s
+}
+
+// CsrfToken returns the value of the "csrf_token" field in the mutation.
+func (m *PanelSessionMutation) CsrfToken() (r string, exists bool) {
+	v := m.csrf_token
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCsrfToken returns the old "csrf_token" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldCsrfToken(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCsrfToken is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCsrfToken requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCsrfToken: %w", err)
+	}
+	return oldValue.CsrfToken, nil
+}
+
+// ResetCsrfToken resets all changes to the "csrf_token" field.
+func (m *PanelSessionMutation) ResetCsrfToken() {
+	m.csrf_token = nil
+}
+
+// SetCredsEnc sets the "creds_enc" field.
+func (m *PanelSessionMutation) SetCredsEnc(s string) {
+	m.creds_enc = &s
+}
+
+// CredsEnc returns the value of the "creds_enc" field in the mutation.
+func (m *PanelSessionMutation) CredsEnc() (r string, exists bool) {
+	v := m.creds_enc
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCredsEnc returns the old "creds_enc" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldCredsEnc(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCredsEnc is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCredsEnc requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCredsEnc: %w", err)
+	}
+	return oldValue.CredsEnc, nil
+}
+
+// ResetCredsEnc resets all changes to the "creds_enc" field.
+func (m *PanelSessionMutation) ResetCredsEnc() {
+	m.creds_enc = nil
+}
+
+// SetDeviceLabel sets the "device_label" field.
+func (m *PanelSessionMutation) SetDeviceLabel(s string) {
+	m.device_label = &s
+}
+
+// DeviceLabel returns the value of the "device_label" field in the mutation.
+func (m *PanelSessionMutation) DeviceLabel() (r string, exists bool) {
+	v := m.device_label
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDeviceLabel returns the old "device_label" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldDeviceLabel(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDeviceLabel is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDeviceLabel requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDeviceLabel: %w", err)
+	}
+	return oldValue.DeviceLabel, nil
+}
+
+// ResetDeviceLabel resets all changes to the "device_label" field.
+func (m *PanelSessionMutation) ResetDeviceLabel() {
+	m.device_label = nil
+}
+
+// SetIP sets the "ip" field.
+func (m *PanelSessionMutation) SetIP(s string) {
+	m.ip = &s
+}
+
+// IP returns the value of the "ip" field in the mutation.
+func (m *PanelSessionMutation) IP() (r string, exists bool) {
+	v := m.ip
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldIP returns the old "ip" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldIP(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldIP is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldIP requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldIP: %w", err)
+	}
+	return oldValue.IP, nil
+}
+
+// ResetIP resets all changes to the "ip" field.
+func (m *PanelSessionMutation) ResetIP() {
+	m.ip = nil
+}
+
+// SetUserAgent sets the "user_agent" field.
+func (m *PanelSessionMutation) SetUserAgent(s string) {
+	m.user_agent = &s
+}
+
+// UserAgent returns the value of the "user_agent" field in the mutation.
+func (m *PanelSessionMutation) UserAgent() (r string, exists bool) {
+	v := m.user_agent
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUserAgent returns the old "user_agent" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldUserAgent(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUserAgent is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUserAgent requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUserAgent: %w", err)
+	}
+	return oldValue.UserAgent, nil
+}
+
+// ResetUserAgent resets all changes to the "user_agent" field.
+func (m *PanelSessionMutation) ResetUserAgent() {
+	m.user_agent = nil
+}
+
+// SetRemember sets the "remember" field.
+func (m *PanelSessionMutation) SetRemember(b bool) {
+	m.remember = &b
+}
+
+// Remember returns the value of the "remember" field in the mutation.
+func (m *PanelSessionMutation) Remember() (r bool, exists bool) {
+	v := m.remember
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRemember returns the old "remember" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldRemember(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRemember is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRemember requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRemember: %w", err)
+	}
+	return oldValue.Remember, nil
+}
+
+// ResetRemember resets all changes to the "remember" field.
+func (m *PanelSessionMutation) ResetRemember() {
+	m.remember = nil
+}
+
+// SetTTLSeconds sets the "ttl_seconds" field.
+func (m *PanelSessionMutation) SetTTLSeconds(i int) {
+	m.ttl_seconds = &i
+	m.addttl_seconds = nil
+}
+
+// TTLSeconds returns the value of the "ttl_seconds" field in the mutation.
+func (m *PanelSessionMutation) TTLSeconds() (r int, exists bool) {
+	v := m.ttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTTLSeconds returns the old "ttl_seconds" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldTTLSeconds(ctx context.Context) (v int, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTTLSeconds is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTTLSeconds requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTTLSeconds: %w", err)
+	}
+	return oldValue.TTLSeconds, nil
+}
+
+// AddTTLSeconds adds i to the "ttl_seconds" field.
+func (m *PanelSessionMutation) AddTTLSeconds(i int) {
+	if m.addttl_seconds != nil {
+		*m.addttl_seconds += i
+	} else {
+		m.addttl_seconds = &i
+	}
+}
+
+// AddedTTLSeconds returns the value that was added to the "ttl_seconds" field in this mutation.
+func (m *PanelSessionMutation) AddedTTLSeconds() (r int, exists bool) {
+	v := m.addttl_seconds
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetTTLSeconds resets all changes to the "ttl_seconds" field.
+func (m *PanelSessionMutation) ResetTTLSeconds() {
+	m.ttl_seconds = nil
+	m.addttl_seconds = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *PanelSessionMutation) SetCreatedAt(i int64) {
+	m.created_at = &i
+	m.addcreated_at = nil
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *PanelSessionMutation) CreatedAt() (r int64, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldCreatedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// AddCreatedAt adds i to the "created_at" field.
+func (m *PanelSessionMutation) AddCreatedAt(i int64) {
+	if m.addcreated_at != nil {
+		*m.addcreated_at += i
+	} else {
+		m.addcreated_at = &i
+	}
+}
+
+// AddedCreatedAt returns the value that was added to the "created_at" field in this mutation.
+func (m *PanelSessionMutation) AddedCreatedAt() (r int64, exists bool) {
+	v := m.addcreated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *PanelSessionMutation) ResetCreatedAt() {
+	m.created_at = nil
+	m.addcreated_at = nil
+}
+
+// SetLastSeenAt sets the "last_seen_at" field.
+func (m *PanelSessionMutation) SetLastSeenAt(i int64) {
+	m.last_seen_at = &i
+	m.addlast_seen_at = nil
+}
+
+// LastSeenAt returns the value of the "last_seen_at" field in the mutation.
+func (m *PanelSessionMutation) LastSeenAt() (r int64, exists bool) {
+	v := m.last_seen_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldLastSeenAt returns the old "last_seen_at" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldLastSeenAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldLastSeenAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldLastSeenAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldLastSeenAt: %w", err)
+	}
+	return oldValue.LastSeenAt, nil
+}
+
+// AddLastSeenAt adds i to the "last_seen_at" field.
+func (m *PanelSessionMutation) AddLastSeenAt(i int64) {
+	if m.addlast_seen_at != nil {
+		*m.addlast_seen_at += i
+	} else {
+		m.addlast_seen_at = &i
+	}
+}
+
+// AddedLastSeenAt returns the value that was added to the "last_seen_at" field in this mutation.
+func (m *PanelSessionMutation) AddedLastSeenAt() (r int64, exists bool) {
+	v := m.addlast_seen_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetLastSeenAt resets all changes to the "last_seen_at" field.
+func (m *PanelSessionMutation) ResetLastSeenAt() {
+	m.last_seen_at = nil
+	m.addlast_seen_at = nil
+}
+
+// SetExpiresAt sets the "expires_at" field.
+func (m *PanelSessionMutation) SetExpiresAt(i int64) {
+	m.expires_at = &i
+	m.addexpires_at = nil
+}
+
+// ExpiresAt returns the value of the "expires_at" field in the mutation.
+func (m *PanelSessionMutation) ExpiresAt() (r int64, exists bool) {
+	v := m.expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldExpiresAt returns the old "expires_at" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldExpiresAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldExpiresAt: %w", err)
+	}
+	return oldValue.ExpiresAt, nil
+}
+
+// AddExpiresAt adds i to the "expires_at" field.
+func (m *PanelSessionMutation) AddExpiresAt(i int64) {
+	if m.addexpires_at != nil {
+		*m.addexpires_at += i
+	} else {
+		m.addexpires_at = &i
+	}
+}
+
+// AddedExpiresAt returns the value that was added to the "expires_at" field in this mutation.
+func (m *PanelSessionMutation) AddedExpiresAt() (r int64, exists bool) {
+	v := m.addexpires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetExpiresAt resets all changes to the "expires_at" field.
+func (m *PanelSessionMutation) ResetExpiresAt() {
+	m.expires_at = nil
+	m.addexpires_at = nil
+}
+
+// SetAbsoluteExpiresAt sets the "absolute_expires_at" field.
+func (m *PanelSessionMutation) SetAbsoluteExpiresAt(i int64) {
+	m.absolute_expires_at = &i
+	m.addabsolute_expires_at = nil
+}
+
+// AbsoluteExpiresAt returns the value of the "absolute_expires_at" field in the mutation.
+func (m *PanelSessionMutation) AbsoluteExpiresAt() (r int64, exists bool) {
+	v := m.absolute_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAbsoluteExpiresAt returns the old "absolute_expires_at" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldAbsoluteExpiresAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAbsoluteExpiresAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAbsoluteExpiresAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAbsoluteExpiresAt: %w", err)
+	}
+	return oldValue.AbsoluteExpiresAt, nil
+}
+
+// AddAbsoluteExpiresAt adds i to the "absolute_expires_at" field.
+func (m *PanelSessionMutation) AddAbsoluteExpiresAt(i int64) {
+	if m.addabsolute_expires_at != nil {
+		*m.addabsolute_expires_at += i
+	} else {
+		m.addabsolute_expires_at = &i
+	}
+}
+
+// AddedAbsoluteExpiresAt returns the value that was added to the "absolute_expires_at" field in this mutation.
+func (m *PanelSessionMutation) AddedAbsoluteExpiresAt() (r int64, exists bool) {
+	v := m.addabsolute_expires_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAbsoluteExpiresAt resets all changes to the "absolute_expires_at" field.
+func (m *PanelSessionMutation) ResetAbsoluteExpiresAt() {
+	m.absolute_expires_at = nil
+	m.addabsolute_expires_at = nil
+}
+
+// SetRevokedAt sets the "revoked_at" field.
+func (m *PanelSessionMutation) SetRevokedAt(i int64) {
+	m.revoked_at = &i
+	m.addrevoked_at = nil
+}
+
+// RevokedAt returns the value of the "revoked_at" field in the mutation.
+func (m *PanelSessionMutation) RevokedAt() (r int64, exists bool) {
+	v := m.revoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRevokedAt returns the old "revoked_at" field's value of the PanelSession entity.
+// If the PanelSession object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PanelSessionMutation) OldRevokedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRevokedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRevokedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRevokedAt: %w", err)
+	}
+	return oldValue.RevokedAt, nil
+}
+
+// AddRevokedAt adds i to the "revoked_at" field.
+func (m *PanelSessionMutation) AddRevokedAt(i int64) {
+	if m.addrevoked_at != nil {
+		*m.addrevoked_at += i
+	} else {
+		m.addrevoked_at = &i
+	}
+}
+
+// AddedRevokedAt returns the value that was added to the "revoked_at" field in this mutation.
+func (m *PanelSessionMutation) AddedRevokedAt() (r int64, exists bool) {
+	v := m.addrevoked_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRevokedAt resets all changes to the "revoked_at" field.
+func (m *PanelSessionMutation) ResetRevokedAt() {
+	m.revoked_at = nil
+	m.addrevoked_at = nil
+}
+
+// Where appends a list predicates to the PanelSessionMutation builder.
+func (m *PanelSessionMutation) Where(ps ...predicate.PanelSession) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PanelSessionMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PanelSessionMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PanelSession, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PanelSessionMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PanelSessionMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PanelSession).
+func (m *PanelSessionMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PanelSessionMutation) Fields() []string {
+	fields := make([]string, 0, 14)
+	if m.token_hash != nil {
+		fields = append(fields, panelsession.FieldTokenHash)
+	}
+	if m.user_id != nil {
+		fields = append(fields, panelsession.FieldUserID)
+	}
+	if m.csrf_token != nil {
+		fields = append(fields, panelsession.FieldCsrfToken)
+	}
+	if m.creds_enc != nil {
+		fields = append(fields, panelsession.FieldCredsEnc)
+	}
+	if m.device_label != nil {
+		fields = append(fields, panelsession.FieldDeviceLabel)
+	}
+	if m.ip != nil {
+		fields = append(fields, panelsession.FieldIP)
+	}
+	if m.user_agent != nil {
+		fields = append(fields, panelsession.FieldUserAgent)
+	}
+	if m.remember != nil {
+		fields = append(fields, panelsession.FieldRemember)
+	}
+	if m.ttl_seconds != nil {
+		fields = append(fields, panelsession.FieldTTLSeconds)
+	}
+	if m.created_at != nil {
+		fields = append(fields, panelsession.FieldCreatedAt)
+	}
+	if m.last_seen_at != nil {
+		fields = append(fields, panelsession.FieldLastSeenAt)
+	}
+	if m.expires_at != nil {
+		fields = append(fields, panelsession.FieldExpiresAt)
+	}
+	if m.absolute_expires_at != nil {
+		fields = append(fields, panelsession.FieldAbsoluteExpiresAt)
+	}
+	if m.revoked_at != nil {
+		fields = append(fields, panelsession.FieldRevokedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PanelSessionMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case panelsession.FieldTokenHash:
+		return m.TokenHash()
+	case panelsession.FieldUserID:
+		return m.UserID()
+	case panelsession.FieldCsrfToken:
+		return m.CsrfToken()
+	case panelsession.FieldCredsEnc:
+		return m.CredsEnc()
+	case panelsession.FieldDeviceLabel:
+		return m.DeviceLabel()
+	case panelsession.FieldIP:
+		return m.IP()
+	case panelsession.FieldUserAgent:
+		return m.UserAgent()
+	case panelsession.FieldRemember:
+		return m.Remember()
+	case panelsession.FieldTTLSeconds:
+		return m.TTLSeconds()
+	case panelsession.FieldCreatedAt:
+		return m.CreatedAt()
+	case panelsession.FieldLastSeenAt:
+		return m.LastSeenAt()
+	case panelsession.FieldExpiresAt:
+		return m.ExpiresAt()
+	case panelsession.FieldAbsoluteExpiresAt:
+		return m.AbsoluteExpiresAt()
+	case panelsession.FieldRevokedAt:
+		return m.RevokedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PanelSessionMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case panelsession.FieldTokenHash:
+		return m.OldTokenHash(ctx)
+	case panelsession.FieldUserID:
+		return m.OldUserID(ctx)
+	case panelsession.FieldCsrfToken:
+		return m.OldCsrfToken(ctx)
+	case panelsession.FieldCredsEnc:
+		return m.OldCredsEnc(ctx)
+	case panelsession.FieldDeviceLabel:
+		return m.OldDeviceLabel(ctx)
+	case panelsession.FieldIP:
+		return m.OldIP(ctx)
+	case panelsession.FieldUserAgent:
+		return m.OldUserAgent(ctx)
+	case panelsession.FieldRemember:
+		return m.OldRemember(ctx)
+	case panelsession.FieldTTLSeconds:
+		return m.OldTTLSeconds(ctx)
+	case panelsession.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	case panelsession.FieldLastSeenAt:
+		return m.OldLastSeenAt(ctx)
+	case panelsession.FieldExpiresAt:
+		return m.OldExpiresAt(ctx)
+	case panelsession.FieldAbsoluteExpiresAt:
+		return m.OldAbsoluteExpiresAt(ctx)
+	case panelsession.FieldRevokedAt:
+		return m.OldRevokedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown PanelSession field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PanelSessionMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case panelsession.FieldTokenHash:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTokenHash(v)
+		return nil
+	case panelsession.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserID(v)
+		return nil
+	case panelsession.FieldCsrfToken:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCsrfToken(v)
+		return nil
+	case panelsession.FieldCredsEnc:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCredsEnc(v)
+		return nil
+	case panelsession.FieldDeviceLabel:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDeviceLabel(v)
+		return nil
+	case panelsession.FieldIP:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetIP(v)
+		return nil
+	case panelsession.FieldUserAgent:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUserAgent(v)
+		return nil
+	case panelsession.FieldRemember:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRemember(v)
+		return nil
+	case panelsession.FieldTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTTLSeconds(v)
+		return nil
+	case panelsession.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	case panelsession.FieldLastSeenAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetLastSeenAt(v)
+		return nil
+	case panelsession.FieldExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetExpiresAt(v)
+		return nil
+	case panelsession.FieldAbsoluteExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAbsoluteExpiresAt(v)
+		return nil
+	case panelsession.FieldRevokedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PanelSession field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PanelSessionMutation) AddedFields() []string {
+	var fields []string
+	if m.adduser_id != nil {
+		fields = append(fields, panelsession.FieldUserID)
+	}
+	if m.addttl_seconds != nil {
+		fields = append(fields, panelsession.FieldTTLSeconds)
+	}
+	if m.addcreated_at != nil {
+		fields = append(fields, panelsession.FieldCreatedAt)
+	}
+	if m.addlast_seen_at != nil {
+		fields = append(fields, panelsession.FieldLastSeenAt)
+	}
+	if m.addexpires_at != nil {
+		fields = append(fields, panelsession.FieldExpiresAt)
+	}
+	if m.addabsolute_expires_at != nil {
+		fields = append(fields, panelsession.FieldAbsoluteExpiresAt)
+	}
+	if m.addrevoked_at != nil {
+		fields = append(fields, panelsession.FieldRevokedAt)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PanelSessionMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case panelsession.FieldUserID:
+		return m.AddedUserID()
+	case panelsession.FieldTTLSeconds:
+		return m.AddedTTLSeconds()
+	case panelsession.FieldCreatedAt:
+		return m.AddedCreatedAt()
+	case panelsession.FieldLastSeenAt:
+		return m.AddedLastSeenAt()
+	case panelsession.FieldExpiresAt:
+		return m.AddedExpiresAt()
+	case panelsession.FieldAbsoluteExpiresAt:
+		return m.AddedAbsoluteExpiresAt()
+	case panelsession.FieldRevokedAt:
+		return m.AddedRevokedAt()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PanelSessionMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case panelsession.FieldUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUserID(v)
+		return nil
+	case panelsession.FieldTTLSeconds:
+		v, ok := value.(int)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTTLSeconds(v)
+		return nil
+	case panelsession.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCreatedAt(v)
+		return nil
+	case panelsession.FieldLastSeenAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddLastSeenAt(v)
+		return nil
+	case panelsession.FieldExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddExpiresAt(v)
+		return nil
+	case panelsession.FieldAbsoluteExpiresAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAbsoluteExpiresAt(v)
+		return nil
+	case panelsession.FieldRevokedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRevokedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PanelSession numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PanelSessionMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PanelSessionMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PanelSessionMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown PanelSession nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PanelSessionMutation) ResetField(name string) error {
+	switch name {
+	case panelsession.FieldTokenHash:
+		m.ResetTokenHash()
+		return nil
+	case panelsession.FieldUserID:
+		m.ResetUserID()
+		return nil
+	case panelsession.FieldCsrfToken:
+		m.ResetCsrfToken()
+		return nil
+	case panelsession.FieldCredsEnc:
+		m.ResetCredsEnc()
+		return nil
+	case panelsession.FieldDeviceLabel:
+		m.ResetDeviceLabel()
+		return nil
+	case panelsession.FieldIP:
+		m.ResetIP()
+		return nil
+	case panelsession.FieldUserAgent:
+		m.ResetUserAgent()
+		return nil
+	case panelsession.FieldRemember:
+		m.ResetRemember()
+		return nil
+	case panelsession.FieldTTLSeconds:
+		m.ResetTTLSeconds()
+		return nil
+	case panelsession.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	case panelsession.FieldLastSeenAt:
+		m.ResetLastSeenAt()
+		return nil
+	case panelsession.FieldExpiresAt:
+		m.ResetExpiresAt()
+		return nil
+	case panelsession.FieldAbsoluteExpiresAt:
+		m.ResetAbsoluteExpiresAt()
+		return nil
+	case panelsession.FieldRevokedAt:
+		m.ResetRevokedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PanelSession field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PanelSessionMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PanelSessionMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PanelSessionMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PanelSessionMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PanelSessionMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PanelSessionMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PanelSessionMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown PanelSession unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PanelSessionMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown PanelSession edge %s", name)
 }
 
 // PatrolPolicyMutation represents an operation that mutates the PatrolPolicy nodes in the graph.

@@ -1,6 +1,6 @@
 import {useCallback, useMemo, useState} from "react";
 import {
-  Bell, ChevronLeft, CreditCard, FileText, Globe, HardDrive, Key, KeyRound, Lock, Mail,
+  Bell, ChevronLeft, CreditCard, FileText, Globe, HardDrive, Key, KeyRound, Laptop, Lock, Mail,
   Scale, Settings, Share2, ShieldCheck, Sliders, Sparkles, UserCheck, UserPlus, UserRound,
 } from "lucide-react";
 import {z} from "zod";
@@ -31,6 +31,7 @@ function sectionIcon(id: string) {
   if (key.includes("backup") || key.includes("storage") || key.includes("image")) return HardDrive;
   if (key.includes("notify") || key.includes("alert")) return Bell;
   if (key.includes("profile") || key.includes("account")) return UserRound;
+  if (key.includes("session") || key.includes("device")) return Laptop;
   if (key.includes("password") || key.includes("auth")) return UserCheck;
   if (key.includes("update") || key.includes("panel")) return Sparkles;
   return Settings;

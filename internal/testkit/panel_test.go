@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -88,32 +88,42 @@ func TestSessionAndRoleBoundaries(t *testing.T) {
 	resetTestIssueState(t, f)
 	u := browserLogin(t, f.app, "user")
 	a := browserLogin(t, f.app, "admin")
-	for _, path := range []string{"/session", "/balance", "/issues"} {
+	// Unauthenticated probe returns 200 authenticated=false (zero noisy 401 on public pages).
+	anonProbe := u.send(httptest.NewRequest("GET", fixtureOrigin+"/api/session", nil))
+	checkResponse(t, anonProbe, 200)
+	if object(t, anonProbe.Body.Bytes())["authenticated"] != false {
+		t.Fatalf("expected authenticated=false for anonymous /session, got %s", anonProbe.Body.String())
+	}
+	// Protected endpoints without cookie must be rejected with 401.
+	for _, path := range []string{"/balance", "/issues", "/session/devices"} {
 		r := httptest.NewRequest("GET", fixtureOrigin+"/api"+path, nil)
-		r.AddCookie(u.cookie)
 		checkResponse(t, u.send(r), 401)
 	}
+	// Mutating requests without CSRF token or with wrong Origin must be rejected with 403.
 	for _, path := range []string{"/redeem", "/session/logout"} {
 		r := httptest.NewRequest("POST", fixtureOrigin+"/api"+path, nil)
 		r.AddCookie(u.cookie)
 		r.Header.Set("Origin", fixtureOrigin)
-		checkResponse(t, u.send(r), 401)
+		checkResponse(t, u.send(r), 403)
 	}
-	other := browserLogin(t, f.app, "other")
-	other.cookie = u.cookie
-	other.expect("GET", "/session", "", 401)
-	r := u.signRequest("GET", "/balance", "")
-	checkResponse(t, u.send(r), 200)
-	checkResponse(t, u.send(r), 401)
-	r = u.signRequest("POST", "/redeem", `{"code":"expected"}`)
-	r.Body = io.NopCloser(bytes.NewBufferString(`{"code":"modified"}`))
-	checkResponse(t, u.send(r), 401)
-	r = u.signRequest("POST", "/redeem", `{"code":"expected"}`)
+	r := u.signRequest("POST", "/redeem", `{"code":"expected"}`)
 	r.Header.Set("Origin", "https://other.example.test")
 	checkResponse(t, u.send(r), 403)
 	r = u.signRequest("POST", "/redeem", `{"code":"expected"}`)
 	r.Header.Del("X-CSRF-Token")
 	checkResponse(t, u.send(r), 403)
+	// Repeated GET requests with the same valid session cookie work seamlessly.
+	checkResponse(t, u.send(u.signRequest("GET", "/balance", "")), 200)
+	checkResponse(t, u.send(u.signRequest("GET", "/balance", "")), 200)
+	// Cross-user session device revocation must be rejected with 403.
+	other := browserLogin(t, f.app, "other")
+	uDevices := u.expect("GET", "/session/devices", "", 200)
+	items, _ := uDevices["items"].([]any)
+	if len(items) == 0 {
+		t.Fatalf("expected active session device for user, got %v", uDevices)
+	}
+	uFirstID := int64(items[0].(map[string]any)["id"].(float64))
+	other.expect("DELETE", fmt.Sprintf("/session/devices/%d", uFirstID), "", 403)
 	u.expect("GET", "/admin/users", "", 403)
 	u.expect("GET", "/admin/settings-tools/panel-update", "", 403)
 	u.expect("POST", "/admin/settings-tools/panel-update", `{"version":"0.1.0001","totp":"123456"}`, 403)
@@ -135,8 +145,12 @@ func TestSessionAndRoleBoundaries(t *testing.T) {
 	f.invitation.Store(true)
 	u.expect("POST", "/issues", issueBody(14, "invitation", 0), 403)
 	u.expect("POST", "/session/logout", "", 200)
-	u.expect("GET", "/session", "", 401)
-	u.expect("POST", "/session/logout", "", 401)
+	if afterLogout := u.expect("GET", "/session", "", 200); afterLogout["authenticated"] != false {
+		t.Fatalf("expected authenticated=false after logout, got %v", afterLogout)
+	}
+	u.expect("GET", "/balance", "", 401)
+	// Logout on an already-revoked session clears cookie cleanly and stays idempotent.
+	u.expect("POST", "/session/logout", "", 200)
 }
 
 func TestPanelUpdateAdminFlow(t *testing.T) {

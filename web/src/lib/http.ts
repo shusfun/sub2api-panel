@@ -37,81 +37,13 @@ export function describeError(error: unknown) {
 }
 
 let csrf = "";
-let privateKey: CryptoKey | undefined;
-let clockOffsetMs = 0;
-
-function syncServerClock(response: Response) {
-  const header = response.headers.get("Date");
-  if (!header) return;
-  const serverMs = Date.parse(header);
-  if (!Number.isNaN(serverMs)) clockOffsetMs = serverMs - Date.now();
-}
 
 export function setSession(session?: SessionInfo) {
   csrf = session?.csrf ?? "";
 }
 
-function openKeys(): Promise<IDBDatabase> {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open("sub2api-panel", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore("keys");
-    request.onerror = () => reject(new Error("浏览器无法保存会话密钥。"));
-    request.onsuccess = () => resolve(request.result);
-  });
-}
-
-async function storedKey(value?: CryptoKey | null) {
-  const db = await openKeys();
-  try {
-    return await new Promise<CryptoKey | undefined>((resolve, reject) => {
-      const tx = db.transaction("keys", value !== undefined ? "readwrite" : "readonly");
-      const store = tx.objectStore("keys");
-      const request = value === null ? store.delete("session") : value ? store.put(value, "session") : store.get("session");
-      tx.oncomplete = () => {
-        if (value === null) {
-          resolve(undefined);
-          return;
-        }
-        const result: unknown = request.result;
-        resolve(result instanceof CryptoKey ? result : undefined);
-      };
-      tx.onabort = () => reject(new Error("浏览器无法保存会话密钥。"));
-    });
-  } finally {
-    db.close();
-  }
-}
-
-const base64 = (bytes: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(bytes)));
-const base64URL = (bytes: ArrayBuffer) => base64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
-
-export async function newBrowserKey() {
-  const key = await crypto.subtle.generateKey({name: "ECDSA", namedCurve: "P-256"}, false, ["sign", "verify"]);
-  return {private: key.privateKey, public: base64URL(await crypto.subtle.exportKey("raw", key.publicKey))};
-}
-
-export async function saveBrowserKey(key: CryptoKey) {
-  await storedKey(key);
-  privateKey = key;
-}
-
-export async function clearBrowserKey() {
-  privateKey = undefined;
+export function clearSessionState() {
   csrf = "";
-  await storedKey(null).catch(() => {});
-}
-
-async function sign(headers: Headers, key: CryptoKey, method: string, url: URL, body?: string | Blob) {
-  const bytes = new TextEncoder();
-  const input = body instanceof Blob ? await body.arrayBuffer() : bytes.encode(body ?? "");
-  const digest = "sha-256=:" + base64(await crypto.subtle.digest("SHA-256", input)) + ":";
-  const nonce = [...crypto.getRandomValues(new Uint8Array(16))].map(value => value.toString(16).padStart(2, "0")).join("");
-  const params = '("@method" "@target-uri" "content-digest");created=' + Math.floor((Date.now() + clockOffsetMs) / 1000) + ';nonce="' + nonce + '"';
-  const fields = ['"@method": ' + method, '"@target-uri": ' + url.href, '"content-digest": ' + digest, '"@signature-params": ' + params];
-  const signature = await crypto.subtle.sign({name: "ECDSA", hash: "SHA-256"}, key, bytes.encode(fields.join("\n")));
-  headers.set("Signature-Input", "panel=" + params);
-  headers.set("Signature", "panel=:" + base64(signature) + ":");
-  headers.set("Content-Digest", digest);
 }
 
 const traceHex = (size: number) => [...crypto.getRandomValues(new Uint8Array(size))].map(value => value.toString(16).padStart(2, "0")).join("");
@@ -128,27 +60,28 @@ export async function withActionTrace<T>(trace: string, run: () => Promise<T>): 
   }
 }
 
-async function request(path: string, method: string, input?: object, proof?: CryptoKey | false, signal?: AbortSignal, trace = currentActionTrace || traceHex(16)) {
+async function request(path: string, method: string, input?: object, signal?: AbortSignal, trace = currentActionTrace || traceHex(16)) {
   const url = new URL("/api" + path, location.origin);
   const headers = new Headers();
   headers.set("traceparent", "00-" + trace + "-" + traceHex(8) + "-01");
   const body = input instanceof Blob ? input : input === undefined ? undefined : JSON.stringify(input);
   if (body !== undefined) headers.set("Content-Type", body instanceof Blob ? "application/octet-stream" : "application/json");
-  if (proof !== false) {
-    const key = proof ?? privateKey ?? await storedKey();
-    if (!key) throw new ApiError(401, "sign_in_required");
-    if (!proof) privateKey = key;
-    await sign(headers, key, method, url, body);
-  }
-  if (csrf && method !== "GET") headers.set("X-CSRF-Token", csrf);
+  if (csrf && method !== "GET" && method !== "HEAD") headers.set("X-CSRF-Token", csrf);
   let response: Response;
   try {
-    response = await fetch(url, {method, headers, body, signal, redirect: "error"});
+    response = await fetch(url, {
+      method,
+      headers,
+      body,
+      signal,
+      credentials: "same-origin",
+      cache: "no-store",
+      redirect: "error",
+    });
   } catch {
     if (signal?.aborted) throw signal.reason;
     throw new Error("连接失败，请检查网络后重试。");
   }
-  syncServerClock(response);
   if (!response.ok) {
     const problem = errorSchema.safeParse(await response.json().catch(() => null));
     const error = new ApiError(
@@ -158,7 +91,7 @@ async function request(path: string, method: string, input?: object, proof?: Cry
       problem.data?.hint,
       problem.data?.fields ?? {},
     );
-    if (csrf && error.status === 401 && ["sign_in_required", "invalid_proof"].includes(error.code)) {
+    if (csrf && error.status === 401 && error.code === "sign_in_required") {
       window.dispatchEvent(new Event("panel-session-ended"));
     }
     throw error;
@@ -166,15 +99,15 @@ async function request(path: string, method: string, input?: object, proof?: Cry
   return response;
 }
 
-export async function api<Schema extends z.ZodTypeAny>(path: string, schema: Schema, method = "GET", input?: object, proof?: CryptoKey | false, trace?: string): Promise<z.output<Schema>> {
-  const response = await request(path, method, input, proof, undefined, trace);
+export async function api<Schema extends z.ZodTypeAny>(path: string, schema: Schema, method = "GET", input?: object, _public?: boolean, trace?: string): Promise<z.output<Schema>> {
+  const response = await request(path, method, input, undefined, trace);
   const parsed = schema.safeParse(await response.json().catch(() => null));
   if (!parsed.success) throw new ApiError(502, "invalid_response", response.headers.get("X-Request-ID") ?? "");
   return parsed.data;
 }
 
 export async function testAccount(id: number, model: string, progress: (state: string) => void, trace?: string) {
-  const response = await request("/admin/accounts/" + id + "/test", "POST", model ? {model_id: model} : {}, undefined, undefined, trace);
+  const response = await request("/admin/accounts/" + id + "/test", "POST", model ? {model_id: model} : {}, undefined, trace);
   if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) {
     throw new Error("测活结果格式错误。");
   }
@@ -288,7 +221,7 @@ export async function streamUsage(
     renew();
     try {
       const separator = path.includes("?") ? "&" : "?";
-      const response = await request(path + (cursor ? separator + "cursor=" + encodeURIComponent(cursor) : ""), "GET", undefined, undefined, connection.signal, trace);
+      const response = await request(path + (cursor ? separator + "cursor=" + encodeURIComponent(cursor) : ""), "GET", undefined, connection.signal, trace);
       if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) {
         throw new ApiError(502, "invalid_response", response.headers.get("X-Request-ID") ?? "");
       }
@@ -394,7 +327,7 @@ export async function streamSnapshot<Schema extends z.ZodTypeAny>(
     };
     renew();
     try {
-      const response = await request(path, "GET", undefined, undefined, connection.signal, trace);
+      const response = await request(path, "GET", undefined, connection.signal, trace);
       if (!response.body || !response.headers.get("Content-Type")?.startsWith("text/event-stream")) {
         throw new ApiError(502, "invalid_response");
       }

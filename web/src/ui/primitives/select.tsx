@@ -11,7 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {Popover} from "@base-ui/react/popover";
-import {Check} from "lucide-react";
+import {Check, Search, X} from "lucide-react";
 import {cn} from "cn";
 import {useFieldControl} from "../patterns/field";
 import {SelectChevronIcon} from "../icons/icons";
@@ -79,19 +79,35 @@ export function Select({
   const currentOption = options.find(opt => opt.value === currentValue) ?? options[0];
 
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const popupRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const effectiveName = attributes?.name ?? name;
+  const searchable = options.length > 5;
+
+  const visibleOptions = useMemo(() => {
+    const kw = query.trim().toLowerCase();
+    if (!searchable || !kw) return options;
+    return options.filter(opt => opt.label.toLowerCase().includes(kw) || opt.value.toLowerCase().includes(kw));
+  }, [options, query, searchable]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setQuery("");
+      return;
+    }
     const frame = requestAnimationFrame(() => {
+      if (searchable && searchInputRef.current) {
+        searchInputRef.current.focus();
+        return;
+      }
       const active =
         popupRef.current?.querySelector<HTMLButtonElement>('[role="option"][aria-selected="true"]:not(:disabled)') ??
         popupRef.current?.querySelector<HTMLButtonElement>('[role="option"]:not(:disabled)');
       active?.focus();
     });
     return () => cancelAnimationFrame(frame);
-  }, [open]);
+  }, [open, searchable]);
 
   function selectValue(next: string) {
     if (!controlled) setInternalValue(next);
@@ -110,19 +126,35 @@ export function Select({
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      return;
+    }
+    if (event.nativeEvent.isComposing) return;
     const items = Array.from(popupRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]:not(:disabled)') ?? []);
     if (!items.length) return;
+    if (event.key === "Enter" && event.target === searchInputRef.current) {
+      event.preventDefault();
+      items[0]?.click();
+      return;
+    }
     const idx = items.findIndex(item => item === document.activeElement);
     if (event.key === "ArrowDown") {
       event.preventDefault();
       items[idx < 0 ? 0 : Math.min(items.length - 1, idx + 1)]?.focus();
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      items[idx < 0 ? items.length - 1 : Math.max(0, idx - 1)]?.focus();
-    } else if (event.key === "Home") {
+      if (idx === 0 && searchable && searchInputRef.current) {
+        searchInputRef.current.focus();
+      } else {
+        items[idx < 0 ? items.length - 1 : Math.max(0, idx - 1)]?.focus();
+      }
+    } else if (event.key === "Home" && event.target !== searchInputRef.current) {
       event.preventDefault();
       items[0]?.focus();
-    } else if (event.key === "End") {
+    } else if (event.key === "End" && event.target !== searchInputRef.current) {
       event.preventDefault();
       items[items.length - 1]?.focus();
     }
@@ -161,8 +193,26 @@ export function Select({
               className="obs-popover obs-select-popup"
               onKeyDown={handleKeyDown}
             >
+              {searchable && (
+                <div className="obs-popover-search">
+                  <Search aria-hidden />
+                  <input
+                    ref={searchInputRef}
+                    type="text"
+                    value={query}
+                    onChange={event => setQuery(event.target.value)}
+                    placeholder="搜索选项…"
+                    aria-label="搜索选项"
+                  />
+                  {query && (
+                    <button type="button" className="obs-popover-search-clear" onClick={() => setQuery("")} aria-label="清空搜索">
+                      <X aria-hidden />
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="obs-popover-list" role="listbox" aria-label={ariaLabel}>
-                {options.map(opt => {
+                {visibleOptions.map(opt => {
                   const selected = opt.value === currentValue;
                   return (
                     <button
@@ -179,6 +229,7 @@ export function Select({
                     </button>
                   );
                 })}
+                {visibleOptions.length === 0 && <div className="obs-popover-empty" role="status">无匹配项</div>}
               </div>
             </Popover.Popup>
           </Popover.Positioner>

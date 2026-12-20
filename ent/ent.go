@@ -17,6 +17,7 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/probetemplate"
@@ -100,6 +101,7 @@ func checkColumn(t, c string) error {
 			ledgerhour.Table:       ledgerhour.ValidColumn,
 			ledgersample.Table:     ledgersample.ValidColumn,
 			ledgerwallet.Table:     ledgerwallet.ValidColumn,
+			panelsession.Table:     panelsession.ValidColumn,
 			patrolpolicy.Table:     patrolpolicy.ValidColumn,
 			patrolrun.Table:        patrolrun.ValidColumn,
 			probetemplate.Table:    probetemplate.ValidColumn,

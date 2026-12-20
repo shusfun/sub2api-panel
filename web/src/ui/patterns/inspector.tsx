@@ -1,8 +1,26 @@
-import {useEffect, useState, type ReactNode} from "react";
+import {useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode} from "react";
 import {Dialog} from "@base-ui/react/dialog";
 import {ChevronDown, ChevronUp, X} from "lucide-react";
 import {Button} from "../primitives/button";
 import {FormBoundary} from "./form";
+
+const INSPECTOR_WIDTH_KEY = "panel-inspector-width-v1";
+const MIN_INSPECTOR_WIDTH = 340;
+const MAX_INSPECTOR_WIDTH = 760;
+
+function readSavedWidth(): number | null {
+  try {
+    const raw = localStorage.getItem(INSPECTOR_WIDTH_KEY);
+    if (!raw) return null;
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed >= MIN_INSPECTOR_WIDTH && parsed <= MAX_INSPECTOR_WIDTH) {
+      return Math.round(parsed);
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
 
 function useWideDesktop() {
   const [wide, setWide] = useState(() => typeof window === "undefined" || window.innerWidth >= 1201);
@@ -40,6 +58,25 @@ export function Inspector({
   children: ReactNode;
 }) {
   const wide = useWideDesktop();
+  const asideRef = useRef<HTMLElement>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const applyStageWidth = useCallback((width: number | null) => {
+    const stage = asideRef.current?.closest<HTMLElement>(".swift-stage");
+    if (!stage) return;
+    if (width === null) {
+      stage.style.removeProperty("--weir-inspector-width");
+    } else {
+      stage.style.setProperty("--weir-inspector-width", `${width}px`);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open || !wide) return;
+    const saved = readSavedWidth();
+    if (saved !== null) applyStageWidth(saved);
+    return () => applyStageWidth(null);
+  }, [open, wide, applyStageWidth]);
 
   useEffect(() => {
     if (!open) return;
@@ -57,6 +94,46 @@ export function Inspector({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [open, busy, wide, onClose, onPrev, onNext]);
+
+  function startResize(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!asideRef.current) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = asideRef.current.getBoundingClientRect().width;
+    const stageRect = asideRef.current.closest<HTMLElement>(".swift-stage")?.getBoundingClientRect();
+    const dynamicMax = stageRect ? Math.min(MAX_INSPECTOR_WIDTH, Math.max(MIN_INSPECTOR_WIDTH, Math.round(stageRect.width * 0.62))) : MAX_INSPECTOR_WIDTH;
+    setDragging(true);
+    let latest = Math.round(startWidth);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      const next = Math.max(MIN_INSPECTOR_WIDTH, Math.min(dynamicMax, Math.round(startWidth + (startX - moveEvent.clientX))));
+      latest = next;
+      applyStageWidth(next);
+    };
+    const onUp = () => {
+      setDragging(false);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      try {
+        localStorage.setItem(INSPECTOR_WIDTH_KEY, String(latest));
+      } catch {
+        // ignore storage errors
+      }
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+  }
+
+  function resetWidth() {
+    applyStageWidth(null);
+    try {
+      localStorage.removeItem(INSPECTOR_WIDTH_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  }
 
   if (!open) return null;
 
@@ -90,7 +167,23 @@ export function Inspector({
 
   if (wide) {
     return (
-      <aside className="swift-inspector" aria-label={typeof title === "string" ? `${title} 检查器` : "详情检查器"}>
+      <aside
+        ref={asideRef}
+        className="swift-inspector"
+        data-resizing={dragging || undefined}
+        aria-label={typeof title === "string" ? `${title} 检查器` : "详情检查器"}
+      >
+        <div
+          className="swift-inspector-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="拖拽调整检查器宽度（双击重置）"
+          title="拖拽调整宽度，双击重置"
+          onPointerDown={startResize}
+          onDoubleClick={resetWidth}
+        >
+          <span className="swift-inspector-resizer-pill" aria-hidden />
+        </div>
         {header}
         <div className="swift-inspector-body">
           <FormBoundary>{children}</FormBoundary>

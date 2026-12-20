@@ -32,6 +32,8 @@ type Tx struct {
 	LedgerSample *LedgerSampleClient
 	// LedgerWallet is the client for interacting with the LedgerWallet builders.
 	LedgerWallet *LedgerWalletClient
+	// PanelSession is the client for interacting with the PanelSession builders.
+	PanelSession *PanelSessionClient
 	// PatrolPolicy is the client for interacting with the PatrolPolicy builders.
 	PatrolPolicy *PatrolPolicyClient
 	// PatrolRun is the client for interacting with the PatrolRun builders.
@@ -189,6 +191,7 @@ func (tx *Tx) init() {
 	tx.LedgerHour = NewLedgerHourClient(tx.config)
 	tx.LedgerSample = NewLedgerSampleClient(tx.config)
 	tx.LedgerWallet = NewLedgerWalletClient(tx.config)
+	tx.PanelSession = NewPanelSessionClient(tx.config)
 	tx.PatrolPolicy = NewPatrolPolicyClient(tx.config)
 	tx.PatrolRun = NewPatrolRunClient(tx.config)
 	tx.ProbeTemplate = NewProbeTemplateClient(tx.config)

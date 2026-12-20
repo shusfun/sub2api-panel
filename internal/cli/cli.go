@@ -181,7 +181,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 			Issuer:        issuerClient,
 			PanelUpdater:  panelupdate.NewClient(os.Getenv("PANEL_UPDATE_SOCKET")),
 			Secret:        secret,
-			Sessions:      platform.NewSessionsWithStore(kv, sessionSecret),
+			Sessions:      platform.NewSessionsWithStores(db, kv, sessionSecret),
 			UsageLocation: location,
 			Database:      db,
 			DataDir:       os.Getenv("PANEL_DATA_DIR"),

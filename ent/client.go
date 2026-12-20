@@ -21,6 +21,7 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/probetemplate"
@@ -60,6 +61,8 @@ type Client struct {
 	LedgerSample *LedgerSampleClient
 	// LedgerWallet is the client for interacting with the LedgerWallet builders.
 	LedgerWallet *LedgerWalletClient
+	// PanelSession is the client for interacting with the PanelSession builders.
+	PanelSession *PanelSessionClient
 	// PatrolPolicy is the client for interacting with the PatrolPolicy builders.
 	PatrolPolicy *PatrolPolicyClient
 	// PatrolRun is the client for interacting with the PatrolRun builders.
@@ -97,6 +100,7 @@ func (c *Client) init() {
 	c.LedgerHour = NewLedgerHourClient(c.config)
 	c.LedgerSample = NewLedgerSampleClient(c.config)
 	c.LedgerWallet = NewLedgerWalletClient(c.config)
+	c.PanelSession = NewPanelSessionClient(c.config)
 	c.PatrolPolicy = NewPatrolPolicyClient(c.config)
 	c.PatrolRun = NewPatrolRunClient(c.config)
 	c.ProbeTemplate = NewProbeTemplateClient(c.config)
@@ -207,6 +211,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		LedgerHour:       NewLedgerHourClient(cfg),
 		LedgerSample:     NewLedgerSampleClient(cfg),
 		LedgerWallet:     NewLedgerWalletClient(cfg),
+		PanelSession:     NewPanelSessionClient(cfg),
 		PatrolPolicy:     NewPatrolPolicyClient(cfg),
 		PatrolRun:        NewPatrolRunClient(cfg),
 		ProbeTemplate:    NewProbeTemplateClient(cfg),
@@ -244,6 +249,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		LedgerHour:       NewLedgerHourClient(cfg),
 		LedgerSample:     NewLedgerSampleClient(cfg),
 		LedgerWallet:     NewLedgerWalletClient(cfg),
+		PanelSession:     NewPanelSessionClient(cfg),
 		PatrolPolicy:     NewPatrolPolicyClient(cfg),
 		PatrolRun:        NewPatrolRunClient(cfg),
 		ProbeTemplate:    NewProbeTemplateClient(cfg),
@@ -282,8 +288,8 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount, c.LedgerAlert, c.LedgerDay,
-		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PatrolPolicy,
-		c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
+		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PanelSession,
+		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
 		c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Use(hooks...)
@@ -295,8 +301,8 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount, c.LedgerAlert, c.LedgerDay,
-		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PatrolPolicy,
-		c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
+		c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.PanelSession,
+		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.UsageCursor,
 		c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
@@ -326,6 +332,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.LedgerSample.mutate(ctx, m)
 	case *LedgerWalletMutation:
 		return c.LedgerWallet.mutate(ctx, m)
+	case *PanelSessionMutation:
+		return c.PanelSession.mutate(ctx, m)
 	case *PatrolPolicyMutation:
 		return c.PatrolPolicy.mutate(ctx, m)
 	case *PatrolRunMutation:
@@ -1677,6 +1685,139 @@ func (c *LedgerWalletClient) mutate(ctx context.Context, m *LedgerWalletMutation
 	}
 }
 
+// PanelSessionClient is a client for the PanelSession schema.
+type PanelSessionClient struct {
+	config
+}
+
+// NewPanelSessionClient returns a client for the PanelSession from the given config.
+func NewPanelSessionClient(c config) *PanelSessionClient {
+	return &PanelSessionClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `panelsession.Hooks(f(g(h())))`.
+func (c *PanelSessionClient) Use(hooks ...Hook) {
+	c.hooks.PanelSession = append(c.hooks.PanelSession, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `panelsession.Intercept(f(g(h())))`.
+func (c *PanelSessionClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PanelSession = append(c.inters.PanelSession, interceptors...)
+}
+
+// Create returns a builder for creating a PanelSession entity.
+func (c *PanelSessionClient) Create() *PanelSessionCreate {
+	mutation := newPanelSessionMutation(c.config, OpCreate)
+	return &PanelSessionCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PanelSession entities.
+func (c *PanelSessionClient) CreateBulk(builders ...*PanelSessionCreate) *PanelSessionCreateBulk {
+	return &PanelSessionCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PanelSessionClient) MapCreateBulk(slice any, setFunc func(*PanelSessionCreate, int)) *PanelSessionCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PanelSessionCreateBulk{err: fmt.Errorf("calling to PanelSessionClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PanelSessionCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PanelSessionCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PanelSession.
+func (c *PanelSessionClient) Update() *PanelSessionUpdate {
+	mutation := newPanelSessionMutation(c.config, OpUpdate)
+	return &PanelSessionUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PanelSessionClient) UpdateOne(_m *PanelSession) *PanelSessionUpdateOne {
+	mutation := newPanelSessionMutation(c.config, OpUpdateOne, withPanelSession(_m))
+	return &PanelSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PanelSessionClient) UpdateOneID(id int) *PanelSessionUpdateOne {
+	mutation := newPanelSessionMutation(c.config, OpUpdateOne, withPanelSessionID(id))
+	return &PanelSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PanelSession.
+func (c *PanelSessionClient) Delete() *PanelSessionDelete {
+	mutation := newPanelSessionMutation(c.config, OpDelete)
+	return &PanelSessionDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PanelSessionClient) DeleteOne(_m *PanelSession) *PanelSessionDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PanelSessionClient) DeleteOneID(id int) *PanelSessionDeleteOne {
+	builder := c.Delete().Where(panelsession.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PanelSessionDeleteOne{builder}
+}
+
+// Query returns a query builder for PanelSession.
+func (c *PanelSessionClient) Query() *PanelSessionQuery {
+	return &PanelSessionQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePanelSession},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PanelSession entity by its id.
+func (c *PanelSessionClient) Get(ctx context.Context, id int) (*PanelSession, error) {
+	return c.Query().Where(panelsession.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PanelSessionClient) GetX(ctx context.Context, id int) *PanelSession {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PanelSessionClient) Hooks() []Hook {
+	return c.hooks.PanelSession
+}
+
+// Interceptors returns the client interceptors.
+func (c *PanelSessionClient) Interceptors() []Interceptor {
+	return c.inters.PanelSession
+}
+
+func (c *PanelSessionClient) mutate(ctx context.Context, m *PanelSessionMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PanelSessionCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PanelSessionUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PanelSessionUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PanelSessionDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PanelSession mutation op: %q", m.Op())
+	}
+}
+
 // PatrolPolicyClient is a client for the PatrolPolicy schema.
 type PatrolPolicyClient struct {
 	config
@@ -2745,14 +2886,14 @@ func (c *UsageVersionClient) mutate(ctx context.Context, m *UsageVersionMutation
 type (
 	hooks struct {
 		Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent,
-		LedgerHour, LedgerSample, LedgerWallet, PatrolPolicy, PatrolRun, ProbeTemplate,
-		RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
+		LedgerHour, LedgerSample, LedgerWallet, PanelSession, PatrolPolicy, PatrolRun,
+		ProbeTemplate, RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
 		UsageVersion []ent.Hook
 	}
 	inters struct {
 		Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent,
-		LedgerHour, LedgerSample, LedgerWallet, PatrolPolicy, PatrolRun, ProbeTemplate,
-		RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
+		LedgerHour, LedgerSample, LedgerWallet, PanelSession, PatrolPolicy, PatrolRun,
+		ProbeTemplate, RuntimeSetting, UsageCursor, UsageObservation, UsageSnapshot,
 		UsageVersion []ent.Interceptor
 	}
 )

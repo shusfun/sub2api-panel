@@ -1,7 +1,6 @@
 import {useEffect, useState, type FormEvent} from "react";
 import {ArrowLeft, KeyRound} from "lucide-react";
-import {z} from "zod";
-import {api, newBrowserKey, saveBrowserKey} from "@/lib/http";
+import {api} from "@/lib/http";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {empty, sessionSchema, type Config, type SessionInfo} from "@/schemas";
 import {Brand} from "@/app/appearance";
@@ -14,7 +13,7 @@ import {
   AgreementOverlay, agreementConsentKey, buildCaptchaFields, countdownSchema, inviteCheckSchema, loginSchema,
   oauthLabels, oauthStartSchema, passkeyBeginSchema, pendingExchangeSchema,
   prepareWebAuthnGetOptions, promoCheckSchema, serializeAssertion, Verification,
-  type BrowserKey, type DevLoginAccount, type PendingOAuth,
+  type DevLoginAccount, type PendingOAuth,
 } from "./auth-helpers";
 import {OAuthCallbackView, PasswordRecoveryView, RegisterFormView} from "./auth-secondary-flows";
 
@@ -41,7 +40,8 @@ export function Login({
   });
   const [agreementModal, setAgreementModal] = useState(false);
 
-  const [pending, setPending] = useState<{id: string; keys: BrowserKey; devOTP?: string}>();
+  const [pending, setPending] = useState<{id: string; devOTP?: string}>();
+  const [remember, setRemember] = useState(true);
   const [credentials, setCredentials] = useState({email: resetEmailInit, password: ""});
   const [confirmPwd, setConfirmPwd] = useState("");
   const [showPwd, setShowPwd] = useState(false);
@@ -106,15 +106,11 @@ export function Login({
 
     if (accessToken) {
       void action.run(async () => {
-        const keys = await newBrowserKey();
-        const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
         await api("/session/oauth/complete", empty, "POST", {
-          challenge,
-          browser_key: keys.public,
           access_token: accessToken,
           refresh_token: refreshToken,
-        }, keys.private);
-        await saveBrowserKey(keys.private);
+          remember,
+        }, false);
         window.history.replaceState(null, "", "/");
         onLogin(await api("/session", sessionSchema));
       });
@@ -149,8 +145,7 @@ export function Login({
     void action.run(async () => {
       if (pending) {
         try {
-          await api("/session/verify", empty, "POST", {challenge: pending.id, browser_key: pending.keys.public, otp: data.get("otp")}, pending.keys.private);
-          await saveBrowserKey(pending.keys.private);
+          await api("/session/verify", empty, "POST", {pending: pending.id, otp: data.get("otp"), remember}, false);
         } catch (error) {
           setPending(undefined);
           throw error;
@@ -158,18 +153,15 @@ export function Login({
       } else {
         if (config.agreement && !agreed) throw new Error("请先阅读并同意站点服务协议。");
         if (config.captcha && !proof.token) throw new Error("请先完成人机验证。");
-        const keys = await newBrowserKey();
-        const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
         let result;
         try {
           result = await api("/session/login", loginSchema, "POST", {
-            challenge,
-            browser_key: keys.public,
             email: credentials.email.trim(),
             password: credentials.password,
             agreement: agreed,
+            remember,
             ...buildCaptchaFields(config, proof),
-          }, keys.private);
+          }, false);
         } finally {
           resetCaptcha();
         }
@@ -177,10 +169,9 @@ export function Login({
           localStorage.setItem(agreementConsentKey, config.agreement_revision);
         }
         if (result.pending) {
-          setPending({id: result.pending, keys, devOTP: selectedAccount?.otp});
+          setPending({id: result.pending, devOTP: selectedAccount?.otp});
           return;
         }
-        await saveBrowserKey(keys.private);
       }
       window.history.replaceState(null, "", "/");
       onLogin(await api("/session", sessionSchema));
@@ -197,20 +188,16 @@ export function Login({
       }, false);
       const cred = await navigator.credentials.get({publicKey: prepareWebAuthnGetOptions(begin.options)});
       if (!(cred instanceof PublicKeyCredential)) throw new Error("未获取到有效的通行密钥凭据。");
-      const keys = await newBrowserKey();
-      const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
       const res = await api("/session/passkey/finish", loginSchema, "POST", {
-        challenge,
-        browser_key: keys.public,
         session_token: begin.session_token,
         credential: serializeAssertion(cred),
         agreement: agreed,
-      }, keys.private);
+        remember,
+      }, false);
       if (res.pending) {
-        setPending({id: res.pending, keys});
+        setPending({id: res.pending});
         return;
       }
-      await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
       onLogin(await api("/session", sessionSchema));
     });
@@ -250,12 +237,8 @@ export function Login({
       }
 
       if (mode === "register" && config.captcha && !proof.token) throw new Error("请先完成人机验证。");
-      const keys = await newBrowserKey();
-      const {challenge} = await api("/session/challenge", z.object({challenge: z.string()}), "POST", undefined, false);
       try {
         await api("/session/register", empty, "POST", {
-          challenge,
-          browser_key: keys.public,
           email: credentials.email.trim(),
           password: credentials.password,
           verify_code: verifyCode.trim() || undefined,
@@ -263,12 +246,12 @@ export function Login({
           promo_code: promoCode.trim() || undefined,
           aff_code: affCode.trim() || undefined,
           agreement: agreed,
+          remember,
           ...buildCaptchaFields(config, proof),
-        }, keys.private);
+        }, false);
       } finally {
         resetCaptcha();
       }
-      await saveBrowserKey(keys.private);
       window.history.replaceState(null, "", "/");
       onLogin(await api("/session", sessionSchema));
     });
@@ -446,12 +429,16 @@ export function Login({
                         required
                       />
                     </Field>
-                    {config.password_reset && !config.backend_mode && (
-                      <div className="auth-inline-row">
-                        <span />
+                    <div className="auth-inline-row">
+                      <Checkbox name="remember" label="保持登录（14 天）" checked={remember} onChange={setRemember} inline>
+                        保持登录（14 天）
+                      </Checkbox>
+                      {config.password_reset && !config.backend_mode ? (
                         <Button size="xs" variant="link" onClick={() => navigatePublic("forgot-password")}>忘记密码？</Button>
-                      </div>
-                    )}
+                      ) : (
+                        <span />
+                      )}
+                    </div>
                   </FormSection>
 
                   {config.dev_accounts && config.dev_accounts.length > 0 && (

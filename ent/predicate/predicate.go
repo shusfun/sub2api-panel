@@ -36,6 +36,9 @@ type LedgerSample func(*sql.Selector)
 // LedgerWallet is the predicate function for ledgerwallet builders.
 type LedgerWallet func(*sql.Selector)
 
+// PanelSession is the predicate function for panelsession builders.
+type PanelSession func(*sql.Selector)
+
 // PatrolPolicy is the predicate function for patrolpolicy builders.
 type PatrolPolicy func(*sql.Selector)
 

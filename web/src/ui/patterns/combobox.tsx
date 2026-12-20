@@ -107,6 +107,12 @@ export function SearchSelect({
     setOpen(false);
   };
   const moveFocus = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      return;
+    }
     if (event.nativeEvent.isComposing) return;
     const items = Array.from(popupRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]') ?? []);
     if (!items.length) return;

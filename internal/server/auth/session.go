@@ -1,11 +1,10 @@
 package auth
 
 import (
-	"bytes"
 	"context"
 	"errors"
-	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,10 +19,12 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	s.Public(mux, "GET /api/setup", h.setupStatus)
 	s.Public(mux, "POST /api/setup/discover", h.setupDiscover)
 	s.Public(mux, "POST /api/setup/confirm", h.setupConfirm)
-	s.Public(mux, "POST /api/session/challenge", h.challenge)
 	s.Public(mux, "POST /api/session/login", h.login)
 	s.Public(mux, "POST /api/session/verify", h.verifyLogin)
-	s.Route(mux, "GET /api/session", false, h.sessionInfo)
+	s.Public(mux, "GET /api/session", h.sessionInfo)
+	s.Route(mux, "GET /api/session/devices", false, h.listSessionDevices)
+	s.Route(mux, "DELETE /api/session/devices/{id}", false, h.revokeSessionDevice)
+	s.Route(mux, "DELETE /api/session/devices", false, h.revokeOtherSessionDevices)
 	// Local logout must work even after the upstream session was revoked.
 	s.Public(mux, "POST /api/session/logout", h.logout)
 	h.registerPublicAuthRoutes(mux)
@@ -33,22 +34,107 @@ type handler struct {
 	s *core.Server
 }
 
-func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	stepUp := a.User.Role == "admin" && h.s.StepUpEnabled(r.Context(), a.Tokens.Access)
+func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
+	h.s.RuntimeMu.RLock()
+	setup := h.s.Setup
+	h.s.RuntimeMu.RUnlock()
+	if setup {
+		platform.WriteJSON(w, 200, struct {
+			Authenticated bool `json:"authenticated"`
+		}{false})
+		return nil
+	}
+	active, err := h.s.Sessions.Authenticate(w, r, h.s.Origin, time.Now())
+	if err != nil {
+		var prob *platform.Problem
+		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
+			platform.WriteJSON(w, 200, struct {
+				Authenticated bool `json:"authenticated"`
+			}{false})
+			return nil
+		}
+		return err
+	}
+	user, tokens, err := h.s.Sessions.Principal(r.Context(), h.s.Upstream, active)
+	if err != nil {
+		var prob *platform.Problem
+		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
+			platform.WriteJSON(w, 200, struct {
+				Authenticated bool `json:"authenticated"`
+			}{false})
+			return nil
+		}
+		return err
+	}
+	stepUp := user.Role == "admin" && h.s.StepUpEnabled(r.Context(), tokens.Access)
 	var totp bool
 	if status, err := platform.Upstream[struct {
 		Enabled *bool `json:"enabled"`
-	}](r.Context(), h.s.Upstream, "GET", "/user/totp/status", a.Tokens.Access, "", "", nil); err == nil && status.Enabled != nil {
+	}](r.Context(), h.s.Upstream, "GET", "/user/totp/status", tokens.Access, "", "", nil); err == nil && status.Enabled != nil {
 		totp = *status.Enabled
 	}
 	platform.WriteJSON(w, 200, struct {
-		Admin         bool   `json:"admin"`
-		CSRF          string `json:"csrf"`
-		Email         string `json:"email,omitempty"`
-		Username      string `json:"username,omitempty"`
-		StepUpEnabled bool   `json:"step_up_enabled"`
-		TOTPEnabled   bool   `json:"totp_enabled"`
-	}{a.User.Role == "admin", a.Local.CSRF, a.User.Email, a.User.Username, stepUp, totp})
+		Authenticated     bool   `json:"authenticated"`
+		Admin             bool   `json:"admin"`
+		CSRF              string `json:"csrf"`
+		Email             string `json:"email,omitempty"`
+		Username          string `json:"username,omitempty"`
+		StepUpEnabled     bool   `json:"step_up_enabled"`
+		TOTPEnabled       bool   `json:"totp_enabled"`
+		SessionID         int64  `json:"session_id,omitempty"`
+		Remember          bool   `json:"remember"`
+		ExpiresAt         string `json:"expires_at,omitempty"`
+		AbsoluteExpiresAt string `json:"absolute_expires_at,omitempty"`
+	}{
+		Authenticated:     true,
+		Admin:             user.Role == "admin",
+		CSRF:              active.CSRF,
+		Email:             user.Email,
+		Username:          user.Username,
+		StepUpEnabled:     stepUp,
+		TOTPEnabled:       totp,
+		SessionID:         active.DBID(),
+		Remember:          active.Remember(),
+		ExpiresAt:         active.ExpiresAt().UTC().Format(time.RFC3339),
+		AbsoluteExpiresAt: active.AbsExpiresAt().UTC().Format(time.RFC3339),
+	})
+	return nil
+}
+
+func (h *handler) listSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	items, err := h.s.Sessions.ListUserSessions(r.Context(), a.User.ID, a.Local, time.Now())
+	if err != nil {
+		return err
+	}
+	platform.WriteJSON(w, 200, struct {
+		Items []platform.SessionDevice `json:"items"`
+	}{items})
+	return nil
+}
+
+func (h *handler) revokeSessionDevice(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	id, err := strconv.ParseInt(strings.TrimSpace(r.PathValue("id")), 10, 64)
+	if err != nil || id < 1 {
+		return platform.Fail(400, "invalid_input")
+	}
+	if err := h.s.Sessions.RevokeUserSessionByID(r.Context(), a.User.ID, id, time.Now()); err != nil {
+		return err
+	}
+	if a.Local.DBID() == id {
+		platform.ClearSessionCookie(w, strings.HasPrefix(h.s.Origin, "https://"))
+	}
+	platform.WriteJSON(w, 200, struct{}{})
+	return nil
+}
+
+func (h *handler) revokeOtherSessionDevices(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	revoked, err := h.s.Sessions.RevokeOtherUserSessions(r.Context(), a.User.ID, a.Local, time.Now())
+	if err != nil {
+		return err
+	}
+	platform.WriteJSON(w, 200, struct {
+		Revoked int `json:"revoked"`
+	}{revoked})
 	return nil
 }
 
@@ -241,22 +327,6 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-func (h *handler) challenge(w http.ResponseWriter, _ *http.Request) error {
-	id, err := h.s.Sessions.Challenge(time.Now(), "", "")
-	if err != nil {
-		return err
-	}
-	platform.WriteJSON(w, 200, struct {
-		Challenge string `json:"challenge"`
-	}{id})
-	return nil
-}
-
-type loginProof struct {
-	Challenge string `json:"challenge"`
-	Browser   string `json:"browser_key"`
-}
-
 type officialLogin struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
@@ -265,42 +335,13 @@ type officialLogin struct {
 	Rand     string `json:"tencent_captcha_randstr,omitempty"`
 }
 
-func (h *handler) consumeLoginProof(r *http.Request, proof loginProof, is2FA bool) (string, error) {
-	key, err := platform.ParseBrowserKey(proof.Browser)
-	if err != nil {
-		return "", err
-	}
-	now := time.Now()
-	if _, err := platform.VerifySignature(r, h.s.Origin, key, now); err != nil {
-		return "", err
-	}
-	return h.s.Sessions.TakeChallenge(proof.Challenge, now, proof.Browser, is2FA)
-}
-
-func readLoginBody(_ http.ResponseWriter, r *http.Request) (io.ReadCloser, error) {
-	data, err := io.ReadAll(r.Body)
-	if err != nil || len(data) > platform.MaxBody {
-		return nil, platform.Fail(413, "invalid_input")
-	}
-	r.Body = io.NopCloser(bytes.NewReader(data))
-	return io.NopCloser(bytes.NewReader(data)), nil
-}
-
 func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		officialLogin
 		Agreement bool `json:"agreement"`
+		Remember  bool `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	if input.Email == "" || input.Password == "" {
@@ -325,7 +366,7 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 		if result.Temp == "" {
 			return platform.Fail(502, "invalid_upstream")
 		}
-		pending, err := h.s.Sessions.Challenge(time.Now(), input.Browser, result.Temp)
+		pending, err := h.s.Sessions.Challenge(time.Now(), result.Temp)
 		if err != nil {
 			return err
 		}
@@ -334,26 +375,22 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 		}{pending})
 		return nil
 	}
-	return h.startSession(w, r, input.Browser, result.Credentials)
+	return h.startSession(w, r, result.Credentials, input.Remember)
 }
 
 func (h *handler) verifyLogin(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
-		OTP string `json:"otp"`
+		Pending  string `json:"pending"`
+		OTP      string `json:"otp"`
+		Remember bool   `json:"remember"`
 	}](r)
 	if err != nil {
 		return err
 	}
-	r.Body = raw
 	if !platform.OTPPattern.MatchString(input.OTP) {
 		return platform.Fail(400, "invalid_input")
 	}
-	upstreamOTP, err := h.consumeLoginProof(r, input.loginProof, true)
+	upstreamOTP, err := h.s.Sessions.TakeChallenge(input.Pending, time.Now())
 	if err != nil {
 		return err
 	}
@@ -364,7 +401,7 @@ func (h *handler) verifyLogin(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return loginError(err)
 	}
-	return h.startSession(w, r, input.Browser, result)
+	return h.startSession(w, r, result, input.Remember)
 }
 
 func loginError(err error) error {
@@ -375,34 +412,44 @@ func loginError(err error) error {
 	return err
 }
 
-func (h *handler) startSession(w http.ResponseWriter, r *http.Request, browser string, tokens platform.Credentials) error {
+func (h *handler) startSession(w http.ResponseWriter, r *http.Request, tokens platform.Credentials, remember bool) error {
 	if tokens.Access == "" {
 		return platform.Fail(502, "invalid_upstream")
-	}
-	key, err := platform.ParseBrowserKey(browser)
-	if err != nil {
-		return err
 	}
 	user, err := platform.CurrentUser(r.Context(), h.s.Upstream, tokens.Access)
 	if err != nil {
 		return err
 	}
-	id, err := h.s.Sessions.Create(time.Now(), key, user, tokens)
+	now := time.Now()
+	id, sess, err := h.s.Sessions.Create(r.Context(), now, user, tokens, platform.SessionMeta{
+		IP:          platform.ClientIP(r),
+		UserAgent:   r.UserAgent(),
+		DeviceLabel: platform.SummarizeDevice(r.UserAgent()),
+		Remember:    remember,
+	})
 	if err != nil {
 		return err
 	}
-	platform.SetSessionCookie(w, id, 12*60*60)
+	maxAge := int(sess.ExpiresAt().Sub(now).Seconds())
+	platform.SetSessionCookie(w, id, sess.ExpiresAt(), maxAge, strings.HasPrefix(h.s.Origin, "https://"))
 	platform.WriteJSON(w, 200, struct{}{})
 	return nil
 }
 
 func (h *handler) logout(w http.ResponseWriter, r *http.Request) error {
-	active, err := h.s.Sessions.Authenticate(r, h.s.Origin, time.Now())
+	secure := strings.HasPrefix(h.s.Origin, "https://")
+	active, err := h.s.Sessions.Authenticate(nil, r, h.s.Origin, time.Now())
 	if err != nil {
+		var prob *platform.Problem
+		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
+			platform.ClearSessionCookie(w, secure)
+			platform.WriteJSON(w, 200, struct{}{})
+			return nil
+		}
 		return err
 	}
-	tokens := h.s.Sessions.Revoke(active)
-	platform.SetSessionCookie(w, "", -1)
+	tokens := h.s.Sessions.Revoke(r.Context(), active)
+	platform.ClearSessionCookie(w, secure)
 	if tokens.Refresh != "" {
 		ctx, cancel := context.WithTimeout(r.Context(), 3*time.Second)
 		defer cancel()

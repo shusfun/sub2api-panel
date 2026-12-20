@@ -2,13 +2,9 @@ package testkit
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/hmac"
-	"crypto/rand"
 	"crypto/sha1"
 	"encoding/base32"
-	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -84,18 +80,12 @@ func RunOfficialCompatibility(t *testing.T) {
 	web := router.NewHandler(app, http.NotFoundHandler())
 	login := func(email, password, totp string) *fixtureBrowser {
 		t.Helper()
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		b := &fixtureBrowser{t: t, app: web, key: key}
-		challenge := b.expect("POST", "/session/challenge", "", 200)["challenge"]
-		public := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), key.X, key.Y))
-		response := b.request("POST", "/session/login", fmt.Sprintf(`{"challenge":%q,"browser_key":%q,"email":%q,"password":%q}`, challenge, public, email, password))
+		b := &fixtureBrowser{t: t, app: web}
+		response := b.request("POST", "/session/login", fmt.Sprintf(`{"email":%q,"password":%q}`, email, password))
 		checkResponse(t, response, 200)
 		if totp != "" {
 			pending := object(t, response.Body.Bytes())["pending"]
-			response = b.request("POST", "/session/verify", fmt.Sprintf(`{"challenge":%q,"browser_key":%q,"otp":%q}`, pending, public, authenticatorCode(t, totp)))
+			response = b.request("POST", "/session/verify", fmt.Sprintf(`{"pending":%q,"otp":%q}`, pending, authenticatorCode(t, totp)))
 			checkResponse(t, response, 200)
 		}
 		if len(response.Result().Cookies()) != 1 {

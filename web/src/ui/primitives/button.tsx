@@ -1,7 +1,7 @@
 // 来源 codedthemes/uiable button；控制台样式：系统蓝实心主键、白面描边次级键、透明键，按下缩到 0.97 并叠填充色（.weir-key），松手弹簧回弹。
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { LoaderCircle } from "lucide-react";
+import { AlertCircle, Check, LoaderCircle } from "lucide-react";
 import { cn } from "cn";
 import { Tooltip } from "./tooltip";
 import { useFormContext } from "../patterns/form";
@@ -42,36 +42,69 @@ const buttonVariants = cva(
   },
 );
 
-// busy：请求进行中，按钮禁用并把文字换成 busyText（默认「正在处理…」）。两段文字叠在同一格里、
-// 宽度取较长的那段，切换时按钮和旁边的按钮都不移动。外层格也要继承 gap，否则内层取到 0、图标贴字。只有图标的按钮（size 为 icon*）没有文字可换：
-// 图标原位换成转圈，busyText 作为读屏文字。
+export type ButtonActionStatus = "idle" | "busy" | "done" | "error";
+
+// busy / status：请求进行中或刚完成时，按钮原位在同格内切换加载旋钮 / 成功勾 / 错误提示，
+// 宽度取最长那段，切换时按钮和旁边的按钮都不移动。
 function Button({
   className,
   variant = "default",
   size = "default",
   nativeButton,
   busy,
+  status,
   busyText = "正在处理…",
+  doneText = "已完成",
+  errorText = "操作失败",
   disabled,
   title,
   ref: buttonRef,
   children,
   ...props
-}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & { busy?: boolean; busyText?: string; ref?: Ref<HTMLButtonElement> }) {
+}: ButtonPrimitive.Props & VariantProps<typeof buttonVariants> & {
+  busy?: boolean;
+  status?: ButtonActionStatus;
+  busyText?: string;
+  doneText?: string;
+  errorText?: string;
+  ref?: Ref<HTMLButtonElement>;
+}) {
   const form = useFormContext();
   const submits = "type" in props && props.type === "submit";
   const formID = "form" in props ? props.form : undefined;
   const iconOnly = typeof size === "string" && size.startsWith("icon");
+  const effectiveStatus: ButtonActionStatus | undefined = status ?? (busy === undefined ? undefined : busy ? "busy" : "idle");
+  const isBusy = effectiveStatus === "busy";
+  const isDone = effectiveStatus === "done";
+  const isError = effectiveStatus === "error";
+
   const label =
-    busy === undefined ? children : iconOnly ? (
+    effectiveStatus === undefined ? children : iconOnly ? (
       <span className="grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
-        <span className={cn("inline-flex", busy && "invisible")} aria-hidden={busy || undefined}>{children}</span>
-        {busy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-label={busyText} />}
+        <span className={cn("inline-flex", effectiveStatus !== "idle" && "invisible")} aria-hidden={effectiveStatus !== "idle" || undefined}>{children}</span>
+        {isBusy && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-label={busyText} />}
+        {isDone && <Check aria-label={doneText} />}
+        {isError && <AlertCircle aria-label={errorText} />}
       </span>
     ) : (
       <span className="grid items-center justify-items-center gap-[inherit] [&>*]:col-start-1 [&>*]:row-start-1">
-        <span className={cn("inline-flex items-center gap-[inherit]", busy && "invisible")} aria-hidden={busy || undefined}>{children}</span>
-        <span className={cn(!busy && "invisible")} aria-hidden={!busy || undefined}>{busyText}</span>
+        <span className={cn("inline-flex items-center gap-[inherit]", effectiveStatus !== "idle" && "invisible")} aria-hidden={effectiveStatus !== "idle" || undefined}>{children}</span>
+        <span className={cn("inline-flex items-center gap-[inherit]", !isBusy && "invisible")} aria-hidden={!isBusy || undefined}>
+          <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden />
+          {busyText}
+        </span>
+        {status !== undefined && (
+          <>
+            <span className={cn("inline-flex items-center gap-[inherit]", !isDone && "invisible")} aria-hidden={!isDone || undefined}>
+              <Check aria-hidden />
+              {doneText}
+            </span>
+            <span className={cn("inline-flex items-center gap-[inherit]", !isError && "invisible")} aria-hidden={!isError || undefined}>
+              <AlertCircle aria-hidden />
+              {errorText}
+            </span>
+          </>
+        )}
       </span>
     );
   const button = (
@@ -80,11 +113,12 @@ function Button({
       ref={buttonRef}
       data-variant={variant}
       data-size={size}
+      data-action-status={effectiveStatus && effectiveStatus !== "idle" ? effectiveStatus : undefined}
       className={cn(buttonVariants({ variant, size, className }))}
       // 以链接等非 <button> 元素渲染时（render={<Link/>}）告知 Base UI，避免丢失按钮语义的警告
       nativeButton={nativeButton ?? !props.render}
-      disabled={disabled || busy || (submits && form?.busy)}
-      aria-busy={busy || undefined}
+      disabled={disabled || isBusy || (submits && form?.busy)}
+      aria-busy={isBusy || undefined}
       {...props}
       form={formID ?? (submits ? form?.id : undefined)}
     >

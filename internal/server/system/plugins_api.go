@@ -115,7 +115,7 @@ func (h *handler) servePluginFrame(w http.ResponseWriter, r *http.Request) error
 		return platform.Fail(404, "not_found")
 	}
 	if bundle.Mount == "nav:admin" {
-		active, aErr := h.s.Sessions.Authenticate(r, h.s.Origin, time.Now())
+		active, aErr := h.s.Sessions.Authenticate(w, r, h.s.Origin, time.Now())
 		if aErr != nil {
 			return aErr
 		}
@@ -124,7 +124,7 @@ func (h *handler) servePluginFrame(w http.ResponseWriter, r *http.Request) error
 			return platform.Fail(403, "not_allowed")
 		}
 	} else if bundle.Mount == "nav:user" {
-		if _, aErr := h.s.Sessions.Authenticate(r, h.s.Origin, time.Now()); aErr != nil {
+		if _, aErr := h.s.Sessions.Authenticate(w, r, h.s.Origin, time.Now()); aErr != nil {
 			return aErr
 		}
 	}

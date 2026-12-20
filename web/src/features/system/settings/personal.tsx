@@ -1,7 +1,7 @@
 import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {empty} from "@/schemas";
+import {empty, sessionDevicesSchema, type SessionDevice} from "@/schemas";
 import {themeNames, useTheme} from "@/app/appearance";
 import {date, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
@@ -10,6 +10,8 @@ import {
   OtpInput, Overlay, PasswordInput, Resource, SaveBar, Segmented, Switch, toast,
 } from "@/ui";
 import {TotpRow} from "./totp";
+
+const revokeOthersSchema = z.object({revoked: z.number()});
 
 const profileSchema = z.object({
   email: z.string(), username: z.string(), role: z.enum(["admin", "user"]), balance: z.number(), concurrency: z.number(), rpm_limit: z.number(),
@@ -23,6 +25,7 @@ const passkeyBegin = z.object({session_token: z.string(), options: z.record(z.un
 export const personalSections = [
   {id: "account", title: "账号", hint: "邮箱、余额和用户名"},
   {id: "password", title: "密码与验证", hint: "密码、两步验证、通行密钥"},
+  {id: "sessions", title: "登录设备", hint: "活跃会话与单端下线"},
   {id: "identities", title: "登录方式", hint: "绑定的第三方账号"},
   {id: "notify", title: "通知", hint: "余额不足提醒"},
   {id: "appearance", title: "外观", hint: "主题"},
@@ -37,10 +40,102 @@ export function PersonalSection({id}: {id: string}) {
   const profile = useProfile(revision);
   const refresh = () => revise(n => n + 1);
   if (id === "appearance") return <Appearance />;
+  if (id === "sessions") return <ActiveSessions />;
   if (id === "password") return <><PasswordGroup /><InsetGroup title="两步验证"><TotpRow /></InsetGroup><Passkeys /></>;
   return <Resource state={profile}>{value => id === "identities" ? <Identities items={value.identities} onChanged={refresh} />
     : id === "notify" ? <Notify key={`${value.notify_enabled}:${value.notify_threshold ?? ""}`} profile={value} onChanged={refresh} />
     : <Account key={value.username} profile={value} onChanged={refresh} />}</Resource>;
+}
+
+function ActiveSessions() {
+  const [revision, revise] = useState(0);
+  const devices = useResource(() => api("/session/devices", sessionDevicesSchema), "session-devices", true, revision);
+  const [confirmTarget, setConfirmTarget] = useState<{kind: "one"; item: SessionDevice} | {kind: "others"}>();
+  const action = useAction();
+
+  return (
+    <>
+      <InsetGroup
+        title="活跃登录设备"
+        footer="会话默认 7 天滑动续期（勾选保持登录为 14 天），最长保持 30 天。服务重启或刷新不会退出登录。"
+      >
+        <Resource state={devices}>
+          {value => {
+            const othersCount = value.items.filter(item => !item.current).length;
+            return (
+              <>
+                {value.items.map(item => (
+                  <InsetRow
+                    key={item.id}
+                    label={
+                      <InlineStack density="compact">
+                        <span>{item.device_label || "Browser"}</span>
+                        {item.current && <Badge tone="ok">当前设备</Badge>}
+                        {item.remember && <Badge tone="info">14 天保持</Badge>}
+                      </InlineStack>
+                    }
+                    hint={`${item.ip ? `IP ${item.ip} · ` : ""}最近活跃 ${date(item.last_seen_at)} · 到期 ${date(item.expires_at)}`}
+                  >
+                    {!item.current && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        disabled={action.busy}
+                        onClick={() => { action.clearError(); setConfirmTarget({kind: "one", item}); }}
+                      >
+                        下线
+                      </Button>
+                    )}
+                  </InsetRow>
+                ))}
+                {othersCount > 0 && (
+                  <InsetRow label="批量管理" hint={`还有 ${othersCount} 台其他活跃设备`}>
+                    <Button
+                      size="sm"
+                      variant="danger-outline"
+                      disabled={action.busy}
+                      onClick={() => { action.clearError(); setConfirmTarget({kind: "others"}); }}
+                    >
+                      下线其他全部设备
+                    </Button>
+                  </InsetRow>
+                )}
+              </>
+            );
+          }}
+        </Resource>
+      </InsetGroup>
+      <ErrorLine value={action.error} />
+      <ConfirmDialog
+        open={Boolean(confirmTarget)}
+        title={confirmTarget?.kind === "others" ? "下线其他全部设备" : `下线「${confirmTarget?.item.device_label ?? "该设备"}」`}
+        description={
+          confirmTarget?.kind === "others"
+            ? "当前设备将保持登录，其他所有已登录设备会立即失效并需要重新验证。"
+            : "该设备的登录会话将立即失效，需要重新登录才能继续访问。"
+        }
+        confirm="确认下线"
+        critical={confirmTarget?.kind === "others"}
+        busy={action.busy}
+        error={action.error}
+        onClose={() => setConfirmTarget(undefined)}
+        onConfirm={() => {
+          if (!confirmTarget) return;
+          void action.run(async () => {
+            if (confirmTarget.kind === "others") {
+              const res = await api("/session/devices", revokeOthersSchema, "DELETE");
+              toast(`已下线 ${res.revoked} 台其他设备`);
+            } else {
+              await api(`/session/devices/${confirmTarget.item.id}`, empty, "DELETE");
+              toast("该设备已下线");
+            }
+            setConfirmTarget(undefined);
+            revise(n => n + 1);
+          });
+        }}
+      />
+    </>
+  );
 }
 
 type Profile = z.infer<typeof profileSchema>;

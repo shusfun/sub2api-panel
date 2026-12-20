@@ -13,6 +13,7 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/probetemplate"
@@ -282,6 +283,64 @@ func init() {
 	ledgerwalletDescUpdated := ledgerwalletFields[7].Descriptor()
 	// ledgerwallet.UpdatedValidator is a validator for the "updated" field. It is called by the builders before save.
 	ledgerwallet.UpdatedValidator = ledgerwalletDescUpdated.Validators[0].(func(int64) error)
+	panelsessionFields := schema.PanelSession{}.Fields()
+	_ = panelsessionFields
+	// panelsessionDescTokenHash is the schema descriptor for token_hash field.
+	panelsessionDescTokenHash := panelsessionFields[0].Descriptor()
+	// panelsession.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
+	panelsession.TokenHashValidator = panelsessionDescTokenHash.Validators[0].(func(string) error)
+	// panelsessionDescUserID is the schema descriptor for user_id field.
+	panelsessionDescUserID := panelsessionFields[1].Descriptor()
+	// panelsession.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
+	panelsession.UserIDValidator = panelsessionDescUserID.Validators[0].(func(int64) error)
+	// panelsessionDescCsrfToken is the schema descriptor for csrf_token field.
+	panelsessionDescCsrfToken := panelsessionFields[2].Descriptor()
+	// panelsession.CsrfTokenValidator is a validator for the "csrf_token" field. It is called by the builders before save.
+	panelsession.CsrfTokenValidator = panelsessionDescCsrfToken.Validators[0].(func(string) error)
+	// panelsessionDescCredsEnc is the schema descriptor for creds_enc field.
+	panelsessionDescCredsEnc := panelsessionFields[3].Descriptor()
+	// panelsession.CredsEncValidator is a validator for the "creds_enc" field. It is called by the builders before save.
+	panelsession.CredsEncValidator = panelsessionDescCredsEnc.Validators[0].(func(string) error)
+	// panelsessionDescDeviceLabel is the schema descriptor for device_label field.
+	panelsessionDescDeviceLabel := panelsessionFields[4].Descriptor()
+	// panelsession.DefaultDeviceLabel holds the default value on creation for the device_label field.
+	panelsession.DefaultDeviceLabel = panelsessionDescDeviceLabel.Default.(string)
+	// panelsessionDescIP is the schema descriptor for ip field.
+	panelsessionDescIP := panelsessionFields[5].Descriptor()
+	// panelsession.DefaultIP holds the default value on creation for the ip field.
+	panelsession.DefaultIP = panelsessionDescIP.Default.(string)
+	// panelsessionDescUserAgent is the schema descriptor for user_agent field.
+	panelsessionDescUserAgent := panelsessionFields[6].Descriptor()
+	// panelsession.DefaultUserAgent holds the default value on creation for the user_agent field.
+	panelsession.DefaultUserAgent = panelsessionDescUserAgent.Default.(string)
+	// panelsessionDescRemember is the schema descriptor for remember field.
+	panelsessionDescRemember := panelsessionFields[7].Descriptor()
+	// panelsession.DefaultRemember holds the default value on creation for the remember field.
+	panelsession.DefaultRemember = panelsessionDescRemember.Default.(bool)
+	// panelsessionDescTTLSeconds is the schema descriptor for ttl_seconds field.
+	panelsessionDescTTLSeconds := panelsessionFields[8].Descriptor()
+	// panelsession.TTLSecondsValidator is a validator for the "ttl_seconds" field. It is called by the builders before save.
+	panelsession.TTLSecondsValidator = panelsessionDescTTLSeconds.Validators[0].(func(int) error)
+	// panelsessionDescCreatedAt is the schema descriptor for created_at field.
+	panelsessionDescCreatedAt := panelsessionFields[9].Descriptor()
+	// panelsession.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	panelsession.CreatedAtValidator = panelsessionDescCreatedAt.Validators[0].(func(int64) error)
+	// panelsessionDescLastSeenAt is the schema descriptor for last_seen_at field.
+	panelsessionDescLastSeenAt := panelsessionFields[10].Descriptor()
+	// panelsession.LastSeenAtValidator is a validator for the "last_seen_at" field. It is called by the builders before save.
+	panelsession.LastSeenAtValidator = panelsessionDescLastSeenAt.Validators[0].(func(int64) error)
+	// panelsessionDescExpiresAt is the schema descriptor for expires_at field.
+	panelsessionDescExpiresAt := panelsessionFields[11].Descriptor()
+	// panelsession.ExpiresAtValidator is a validator for the "expires_at" field. It is called by the builders before save.
+	panelsession.ExpiresAtValidator = panelsessionDescExpiresAt.Validators[0].(func(int64) error)
+	// panelsessionDescAbsoluteExpiresAt is the schema descriptor for absolute_expires_at field.
+	panelsessionDescAbsoluteExpiresAt := panelsessionFields[12].Descriptor()
+	// panelsession.AbsoluteExpiresAtValidator is a validator for the "absolute_expires_at" field. It is called by the builders before save.
+	panelsession.AbsoluteExpiresAtValidator = panelsessionDescAbsoluteExpiresAt.Validators[0].(func(int64) error)
+	// panelsessionDescRevokedAt is the schema descriptor for revoked_at field.
+	panelsessionDescRevokedAt := panelsessionFields[13].Descriptor()
+	// panelsession.DefaultRevokedAt holds the default value on creation for the revoked_at field.
+	panelsession.DefaultRevokedAt = panelsessionDescRevokedAt.Default.(int64)
 	patrolpolicyFields := schema.PatrolPolicy{}.Fields()
 	_ = patrolpolicyFields
 	// patrolpolicyDescName is the schema descriptor for name field.

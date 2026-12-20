@@ -67,7 +67,7 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 		Upstream: platform.NewClient(up.URL),
 		Issuer:   platform.NewClient(internal.URL),
 		Secret:   f.issuer.Secret,
-		Sessions: platform.NewSessions(),
+		Sessions: platform.NewSessionsWithStores(db, nil, f.issuer.Secret),
 		Database: db,
 		Balances: core.NewBalanceMonitor(),
 	}

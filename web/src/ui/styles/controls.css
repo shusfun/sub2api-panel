@@ -559,6 +559,7 @@
 
 /* ---- 视图级标签页（Tabs） ---- */
 .weir-tabs {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--weir-gap-3);
@@ -566,6 +567,19 @@
   overflow-x: auto;
   scrollbar-width: none;
   min-width: 0;
+}
+.weir-tabs-indicator {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-accent);
+  pointer-events: none;
+  transition: transform var(--weir-fast) var(--weir-ease), width var(--weir-fast) var(--weir-ease);
+}
+@media (prefers-reduced-motion: reduce) {
+  .weir-tabs-indicator { transition: none; }
 }
 .weir-tab {
   position: relative;
@@ -590,13 +604,23 @@
   color: var(--weir-ink);
   font-weight: var(--weir-weight-semibold);
 }
-.weir-tab[aria-selected="true"]::after {
+.weir-tabs:not(.has-indicator) .weir-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: auto var(--weir-space-2) 0 var(--weir-space-2);
   height: 3px;
   border-radius: var(--weir-radius-full);
   background: var(--weir-accent);
+}
+.weir-button[data-action-status="done"] {
+  background: var(--weir-ok-soft);
+  color: var(--weir-ok-ink);
+  border-color: color-mix(in srgb, var(--weir-ok) 35%, transparent);
+}
+.weir-button[data-action-status="error"] {
+  background: var(--weir-bad-soft);
+  color: var(--weir-bad-ink);
+  border-color: color-mix(in srgb, var(--weir-bad) 35%, transparent);
 }
 
 /* ---- 日期与日期时间选择器（基于 react-day-picker 样式覆写） ---- */

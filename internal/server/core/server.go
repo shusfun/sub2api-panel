@@ -102,7 +102,7 @@ func (s *Server) RouteWithLimit(mux *http.ServeMux, pattern string, admin bool, 
 		if setup {
 			return platform.Fail(503, "setup_required")
 		}
-		active, err := s.Sessions.AuthenticateWithLimit(r, s.Origin, time.Now(), limit)
+		active, err := s.Sessions.Authenticate(w, r, s.Origin, time.Now())
 		if err != nil {
 			return err
 		}
@@ -113,7 +113,16 @@ func (s *Server) RouteWithLimit(mux *http.ServeMux, pattern string, admin bool, 
 		if admin && user.Role != "admin" {
 			return platform.Fail(403, "not_allowed")
 		}
-		return run(w, r, SessionAuth{User: user, Tokens: tokens, Local: active})
+		err = run(w, r, SessionAuth{User: user, Tokens: tokens, Local: active})
+		var upStatus platform.UpstreamStatus
+		if errors.As(err, &upStatus) && upStatus.Status == http.StatusUnauthorized && r.Method == http.MethodGet {
+			refreshed, refreshErr := s.Sessions.RefreshUpstream(r.Context(), s.Upstream, active, tokens.Access)
+			if refreshErr == nil {
+				return run(w, r, SessionAuth{User: user, Tokens: refreshed, Local: active})
+			}
+			return refreshErr
+		}
+		return err
 	})
 }
 

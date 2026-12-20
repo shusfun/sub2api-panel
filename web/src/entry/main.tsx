@@ -1,9 +1,9 @@
 import {lazy, startTransition, Suspense, useEffect, useState} from "react";
 import {createRoot} from "react-dom/client";
-import {ApiError, api, clearBrowserKey, setSession} from "@/lib/http";
+import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
 import {useResource} from "@/lib/requests";
-import {configSchema, empty, sessionSchema, setupCandidatesSchema, setupSchema, type SessionInfo} from "@/schemas";
+import {configSchema, empty, sessionProbeSchema, setupCandidatesSchema, setupSchema, type SessionInfo} from "@/schemas";
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
 import {Button, EmptyState, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
@@ -107,9 +107,15 @@ function App() {
     return () => window.removeEventListener("scroll", onScroll, {capture: true});
   }, []);
   const setup = useResource(() => api("/setup", setupSchema, "GET", undefined, false), "setup");
-  const current = useResource(() => api("/session", sessionSchema).catch(error => {
+  const current = useResource(() => api("/session", sessionProbeSchema).then(res => {
+    if (!res.authenticated) {
+      clearSessionState();
+      return null;
+    }
+    return res;
+  }).catch(error => {
     if (error instanceof ApiError && error.status === 401) {
-      void clearBrowserKey();
+      clearSessionState();
       return null;
     }
     throw error;
@@ -124,7 +130,7 @@ function App() {
 
   useEffect(() => {
     const end = () => {
-      void clearBrowserKey();
+      clearSessionState();
       setChanged(null);
     };
     window.addEventListener("panel-session-ended", end);

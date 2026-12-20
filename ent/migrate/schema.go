@@ -266,6 +266,42 @@ var (
 		Columns:    LedgerWalletsColumns,
 		PrimaryKey: []*schema.Column{LedgerWalletsColumns[0]},
 	}
+	// PanelSessionsColumns holds the columns for the "panel_sessions" table.
+	PanelSessionsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "token_hash", Type: field.TypeString, Unique: true},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "csrf_token", Type: field.TypeString},
+		{Name: "creds_enc", Type: field.TypeString},
+		{Name: "device_label", Type: field.TypeString, Default: "Browser"},
+		{Name: "ip", Type: field.TypeString, Default: ""},
+		{Name: "user_agent", Type: field.TypeString, Default: ""},
+		{Name: "remember", Type: field.TypeBool, Default: false},
+		{Name: "ttl_seconds", Type: field.TypeInt},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "last_seen_at", Type: field.TypeInt64},
+		{Name: "expires_at", Type: field.TypeInt64},
+		{Name: "absolute_expires_at", Type: field.TypeInt64},
+		{Name: "revoked_at", Type: field.TypeInt64, Default: 0},
+	}
+	// PanelSessionsTable holds the schema information for the "panel_sessions" table.
+	PanelSessionsTable = &schema.Table{
+		Name:       "panel_sessions",
+		Columns:    PanelSessionsColumns,
+		PrimaryKey: []*schema.Column{PanelSessionsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "panelsession_user_id_revoked_at_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{PanelSessionsColumns[2], PanelSessionsColumns[14], PanelSessionsColumns[12]},
+			},
+			{
+				Name:    "panelsession_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{PanelSessionsColumns[12]},
+			},
+		},
+	}
 	// PatrolPoliciesColumns holds the columns for the "patrol_policies" table.
 	PatrolPoliciesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -514,6 +550,7 @@ var (
 		LedgerHoursTable,
 		LedgerSamplesTable,
 		LedgerWalletsTable,
+		PanelSessionsTable,
 		PatrolPoliciesTable,
 		PatrolRunsTable,
 		ProbeTemplatesTable,

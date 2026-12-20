@@ -1,4 +1,4 @@
-import {useRef, type ReactNode} from "react";
+import {useEffect, useLayoutEffect, useRef, useState, type ReactNode} from "react";
 import {ArrowLeft} from "lucide-react";
 import {cn} from "cn";
 import {Button} from "../primitives/button";
@@ -24,9 +24,44 @@ export function Tabs<Value extends string>({
   className?: string;
   onChange: (next: Value) => void;
 }) {
+  const listRef = useRef<HTMLDivElement>(null);
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [indicator, setIndicator] = useState<{left: number; width: number; ready: boolean}>({left: 0, width: 0, ready: false});
+
+  const measure = () => {
+    const activeIndex = items.findIndex(item => item.value === value);
+    const el = activeIndex >= 0 ? refs.current[activeIndex] : null;
+    if (!el) return;
+    const inset = 8;
+    const width = Math.max(12, el.offsetWidth - inset * 2);
+    const left = el.offsetLeft + inset;
+    setIndicator(prev => (prev.left === left && prev.width === width && prev.ready ? prev : {left, width, ready: true}));
+  };
+
+  useLayoutEffect(() => {
+    measure();
+  }, [value, items.length]);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(list);
+    for (const el of refs.current) {
+      if (el) observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, [value, items.length]);
+
   return (
-    <div role="tablist" aria-label={label} className={cn("weir-tabs", className)}>
+    <div ref={listRef} role="tablist" aria-label={label} className={cn("weir-tabs", indicator.ready && "has-indicator", className)}>
+      {indicator.ready && (
+        <span
+          className="weir-tabs-indicator"
+          aria-hidden
+          style={{transform: `translateX(${indicator.left}px)`, width: `${indicator.width}px`}}
+        />
+      )}
       {items.map((item, index) => {
         const active = item.value === value;
         return (

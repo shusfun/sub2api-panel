@@ -13,6 +13,8 @@
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
   display: flex;
   flex-direction: column;
   gap: var(--weir-space-4);
@@ -20,6 +22,7 @@
 }
 .swift-stage-main.swift-stage-flush { gap: 0; padding: 0; }
 .swift-inspector {
+  position: relative;
   height: 100%;
   min-height: 0;
   display: grid;
@@ -27,6 +30,32 @@
   background: var(--weir-base);
   border-inline-start: 1px solid var(--weir-line);
   overflow: hidden;
+}
+.swift-inspector[data-resizing] { user-select: none; }
+.swift-inspector-resizer {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: -9px;
+  width: 19px;
+  z-index: 6;
+  cursor: col-resize;
+  display: grid;
+  place-items: center;
+  touch-action: none;
+}
+.swift-inspector-resizer-pill {
+  width: 3px;
+  height: 45px;
+  border-radius: var(--weir-radius-full);
+  background: var(--weir-line);
+  opacity: 0;
+  transition: opacity var(--weir-fast) var(--weir-ease), background var(--weir-fast) var(--weir-ease), height var(--weir-fast) var(--weir-ease);
+}
+.swift-inspector-resizer:hover .swift-inspector-resizer-pill,
+.swift-inspector[data-resizing] .swift-inspector-resizer-pill {
+  opacity: 1;
+  background: var(--weir-accent);
+  height: 65px;
 }
 .swift-sheet {
   position: fixed;

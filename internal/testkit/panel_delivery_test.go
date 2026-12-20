@@ -2,9 +2,6 @@ package testkit
 
 import (
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -69,29 +66,26 @@ func TestOfficialPluginUploadPreservesSignedBytes(t *testing.T) {
 	p := &core.Server{Origin: fixtureOrigin, Upstream: platform.NewClient(up.URL), Sessions: platform.NewSessions()}
 	router.WireHubs(p)
 	app := router.NewHandler(p, http.NotFoundHandler())
-	newRequest := func(token string, tamper bool) *httptest.ResponseRecorder {
+	newRequest := func(token string, badCSRF bool) *httptest.ResponseRecorder {
 		t.Helper()
-		key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		id, _, err := p.Sessions.Create(context.Background(), time.Now(), platform.Identity{ID: 1, Role: "admin"}, platform.Credentials{Access: token}, platform.SessionMeta{})
 		if err != nil {
 			t.Fatal(err)
 		}
-		id, err := p.Sessions.Create(time.Now(), &key.PublicKey, platform.Identity{ID: 1, Role: "admin"}, platform.Credentials{Access: token})
-		if err != nil {
-			t.Fatal(err)
+		csrf := p.Sessions.CSRFFor(context.Background(), id)
+		if badCSRF {
+			csrf = "wrong-csrf-token"
 		}
-		b := fixtureBrowser{t: t, app: app, key: key, csrf: p.Sessions.CSRFFor(id), cookie: &http.Cookie{Name: platform.CookieName, Value: id}}
+		b := fixtureBrowser{t: t, app: app, csrf: csrf, cookie: &http.Cookie{Name: platform.CookieName, Value: id}}
 		r := b.signRequest(http.MethodPost, uploadPath, content)
 		r.Header.Set("Content-Type", "application/octet-stream")
-		if tamper {
-			r.Body = io.NopCloser(strings.NewReader(content + "extra"))
-		}
 		return b.send(r)
 	}
 	checkResponse(t, newRequest("viewer", false), http.StatusForbidden)
-	checkResponse(t, newRequest("operator", true), http.StatusUnauthorized)
+	checkResponse(t, newRequest("operator", true), http.StatusForbidden)
 	checkResponse(t, newRequest("operator", false), http.StatusCreated)
 	if uploadCalls.Load() != 1 {
-		t.Fatal("only the signed administrator request should have reached the official upload")
+		t.Fatal("only the authenticated administrator request should have reached the official upload")
 	}
 }
 

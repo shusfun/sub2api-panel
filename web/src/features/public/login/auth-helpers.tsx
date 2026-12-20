@@ -1,6 +1,5 @@
 import {useEffect, useRef, useState} from "react";
 import {z} from "zod";
-import type {newBrowserKey} from "@/lib/http";
 import type {Config} from "@/schemas";
 import {Button, InlineStack, InsetGroup, InsetRow, Overlay, Stack} from "@/ui";
 
@@ -79,7 +78,6 @@ export const pendingExchangeSchema = z.object({
   require_email: z.boolean(),
 });
 
-export type BrowserKey = Awaited<ReturnType<typeof newBrowserKey>>;
 export type DevLoginAccount = NonNullable<Config["dev_accounts"]>[number];
 export type PendingOAuth = z.infer<typeof pendingExchangeSchema>;
 

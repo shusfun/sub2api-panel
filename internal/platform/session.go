@@ -1,124 +1,35 @@
 package platform
 
 import (
-	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
-	"math/big"
+	"net"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
+	"strings"
 	"sync"
 	"time"
+
+	"sub2api-panel/ent"
 )
 
-const MaxBody = 32 << 10
-const CookieName = "__Host-sub2api-panel"
-
-var signaturePattern = regexp.MustCompile(`^panel=\("@method" "@target-uri" "content-digest"\);created=([0-9]{1,12});nonce="([a-f0-9]{32})"$`)
-
-func VerifySignature(r *http.Request, origin string, key *ecdsa.PublicKey, now time.Time) (string, error) {
-	return VerifySignatureWithLimit(r, origin, key, now, MaxBody)
-}
-
-func VerifySignatureWithLimit(r *http.Request, origin string, key *ecdsa.PublicKey, now time.Time, limit int64) (string, error) {
-	invalid := Fail(401, "invalid_proof")
-	matches := signaturePattern.FindStringSubmatch(r.Header.Get("Signature-Input"))
-	if len(matches) != 3 {
-		return "", invalid
-	}
-	created, _ := strconv.ParseInt(matches[1], 10, 64)
-	if delta := now.Unix() - created; delta < -10 || delta > 30 {
-		return "", invalid
-	}
-	signature := r.Header.Get("Signature")
-	if len(signature) != 96 || signature[:7] != "panel=:" || signature[len(signature)-1] != ':' {
-		return "", invalid
-	}
-	raw, err := base64.StdEncoding.Strict().DecodeString(signature[7 : len(signature)-1])
-	if err != nil || len(raw) != 64 {
-		return "", invalid
-	}
-	digest := r.Header.Get("Content-Digest")
-	if len(digest) != 54 {
-		return "", invalid
-	}
-	base := "\"@method\": " + r.Method + "\n\"@target-uri\": " + origin + r.URL.RequestURI() +
-		"\n\"content-digest\": " + digest + "\n\"@signature-params\": " + matches[0][6:]
-	message := sha256.Sum256([]byte(base))
-	if !ecdsa.Verify(key, message[:], new(big.Int).SetBytes(raw[:32]), new(big.Int).SetBytes(raw[32:])) {
-		return "", invalid
-	}
-	actual, err := digestRequestBody(r, limit)
-	if err != nil {
-		return "", err
-	}
-	if actual != digest {
-		return "", invalid
-	}
-	return matches[2], nil
-}
-
-type tempRequestBody struct{ *os.File }
-
-func (f tempRequestBody) Close() error {
-	return errors.Join(f.File.Close(), os.Remove(f.Name()))
-}
-
-func digestRequestBody(r *http.Request, limit int64) (string, error) {
-	defer r.Body.Close()
-	var hash []byte
-	if limit == MaxBody {
-		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
-		if err != nil || int64(len(body)) > limit {
-			return "", Fail(http.StatusRequestEntityTooLarge, "invalid_input")
-		}
-		r.Body = io.NopCloser(bytes.NewReader(body))
-		sum := sha256.Sum256(body)
-		hash = sum[:]
-	} else {
-		file, err := os.CreateTemp("", "sub2api-panel-upload-*")
-		if err != nil {
-			return "", err
-		}
-		temp := tempRequestBody{file}
-		digest := sha256.New()
-		n, err := io.Copy(io.MultiWriter(file, digest), io.LimitReader(r.Body, limit+1))
-		if err != nil || n > limit {
-			_ = temp.Close()
-			return "", Fail(http.StatusRequestEntityTooLarge, "invalid_input")
-		}
-		if _, err := file.Seek(0, io.SeekStart); err != nil {
-			_ = temp.Close()
-			return "", err
-		}
-		r.Body = temp
-		hash = digest.Sum(nil)
-	}
-	return "sha-256=:" + base64.StdEncoding.EncodeToString(hash) + ":", nil
-}
-
-func ParseBrowserKey(value string) (*ecdsa.PublicKey, error) {
-	raw, err := base64.RawURLEncoding.Strict().DecodeString(value)
-	if err == nil && len(raw) == 65 {
-		x, y := elliptic.Unmarshal(elliptic.P256(), raw)
-		if x != nil {
-			return &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y}, nil
-		}
-	}
-	return nil, Fail(400, "invalid_browser_key")
-}
+const (
+	MaxBody              = 32 << 10
+	CookieName           = "sub2api_panel_session"
+	DefaultSessionTTL    = 7 * 24 * time.Hour
+	RememberSessionTTL   = 14 * 24 * time.Hour
+	AbsoluteSessionTTL   = 30 * 24 * time.Hour
+	SessionTouchInterval = 1 * time.Minute
+	CookieRenewThreshold = 1 * time.Hour
+	sessionDBCheckWindow = 30 * time.Second
+	challengeTTL         = 5 * time.Minute
+)
 
 type Credentials struct {
 	Access  string `json:"access_token"`
@@ -132,6 +43,25 @@ type Identity struct {
 	Username string `json:"username,omitempty"`
 }
 
+type SessionMeta struct {
+	IP          string
+	UserAgent   string
+	DeviceLabel string
+	Remember    bool
+}
+
+type SessionDevice struct {
+	ID                int64  `json:"id"`
+	DeviceLabel       string `json:"device_label"`
+	IP                string `json:"ip"`
+	Remember          bool   `json:"remember"`
+	Current           bool   `json:"current"`
+	CreatedAt         string `json:"created_at"`
+	LastSeenAt        string `json:"last_seen_at"`
+	ExpiresAt         string `json:"expires_at"`
+	AbsoluteExpiresAt string `json:"absolute_expires_at"`
+}
+
 func CurrentUser(ctx context.Context, upstreamAPI ServiceClient, token string) (Identity, error) {
 	user, err := Upstream[Identity](ctx, upstreamAPI, "GET", "/auth/me", token, "", "", nil)
 	if err == nil && (user.ID < 1 || user.Role != "user" && user.Role != "admin") {
@@ -142,22 +72,39 @@ func CurrentUser(ctx context.Context, upstreamAPI ServiceClient, token string) (
 
 type loginChallenge struct {
 	expires time.Time
-	key     string
 	otp     string
 }
 
 type Session struct {
-	mu        sync.Mutex
-	hash      [32]byte
-	id        int64
-	key       *ecdsa.PublicKey
-	CSRF      string
-	created   time.Time
-	last      time.Time
-	lastSaved time.Time
-	nonces    map[string]time.Time
-	encrypted []byte
-	revoked   bool
+	mu           sync.Mutex
+	dbID         int64
+	hash         [32]byte
+	hashHex      string
+	userID       int64
+	CSRF         string
+	deviceLabel  string
+	ip           string
+	userAgent    string
+	remember     bool
+	ttl          time.Duration
+	created      time.Time
+	last         time.Time
+	expiresAt    time.Time
+	absExpiresAt time.Time
+	lastSaved    time.Time
+	lastChecked  time.Time
+	encrypted    []byte
+	revoked      bool
+}
+
+func (s *Session) DBID() int64             { return s.dbID }
+func (s *Session) UserID() int64           { return s.userID }
+func (s *Session) Remember() bool          { return s.remember }
+func (s *Session) ExpiresAt() time.Time    { return s.expiresAt }
+func (s *Session) AbsExpiresAt() time.Time { return s.absExpiresAt }
+
+func (s *Session) valid(now time.Time) bool {
+	return !s.revoked && now.Before(s.expiresAt) && now.Before(s.absExpiresAt)
 }
 
 type Sessions struct {
@@ -165,21 +112,21 @@ type Sessions struct {
 	active     map[[32]byte]*Session
 	challenges map[string]loginChallenge
 	vault      cipher.AEAD
+	db         *ent.Client
 	kv         KV
 }
 
 func NewSessions() *Sessions {
-	return NewSessionsWithStore(nil, "")
+	return NewSessionsWithStores(nil, nil, "")
 }
 
-// NewSessionsWithStore creates a Sessions manager backed by an optional KV
-// store (Redis). When secret is non-empty, a domain-separated AES-256-GCM key
-// is derived so encrypted session records survive process restarts without ever
-// storing plaintext upstream credentials or OTP tokens in Redis.
-func NewSessionsWithStore(kv KV, secret string) *Sessions {
+// NewSessionsWithStores creates a Sessions manager backed by PostgreSQL (Ent) as
+// the authoritative persistent store and optional Redis KV for shared short-lived
+// 2FA login challenges. Upstream credentials are always encrypted with AES-256-GCM.
+func NewSessionsWithStores(db *ent.Client, kv KV, secret string) *Sessions {
 	var rawKey []byte
 	if secret != "" {
-		sum := sha256.Sum256([]byte("sub2api-panel:session-vault:v1:" + secret))
+		sum := sha256.Sum256([]byte("sub2api-panel:session-vault:v2:" + secret))
 		rawKey = sum[:]
 	} else {
 		rawKey = RandomBytes(32)
@@ -190,75 +137,17 @@ func NewSessionsWithStore(kv KV, secret string) *Sessions {
 		active:     make(map[[32]byte]*Session),
 		challenges: make(map[string]loginChallenge),
 		vault:      vault,
+		db:         db,
 		kv:         kv,
 	}
 }
 
-func (s *Sessions) lookup(id string, now time.Time) *Session {
-	hash := sha256.Sum256([]byte(id))
-	s.mu.Lock()
-	active := s.active[hash]
-	s.mu.Unlock()
-	if active != nil {
-		return active
-	}
-	if s.kv == nil {
-		return nil
-	}
-	rk := sessionRedisKey(hash)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	encoded, ok, err := s.kv.Get(ctx, rk)
-	if err != nil || !ok {
-		return nil
-	}
-	cipherBytes, err := base64.RawStdEncoding.DecodeString(encoded)
-	if err != nil {
-		return nil
-	}
-	plain, err := s.openAAD(rk, cipherBytes)
-	if err != nil {
-		return nil
-	}
-	var rec persistedSession
-	if err := json.Unmarshal(plain, &rec); err != nil || rec.Version != 1 || rec.ID < 1 || len(rec.Key) != 65 || rec.CSRF == "" {
-		return nil
-	}
-	x, y := elliptic.Unmarshal(elliptic.P256(), rec.Key)
-	if x == nil {
-		return nil
-	}
-	loaded := &Session{
-		hash:      hash,
-		id:        rec.ID,
-		key:       &ecdsa.PublicKey{Curve: elliptic.P256(), X: x, Y: y},
-		CSRF:      rec.CSRF,
-		created:   time.Unix(0, rec.Created),
-		last:      time.Unix(0, rec.Last),
-		lastSaved: time.Unix(0, rec.Last),
-		nonces:    make(map[string]time.Time),
-		encrypted: s.seal(rec.Creds),
-	}
-	if !loaded.valid(now) {
-		s.deleteSession(hash)
-		return nil
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if existing := s.active[hash]; existing != nil {
-		return existing
-	}
-	s.active[hash] = loaded
-	return loaded
-}
-
-func (s *Sessions) Challenge(now time.Time, key, otp string) (string, error) {
+func (s *Sessions) Challenge(now time.Time, otp string) (string, error) {
 	id := RandomToken()
 	if s.kv != nil {
 		rk := "chal:" + id
 		raw, err := json.Marshal(persistedChallenge{
-			Expires: now.Add(2 * time.Minute).UnixNano(),
-			Key:     key,
+			Expires: now.Add(challengeTTL).UnixNano(),
 			OTP:     otp,
 		})
 		if err != nil {
@@ -267,7 +156,7 @@ func (s *Sessions) Challenge(now time.Time, key, otp string) (string, error) {
 		encoded := base64.RawStdEncoding.EncodeToString(s.sealAAD(rk, raw))
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
-		if err := s.kv.Set(ctx, rk, encoded, 2*time.Minute); err != nil {
+		if err := s.kv.Set(ctx, rk, encoded, challengeTTL); err != nil {
 			return "", Fail(503, "service_unavailable")
 		}
 		return id, nil
@@ -282,20 +171,23 @@ func (s *Sessions) Challenge(now time.Time, key, otp string) (string, error) {
 	if len(s.challenges) >= 4096 {
 		return "", Fail(429, "rate_limited")
 	}
-	s.challenges[id] = loginChallenge{now.Add(2 * time.Minute), key, otp}
+	s.challenges[id] = loginChallenge{expires: now.Add(challengeTTL), otp: otp}
 	return id, nil
 }
 
-func (s *Sessions) TakeChallenge(id string, now time.Time, key string, secondFactor bool) (string, error) {
+func (s *Sessions) TakeChallenge(id string, now time.Time) (string, error) {
+	if strings.TrimSpace(id) == "" {
+		return "", Fail(401, "login_expired")
+	}
 	if s.kv != nil {
-		if id == "" {
-			return "", Fail(401, "login_expired")
-		}
 		rk := "chal:" + id
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		encoded, ok, err := s.kv.GetDel(ctx, rk)
-		if err != nil || !ok {
+		if err != nil {
+			return "", Fail(503, "service_unavailable")
+		}
+		if !ok {
 			return "", Fail(401, "login_expired")
 		}
 		cipherBytes, err := base64.RawStdEncoding.DecodeString(encoded)
@@ -310,8 +202,7 @@ func (s *Sessions) TakeChallenge(id string, now time.Time, key string, secondFac
 		if err := json.Unmarshal(plain, &pending); err != nil {
 			return "", Fail(401, "login_expired")
 		}
-		expires := time.Unix(0, pending.Expires)
-		if !expires.After(now) || (pending.OTP != "") != secondFactor || pending.Key != "" && pending.Key != key {
+		if !time.Unix(0, pending.Expires).After(now) || pending.OTP == "" {
 			return "", Fail(401, "login_expired")
 		}
 		return pending.OTP, nil
@@ -319,47 +210,70 @@ func (s *Sessions) TakeChallenge(id string, now time.Time, key string, secondFac
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pending, ok := s.challenges[id]
-	if !ok || !pending.expires.After(now) || (pending.otp != "") != secondFactor || pending.key != "" && pending.key != key {
+	if !ok || !pending.expires.After(now) || pending.otp == "" {
 		return "", Fail(401, "login_expired")
 	}
 	delete(s.challenges, id)
 	return pending.otp, nil
 }
 
-func (s *Sessions) seal(c Credentials) []byte {
+func (s *Sessions) sealCreds(hashHex string, c Credentials) []byte {
 	data, _ := json.Marshal(c)
-	nonce := RandomBytes(s.vault.NonceSize())
-	return s.vault.Seal(nonce, nonce, data, nil)
+	return s.sealAAD(sessionAAD(hashHex), data)
 }
 
-func (s *Sessions) open(data []byte) (Credentials, error) {
+func (s *Sessions) openCreds(hashHex string, data []byte) (Credentials, error) {
 	var c Credentials
-	size := s.vault.NonceSize()
-	if len(data) < size {
+	plain, err := s.openAAD(sessionAAD(hashHex), data)
+	if err != nil {
 		return c, Fail(401, "sign_in_required")
 	}
-	decoded, err := s.vault.Open(nil, data[:size], data[size:], nil)
-	if err == nil {
-		err = json.Unmarshal(decoded, &c)
+	if err := json.Unmarshal(plain, &c); err != nil {
+		return c, Fail(401, "sign_in_required")
 	}
-	return c, err
+	return c, nil
 }
 
-func (s *Sessions) Create(now time.Time, key *ecdsa.PublicKey, user Identity, c Credentials) (string, error) {
+func (s *Sessions) Create(ctx context.Context, now time.Time, user Identity, c Credentials, meta SessionMeta) (string, *Session, error) {
 	id := RandomToken()
 	hash := sha256.Sum256([]byte(id))
-	created := &Session{
-		hash:      hash,
-		id:        user.ID,
-		key:       key,
-		CSRF:      RandomToken(),
-		created:   now,
-		last:      now,
-		nonces:    make(map[string]time.Time),
-		encrypted: s.seal(c),
+	hashHex := hex.EncodeToString(hash[:])
+	ttl := DefaultSessionTTL
+	if meta.Remember {
+		ttl = RememberSessionTTL
 	}
-	if err := s.saveSessionLocked(created, c, now); err != nil {
-		return "", err
+	label := strings.TrimSpace(meta.DeviceLabel)
+	if label == "" {
+		label = SummarizeDevice(meta.UserAgent)
+	}
+	ua := strings.TrimSpace(meta.UserAgent)
+	if len(ua) > 256 {
+		ua = ua[:256]
+	}
+	ip := strings.TrimSpace(meta.IP)
+	if len(ip) > 64 {
+		ip = ip[:64]
+	}
+	created := &Session{
+		hash:         hash,
+		hashHex:      hashHex,
+		userID:       user.ID,
+		CSRF:         RandomToken(),
+		deviceLabel:  label,
+		ip:           ip,
+		userAgent:    ua,
+		remember:     meta.Remember,
+		ttl:          ttl,
+		created:      now,
+		last:         now,
+		expiresAt:    now.Add(ttl),
+		absExpiresAt: now.Add(AbsoluteSessionTTL),
+		lastSaved:    now,
+		lastChecked:  now,
+		encrypted:    s.sealCreds(hashHex, c),
+	}
+	if err := s.insertSessionDB(ctx, created); err != nil {
+		return "", nil, err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -372,97 +286,115 @@ func (s *Sessions) Create(now time.Time, key *ecdsa.PublicKey, user Identity, c 
 		}
 	}
 	if len(s.active) >= 8192 {
-		s.deleteSession(hash)
-		return "", Fail(429, "rate_limited")
+		s.mu.Unlock()
+		_ = s.revokeSessionDB(ctx, hashHex, now)
+		s.mu.Lock()
+		return "", nil, Fail(429, "rate_limited")
 	}
 	s.active[hash] = created
-	return id, nil
+	return id, created, nil
 }
 
-func (s *Session) valid(now time.Time) bool {
-	return !s.revoked && now.Sub(s.created) < 12*time.Hour && now.Sub(s.last) < 30*time.Minute
-}
-
-func (s *Sessions) Revoke(active *Session) Credentials {
+func (s *Sessions) Revoke(ctx context.Context, active *Session) Credentials {
+	if active == nil {
+		return Credentials{}
+	}
 	active.mu.Lock()
-	tokens, _ := s.open(active.encrypted)
+	tokens, _ := s.openCreds(active.hashHex, active.encrypted)
 	active.revoked = true
 	active.encrypted = nil
 	hash := active.hash
+	hashHex := active.hashHex
 	active.mu.Unlock()
+
 	s.mu.Lock()
 	delete(s.active, hash)
 	s.mu.Unlock()
-	s.deleteSession(hash)
+
+	_ = s.revokeSessionDB(ctx, hashHex, time.Now())
 	return tokens
 }
 
-func (s *Sessions) CSRFFor(id string) string {
-	active := s.lookup(id, time.Now())
-	if active == nil {
+func (s *Sessions) CSRFFor(ctx context.Context, id string) string {
+	active, err := s.lookup(ctx, id, time.Now())
+	if err != nil || active == nil {
 		return ""
 	}
 	return active.CSRF
 }
 
-func (s *Sessions) Authenticate(r *http.Request, origin string, now time.Time) (*Session, error) {
-	return s.AuthenticateWithLimit(r, origin, now, MaxBody)
-}
-
-func (s *Sessions) AuthenticateWithLimit(r *http.Request, origin string, now time.Time, limit int64) (*Session, error) {
+func (s *Sessions) Authenticate(w http.ResponseWriter, r *http.Request, origin string, now time.Time) (*Session, error) {
 	cookie, err := r.Cookie(CookieName)
 	if err != nil || len(cookie.Value) != 43 {
 		return nil, Fail(401, "sign_in_required")
 	}
-	active := s.lookup(cookie.Value, now)
-	if active == nil {
-		return nil, Fail(401, "sign_in_required")
-	}
-	nonce, err := VerifySignatureWithLimit(r, origin, active.key, now, limit)
+	active, err := s.lookup(r.Context(), cookie.Value, now)
 	if err != nil {
 		return nil, err
 	}
-	active.mu.Lock()
-	defer active.mu.Unlock()
-	if !active.valid(now) {
+	if active == nil {
 		return nil, Fail(401, "sign_in_required")
 	}
-	if r.Method != "GET" && (r.Header.Get("Origin") != origin ||
-		subtle.ConstantTimeCompare([]byte(active.CSRF), []byte(r.Header.Get("X-CSRF-Token"))) != 1) {
-		return nil, Fail(403, "csrf_rejected")
-	}
-	if s.kv != nil {
-		nk := "nonce:" + hex.EncodeToString(active.hash[:]) + ":" + nonce
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		fresh, kvErr := s.kv.SetNX(ctx, nk, "1", 45*time.Second)
-		cancel()
-		if kvErr != nil {
+	active.mu.Lock()
+	defer active.mu.Unlock()
+
+	if s.db != nil && now.Sub(active.lastChecked) >= sessionDBCheckWindow {
+		ok, dbErr := s.syncSessionFromDBLocked(r.Context(), active, now)
+		if dbErr != nil {
 			return nil, Fail(503, "service_unavailable")
 		}
-		if !fresh {
-			return nil, Fail(401, "replayed_proof")
+		if !ok {
+			active.revoked = true
+			active.encrypted = nil
+			s.evict(active.hash)
+			return nil, Fail(401, "sign_in_required")
 		}
-	} else {
-		for seen, expiry := range active.nonces {
-			if !expiry.After(now) {
-				delete(active.nonces, seen)
-			}
-		}
-		if _, seen := active.nonces[nonce]; seen {
-			return nil, Fail(401, "replayed_proof")
-		}
-		if len(active.nonces) >= 2048 {
-			return nil, Fail(429, "rate_limited")
-		}
-		active.nonces[nonce] = now.Add(45 * time.Second)
 	}
-	active.last = now
-	if s.kv != nil && now.Sub(active.lastSaved) >= time.Minute {
-		if creds, openErr := s.open(active.encrypted); openErr == nil {
-			_ = s.saveSessionLocked(active, creds, now)
+
+	if !active.valid(now) {
+		s.evict(active.hash)
+		return nil, Fail(401, "sign_in_required")
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if r.Header.Get("Origin") != origin ||
+			subtle.ConstantTimeCompare([]byte(active.CSRF), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
+			return nil, Fail(403, "csrf_rejected")
 		}
+	}
+
+	active.last = now
+	newExp := now.Add(active.ttl)
+	if newExp.After(active.absExpiresAt) {
+		newExp = active.absExpiresAt
+	}
+	renewThreshold := CookieRenewThreshold
+	if quarter := active.ttl / 4; quarter > 0 && quarter < renewThreshold {
+		renewThreshold = quarter
+	}
+	shouldSlide := newExp.After(active.expiresAt) && (newExp.Sub(active.expiresAt) >= renewThreshold ||
+		(newExp.Equal(active.absExpiresAt) && active.expiresAt.Before(active.absExpiresAt)))
+	if shouldSlide {
+		active.expiresAt = newExp
+	}
+	if s.db != nil && (shouldSlide || now.Sub(active.lastSaved) >= SessionTouchInterval) {
+		if err := s.touchSessionDB(r.Context(), active, now); err == nil {
+			active.lastSaved = now
+		}
+	}
+	if w != nil && shouldSlide {
+		remaining := int(active.expiresAt.Sub(now).Seconds())
+		if remaining < 60 {
+			remaining = 60
+		}
+		SetSessionCookie(w, cookie.Value, active.expiresAt, remaining, strings.HasPrefix(origin, "https://"))
 	}
 	return active, nil
+}
+
+func (s *Sessions) evict(hash [32]byte) {
+	s.mu.Lock()
+	delete(s.active, hash)
+	s.mu.Unlock()
 }
 
 func (s *Sessions) Principal(ctx context.Context, c ServiceClient, active *Session) (Identity, Credentials, error) {
@@ -472,47 +404,151 @@ func (s *Sessions) Principal(ctx context.Context, c ServiceClient, active *Sessi
 	if !active.valid(now) {
 		return Identity{}, Credentials{}, Fail(401, "sign_in_required")
 	}
-	tokens, err := s.open(active.encrypted)
+	tokens, err := s.openCreds(active.hashHex, active.encrypted)
 	if err != nil {
 		return Identity{}, Credentials{}, err
 	}
 	user, err := CurrentUser(ctx, c, tokens.Access)
 	var status UpstreamStatus
-	if errors.As(err, &status) && status.Status == 401 && tokens.Refresh != "" {
-		refreshed, refreshErr := Upstream[Credentials](ctx, c, "POST", "/auth/refresh", "", "", "", struct {
-			Refresh string `json:"refresh_token"`
-		}{tokens.Refresh})
-		if refreshErr != nil || refreshed.Access == "" || refreshed.Refresh == "" {
-			if refreshErr == nil {
-				refreshErr = Fail(502, "invalid_upstream")
-			}
-			return Identity{}, Credentials{}, TranslateUpstream(refreshErr)
+	if errors.As(err, &status) && status.Status == http.StatusUnauthorized && tokens.Refresh != "" {
+		refreshed, refreshErr := s.refreshLocked(ctx, c, active, tokens, now)
+		if refreshErr != nil {
+			return Identity{}, Credentials{}, refreshErr
 		}
 		tokens = refreshed
-		active.encrypted = s.seal(tokens)
-		_ = s.saveSessionLocked(active, tokens, now)
 		user, err = CurrentUser(ctx, c, tokens.Access)
 	}
 	if err != nil {
 		return Identity{}, Credentials{}, TranslateUpstream(err)
 	}
-	if user.ID != active.id {
+	if user.ID != active.userID {
 		active.revoked = true
 		active.encrypted = nil
-		s.deleteSession(active.hash)
+		s.evict(active.hash)
+		_ = s.revokeSessionDB(ctx, active.hashHex, now)
 		return Identity{}, Credentials{}, Fail(401, "sign_in_required")
 	}
 	return user, tokens, nil
 }
 
-func SetSessionCookie(w http.ResponseWriter, id string, maxAge int) {
+// RefreshUpstream performs singleflight upstream token refresh when a business
+// endpoint encounters a mid-flight 401 after Principal succeeded.
+func (s *Sessions) RefreshUpstream(ctx context.Context, c ServiceClient, active *Session, staleAccess string) (Credentials, error) {
+	active.mu.Lock()
+	defer active.mu.Unlock()
+	now := time.Now()
+	if !active.valid(now) {
+		return Credentials{}, Fail(401, "sign_in_required")
+	}
+	tokens, err := s.openCreds(active.hashHex, active.encrypted)
+	if err != nil {
+		return Credentials{}, err
+	}
+	if tokens.Access != "" && tokens.Access != staleAccess {
+		return tokens, nil
+	}
+	if tokens.Refresh == "" {
+		return Credentials{}, Fail(401, "sign_in_required")
+	}
+	return s.refreshLocked(ctx, c, active, tokens, now)
+}
+
+func (s *Sessions) refreshLocked(ctx context.Context, c ServiceClient, active *Session, current Credentials, now time.Time) (Credentials, error) {
+	refreshed, refreshErr := Upstream[Credentials](ctx, c, "POST", "/auth/refresh", "", "", "", struct {
+		Refresh string `json:"refresh_token"`
+	}{current.Refresh})
+	if refreshErr != nil {
+		return Credentials{}, TranslateUpstream(refreshErr)
+	}
+	if refreshed.Access == "" {
+		return Credentials{}, Fail(502, "invalid_upstream")
+	}
+	if refreshed.Refresh == "" {
+		refreshed.Refresh = current.Refresh
+	}
+	active.encrypted = s.sealCreds(active.hashHex, refreshed)
+	_ = s.updateCredsDB(ctx, active, now)
+	return refreshed, nil
+}
+
+func SetSessionCookie(w http.ResponseWriter, id string, expiresAt time.Time, maxAge int, secure bool) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     CookieName,
 		Value:    id,
 		Path:     "/",
-		Secure:   true,
-		HttpOnly: true,
-		SameSite: http.SameSiteStrictMode,
+		Expires:  expiresAt.UTC(),
 		MaxAge:   maxAge,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
 	})
+}
+
+func ClearSessionCookie(w http.ResponseWriter, secure bool) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     CookieName,
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0).UTC(),
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   secure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func ClientIP(r *http.Request) string {
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		if first, _, _ := strings.Cut(xff, ","); strings.TrimSpace(first) != "" {
+			return strings.TrimSpace(first)
+		}
+	}
+	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
+		return xri
+	}
+	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
+	if err == nil && host != "" {
+		return host
+	}
+	return strings.TrimSpace(r.RemoteAddr)
+}
+
+func SummarizeDevice(ua string) string {
+	l := strings.ToLower(ua)
+	browser := ""
+	switch {
+	case strings.Contains(l, "edg/"):
+		browser = "Edge"
+	case strings.Contains(l, "chrome/") && !strings.Contains(l, "chromium"):
+		browser = "Chrome"
+	case strings.Contains(l, "firefox/"):
+		browser = "Firefox"
+	case strings.Contains(l, "safari/") && !strings.Contains(l, "chrome"):
+		browser = "Safari"
+	case strings.Contains(l, "curl/"):
+		browser = "curl"
+	}
+	osName := ""
+	switch {
+	case strings.Contains(l, "windows"):
+		osName = "Windows"
+	case strings.Contains(l, "mac os x") || strings.Contains(l, "macintosh"):
+		osName = "macOS"
+	case strings.Contains(l, "linux"):
+		osName = "Linux"
+	case strings.Contains(l, "iphone") || strings.Contains(l, "ipad"):
+		osName = "iOS"
+	case strings.Contains(l, "android"):
+		osName = "Android"
+	}
+	if browser != "" && osName != "" {
+		return browser + " / " + osName
+	}
+	if browser != "" {
+		return browser
+	}
+	if osName != "" {
+		return osName
+	}
+	return "Browser"
 }

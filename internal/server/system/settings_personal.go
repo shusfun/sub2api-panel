@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -143,11 +144,12 @@ func (h *handler) changePassword(w http.ResponseWriter, r *http.Request, a core.
 	if _, err := platform.Upstream[json.RawMessage](r.Context(), h.s.Upstream, "PUT", "/user/password", a.Tokens.Access, "", "", input); err != nil {
 		return err
 	}
-	// 官方改密后会吊销全部令牌：本地会话一并结束，让用户用新密码重新登录。
+	// 官方改密后会吊销全部令牌：本地所有设备会话一并结束，让用户用新密码重新登录。
 	if h.s.Sessions != nil && a.Local != nil {
-		h.s.Sessions.Revoke(a.Local)
+		h.s.Sessions.Revoke(r.Context(), a.Local)
+		_, _ = h.s.Sessions.RevokeOtherUserSessions(r.Context(), a.User.ID, nil, time.Now())
 	}
-	platform.SetSessionCookie(w, "", -1)
+	platform.ClearSessionCookie(w, strings.HasPrefix(h.s.Origin, "https://"))
 	platform.WriteJSON(w, 200, struct{}{})
 	return nil
 }

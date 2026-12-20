@@ -1,18 +1,12 @@
 package testkit
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 
 	"sub2api-panel/internal/platform"
 )
@@ -20,25 +14,18 @@ import (
 type fixtureBrowser struct {
 	t      *testing.T
 	app    http.Handler
-	key    *ecdsa.PrivateKey
 	cookie *http.Cookie
 	csrf   string
 }
 
 func browserLogin(t *testing.T, app http.Handler, name string) *fixtureBrowser {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	b := &fixtureBrowser{t: t, app: app, key: key}
-	challenge := b.expect("POST", "/session/challenge", "", 200)
-	public := base64.RawURLEncoding.EncodeToString(elliptic.Marshal(elliptic.P256(), key.X, key.Y))
-	result := b.request("POST", "/session/login", fmt.Sprintf(`{"challenge":%q,"browser_key":%q,"email":%q,"password":%q}`, challenge["challenge"], public, name+"@example.test", fixturePassword))
+	b := &fixtureBrowser{t: t, app: app}
+	result := b.request("POST", "/session/login", fmt.Sprintf(`{"email":%q,"password":%q}`, name+"@example.test", fixturePassword))
 	checkResponse(t, result, 200)
 	if name == "admin" {
 		pending := object(t, result.Body.Bytes())["pending"]
-		result = b.request("POST", "/session/verify", fmt.Sprintf(`{"challenge":%q,"browser_key":%q,"otp":"123456"}`, pending, public))
+		result = b.request("POST", "/session/verify", fmt.Sprintf(`{"pending":%q,"otp":"123456"}`, pending))
 		checkResponse(t, result, 200)
 	}
 	cookies := result.Result().Cookies()
@@ -46,13 +33,14 @@ func browserLogin(t *testing.T, app http.Handler, name string) *fixtureBrowser {
 		t.Fatalf("expected one cookie, got %d", len(cookies))
 	}
 	b.cookie = cookies[0]
+	wantMaxAge := int(platform.DefaultSessionTTL.Seconds())
 	if b.cookie.Name != platform.CookieName || b.cookie.Domain != "" || b.cookie.Path != "/" || !b.cookie.HttpOnly || !b.cookie.Secure ||
-		b.cookie.SameSite != http.SameSiteStrictMode || b.cookie.MaxAge != 43200 {
-		t.Fatal("unexpected cookie policy")
+		b.cookie.SameSite != http.SameSiteLaxMode || b.cookie.MaxAge != wantMaxAge {
+		t.Fatalf("unexpected cookie policy: %+v", b.cookie)
 	}
 	self := b.expect("GET", "/session", "", 200)
 	b.csrf, _ = self["csrf"].(string)
-	if len(self) != 4 || b.csrf == "" || self["admin"] != (name == "admin") {
+	if b.csrf == "" || self["admin"] != (name == "admin") || self["expires_at"] == "" {
 		t.Fatalf("unexpected session fields: %v", self)
 	}
 	return b
@@ -60,7 +48,7 @@ func browserLogin(t *testing.T, app http.Handler, name string) *fixtureBrowser {
 
 func (b *fixtureBrowser) signRequest(method, path, body string) *http.Request {
 	r := httptest.NewRequest(method, fixtureOrigin+"/api"+path, strings.NewReader(body))
-	if method != "GET" {
+	if method != "GET" && method != "HEAD" {
 		r.Header.Set("Origin", fixtureOrigin)
 	}
 	if body != "" {
@@ -69,22 +57,9 @@ func (b *fixtureBrowser) signRequest(method, path, body string) *http.Request {
 	if b.cookie != nil {
 		r.AddCookie(b.cookie)
 	}
-	r.Header.Set("X-CSRF-Token", b.csrf)
-	hash := sha256.Sum256([]byte(body))
-	digest := "sha-256=:" + base64.StdEncoding.EncodeToString(hash[:]) + ":"
-	params := fmt.Sprintf(`("@method" "@target-uri" "content-digest");created=%d;nonce="%s"`, time.Now().Unix(), platform.RandomHex(16))
-	sigBase := fmt.Sprintf("\"@method\": %s\n\"@target-uri\": %s\n\"content-digest\": %s\n\"@signature-params\": %s", method, r.URL.String(), digest, params)
-	message := sha256.Sum256([]byte(sigBase))
-	rInt, sInt, err := ecdsa.Sign(rand.Reader, b.key, message[:])
-	if err != nil {
-		panic(err)
+	if b.csrf != "" {
+		r.Header.Set("X-CSRF-Token", b.csrf)
 	}
-	sig := make([]byte, 64)
-	rInt.FillBytes(sig[:32])
-	sInt.FillBytes(sig[32:])
-	r.Header.Set("Content-Digest", digest)
-	r.Header.Set("Signature-Input", "panel="+params)
-	r.Header.Set("Signature", "panel=:"+base64.StdEncoding.EncodeToString(sig)+":")
 	return r
 }
 

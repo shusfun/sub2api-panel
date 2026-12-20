@@ -32,7 +32,6 @@ func FailFields(fields map[string]string) error {
 
 var errorHints = map[string]string{
 	"official_confirmation_required": "请刷新管理工作区并完成管理员首次确认。",
-	"invalid_proof":                  "浏览器会话签名无效，请重新登录。",
 	"sign_in_required":               "会话已结束，请重新登录。",
 	"login_rejected":                 "登录失败，请检查账号、密码或验证码。",
 	"login_expired":                  "验证已失效，请重新输入账号和密码。",
@@ -60,7 +59,6 @@ var errorHints = map[string]string{
 	"panel_update_check_failed":      "检查面板发布失败，请稍后重试。",
 	"schedule_changed":               "调度状态已变化，请刷新确认。",
 	"agreement_required":             "请阅读并同意站点登录协议。",
-	"replayed_proof":                 "请求已处理，请重新发起操作。",
 	"json_required":                  "此操作需要 JSON 请求。",
 	"setup_required":                 "请先完成 Sub2API 连接向导。",
 	"balance_unavailable":            "无法从上游获取余额数据，请检查上游地址与网络连通性。",

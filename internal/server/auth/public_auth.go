@@ -97,12 +97,7 @@ func (h *handler) publicValidatePromo(w http.ResponseWriter, r *http.Request) er
 }
 
 func (h *handler) publicRegister(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		Email      string `json:"email"`
 		Password   string `json:"password"`
 		VerifyCode string `json:"verify_code,omitempty"`
@@ -113,12 +108,9 @@ func (h *handler) publicRegister(w http.ResponseWriter, r *http.Request) error {
 		Ticket     string `json:"tencent_captcha_ticket,omitempty"`
 		Rand       string `json:"tencent_captcha_randstr,omitempty"`
 		Agreement  bool   `json:"agreement"`
+		Remember   bool   `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	email := strings.TrimSpace(input.Email)
@@ -149,7 +141,7 @@ func (h *handler) publicRegister(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	return h.startSession(w, r, input.Browser, tokens)
+	return h.startSession(w, r, tokens, input.Remember)
 }
 
 func (h *handler) publicForgotPassword(w http.ResponseWriter, r *http.Request) error {
@@ -214,21 +206,13 @@ func (h *handler) publicPasskeyBegin(w http.ResponseWriter, r *http.Request) err
 }
 
 func (h *handler) publicPasskeyFinish(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		Token      string          `json:"session_token"`
 		Credential json.RawMessage `json:"credential"`
 		Agreement  bool            `json:"agreement"`
+		Remember   bool            `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	if input.Token == "" || len(input.Token) > 2048 || len(input.Credential) < 2 || len(input.Credential) > 48<<10 {
@@ -253,7 +237,7 @@ func (h *handler) publicPasskeyFinish(w http.ResponseWriter, r *http.Request) er
 		return loginError(err)
 	}
 	if result.NeedsOTP {
-		pending, cErr := h.s.Sessions.Challenge(time.Now(), input.Browser, result.Temp)
+		pending, cErr := h.s.Sessions.Challenge(time.Now(), result.Temp)
 		if cErr != nil {
 			return cErr
 		}
@@ -262,7 +246,7 @@ func (h *handler) publicPasskeyFinish(w http.ResponseWriter, r *http.Request) er
 		}{pending})
 		return nil
 	}
-	return h.startSession(w, r, input.Browser, result.Credentials)
+	return h.startSession(w, r, result.Credentials, input.Remember)
 }
 
 func (h *handler) publicOAuthStart(w http.ResponseWriter, r *http.Request) error {
@@ -309,29 +293,21 @@ func (h *handler) publicOAuthStart(w http.ResponseWriter, r *http.Request) error
 }
 
 func (h *handler) publicOAuthComplete(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		AccessToken  string `json:"access_token"`
 		RefreshToken string `json:"refresh_token,omitempty"`
+		Remember     bool   `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	if strings.TrimSpace(input.AccessToken) == "" || len(input.AccessToken) > 4096 || len(input.RefreshToken) > 4096 {
 		return platform.Fail(400, "invalid_input")
 	}
-	return h.startSession(w, r, input.Browser, platform.Credentials{
+	return h.startSession(w, r, platform.Credentials{
 		Access:  strings.TrimSpace(input.AccessToken),
 		Refresh: strings.TrimSpace(input.RefreshToken),
-	})
+	}, input.Remember)
 }
 
 func (h *handler) publicOAuthPendingExchange(w http.ResponseWriter, r *http.Request) error {
@@ -380,12 +356,7 @@ func (h *handler) publicOAuthPendingSendCode(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *handler) publicOAuthPendingCreate(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		PendingToken string `json:"pending_auth_token"`
 		Email        string `json:"email,omitempty"`
 		VerifyCode   string `json:"verify_code,omitempty"`
@@ -393,12 +364,9 @@ func (h *handler) publicOAuthPendingCreate(w http.ResponseWriter, r *http.Reques
 		InviteCode   string `json:"invitation_code,omitempty"`
 		PromoCode    string `json:"promo_code,omitempty"`
 		AffCode      string `json:"aff_code,omitempty"`
+		Remember     bool   `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	tokens, err := platform.Upstream[platform.Credentials](r.Context(), h.s.Upstream, "POST", "/auth/oauth/pending/create-account", "", "", "", map[string]any{
@@ -413,25 +381,17 @@ func (h *handler) publicOAuthPendingCreate(w http.ResponseWriter, r *http.Reques
 	if err != nil {
 		return err
 	}
-	return h.startSession(w, r, input.Browser, tokens)
+	return h.startSession(w, r, tokens, input.Remember)
 }
 
 func (h *handler) publicOAuthPendingBind(w http.ResponseWriter, r *http.Request) error {
-	raw, err := readLoginBody(w, r)
-	if err != nil {
-		return err
-	}
 	input, err := platform.DecodeBody[struct {
-		loginProof
 		PendingToken string `json:"pending_auth_token"`
 		Email        string `json:"email"`
 		Password     string `json:"password"`
+		Remember     bool   `json:"remember"`
 	}](r)
 	if err != nil {
-		return err
-	}
-	r.Body = raw
-	if _, err := h.consumeLoginProof(r, input.loginProof, false); err != nil {
 		return err
 	}
 	result, err := platform.Upstream[struct {
@@ -447,7 +407,7 @@ func (h *handler) publicOAuthPendingBind(w http.ResponseWriter, r *http.Request)
 		return loginError(err)
 	}
 	if result.NeedsOTP {
-		pending, cErr := h.s.Sessions.Challenge(time.Now(), input.Browser, result.Temp)
+		pending, cErr := h.s.Sessions.Challenge(time.Now(), result.Temp)
 		if cErr != nil {
 			return cErr
 		}
@@ -456,5 +416,5 @@ func (h *handler) publicOAuthPendingBind(w http.ResponseWriter, r *http.Request)
 		}{pending})
 		return nil
 	}
-	return h.startSession(w, r, input.Browser, result.Credentials)
+	return h.startSession(w, r, result.Credentials, input.Remember)
 }

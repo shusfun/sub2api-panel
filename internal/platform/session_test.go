@@ -1,18 +1,13 @@
 package platform
 
 import (
-	"bytes"
 	"context"
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -82,100 +77,198 @@ func (f *fakeKV) Del(_ context.Context, keys ...string) error {
 func (f *fakeKV) Ping(_ context.Context) error { return nil }
 func (f *fakeKV) Close() error                 { return nil }
 
-func signTestRequest(t *testing.T, priv *ecdsa.PrivateKey, method, origin, path, cookieVal, csrf, nonce string, now time.Time) *http.Request {
-	t.Helper()
-	req := httptest.NewRequest(method, origin+path, bytes.NewReader(nil))
-	req.AddCookie(&http.Cookie{Name: CookieName, Value: cookieVal})
-	if method != "GET" {
-		req.Header.Set("Origin", origin)
-		req.Header.Set("X-CSRF-Token", csrf)
-	}
-	sum := sha256.Sum256(nil)
-	digest := "sha-256=:" + base64.StdEncoding.EncodeToString(sum[:]) + ":"
-	params := fmt.Sprintf(`("@method" "@target-uri" "content-digest");created=%d;nonce="%s"`, now.Unix(), nonce)
-	base := "\"@method\": " + method + "\n\"@target-uri\": " + origin + path +
-		"\n\"content-digest\": " + digest + "\n\"@signature-params\": " + params
-	hash := sha256.Sum256([]byte(base))
-	r, s, err := ecdsa.Sign(rand.Reader, priv, hash[:])
-	if err != nil {
-		t.Fatal(err)
-	}
-	sig := make([]byte, 64)
-	r.FillBytes(sig[:32])
-	s.FillBytes(sig[32:])
-	req.Header.Set("Content-Digest", digest)
-	req.Header.Set("Signature-Input", "panel="+params)
-	req.Header.Set("Signature", "panel=:"+base64.StdEncoding.EncodeToString(sig)+":")
-	return req
-}
-
-func TestSessionsPersistAcrossRestartAndPreventLeakage(t *testing.T) {
-	kv := newFakeKV()
+func TestSessionsSlidingRenewalAbsoluteCapAndCSRF(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef-test-secret"
-	origin := "http://127.0.0.1:28741"
-	now := time.Now()
+	origin := "https://panel.example.test"
+	base := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
 
-	priv, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	s1 := NewSessionsWithStore(kv, secret)
-	cookieID, err := s1.Create(now, &priv.PublicKey, Identity{ID: 7, Role: "admin"}, Credentials{
-		Access:  "secret-access-token-xyz",
-		Refresh: "secret-refresh-token-xyz",
+	s := NewSessionsWithStores(nil, nil, secret)
+	cookieID, sess, err := s.Create(context.Background(), base, Identity{ID: 7, Role: "admin"}, Credentials{
+		Access:  "access-1",
+		Refresh: "refresh-1",
+	}, SessionMeta{
+		IP:        "127.0.0.1",
+		UserAgent: "Mozilla/5.0 Chrome/131.0 Windows",
+		Remember:  true,
 	})
 	if err != nil {
 		t.Fatalf("Create failed: %v", err)
 	}
-
-	// Verify no plaintext credential leakage in KV.
-	for k, e := range kv.data {
-		if strings.Contains(e.val, "secret-access-token-xyz") || strings.Contains(e.val, "secret-refresh-token-xyz") {
-			t.Fatalf("plaintext credentials leaked into KV key %s", k)
-		}
+	if !sess.Remember() || !sess.ExpiresAt().Equal(base.Add(RememberSessionTTL)) || !sess.AbsExpiresAt().Equal(base.Add(AbsoluteSessionTTL)) {
+		t.Fatalf("unexpected initial expiry: remember=%v exp=%v abs=%v", sess.Remember(), sess.ExpiresAt(), sess.AbsExpiresAt())
 	}
 
-	// Simulate process restart: brand new Sessions instance sharing the same KV & secret.
-	s2 := NewSessionsWithStore(kv, secret)
-	csrf := s2.CSRFFor(cookieID)
-	if csrf == "" {
-		t.Fatal("expected CSRF token to survive restart")
+	// Within 30 minutes (no idle timeout!) -> still valid, no cookie spam (< 1h).
+	reqIdle := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	reqIdle.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	recIdle := httptest.NewRecorder()
+	if _, err := s.Authenticate(recIdle, reqIdle, origin, base.Add(45*time.Minute)); err != nil {
+		t.Fatalf("expected session to survive >30m idle: %v", err)
+	}
+	if len(recIdle.Result().Cookies()) != 0 {
+		t.Fatalf("expected no Set-Cookie before 1h threshold, got %v", recIdle.Result().Cookies())
 	}
 
-	nonce1 := "0123456789abcdef0123456789abcdef"
-	req1 := signTestRequest(t, priv, "GET", origin, "/api/session", cookieID, csrf, nonce1, now.Add(time.Second))
-	active, err := s2.Authenticate(req1, origin, now.Add(time.Second))
+	// After 5 days -> slides expiry and re-issues Set-Cookie.
+	day5 := base.Add(5 * 24 * time.Hour)
+	reqSlide := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	reqSlide.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	recSlide := httptest.NewRecorder()
+	active, err := s.Authenticate(recSlide, reqSlide, origin, day5)
+	if err != nil {
+		t.Fatalf("Authenticate day 5 failed: %v", err)
+	}
+	cookies := recSlide.Result().Cookies()
+	if len(cookies) != 1 || cookies[0].Name != CookieName || !cookies[0].Secure || cookies[0].SameSite != http.SameSiteLaxMode {
+		t.Fatalf("expected renewed secure Lax Set-Cookie, got %+v", cookies)
+	}
+	if !active.ExpiresAt().Equal(day5.Add(RememberSessionTTL)) {
+		t.Fatalf("expected slid expiry %v, got %v", day5.Add(RememberSessionTTL), active.ExpiresAt())
+	}
+
+	// POST without CSRF or wrong Origin must be rejected with 403.
+	reqBadCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/admin/settings", nil)
+	reqBadCSRF.Header.Set("Origin", origin)
+	reqBadCSRF.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	if _, err := s.Authenticate(nil, reqBadCSRF, origin, day5.Add(time.Minute)); err == nil {
+		t.Fatal("expected missing CSRF token to fail")
+	}
+
+	reqGoodCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/admin/settings", nil)
+	reqGoodCSRF.Header.Set("Origin", origin)
+	reqGoodCSRF.Header.Set("X-CSRF-Token", active.CSRF)
+	reqGoodCSRF.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	if _, err := s.Authenticate(nil, reqGoodCSRF, origin, day5.Add(time.Minute)); err != nil {
+		t.Fatalf("expected valid CSRF to pass: %v", err)
+	}
+
+	// Slide near day 25 -> capped at 30d absolute expiry; day 31 -> rejected.
+	day18 := base.Add(18 * 24 * time.Hour)
+	reqCap := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	reqCap.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	activeCap, err := s.Authenticate(httptest.NewRecorder(), reqCap, origin, day18)
+	if err != nil {
+		t.Fatalf("Authenticate day 18 failed: %v", err)
+	}
+	if !activeCap.ExpiresAt().Equal(base.Add(AbsoluteSessionTTL)) {
+		t.Fatalf("expected expiry capped at 30d (%v), got %v", base.Add(AbsoluteSessionTTL), activeCap.ExpiresAt())
+	}
+
+	reqExpired := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	reqExpired.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	if _, err := s.Authenticate(nil, reqExpired, origin, base.Add(31*24*time.Hour)); err == nil {
+		t.Fatal("expected session past 30d absolute expiry to fail")
+	}
+}
+
+func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
+	dbURL := os.Getenv("PANEL_TEST_DATABASE_URL")
+	if dbURL == "" {
+		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL session persistence tests")
+	}
+	ctx := context.Background()
+	db, err := OpenDatabase(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	secret := "0123456789abcdef0123456789abcdef-pg-secret"
+	origin := "http://127.0.0.1:28741"
+	now := time.Now().Truncate(time.Second)
+
+	s1 := NewSessionsWithStores(db, nil, secret)
+	cookie1, sess1, err := s1.Create(ctx, now, Identity{ID: 9991, Role: "admin"}, Credentials{
+		Access:  "secret-access-token-xyz",
+		Refresh: "secret-refresh-token-xyz",
+	}, SessionMeta{IP: "127.0.0.1", UserAgent: "Chrome/131 Windows", Remember: false})
+	if err != nil {
+		t.Fatalf("Create 1 failed: %v", err)
+	}
+	cookie2, sess2, err := s1.Create(ctx, now.Add(time.Second), Identity{ID: 9991, Role: "admin"}, Credentials{
+		Access:  "secret-access-token-2",
+		Refresh: "secret-refresh-token-2",
+	}, SessionMeta{IP: "127.0.0.2", UserAgent: "Safari/18 macOS", Remember: true})
+	if err != nil {
+		t.Fatalf("Create 2 failed: %v", err)
+	}
+	defer func() {
+		_, _ = db.PanelSession.Delete().Exec(ctx)
+	}()
+
+	// Plaintext tokens must never be stored in PostgreSQL.
+	row, err := db.PanelSession.Get(ctx, int(sess1.DBID()))
+	if err != nil {
+		t.Fatalf("load row: %v", err)
+	}
+	if strings.Contains(row.CredsEnc, "secret-access-token-xyz") || strings.Contains(row.CredsEnc, "secret-refresh-token-xyz") {
+		t.Fatal("plaintext credentials leaked into panel_sessions")
+	}
+
+	// Simulate full process restart (no Redis needed!).
+	s2 := NewSessionsWithStores(db, nil, secret)
+	req := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	req.AddCookie(&http.Cookie{Name: CookieName, Value: cookie1})
+	loaded1, err := s2.Authenticate(httptest.NewRecorder(), req, origin, now.Add(2*time.Hour))
 	if err != nil {
 		t.Fatalf("Authenticate after restart failed: %v", err)
 	}
-	if active.id != 7 {
-		t.Fatalf("expected user id 7, got %d", active.id)
+	if loaded1.UserID() != 9991 || loaded1.DBID() != sess1.DBID() {
+		t.Fatalf("unexpected loaded session: %+v", loaded1)
 	}
 
-	// Replay the same nonce on a third restarted instance must be rejected.
-	s3 := NewSessionsWithStore(kv, secret)
-	reqReplay := signTestRequest(t, priv, "GET", origin, "/api/session", cookieID, csrf, nonce1, now.Add(2*time.Second))
-	if _, err := s3.Authenticate(reqReplay, origin, now.Add(2*time.Second)); err == nil {
-		t.Fatal("expected replayed nonce to fail across restart")
+	// List devices returns both active sessions.
+	devices, err := s2.ListUserSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
+	if err != nil || len(devices) < 2 {
+		t.Fatalf("ListUserSessions got len=%d err=%v", len(devices), err)
 	}
 
-	// Ciphertext swap to another cookie ID must fail AAD verification.
-	otherCookie := RandomToken()
-	origKey := sessionRedisKey(sha256.Sum256([]byte(cookieID)))
-	otherKey := sessionRedisKey(sha256.Sum256([]byte(otherCookie)))
-	kv.data[otherKey] = kv.data[origKey]
-	if got := s3.CSRFFor(otherCookie); got != "" {
-		t.Fatal("expected swapped ciphertext to fail AAD check")
+	// Revoke other sessions keeps sess1 and revokes sess2 even across restart.
+	n, err := s2.RevokeOtherUserSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
+	if err != nil || n < 1 {
+		t.Fatalf("RevokeOtherUserSessions n=%d err=%v", n, err)
 	}
+	s3 := NewSessionsWithStores(db, nil, secret)
+	req2 := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
+	req2.AddCookie(&http.Cookie{Name: CookieName, Value: cookie2})
+	if _, err := s3.Authenticate(nil, req2, origin, now.Add(3*time.Hour)); err == nil {
+		t.Fatalf("expected revoked session %d to stay revoked after restart", sess2.DBID())
+	}
+}
 
-	// Revoke must delete from KV so a restarted instance cannot resurrect it.
-	s2.Revoke(active)
-	s4 := NewSessionsWithStore(kv, secret)
-	nonce2 := "fedcba9876543210fedcba9876543210"
-	reqAfterRevoke := signTestRequest(t, priv, "GET", origin, "/api/session", cookieID, csrf, nonce2, now.Add(3*time.Second))
-	if _, err := s4.Authenticate(reqAfterRevoke, origin, now.Add(3*time.Second)); err == nil {
-		t.Fatal("expected revoked session to stay revoked after restart")
+func TestRefreshUpstreamSingleflightAndKeepRefreshToken(t *testing.T) {
+	var refreshCalls atomic.Int32
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/auth/refresh" {
+			refreshCalls.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"code":0,"data":{"access_token":"fresh-access"}}`))
+			return
+		}
+		w.WriteHeader(404)
+	}))
+	defer up.Close()
+
+	s := NewSessions()
+	_, sess, err := s.Create(context.Background(), time.Now(), Identity{ID: 1, Role: "user"}, Credentials{
+		Access:  "stale-access",
+		Refresh: "keep-refresh",
+	}, SessionMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewClient(up.URL)
+	creds1, err := s.RefreshUpstream(context.Background(), c, sess, "stale-access")
+	if err != nil || creds1.Access != "fresh-access" || creds1.Refresh != "keep-refresh" {
+		t.Fatalf("unexpected refreshed creds: %+v err=%v", creds1, err)
+	}
+	// Second concurrent caller with same stale access reuses fresh token without hitting upstream again.
+	creds2, err := s.RefreshUpstream(context.Background(), c, sess, "stale-access")
+	if err != nil || creds2.Access != "fresh-access" || refreshCalls.Load() != 1 {
+		t.Fatalf("expected singleflight refresh reuse, calls=%d creds=%+v err=%v", refreshCalls.Load(), creds2, err)
 	}
 }
 
@@ -184,8 +277,8 @@ func TestChallengesSingleUseAcrossRestartAndEncrypted(t *testing.T) {
 	secret := "0123456789abcdef0123456789abcdef-test-secret"
 	now := time.Now()
 
-	s1 := NewSessionsWithStore(kv, secret)
-	cid, err := s1.Challenge(now, "browser-key-1", "temp-otp-secret-999")
+	s1 := NewSessionsWithStores(nil, kv, secret)
+	cid, err := s1.Challenge(now, "temp-otp-secret-999")
 	if err != nil {
 		t.Fatalf("Challenge failed: %v", err)
 	}
@@ -195,12 +288,12 @@ func TestChallengesSingleUseAcrossRestartAndEncrypted(t *testing.T) {
 		}
 	}
 
-	s2 := NewSessionsWithStore(kv, secret)
-	otp, err := s2.TakeChallenge(cid, now.Add(5*time.Second), "browser-key-1", true)
+	s2 := NewSessionsWithStores(nil, kv, secret)
+	otp, err := s2.TakeChallenge(cid, now.Add(5*time.Second))
 	if err != nil || otp != "temp-otp-secret-999" {
 		t.Fatalf("TakeChallenge across restart failed: otp=%q err=%v", otp, err)
 	}
-	if _, err := s2.TakeChallenge(cid, now.Add(6*time.Second), "browser-key-1", true); err == nil {
+	if _, err := s2.TakeChallenge(cid, now.Add(6*time.Second)); err == nil {
 		t.Fatal("expected second TakeChallenge to fail")
 	}
 }

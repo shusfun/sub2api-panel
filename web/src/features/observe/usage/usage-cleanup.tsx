@@ -38,7 +38,17 @@ export function UsageCleanupPanel() {
 
   const columns: Column<Task>[] = [
     {id: "id", title: "任务", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
-    {id: "range", title: "清理区间", width: "time", render: row => <span className="code-mono text-fine">{date(row.filters.start_time)} – {date(row.filters.end_time)}</span>},
+    {
+      id: "range",
+      title: "清理区间",
+      width: "time",
+      render: row => (
+        <div className="code-mono text-fine">
+          <div>{date(row.filters.start_time)}</div>
+          <div className="muted">至 {date(row.filters.end_time)}</div>
+        </div>
+      ),
+    },
     {id: "scope", title: "范围", width: "text", hideWhenCompact: true, render: row => scopeText(row.filters)},
     {id: "rows", title: "已删除行数", width: "number", align: "number", render: row => <span className="weir-digits">{row.deleted_rows}</span>},
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},

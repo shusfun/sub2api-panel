@@ -156,6 +156,78 @@ func (s *Sessions) lookup(ctx context.Context, rawToken string, now time.Time) (
 	return loaded, nil
 }
 
+// StreamKey returns a deterministic, non-secret session identifier suitable for
+// internal SSE sampling scope keys. It never exposes the raw session cookie or DB token_hash.
+func (s *Session) StreamKey() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	hashHex := s.hashHex
+	s.mu.Unlock()
+	if hashHex == "" {
+		return ""
+	}
+	sum := sha256.Sum256([]byte("center-stream:" + hashHex))
+	return hex.EncodeToString(sum[:])
+}
+
+// Verify checks whether an already-authenticated center session is still valid
+// (not revoked and not expired) without writing last_seen_at or extending expiry.
+// When DB backing is configured, revocation status is re-read once sessionDBCheckWindow elapses.
+func (s *Sessions) Verify(ctx context.Context, active *Session, now time.Time) error {
+	if s == nil {
+		return Fail(503, "service_unavailable")
+	}
+	if active == nil {
+		return Fail(401, "sign_in_required")
+	}
+	active.mu.Lock()
+	snapHash := active.hash
+	snapHashHex := active.hashHex
+	snapValid := active.validLocked(now)
+	needDBCheck := s.db != nil && now.Sub(active.lastChecked) >= sessionDBCheckWindow
+	active.mu.Unlock()
+
+	if !snapValid {
+		s.evict(snapHash)
+		return Fail(401, "sign_in_required")
+	}
+	if needDBCheck {
+		ok, dbExp, dbErr := s.fetchSessionStatusDB(ctx, snapHashHex)
+		if dbErr != nil {
+			return Fail(503, "service_unavailable")
+		}
+		if !ok {
+			active.mu.Lock()
+			active.revoked = true
+			active.mu.Unlock()
+			s.evict(snapHash)
+			return Fail(401, "sign_in_required")
+		}
+		active.mu.Lock()
+		if active.revoked {
+			active.mu.Unlock()
+			s.evict(snapHash)
+			return Fail(401, "sign_in_required")
+		}
+		active.lastChecked = now
+		if dbExp.After(active.expiresAt) {
+			active.expiresAt = dbExp
+		}
+		active.mu.Unlock()
+	}
+
+	active.mu.Lock()
+	stillValid := active.validLocked(now)
+	active.mu.Unlock()
+	if !stillValid {
+		s.evict(snapHash)
+		return Fail(401, "sign_in_required")
+	}
+	return nil
+}
+
 // fetchSessionStatusDB checks revocation and expiry without holding any mutex.
 func (s *Sessions) fetchSessionStatusDB(ctx context.Context, hashHex string) (bool, time.Time, error) {
 	if s.db == nil {

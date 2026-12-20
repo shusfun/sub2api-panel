@@ -1,8 +1,9 @@
 import {useCallback, useMemo, useState} from "react";
+import {usePageAccess} from "@/app/page-access";
 import {navigateTo} from "@/app/route";
 import {useDebouncedValue} from "@/lib/requests";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
-import {EmptyState, FilterBar, Inspector, RefreshButton, RemoteTable, SearchInput, Segmented, WorkspaceStage} from "@/ui";
+import {EmptyState, FilterBar, Inspector, RefreshButton, RemoteTable, SearchInput, Segmented, WorkspaceStage, useSiteKey} from "@/ui";
 import {
   buildInviteColumns,
   buildRebateColumns,
@@ -25,6 +26,8 @@ export function AffiliatesWorkspace({
   queryString?: string;
   defaultView?: View;
 }) {
+  const siteKey = useSiteKey();
+  const canWrite = usePageAccess("affiliates", siteKey).can("write");
   const initial = useMemo(() => new URLSearchParams(queryString).get("view"), [queryString]);
   const [view, setView] = useState<View>(() => views.some(([v]) => v === initial) ? initial as View : defaultView);
   const [search, setSearch] = useState("");
@@ -79,7 +82,7 @@ export function AffiliatesWorkspace({
           <div className="obs-filter-spacer"><RefreshButton iconOnly size="default" variant="ghost" label="刷新推广记录" onClick={refresh} /></div>
         </div>
       </FilterBar>
-      {view === "users" && <BatchRateBar userIDs={selected} onClear={() => setSelected([])} onDone={refresh} />}
+      {canWrite && view === "users" && <BatchRateBar userIDs={selected} onClear={() => setSelected([])} onDone={refresh} />}
       <div className="swift-pane-table">
         {view === "users" && (
           <RemoteTable
@@ -90,7 +93,7 @@ export function AffiliatesWorkspace({
             rowID={row => row.user_id}
             label="推广专属用户"
             revision={revision}
-            selection={{selected, onChange: setSelected}}
+            selection={canWrite ? {selected, onChange: setSelected} : undefined}
             activeRowID={inspecting?.id}
             onRowClick={row => setInspecting({id: row.user_id, label: row.email || row.username || `用户 ${row.user_id}`})}
             empty={none}

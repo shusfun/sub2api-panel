@@ -112,7 +112,7 @@ test("observability.css keeps DateRange on one row inside FilterBar on desktop a
   const obsCss = readFileSync(join(webDir, "src", "ui", "styles", "observability.css"), "utf8");
   assert.match(
     obsCss,
-    /\.obs-filter-controls\s*>\s*form:has\(\.obs-date-range\)\s*\{[\s\S]*?flex:\s*0\s+0\s+auto/,
+    /\.obs-filter-controls\s*>\s*form:has\(\.obs-date-range\)\s*\{[\s\S]*?flex:\s*0\s+0\s+auto[\s\S]*?inline-size:\s*max-content/,
   );
   assert.match(
     obsCss,
@@ -120,8 +120,24 @@ test("observability.css keeps DateRange on one row inside FilterBar on desktop a
   );
   assert.match(
     obsCss,
+    /\.obs-date-range\s+\.field\s*\{[\s\S]*?flex:\s*0\s+0\s+var\(--weir-filter-column\)[\s\S]*?inline-size:\s*var\(--weir-filter-column\)/,
+  );
+  assert.match(
+    obsCss,
     /@media\s*\(max-width:\s*767\.98px\)\s*\{[\s\S]*?\.form-fields\.obs-date-range\s*\{[\s\S]*?flex-wrap:\s*wrap/,
   );
+});
+
+test("scrollbar styling lives solely in controls.css and uses presence-only data-scrolling", () => {
+  const shellCss = readFileSync(join(webDir, "src", "ui", "styles", "shell.css"), "utf8");
+  const controlsCss = readFileSync(join(webDir, "src", "ui", "styles", "controls.css"), "utf8");
+  const mainTsx = readFileSync(join(webDir, "src", "entry", "main.tsx"), "utf8");
+
+  assert.doesNotMatch(shellCss, /scrollbar-width|scrollbar-color|::-webkit-scrollbar|data-scrolling/);
+  assert.doesNotMatch(controlsCss, /data-scrolling="1"/);
+  assert.match(controlsCss, /\*:hover,\s*\*\[data-scrolling\]/);
+  assert.match(mainTsx, /setAttribute\("data-scrolling",\s*""\)/);
+  assert.doesNotMatch(mainTsx, /setAttribute\("data-scrolling",\s*"1"\)/);
 });
 
 test("forms.css defines common medium field width token rule for single-column controls", () => {

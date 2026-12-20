@@ -77,8 +77,19 @@ export function buildInviteColumns(onInspectUser: (target: AffUserTarget) => voi
 export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => void): Column<AffRebate>[] {
   return [
     {id: "order", title: "订单号", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">{row.out_trade_no || (row.order_id != null ? `#${row.order_id}` : "—")}</span>},
-    {id: "inviter", title: "邀请人", width: "text", render: row => person(row.inviter_id, row.inviter_email, row.inviter_username, onInspectUser)},
-    {id: "invitee", title: "被邀请人", width: "text", hideWhenNarrow: true, render: row => row.invitee_id != null ? person(row.invitee_id, row.invitee_email, row.invitee_username, onInspectUser) : "—"},
+    {
+      id: "users",
+      title: "邀请人 / 被邀请人",
+      width: "text",
+      render: row => (
+        <div>
+          <div>{person(row.inviter_id, row.inviter_email, row.inviter_username, onInspectUser)}</div>
+          <div className="muted text-fine">
+            {row.invitee_id != null ? person(row.invitee_id, row.invitee_email, row.invitee_username, onInspectUser) : "—"}
+          </div>
+        </div>
+      ),
+    },
     {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${money(row.pay_amount)} / ${money(row.order_amount)}`}</span>},
     {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.rebate_amount)}</span>},
     {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{formatAffiliateOrderStatus(row.order_status)}</Badge>},

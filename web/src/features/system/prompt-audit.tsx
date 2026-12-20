@@ -52,8 +52,18 @@ export function PromptAudit() {
 
   const columns: Column<Event>[] = [
     {id: "user", title: "用户", width: "primary", render: row => row.snapshot.user_id ? <EntityLink kind="user" id={row.snapshot.user_id} label={row.snapshot.user_email || `用户 #${row.snapshot.user_id}`} /> : "—"},
-    {id: "model", title: "分组 / 模型", width: "text", hideWhenCompact: true, render: row => <EllipsisText text={[row.snapshot.group_name, row.snapshot.model].filter(Boolean).join(" / ") || "—"} />},
-    {id: "hash", title: "提示词哈希 / 长度", width: "text", hideWhenNarrow: true, render: row => <span className="code-mono text-fine">{row.snapshot.prompt_hash.slice(0, 12) || "—"} · {row.snapshot.prompt_length} 字符 · {row.snapshot.message_count} 条</span>},
+    {
+      id: "model",
+      title: "分组 / 模型",
+      width: "text",
+      hideWhenCompact: true,
+      render: row => (
+        <div>
+          <EllipsisText text={[row.snapshot.group_name, row.snapshot.model].filter(Boolean).join(" / ") || "—"} />
+          <div className="muted code-mono text-fine">{row.snapshot.prompt_hash.slice(0, 12) || "—"} · {row.snapshot.prompt_length} 字符 · {row.snapshot.message_count} 条</div>
+        </div>
+      ),
+    },
     {id: "cats", title: "命中分类", width: "text", hideWhenCompact: true, render: row => row.categories.length ? <EllipsisText text={row.categories.join("、")} /> : "—"},
     {id: "risk", title: "风险", width: "status", align: "center", render: row => <Badge variant="soft" tone={riskTone(row.risk_level)}>{riskLabels[row.risk_level] ?? enumLabel(row.risk_level)}</Badge>},
     {id: "decision", title: "判定 / 动作", width: "short", align: "center", render: row => `${decisionLabels[row.decision] ?? enumLabel(row.decision)} / ${enumLabel(row.action)}`},

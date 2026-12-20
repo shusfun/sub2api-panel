@@ -409,6 +409,18 @@ for (const {file, text} of sources) {
           if (ts.isJsxAttribute(prop) && prop.name.getText(ast) === "loadPage") {
             fail(prop, "RemoteTable 禁止传入 loadPage 属性，请统一使用 platform.PageResult 分页契约");
           }
+          if (ts.isJsxAttribute(prop) && prop.name.getText(ast) === "selection" && prop.initializer) {
+            const expr = ts.isJsxExpression(prop.initializer) ? unwrapExpr(prop.initializer.expression) : undefined;
+            const isPermissionGated =
+              expr &&
+              ts.isConditionalExpression(expr) &&
+              ts.isIdentifier(unwrapExpr(expr.whenFalse)) &&
+              unwrapExpr(expr.whenFalse).text === "undefined" &&
+              /\bcan[A-Z]\w*/.test(expr.condition.getText(ast));
+            if (!isPermissionGated) {
+              fail(prop, "RemoteTable 的 selection 必须按写权限条件渲染（例如 selection={canWrite ? {...} : undefined}），禁止向只读角色显示勾选框");
+            }
+          }
         }
       }
       if (tag === "Input") {

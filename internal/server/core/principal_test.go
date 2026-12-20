@@ -34,10 +34,21 @@ func TestPrincipalScopeSeparatesModesAndSessions(t *testing.T) {
 	}
 
 	centerRef := CenterPrincipalRef(1)
+	centerSessions := platform.NewSessions()
+	_, centerSessA, err := centerSessions.Create(context.Background(), now, 1, platform.SessionMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, centerSessB, err := centerSessions.Create(context.Background(), now, 1, platform.SessionMeta{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	centerRefA := CenterSessionPrincipalRef(centerSessA)
+	centerRefB := CenterSessionPrincipalRef(centerSessB)
 	standaloneRefA := StandalonePrincipalRef(sessA)
 	standaloneRefB := StandalonePrincipalRef(sessB)
 
-	if !centerRef.Valid() || !standaloneRefA.Valid() || !standaloneRefB.Valid() {
+	if !centerRef.Valid() || !centerRefA.Valid() || !centerRefB.Valid() || !standaloneRefA.Valid() || !standaloneRefB.Valid() {
 		t.Fatal("expected valid principal refs")
 	}
 	if s.PrincipalRefFromAuth(SessionAuth{Operator: platform.OperatorPrincipal{ID: 1}, Standalone: sessA}).ScopeKey() != standaloneRefA.ScopeKey() {
@@ -46,18 +57,38 @@ func TestPrincipalScopeSeparatesModesAndSessions(t *testing.T) {
 	if s.PrincipalRefFromAuth(SessionAuth{Operator: platform.OperatorPrincipal{ID: 1}}).Valid() {
 		t.Fatal("standalone server must not fall back to center principal ref when session is nil")
 	}
+	centerSrv := &Server{Role: DeployRoleCenter, Sessions: centerSessions}
+	if centerSrv.PrincipalRefFromAuth(SessionAuth{Operator: platform.OperatorPrincipal{ID: 1}, Local: centerSessA}).ScopeKey() != centerRefA.ScopeKey() {
+		t.Fatal("expected center auth with Local session to derive session-bound principal ref")
+	}
+	if CenterSessionPrincipalRef(nil).Valid() {
+		t.Fatal("CenterSessionPrincipalRef(nil) must be invalid")
+	}
 
 	const q = "time_range=1h&site_key=site-local"
 	centerScope := PrincipalScope(centerRef, q)
+	centerScopeA := PrincipalScope(centerRefA, q)
+	centerScopeB := PrincipalScope(centerRefB, q)
 	scopeA := PrincipalScope(standaloneRefA, q)
 	scopeB := PrincipalScope(standaloneRefB, q)
 
-	if centerScope == scopeA || centerScope == scopeB {
-		t.Fatalf("standalone and center scopes must differ: center=%s a=%s b=%s", centerScope, scopeA, scopeB)
+	if centerScope == scopeA || centerScope == scopeB || centerScopeA == scopeA || centerScopeB == scopeB {
+		t.Fatalf("standalone and center scopes must differ: center=%s cA=%s cB=%s sA=%s sB=%s", centerScope, centerScopeA, centerScopeB, scopeA, scopeB)
+	}
+	if centerScopeA == centerScopeB {
+		t.Fatalf("distinct center sessions must not share scope key: %s", centerScopeA)
+	}
+	if centerScopeA == centerScope {
+		t.Fatalf("session-bound center ref must not collide with operator-only ref: %s", centerScopeA)
 	}
 	if scopeA == scopeB {
 		t.Fatalf("distinct standalone sessions must not share scope key: %s", scopeA)
 	}
+
+	// Revoking a center session makes ResolvePrincipal fail closed with 401 before DB load.
+	centerSessions.Revoke(context.Background(), centerSessA)
+	_, err = centerSrv.ResolvePrincipal(context.Background(), centerRefA)
+	assertProblem(t, err, http.StatusUnauthorized, "sign_in_required")
 }
 
 func TestResolvePrincipalStandaloneAndCrossModeFailClosed(t *testing.T) {

@@ -752,6 +752,7 @@
 }
 .obs-filter-controls > form:has(.obs-date-range) {
   flex: 0 0 auto;
+  inline-size: max-content;
   max-inline-size: 100%;
   min-inline-size: 0;
 }
@@ -772,16 +773,22 @@
 }
 
 .obs-date-range .field {
-  flex: 0 1 var(--weir-filter-slot-width);
-  min-inline-size: min(var(--weir-filter-column), 100%);
+  flex: 0 0 var(--weir-filter-column);
+  inline-size: var(--weir-filter-column);
+  min-inline-size: 0;
 }
 
 @media (max-width: 767.98px) {
   .obs-filter-controls > form:has(.obs-date-range) {
     flex: 1 1 100%;
+    inline-size: auto;
   }
   .form-fields.obs-date-range {
     flex-wrap: wrap;
+  }
+  .obs-date-range .field {
+    flex: 1 1 min(var(--weir-filter-column), 100%);
+    inline-size: auto;
   }
 }
 

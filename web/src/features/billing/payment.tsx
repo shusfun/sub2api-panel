@@ -12,6 +12,7 @@ import {
   Tabs, WorkspaceContent, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
+import {formatUsdPaymentAmount} from "./currency-display";
 import {PaymentDashboardPanel} from "./payment-dashboard";
 import {PaymentPlansPanel} from "./payment-plans";
 import {PaymentProvidersPanel} from "./payment-providers";
@@ -67,7 +68,7 @@ export function PaymentOrders() {
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
-    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => money(row.pay_amount)},
+    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => formatUsdPaymentAmount(row.pay_amount, row.currency)},
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {id: "created", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {id: "actions", title: "操作", width: "action", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
@@ -155,7 +156,7 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
       const available: OrderAction | undefined = row.status === "PENDING" ? "cancel" : row.status === "FAILED" ? "retry" :
         row.status === "REFUND_PENDING" ? "refund/query" :
         ["REFUND_REQUESTED", "COMPLETED", "REFUND_FAILED"].includes(row.status) ? "refund" : undefined;
-      const amount = money(row.pay_amount);
+      const amount = formatUsdPaymentAmount(row.pay_amount, row.currency);
       return <>
         <InsetGroup>
           <InsetRow label="用户"><OrderUser row={row} /></InsetRow>

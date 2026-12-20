@@ -311,3 +311,219 @@ func TestListReleasesConcurrentSingleflight(t *testing.T) {
 		t.Fatalf("expected singleflight to collapse concurrent calls to 1, got %d", got)
 	}
 }
+
+func TestLatestReleaseNonBlockingColdSuccessExpiryAndBackoff(t *testing.T) {
+	store := newMemUpgradeStore()
+	store.sites[1] = SiteSnapshot{SiteID: 1, SiteKey: "s1", Version: "0.2.23"}
+
+	var nowMu sync.Mutex
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	getNow := func() time.Time {
+		nowMu.Lock()
+		defer nowMu.Unlock()
+		return now
+	}
+	advance := func(d time.Duration) {
+		nowMu.Lock()
+		now = now.Add(d)
+		nowMu.Unlock()
+	}
+
+	var behaviorMu sync.Mutex
+	started := make(chan struct{}, 4)
+	release := make(chan struct{})
+	finished := make(chan struct{}, 4)
+	var returnErr error
+	var returnReleases []ghrelease.Release = []ghrelease.Release{
+		{Tag: "v0.2.25", Published: now},
+	}
+	var sawDeadline atomic.Bool
+
+	src := &countingReleases{
+		fn: func(ctx context.Context, _ string, _ int) ([]ghrelease.Release, error) {
+			if _, ok := ctx.Deadline(); ok {
+				sawDeadline.Store(true)
+			}
+			started <- struct{}{}
+			<-release
+			defer func() { finished <- struct{}{} }()
+			behaviorMu.Lock()
+			err := returnErr
+			rels := returnReleases
+			behaviorMu.Unlock()
+			if err != nil {
+				return nil, err
+			}
+			return rels, nil
+		},
+	}
+
+	svc, err := NewService(Options{
+		Store:              store,
+		Releases:           src,
+		ReleasePositiveTTL: 10 * time.Minute,
+		ReleaseNegativeTTL: 1 * time.Minute,
+		ReleaseMaxBackoff:  5 * time.Minute,
+		NowFn:              getNow,
+	})
+	if err != nil {
+		t.Fatalf("new service: %v", err)
+	}
+
+	// Nil receiver and nil source return unknown without panicking.
+	var nilSvc *Service
+	if v, ok := nilSvc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("expected nil service unknown, got (%q, %v)", v, ok)
+	}
+	noSrcSvc, err := NewService(Options{Store: store, Releases: nil, NowFn: getNow})
+	if err != nil {
+		t.Fatalf("new no-src service: %v", err)
+	}
+	if v, ok := noSrcSvc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("expected nil release source unknown, got (%q, %v)", v, ok)
+	}
+
+	// 1. Cold cache: repeated calls return unknown immediately and trigger only 1 background fetch.
+	for i := 0; i < 8; i++ {
+		if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+			t.Fatalf("cold call %d expected unknown, got (%q, %v)", i, v, ok)
+		}
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background refresh did not start")
+	}
+
+	// Concurrent ListReleases while background refresh is inflight joins the same singleflight.
+	owner := platform.OperatorPrincipal{ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive}
+	listDone := make(chan error, 1)
+	go func() {
+		view, callErr := svc.ListReleases(context.Background(), owner)
+		if callErr != nil {
+			listDone <- callErr
+			return
+		}
+		if view.RemoteStatus != RemoteStatusOK || view.Latest == nil || *view.Latest != "0.2.25" {
+			listDone <- fmt.Errorf("unexpected joined view: %+v", view)
+			return
+		}
+		listDone <- nil
+	}()
+	time.Sleep(15 * time.Millisecond)
+
+	// Still unknown while inflight; still only 1 upstream call.
+	if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("inflight call expected unknown, got (%q, %v)", v, ok)
+	}
+	if got := src.calls.Load(); got != 1 {
+		t.Fatalf("expected singleflight count 1 during inflight, got %d", got)
+	}
+
+	// Release the background fetch and wait until stored.
+	release <- struct{}{}
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("background refresh did not finish")
+	}
+	if err := <-listDone; err != nil {
+		t.Fatalf("joined ListReleases failed: %v", err)
+	}
+	if !sawDeadline.Load() {
+		t.Fatal("expected background refresh context to carry a deadline")
+	}
+
+	// Wait briefly for defer cleanup (inflight cleared & cache visible is already guaranteed after <-listDone,
+	// because close(call.done) runs strictly after cache entry write).
+	v, ok := svc.LatestReleaseNonBlocking()
+	if !ok || v != "0.2.25" {
+		t.Fatalf("expected cached latest (0.2.25, true), got (%q, %v)", v, ok)
+	}
+	if got := src.calls.Load(); got != 1 {
+		t.Fatalf("expected positive cache hit (1 call), got %d", got)
+	}
+
+	// 2. After positive TTL expires, returns unknown immediately and triggers a single refresh that fails.
+	behaviorMu.Lock()
+	returnErr = errors.New("upstream down")
+	returnReleases = nil
+	behaviorMu.Unlock()
+
+	advance(11 * time.Minute)
+	if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("expired call expected unknown, got (%q, %v)", v, ok)
+	}
+	if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("second expired call expected unknown, got (%q, %v)", v, ok)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expiry background refresh did not start")
+	}
+	release <- struct{}{}
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("expiry background refresh did not finish")
+	}
+	// Ensure cache write and defer cleanup complete before reading backoff state.
+	svc.releaseCache.mu.Lock()
+	for len(svc.releaseCache.inflight) > 0 || svc.releaseCache.bgRefreshing {
+		svc.releaseCache.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		svc.releaseCache.mu.Lock()
+	}
+	svc.releaseCache.mu.Unlock()
+
+	if got := src.calls.Load(); got != 2 {
+		t.Fatalf("expected 2 upstream calls after expiry refresh, got %d", got)
+	}
+
+	// 3. Within negative TTL (1m), stays unknown and does not hit upstream.
+	advance(30 * time.Second)
+	if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("backoff call expected unknown, got (%q, %v)", v, ok)
+	}
+	time.Sleep(15 * time.Millisecond)
+	if got := src.calls.Load(); got != 2 {
+		t.Fatalf("expected negative backoff to suppress refresh (2 calls), got %d", got)
+	}
+
+	// 4. After negative TTL (1m), triggers 1 retry that recovers; second failure test covered by ListReleases.
+	behaviorMu.Lock()
+	returnErr = nil
+	returnReleases = []ghrelease.Release{{Tag: "v0.2.26", Published: getNow()}}
+	behaviorMu.Unlock()
+	advance(31 * time.Second)
+	if v, ok := svc.LatestReleaseNonBlocking(); ok || v != "" {
+		t.Fatalf("post-backoff call expected unknown until refresh completes, got (%q, %v)", v, ok)
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("post-backoff refresh did not start")
+	}
+	release <- struct{}{}
+	select {
+	case <-finished:
+	case <-time.After(2 * time.Second):
+		t.Fatal("post-backoff refresh did not finish")
+	}
+	svc.releaseCache.mu.Lock()
+	for len(svc.releaseCache.inflight) > 0 || svc.releaseCache.bgRefreshing {
+		svc.releaseCache.mu.Unlock()
+		time.Sleep(time.Millisecond)
+		svc.releaseCache.mu.Lock()
+	}
+	svc.releaseCache.mu.Unlock()
+
+	if got := src.calls.Load(); got != 3 {
+		t.Fatalf("expected 3 upstream calls after backoff recovery, got %d", got)
+	}
+	v, ok = svc.LatestReleaseNonBlocking()
+	if !ok || v != "0.2.26" {
+		t.Fatalf("expected recovered latest (0.2.26, true), got (%q, %v)", v, ok)
+	}
+}

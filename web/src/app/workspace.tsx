@@ -140,7 +140,7 @@ export function Workspace({
 
   const allSites = sitesRes?.value?.items ?? [];
   const attentionCount = useMemo(() => allSites.filter(s => s.health !== "ok").length, [allSites]);
-  const upgradableCount = useMemo(() => allSites.filter(s => s.upgrade_available).length, [allSites]);
+  const upgradableCount = useMemo(() => allSites.filter(s => s.upgrade_available === true).length, [allSites]);
 
   const scopeSites = useMemo<ScopeSiteOption[]>(() => (
     allSites.map(s => ({
@@ -406,6 +406,7 @@ export function Workspace({
                     <SettingsWorkspace
                       scope={route.page === "site-settings" ? "site" : "personal"}
                       admin={session.admin}
+                      stepUpEnabled={session.step_up_enabled}
                       section={route.params.get("section") ?? ""}
                       onSection={section => route.setParams({section}, false)}
                     />

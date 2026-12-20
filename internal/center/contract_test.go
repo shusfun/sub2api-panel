@@ -434,12 +434,37 @@ func TestFleetContractFixtures(t *testing.T) {
 	fleetapi.RegisterRoutes(mux, fleetapi.Config{
 		Server:          srv,
 		Repo:            fleetRepo,
-		LatestReleaseFn: func() string { return "0.2.25" },
+		LatestReleaseFn: func() (string, bool) { return "0.2.25", true },
 		NowFn:           func() time.Time { return now },
 		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
 			return core.SessionAuth{Operator: owner}, nil
 		},
 	})
+
+	unknownFleetMux := http.NewServeMux()
+	fleetapi.RegisterRoutes(unknownFleetMux, fleetapi.Config{
+		Server:          srv,
+		Repo:            fleetRepo,
+		LatestReleaseFn: nil,
+		NowFn:           func() time.Time { return now },
+		AuthFn: func(http.ResponseWriter, *http.Request) (core.SessionAuth, error) {
+			return core.SessionAuth{Operator: owner}, nil
+		},
+	})
+	doUnknownFleetReq := func(target string) []byte {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		rec := httptest.NewRecorder()
+		unknownFleetMux.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("unknown fleet GET %s returned %d: %s", target, rec.Code, rec.Body.String())
+		}
+		raw := rec.Body.Bytes()
+		if bytes.Contains(raw, []byte(`"site_id"`)) {
+			t.Fatalf("unknown fleet GET %s leaked forbidden site_id field: %s", target, string(raw))
+		}
+		return raw
+	}
 
 	jStore := &contractJobsStore{
 		sites: []jobs.SiteTarget{
@@ -618,8 +643,11 @@ func TestFleetContractFixtures(t *testing.T) {
 		"audit.json":                   mustMarshalNoSiteID("audit.json", auditFixture),
 		"overview.json":                doReq(http.MethodGet, "/api/fleet/overview?period=today", nil),
 		"todos.json":             doReq(http.MethodGet, "/api/fleet/todos", nil),
+		"todos_upgrade_unknown.json": doUnknownFleetReq("/api/fleet/todos"),
 		"sites.json":             doReq(http.MethodGet, "/api/fleet/sites?filter=all", nil),
+		"sites_upgrade_unknown.json": doUnknownFleetReq("/api/fleet/sites?filter=all"),
 		"site_detail.json":       doReq(http.MethodGet, "/api/fleet/sites/site-alpha", nil),
+		"site_detail_upgrade_unknown.json": doUnknownFleetReq("/api/fleet/sites/site-alpha"),
 		"suppliers.json":         doReq(http.MethodGet, "/api/fleet/suppliers", nil),
 		"accounts.json":          doReq(http.MethodGet, "/api/fleet/accounts", nil),
 		"account_detail.json":    doReq(http.MethodGet, "/api/fleet/accounts/site-alpha/10", nil),

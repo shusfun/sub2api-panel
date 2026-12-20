@@ -82,8 +82,11 @@ try {
     ["audit.json", mods["auth"].auditPageSchema],
     ["overview.json", mods["fleet-overview"].fleetOverviewSchema],
     ["todos.json", mods["fleet-overview"].fleetTodosResponseSchema],
+    ["todos_upgrade_unknown.json", mods["fleet-overview"].fleetTodosResponseSchema],
     ["sites.json", mods["fleet-sites"].fleetSitesResponseSchema],
+    ["sites_upgrade_unknown.json", mods["fleet-sites"].fleetSitesResponseSchema],
     ["site_detail.json", mods["fleet-sites"].fleetSiteDetailSchema],
+    ["site_detail_upgrade_unknown.json", mods["fleet-sites"].fleetSiteDetailSchema],
     ["command_status.json", mods["fleet-sites"].fleetCommandStatusSchema],
     ["suppliers.json", mods["fleet-supply"].fleetSuppliersResponseSchema],
     ["accounts.json", mods["fleet-supply"].fleetAccountsResponseSchema],
@@ -207,6 +210,36 @@ try {
   negativeCases++;
   if (mods["fleet-upgrade"].fleetReleasesResponseSchema.safeParse({...releasesOfflineFixture, unexpected: 1}).success) {
     failures.push("upgrades_releases_unavailable.json: strict schema unexpectedly accepted unknown top-level field");
+  }
+  negativeCases++;
+
+  // Verify three-state upgrade_available across known and unknown latest release fixtures.
+  if (!siteFixture.items.some(i => i.upgrade_available === true) || !siteFixture.items.some(i => i.upgrade_available === false)) {
+    failures.push("sites.json: expected both upgrade_available=true and upgrade_available=false items");
+  }
+  const sitesUnknownFixture = JSON.parse(readFileSync(join(fixturesDir, "sites_upgrade_unknown.json"), "utf8"));
+  if (!sitesUnknownFixture.items.length || !sitesUnknownFixture.items.every(i => Object.hasOwn(i, "upgrade_available") && i.upgrade_available === null)) {
+    failures.push("sites_upgrade_unknown.json: expected explicit upgrade_available=null on all items");
+  }
+  const siteDetailUnknownFixture = JSON.parse(readFileSync(join(fixturesDir, "site_detail_upgrade_unknown.json"), "utf8"));
+  if (!Object.hasOwn(siteDetailUnknownFixture, "upgrade_available") || siteDetailUnknownFixture.upgrade_available !== null) {
+    failures.push("site_detail_upgrade_unknown.json: expected explicit upgrade_available=null");
+  }
+  const todosUnknownFixture = JSON.parse(readFileSync(join(fixturesDir, "todos_upgrade_unknown.json"), "utf8"));
+  if (todosUnknownFixture.items.some(i => i.id === "upgrade_available")) {
+    failures.push("todos_upgrade_unknown.json: upgrade_available todo must not be emitted when latest is unknown");
+  }
+  if (mods["fleet-sites"].fleetSiteItemSchema.safeParse({...siteFixture.items[0], upgrade_available: "unknown"}).success) {
+    failures.push("sites.json: strict schema unexpectedly accepted string upgrade_available");
+  }
+  negativeCases++;
+  const {upgrade_available: _droppedUpgradeAvail, ...missingUpgradeAvail} = siteFixture.items[0];
+  if (mods["fleet-sites"].fleetSiteItemSchema.safeParse(missingUpgradeAvail).success) {
+    failures.push("sites.json: strict schema unexpectedly accepted missing upgrade_available");
+  }
+  negativeCases++;
+  if (mods["fleet-sites"].fleetSiteDetailSchema.safeParse({...siteDetailUnknownFixture, upgrade_available: 0}).success) {
+    failures.push("site_detail_upgrade_unknown.json: strict schema unexpectedly accepted numeric upgrade_available");
   }
   negativeCases++;
 

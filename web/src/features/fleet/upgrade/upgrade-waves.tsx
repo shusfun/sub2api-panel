@@ -19,7 +19,7 @@ export function buildDefaultWaves(
       const cmp = compareFn(s.version, targetVersion);
       return cmp !== null && cmp < 0;
     }
-    return s.upgrade_available;
+    return s.upgrade_available === true;
   });
   if (!upgradable.length) return [];
   const size = Math.max(1, batchSize);

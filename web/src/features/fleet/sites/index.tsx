@@ -195,7 +195,8 @@ export function SitesPage({
       title: "版本",
       render: row => {
         if (!row.supported) return <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>;
-        if (row.upgrade_available) return <Badge variant="soft" tone="info">{row.version} 可升级</Badge>;
+        if (row.upgrade_available === true) return <Badge variant="soft" tone="info">{row.version} 可升级</Badge>;
+        if (row.upgrade_available === null) return <Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>;
         return <span className="code-mono">{row.version || "未知"}</span>;
       },
     },
@@ -305,8 +306,10 @@ export function SitesPage({
                   <div className="fleet-inline-tags">
                     {!row.supported ? (
                       <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>
-                    ) : row.upgrade_available ? (
+                    ) : row.upgrade_available === true ? (
                       <Badge variant="soft" tone="info">{row.version} 可升级</Badge>
+                    ) : row.upgrade_available === null ? (
+                      <Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>
                     ) : (
                       <Badge variant="soft" tone="neutral">{row.version || "未知"}</Badge>
                     )}

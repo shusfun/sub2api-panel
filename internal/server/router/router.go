@@ -52,6 +52,7 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 
 	gatehub.RegisterRoutes(mux, hub)
 	if s != nil {
+		var latestReleaseFn func() (string, bool)
 		if hub != nil {
 			s.GateHub = hub
 			resolveOp := func(r *http.Request) (platform.OperatorPrincipal, error) {
@@ -80,13 +81,15 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 				DB:         s.Database,
 				VerifyTOTP: verifyStepUp,
 			}); err == nil {
+				latestReleaseFn = upgradeSvc.LatestReleaseNonBlocking
 				upgrade.RegisterRoutes(mux, upgradeSvc, resolveOp)
 			}
 		}
 		fleetapi.RegisterRoutes(mux, fleetapi.Config{
-			Server:   s,
-			Repo:     fleetapi.NewEntRepo(s.Database),
-			Commands: fleetapi.NewGateHubAdapter(hub),
+			Server:          s,
+			Repo:            fleetapi.NewEntRepo(s.Database),
+			Commands:        fleetapi.NewGateHubAdapter(hub),
+			LatestReleaseFn: latestReleaseFn,
 		})
 	}
 	auth.RegisterRoutes(mux, s)

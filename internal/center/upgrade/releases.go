@@ -23,12 +23,13 @@ const (
 	// RemoteStatusUnavailable indicates upstream release metadata could not be fetched.
 	RemoteStatusUnavailable = "unavailable"
 
-	defaultReleasePositiveTTL = 10 * time.Minute
-	defaultReleaseNegativeTTL = 1 * time.Minute
-	defaultReleaseMaxBackoff  = 15 * time.Minute
-	maxReleaseCacheEntries    = 32
-	maxReleaseBackoffShift    = 10
-	defaultReleasesPerPage    = 20
+	defaultReleasePositiveTTL    = 10 * time.Minute
+	defaultReleaseNegativeTTL    = 1 * time.Minute
+	defaultReleaseMaxBackoff     = 15 * time.Minute
+	defaultReleaseRefreshTimeout = 10 * time.Second
+	maxReleaseCacheEntries       = 32
+	maxReleaseBackoffShift       = 10
+	defaultReleasesPerPage       = 20
 )
 
 // ReleaseSource abstracts GitHub Release queries (backed by internal/ghrelease in production).
@@ -79,13 +80,15 @@ type releaseInflight struct {
 }
 
 type releaseCache struct {
-	mu       sync.Mutex
-	posTTL   time.Duration
-	negTTL   time.Duration
-	maxBack  time.Duration
-	nowFn    func() time.Time
-	entries  map[string]releaseCacheEntry
-	inflight map[string]*releaseInflight
+	mu             sync.Mutex
+	posTTL         time.Duration
+	negTTL         time.Duration
+	maxBack        time.Duration
+	refreshTimeout time.Duration
+	nowFn          func() time.Time
+	entries        map[string]releaseCacheEntry
+	inflight       map[string]*releaseInflight
+	bgRefreshing   bool
 }
 
 func newReleaseCache(posTTL, negTTL, maxBack time.Duration, nowFn func() time.Time) *releaseCache {
@@ -105,12 +108,13 @@ func newReleaseCache(posTTL, negTTL, maxBack time.Duration, nowFn func() time.Ti
 		nowFn = time.Now
 	}
 	return &releaseCache{
-		posTTL:   posTTL,
-		negTTL:   negTTL,
-		maxBack:  maxBack,
-		nowFn:    nowFn,
-		entries:  make(map[string]releaseCacheEntry),
-		inflight: make(map[string]*releaseInflight),
+		posTTL:         posTTL,
+		negTTL:         negTTL,
+		maxBack:        maxBack,
+		refreshTimeout: defaultReleaseRefreshTimeout,
+		nowFn:          nowFn,
+		entries:        make(map[string]releaseCacheEntry),
+		inflight:       make(map[string]*releaseInflight),
 	}
 }
 
@@ -195,9 +199,58 @@ func (c *releaseCache) get(ctx context.Context, src ReleaseSource, repo string, 
 	c.inflight[key] = call
 	c.mu.Unlock()
 
+	return c.fetchAndStore(ctx, src, key, repo, perPage, prevFailures, call, false)
+}
+
+// peekOrRefresh returns a valid cached snapshot immediately without blocking.
+// When the entry is missing or expired, it returns an unknown snapshot (ok=false)
+// and triggers at most one detached background refresh sharing the same singleflight
+// and negative backoff cache state.
+func (c *releaseCache) peekOrRefresh(src ReleaseSource, repo string, perPage int) releaseSnapshot {
+	if src == nil {
+		return releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+	}
+	key := fmt.Sprintf("%s|%d", repo, perPage)
+	now := c.nowFn()
+
+	c.mu.Lock()
+	if entry, exists := c.entries[key]; exists && now.Before(entry.expiresAt) {
+		snap := cloneSnapshot(entry.snap)
+		c.mu.Unlock()
+		return snap
+	}
+	if _, waiting := c.inflight[key]; waiting || c.bgRefreshing {
+		c.mu.Unlock()
+		return releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+	}
+	prevFailures := 0
+	if entry, exists := c.entries[key]; exists {
+		prevFailures = entry.failures
+	}
+	call := &releaseInflight{done: make(chan struct{})}
+	c.inflight[key] = call
+	c.bgRefreshing = true
+	timeout := c.refreshTimeout
+	if timeout <= 0 {
+		timeout = defaultReleaseRefreshTimeout
+	}
+	c.mu.Unlock()
+
+	go func() {
+		bgCtx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		c.fetchAndStore(bgCtx, src, key, repo, perPage, prevFailures, call, true)
+	}()
+	return releaseSnapshot{items: []ReleaseItemView{}, ok: false}
+}
+
+func (c *releaseCache) fetchAndStore(ctx context.Context, src ReleaseSource, key, repo string, perPage, prevFailures int, call *releaseInflight, isBG bool) releaseSnapshot {
 	defer func() {
 		c.mu.Lock()
 		delete(c.inflight, key)
+		if isBG {
+			c.bgRefreshing = false
+		}
 		c.mu.Unlock()
 		close(call.done)
 	}()
@@ -296,6 +349,21 @@ func buildVersionDistribution(versions []string) []DistributionItemView {
 		return strings.Compare(a.Version, b.Version)
 	})
 	return dist
+}
+
+// LatestReleaseNonBlocking returns the cached latest stable Sub2API version without
+// blocking the caller. On a cold or expired cache entry, it immediately returns
+// ("", false) and schedules at most one detached, bounded-timeout background refresh
+// sharing the same releaseCache singleflight and negative backoff state.
+func (s *Service) LatestReleaseNonBlocking() (string, bool) {
+	if s == nil || s.releaseCache == nil || s.releases == nil {
+		return "", false
+	}
+	snap := s.releaseCache.peekOrRefresh(s.releases, s.repo, defaultReleasesPerPage)
+	if !snap.ok || snap.latest == "" {
+		return "", false
+	}
+	return snap.latest, true
 }
 
 // ListReleases aggregates the current fleet version distribution from the center DB

@@ -69,7 +69,7 @@ export function SitesStep({
   const visibleSites = useMemo(() => {
     if (mode === "all") return sites;
     if (mode === "attention") return sites.filter(s => s.health !== "ok");
-    const suggested = sites.filter(s => s.drift_count > 0 || s.health !== "ok" || s.upgrade_available);
+    const suggested = sites.filter(s => s.drift_count > 0 || s.health !== "ok" || s.upgrade_available === true);
     return suggested.length ? suggested : sites;
   }, [mode, sites]);
 

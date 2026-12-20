@@ -3,9 +3,24 @@ import {createRoot} from "react-dom/client";
 import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
 import {invalidateResourceCache, useResource} from "@/lib/requests";
-import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo} from "@/schemas";
-import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
+import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo, type StandaloneConfig} from "@/schemas";
+import {
+  interceptStandaloneLinks,
+  interceptWorkspaceLinks,
+  matchStandaloneRoute,
+  navigatePath,
+  navigateTo,
+  resolvePublicRoute,
+  STANDALONE_ADMIN_PATHS,
+  STANDALONE_USER_PATHS,
+} from "@/app/route";
 import {Workspace} from "@/app/workspace";
+import {
+  StandaloneAdminWorkspace,
+  StandaloneForbiddenView,
+  StandaloneUnauthShell,
+  StandaloneUserWorkspace,
+} from "@/app/standalone-workspace";
 import {Button, EmptyState, ErrorLine, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
 import {Login} from "@/features/public/login";
 import {OperatorSetup} from "@/features/public/login/setup";
@@ -13,17 +28,18 @@ import "../styles.css";
 
 const UIGallery = lazy(() => import("@/features/dev/ui-gallery").then(module => ({default: module.UIGallery})));
 
-function useLocationTick() {
+function useLocationTick(isStandalone: boolean) {
   const [, bump] = useState(0);
   useEffect(() => {
     const sync = () => startTransition(() => bump(v => v + 1));
+    const onClick = isStandalone ? interceptStandaloneLinks : interceptWorkspaceLinks;
     window.addEventListener("popstate", sync);
-    document.addEventListener("click", interceptWorkspaceLinks);
+    document.addEventListener("click", onClick);
     return () => {
       window.removeEventListener("popstate", sync);
-      document.removeEventListener("click", interceptWorkspaceLinks);
+      document.removeEventListener("click", onClick);
     };
-  }, []);
+  }, [isStandalone]);
 }
 
 function useOnDemandScrollbars() {
@@ -49,10 +65,11 @@ function useOnDemandScrollbars() {
 }
 
 function App() {
-  useLocationTick();
   useOnDemandScrollbars();
   const [configRevision, refreshConfig] = useState(0);
   const config = useResource(() => api("/config", configSchema, "GET", undefined, false), "config", true, configRevision);
+  const isStandalone = config?.value?.mode === "standalone";
+  useLocationTick(isStandalone);
   useEffect(() => {
     const refresh = () => refreshConfig(value => value + 1);
     window.addEventListener("panel-site-settings-saved", refresh);
@@ -80,7 +97,11 @@ function App() {
     window.addEventListener("scroll", onScroll, {capture: true, passive: true});
     return () => window.removeEventListener("scroll", onScroll, {capture: true});
   }, []);
-  const setup = useResource(() => api("/setup", setupSchema, "GET", undefined, false), "setup");
+  const setup = useResource(
+    () => api("/setup", setupSchema, "GET", undefined, false),
+    "setup",
+    config?.value?.mode === "center",
+  );
   const [sessionRevision, refreshSession] = useState(0);
   const current = useResource(() => api("/session", sessionProbeSchema).then(res => {
     if (!res.authenticated) {
@@ -135,7 +156,24 @@ function App() {
       <WorkspaceErrorBoundary resetKey={location.pathname + location.search}>
         <Resource state={config}>
           {value => {
-            const allowGallery = import.meta.env.DEV || Boolean(value.dev_accounts?.length);
+            if (value.mode === "standalone") {
+              if (current?.error && changed === undefined) {
+                return (
+                  <StageCard title="读不到登录状态">
+                    <ErrorLine value={current.error} />
+                    <Button size="lg" onClick={() => location.reload()}>重新加载</Button>
+                  </StageCard>
+                );
+              }
+              return (
+                <StandaloneEntry
+                  config={value}
+                  active={active}
+                  logout={() => setChanged(null)}
+                />
+              );
+            }
+            const allowGallery = import.meta.env.DEV || Boolean(value.dev_accounts.length);
             if (pub.page === "ui-gallery") {
               return allowGallery ? (
                 <Suspense fallback={<PageSkeleton />}>
@@ -176,6 +214,17 @@ function App() {
                 />
               );
             }
+            if (active.mode !== "center") {
+              return (
+                <StageCard title="会话模式不匹配">
+                  <EmptyState
+                    title="当前会话与站点模式不一致"
+                    description="请重新加载页面或重新登录。"
+                    action={<Button onClick={() => location.reload()}>重新加载</Button>}
+                  />
+                </StageCard>
+              );
+            }
             return (
               <Workspace
                 config={value}
@@ -188,6 +237,69 @@ function App() {
       </WorkspaceErrorBoundary>
     </TooltipProvider>
   );
+}
+
+function StandaloneEntry({
+  config,
+  active,
+  logout,
+}: {
+  config: StandaloneConfig;
+  active: SessionInfo | null | undefined;
+  logout: () => void;
+}) {
+  const matched = matchStandaloneRoute(location.pathname);
+  const redirectTarget = (() => {
+    if (!matched) return undefined;
+    if (active && active.mode === "standalone") {
+      if (matched.page === "login" || matched.page === "root") {
+        return active.official_role === "admin"
+          ? STANDALONE_ADMIN_PATHS["admin-dashboard"]
+          : (matched.page === "login" ? STANDALONE_USER_PATHS.dashboard : "/home");
+      }
+    }
+    return matched.redirectTo;
+  })();
+
+  useEffect(() => {
+    if (redirectTarget && redirectTarget !== location.pathname) {
+      navigatePath(redirectTarget + location.search, true);
+    }
+  }, [redirectTarget]);
+
+  if (matched?.page === "ui-gallery") {
+    return import.meta.env.DEV ? (
+      <Suspense fallback={<PageSkeleton />}>
+        <UIGallery siteName={config.site_name} />
+      </Suspense>
+    ) : (
+      <NotFoundState />
+    );
+  }
+  if (active === undefined) return <PageSkeleton />;
+  if (!matched) return <NotFoundState />;
+  if (redirectTarget && redirectTarget !== location.pathname) return <PageSkeleton />;
+  if (active === null) {
+    return <StandaloneUnauthShell config={config} route={matched} />;
+  }
+  if (active.mode !== "standalone") {
+    return (
+      <StageCard title="会话模式不匹配">
+        <EmptyState
+          title="当前会话与站点模式不一致"
+          description="请重新加载页面或重新登录。"
+          action={<Button onClick={() => location.reload()}>重新加载</Button>}
+        />
+      </StageCard>
+    );
+  }
+  if (matched.area === "admin") {
+    if (active.official_role !== "admin") {
+      return <StandaloneForbiddenView siteName={config.site_name || "Sub2API"} />;
+    }
+    return <StandaloneAdminWorkspace config={config} session={active} route={matched} logout={logout} />;
+  }
+  return <StandaloneUserWorkspace config={config} session={active} route={matched} logout={logout} />;
 }
 
 function NotFoundState() {

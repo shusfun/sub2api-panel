@@ -250,23 +250,49 @@ func TestArchGuard(t *testing.T) {
 		}
 	}
 
-	// 4. 校验前端 web/src/app/route.ts 声明的全部文档路径均被 router.IsPanelDocumentRoute 覆盖
-	routeFile := filepath.Join("web", "src", "app", "route.ts")
+	// 4. 校验前端 web/src/app/route-tables.ts 声明的两套文档路由表均与 Go router 严格同步
+	routeFile := filepath.Join("web", "src", "app", "route-tables.ts")
 	routeBytes, err := os.ReadFile(routeFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pathLiteral := regexp.MustCompile(`:\s*"(/[^"]*)"`)
-	matches := pathLiteral.FindAllStringSubmatch(string(routeBytes), -1)
-	if len(matches) == 0 {
-		t.Fatalf("no route literals found in %s", routeFile)
+	routeSrc := string(routeBytes)
+	extractPaths := func(constName string) []string {
+		re := regexp.MustCompile(`(?s)export const ` + regexp.QuoteMeta(constName) + `[^=]*=\s*\{(.*?)\};`)
+		block := re.FindStringSubmatch(routeSrc)
+		if len(block) < 2 {
+			t.Fatalf("route table %q not found in %s", constName, routeFile)
+		}
+		pathLiteral := regexp.MustCompile(`:\s*"(/[^"]*)"`)
+		matches := pathLiteral.FindAllStringSubmatch(block[1], -1)
+		if len(matches) == 0 {
+			t.Fatalf("no route literals found in %s (%s)", routeFile, constName)
+		}
+		out := make([]string, 0, len(matches))
+		for _, m := range matches {
+			out = append(out, m[1])
+		}
+		return out
 	}
-	for _, match := range matches {
-		routePath := match[1]
+
+	centerPaths := append(extractPaths("CENTER_PUBLIC_PATHS"), extractPaths("CENTER_WORKSPACE_PATHS")...)
+	for _, routePath := range centerPaths {
+		if !router.IsCenterDocumentRoute(routePath) {
+			t.Errorf("center frontend route %q in %s is not registered in router.IsCenterDocumentRoute", routePath, routeFile)
+		}
 		if !router.IsPanelDocumentRoute(routePath) {
-			t.Errorf("frontend route %q in %s is not registered in router.IsPanelDocumentRoute", routePath, routeFile)
+			t.Errorf("center frontend route %q in %s is not registered in router.IsPanelDocumentRoute", routePath, routeFile)
 		}
 	}
+
+	standalonePaths := append(extractPaths("STANDALONE_PUBLIC_PATHS"), extractPaths("STANDALONE_USER_PATHS")...)
+	standalonePaths = append(standalonePaths, extractPaths("STANDALONE_ADMIN_PATHS")...)
+	for _, routePath := range standalonePaths {
+		if !router.IsStandaloneDocumentRoute(routePath) {
+			t.Errorf("standalone frontend route %q in %s is not registered in router.IsStandaloneDocumentRoute", routePath, routeFile)
+		}
+	}
+
 	for _, extra := range []string{
 		"/_ui",
 		"/admin/accounts/12",
@@ -275,11 +301,17 @@ func TestArchGuard(t *testing.T) {
 		"/admin/users/7",
 		"/custom/status-board",
 	} {
-		if !router.IsPanelDocumentRoute(extra) {
-			t.Errorf("expected document route %q to be served by SPA fallback", extra)
+		if !router.IsCenterDocumentRoute(extra) {
+			t.Errorf("expected center document route %q to be served by SPA fallback", extra)
+		}
+		if !router.IsStandaloneDocumentRoute(extra) {
+			t.Errorf("expected standalone document route %q to be served by SPA fallback", extra)
 		}
 	}
-	for _, removed := range []string{
+	if !router.IsStandaloneDocumentRoute("/legal/terms-of-service") {
+		t.Errorf("expected standalone dynamic route /legal/terms-of-service to be served by SPA fallback")
+	}
+	for _, centerRemoved := range []string{
 		"/channels/available",
 		"/channels/monitor",
 		"/admin/promo-codes",
@@ -296,8 +328,24 @@ func TestArchGuard(t *testing.T) {
 		"/announcements",
 		"/affiliate",
 	} {
-		if router.IsPanelDocumentRoute(removed) {
-			t.Errorf("removed legacy route %q must not be served by router.IsPanelDocumentRoute", removed)
+		if router.IsCenterDocumentRoute(centerRemoved) {
+			t.Errorf("removed legacy route %q must not be served by router.IsCenterDocumentRoute", centerRemoved)
+		}
+	}
+	for _, standaloneRemoved := range []string{
+		"/sites",
+		"/sites/site-alpha",
+		"/users",
+		"/supply",
+		"/supply/accounts",
+		"/jobs",
+		"/upgrade",
+		"/system",
+		"/admin/backups",
+		"/admin/upstream-rules",
+	} {
+		if router.IsStandaloneDocumentRoute(standaloneRemoved) {
+			t.Errorf("multi-site route %q must not be served by router.IsStandaloneDocumentRoute", standaloneRemoved)
 		}
 	}
 }

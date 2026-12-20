@@ -1,0 +1,89 @@
+{
+  "mode": "standalone",
+  "site_key": "site-alpha",
+  "site_name": "Alpha API",
+  "site_subtitle": "Unified API Gateway",
+  "site_logo": "https://example.com/logo.png",
+  "doc_url": "https://docs.example.com",
+  "contact_info": "support@example.com",
+  "home_content": "# Welcome to Alpha API",
+  "compact_home_enabled": false,
+  "backend_mode_enabled": false,
+  "registration_enabled": true,
+  "email_verify_enabled": true,
+  "invitation_code_enabled": false,
+  "promo_code_enabled": true,
+  "password_reset_enabled": true,
+  "totp_enabled": true,
+  "passkey_enabled": true,
+  "captcha": {
+    "provider": "turnstile",
+    "key": "0x4AAAAAAAexample"
+  },
+  "oauth": {
+    "linuxdo": true,
+    "github": true,
+    "google": false,
+    "wechat": false,
+    "dingtalk": false,
+    "oidc": false,
+    "oidc_name": ""
+  },
+  "agreement": {
+    "enabled": true,
+    "mode": "checkbox",
+    "revision": "2026-12-01",
+    "updated_at": "2026-12-01T00:00:00Z",
+    "docs": [
+      {
+        "id": "terms",
+        "title": "服务条款",
+        "content_md": "服务条款正文"
+      }
+    ]
+  },
+  "features": {
+    "payment": true,
+    "payment_balance_disabled": false,
+    "subscription": true,
+    "purchase": true,
+    "purchase_url": "",
+    "affiliate": true,
+    "available_channels": true,
+    "model_plaza": true,
+    "model_plaza_require_auth": false,
+    "channel_monitor": true,
+    "channel_monitor_mode": "public",
+    "allow_user_view_error_requests": false
+  },
+  "api_base_url": "https://api.example.com",
+  "custom_endpoints": [
+    {
+      "name": "主网关",
+      "endpoint": "https://api.example.com",
+      "description": "默认调用地址"
+    }
+  ],
+  "custom_menu_items": [
+    {
+      "id": "faq",
+      "label": "常见问题",
+      "url": "https://docs.example.com/faq",
+      "page_slug": "faq",
+      "visibility": "user",
+      "sort_order": 1
+    }
+  ],
+  "platforms": [
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "short": "OAI",
+      "color_light": "#10a37f",
+      "color_dark": "#10a37f",
+      "account_types": ["oauth", "apikey"],
+      "allow_account": true,
+      "allow_group": true
+    }
+  ]
+}

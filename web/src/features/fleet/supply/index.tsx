@@ -16,7 +16,7 @@ import {
 import {api, describeError} from "@/lib/http";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAny, canOperatorAt, centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
 import {
   fleetAccountsResponseSchema,
   fleetCommandDispatchSchema,
@@ -47,7 +47,7 @@ export function SupplyPage({
   onNavigateAccount,
   onViewChange,
 }: {
-  session?: SessionInfo | null;
+  session?: CenterSessionInfo | null;
   site?: string;
   tag?: string;
   view?: SupplyViewKey;
@@ -60,7 +60,7 @@ export function SupplyPage({
   const singleSite = site.length > 0;
   const activeView = parseView(viewProp ?? urlParams.get("view"), singleSite);
 
-  const sessionState = useResource(() => api("/session", sessionSchema), "fleet-session", sessionProp === undefined);
+  const sessionState = useResource(() => api("/session", centerSessionSchema), "fleet-session", sessionProp === undefined);
   const session = sessionProp ?? sessionState?.value ?? null;
 
   const [supplierLayout, setSupplierLayout] = useListLayout("supplier", "cards");

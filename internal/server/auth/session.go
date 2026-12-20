@@ -65,6 +65,7 @@ func (h *handler) needsSetup(ctx context.Context) (bool, error) {
 
 // SessionResponse defines the whitelisted authenticated payload for GET /api/session.
 type SessionResponse struct {
+	Mode              string                      `json:"mode"`
 	Authenticated     bool                        `json:"authenticated"`
 	SetupRequired     bool                        `json:"setup_required"`
 	OperatorID        int64                       `json:"operator_id"`
@@ -95,6 +96,7 @@ type SessionResponseMeta struct {
 // the canonical permission snapshot keyed by site_key.
 func BuildSessionResponse(op platform.OperatorPrincipal, siteKeys map[int64]string, meta SessionResponseMeta) SessionResponse {
 	return SessionResponse{
+		Mode:              "center",
 		Authenticated:     true,
 		SetupRequired:     false,
 		OperatorID:        op.ID,
@@ -113,26 +115,27 @@ func BuildSessionResponse(op platform.OperatorPrincipal, siteKeys map[int64]stri
 	}
 }
 
+// centerUnauth is the whitelisted unauthenticated GET /api/session payload in center role.
+type centerUnauth struct {
+	Mode          string `json:"mode"`
+	Authenticated bool   `json:"authenticated"`
+	SetupRequired bool   `json:"setup_required"`
+}
+
 func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 	setup, err := h.needsSetup(r.Context())
 	if err != nil {
 		return err
 	}
 	if setup {
-		platform.WriteJSON(w, http.StatusOK, struct {
-			Authenticated bool `json:"authenticated"`
-			SetupRequired bool `json:"setup_required"`
-		}{Authenticated: false, SetupRequired: true})
+		platform.WriteJSON(w, http.StatusOK, centerUnauth{Mode: "center", Authenticated: false, SetupRequired: true})
 		return nil
 	}
 	active, err := h.s.Sessions.Authenticate(w, r, h.s.Origin, time.Now())
 	if err != nil {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && prob.Status == http.StatusUnauthorized {
-			platform.WriteJSON(w, http.StatusOK, struct {
-				Authenticated bool `json:"authenticated"`
-				SetupRequired bool `json:"setup_required"`
-			}{Authenticated: false, SetupRequired: false})
+			platform.WriteJSON(w, http.StatusOK, centerUnauth{Mode: "center", Authenticated: false, SetupRequired: false})
 			return nil
 		}
 		return err
@@ -141,10 +144,7 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && (prob.Status == http.StatusUnauthorized || prob.Status == http.StatusForbidden) {
-			platform.WriteJSON(w, http.StatusOK, struct {
-				Authenticated bool `json:"authenticated"`
-				SetupRequired bool `json:"setup_required"`
-			}{Authenticated: false, SetupRequired: false})
+			platform.WriteJSON(w, http.StatusOK, centerUnauth{Mode: "center", Authenticated: false, SetupRequired: false})
 			return nil
 		}
 		return err
@@ -178,11 +178,13 @@ func (h *handler) publicConfig(w http.ResponseWriter, r *http.Request) error {
 		platforms = []platformcfg.Spec{}
 	}
 	platform.WriteJSON(w, http.StatusOK, struct {
+		Mode          string                 `json:"mode"`
 		SiteName      string                 `json:"site_name"`
 		SetupRequired bool                   `json:"setup_required"`
 		Platforms     []platformcfg.Spec     `json:"platforms"`
 		DevAccounts   []core.DevLoginAccount `json:"dev_accounts"`
 	}{
+		Mode:          "center",
 		SiteName:      "Sub2API 中控台",
 		SetupRequired: setup,
 		Platforms:     platforms,

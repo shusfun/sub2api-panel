@@ -2,7 +2,7 @@ import {useState, type FormEvent} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
-import {empty, sessionSchema, type Config, type SessionInfo} from "@/schemas";
+import {centerSessionSchema, empty, type CenterConfig, type CenterSessionInfo} from "@/schemas";
 import {Brand} from "@/app/appearance";
 import {
   Button, Checkbox, ErrorLine, Field, Form, FormSection, Input,
@@ -10,14 +10,14 @@ import {
 } from "@/ui";
 
 const loginSchema = z.object({pending: z.string().optional()});
-type DevLoginAccount = NonNullable<Config["dev_accounts"]>[number];
+type DevLoginAccount = CenterConfig["dev_accounts"][number];
 
 export function Login({
   config,
   onLogin,
 }: {
-  config: Config;
-  onLogin: (session: SessionInfo) => void;
+  config: CenterConfig;
+  onLogin: (session: CenterSessionInfo) => void;
 }) {
   const siteName = config.site_name || "Sub2API 中控台";
   const [pending, setPending] = useState<string>();
@@ -60,7 +60,7 @@ export function Login({
         }
       }
       finishNavigate();
-      onLogin(await api("/session", sessionSchema));
+      onLogin(await api("/session", centerSessionSchema));
     });
   }
 

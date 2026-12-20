@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAt, type CenterSessionInfo} from "@/schemas";
 import {
   fleetSiteDetailSchema, fleetSiteItemSchema,
   type FleetSiteDetail,
@@ -326,7 +326,7 @@ export function SiteDetailDrawer({
   onRefreshList,
 }: {
   siteKey?: string;
-  session: SessionInfo;
+  session: CenterSessionInfo;
   params: URLSearchParams;
   onTabChange: (tab: DetailTab) => void;
   onClose: () => void;

@@ -1,0 +1,29 @@
+{
+  "mode": "standalone",
+  "authenticated": true,
+  "official_role": "admin",
+  "site_key": "site-alpha",
+  "user_id": "1",
+  "email": "admin@example.com",
+  "username": "admin",
+  "display_name": "站点管理员",
+  "balance_micros": 12500000,
+  "csrf": "csrf-standalone-admin",
+  "totp_enabled": true,
+  "step_up_enabled": true,
+  "permissions": {
+    "all_actions": ["site.read", "site.write"],
+    "role_rules": {
+      "owner": ["site.read", "site.write"]
+    },
+    "effective": [
+      {
+        "role_code": "owner",
+        "site_key": "site-alpha",
+        "actions": ["site.read", "site.write"]
+      }
+    ]
+  },
+  "expires_at": "2026-12-22T00:00:00Z",
+  "absolute_expires_at": "2027-01-20T00:00:00Z"
+}

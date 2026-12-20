@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAt, type CenterSessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetReleasesResponseSchema, fleetUpgradeActionResponseSchema,
@@ -29,7 +29,7 @@ export function UpgradePage({
   scope,
   params,
 }: {
-  session: SessionInfo;
+  session: CenterSessionInfo;
   scope: SiteScope;
   params: URLSearchParams;
 }) {

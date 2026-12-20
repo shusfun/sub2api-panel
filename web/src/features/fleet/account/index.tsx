@@ -22,7 +22,7 @@ import {
 import {api, describeError} from "@/lib/http";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useResource} from "@/lib/requests";
-import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
 import {
   fleetAccountDetailSchema,
   fleetCommandDispatchSchema,
@@ -114,7 +114,7 @@ function AccountDetailBody({
 }: {
   detail: FleetAccountDetail;
   activeTab: AccountDetailTab;
-  session?: SessionInfo | null;
+  session?: CenterSessionInfo | null;
   onChangeTab: (next: AccountDetailTab) => void;
   onBack: () => void;
   onNavigateSite: () => void;
@@ -418,7 +418,7 @@ export function AccountDetailPage({
   onBack,
   onNavigateSite,
 }: {
-  session?: SessionInfo | null;
+  session?: CenterSessionInfo | null;
   siteKey?: string;
   accountId?: string;
   tab?: AccountDetailTab;
@@ -432,7 +432,7 @@ export function AccountDetailPage({
   const activeTab = parseTab(tabProp ?? urlParams.get("tab"));
   const [revision, setRevision] = useState(0);
 
-  const sessionState = useResource(() => api("/session", sessionSchema), "fleet-session", sessionProp === undefined);
+  const sessionState = useResource(() => api("/session", centerSessionSchema), "fleet-session", sessionProp === undefined);
   const session = sessionProp ?? sessionState?.value ?? null;
 
   const ready = Boolean(siteKey && accountId);

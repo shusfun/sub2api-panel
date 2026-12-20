@@ -187,7 +187,7 @@ func TestCanEquivalenceWithWriteAccessCheck(t *testing.T) {
 	}
 }
 
-func TestPublicConfigReturnsExactFourFieldsWithoutOTP(t *testing.T) {
+func TestPublicConfigCenterReturnsExactFieldsWithoutOTP(t *testing.T) {
 	cases := []struct {
 		name     string
 		accounts []core.DevLoginAccount
@@ -214,13 +214,16 @@ func TestPublicConfigReturnsExactFourFieldsWithoutOTP(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
 				t.Fatalf("decode config json: %v", err)
 			}
-			if len(payload) != 4 {
-				t.Fatalf("expected exactly 4 keys in /api/config response, got %d: %v", len(payload), payload)
+			if len(payload) != 5 {
+				t.Fatalf("expected exactly 5 keys in /api/config response, got %d: %v", len(payload), payload)
 			}
-			for _, key := range []string{"site_name", "setup_required", "platforms", "dev_accounts"} {
+			for _, key := range []string{"mode", "site_name", "setup_required", "platforms", "dev_accounts"} {
 				if _, ok := payload[key]; !ok {
 					t.Fatalf("missing required key %q in /api/config response", key)
 				}
+			}
+			if payload["mode"] != "center" {
+				t.Fatalf("expected mode=center, got %v", payload["mode"])
 			}
 			rawAccounts, ok := payload["dev_accounts"].([]any)
 			if !ok {

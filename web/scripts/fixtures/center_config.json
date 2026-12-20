@@ -1,0 +1,18 @@
+{
+  "mode": "center",
+  "site_name": "Sub2API 中控台",
+  "setup_required": false,
+  "platforms": [
+    {
+      "id": "openai",
+      "label": "OpenAI",
+      "short": "OAI",
+      "color_light": "#10a37f",
+      "color_dark": "#10a37f",
+      "account_types": ["oauth", "apikey"],
+      "allow_account": true,
+      "allow_group": true
+    }
+  ],
+  "dev_accounts": []
+}

@@ -30,7 +30,7 @@ import {api} from "@/lib/http";
 import {formatMicros, fromMicros} from "@/lib/money";
 import {withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
 import {
   fleetUsersResponseSchema,
   type FleetKeyPurpose,
@@ -65,7 +65,7 @@ export function UsersPage({
   site: siteProp,
   tag: tagProp,
 }: {
-  session?: SessionInfo | null;
+  session?: CenterSessionInfo | null;
   site?: string;
   tag?: string;
 } = {}) {
@@ -73,7 +73,7 @@ export function UsersPage({
   const baseSite = (siteProp ?? urlParams.get("site") ?? "").trim();
   const baseTag = baseSite ? "" : (tagProp ?? urlParams.get("tag") ?? "").trim();
 
-  const sessionState = useResource(() => api("/session", sessionSchema), "fleet-session", sessionProp === undefined);
+  const sessionState = useResource(() => api("/session", centerSessionSchema), "fleet-session", sessionProp === undefined);
   const session = sessionProp ?? sessionState?.value ?? null;
 
   const [layout, setLayout] = useListLayout("users", "table");

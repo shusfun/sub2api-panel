@@ -2,7 +2,7 @@ import {
   Activity, ClipboardList, DatabaseBackup, Layers3, Megaphone, Network,
   Puzzle, Server, Settings, ShieldCheck, SlidersHorizontal, Tag, Ticket, Waypoints,
 } from "lucide-react";
-import {canOperatorAny, canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "@/schemas";
 import {buildHref, navigatePath, type WorkspaceID} from "@/app/route";
 import {Button, Feedback} from "@/ui";
 import {FleetPageHeader, FleetSectionHead} from "../shared";
@@ -13,7 +13,7 @@ type SystemLinkItem = {
   desc: string;
   icon: typeof Settings;
   adminOnly?: boolean;
-  canAccess?: (session: SessionInfo) => boolean;
+  canAccess?: (session: CenterSessionInfo) => boolean;
 };
 
 const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
@@ -57,7 +57,7 @@ const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
 export function SystemPage({
   session,
 }: {
-  session: SessionInfo;
+  session: CenterSessionInfo;
   params: URLSearchParams;
 }) {
   return (

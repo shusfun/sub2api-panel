@@ -2,7 +2,7 @@ import {useState, type FormEvent} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
-import {empty, sessionSchema, type SessionInfo} from "@/schemas";
+import {centerSessionSchema, empty, type CenterSessionInfo} from "@/schemas";
 import {
   Button, Checkbox, ErrorLine, Field, Form, FormSection, Input,
   InsetGroup, InsetRow, OtpInput, PasswordInput, StageCard,
@@ -14,7 +14,7 @@ const setupInitSchema = z.object({
   otpauth_uri: z.string(),
 });
 
-export function OperatorSetup({onComplete}: {onComplete: (session: SessionInfo) => void}) {
+export function OperatorSetup({onComplete}: {onComplete: (session: CenterSessionInfo) => void}) {
   const [initToken, setInitToken] = useState("");
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -47,7 +47,7 @@ export function OperatorSetup({onComplete}: {onComplete: (session: SessionInfo) 
         totp: totp.trim(),
         remember,
       }, false);
-      onComplete(await api("/session", sessionSchema));
+      onComplete(await api("/session", centerSessionSchema));
     });
   }
 

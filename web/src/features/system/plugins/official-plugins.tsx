@@ -6,7 +6,7 @@ import {empty, named} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Button, Checkbox, DataTable, EllipsisText, EmptyState, ErrorLine, Field, FilePicker, Form, InlineStack, Input, InsetGroup, InsetRow,
-  Resource, RowActions, SecretInput, Stack, Status, StepUpDialog, Switch, Textarea, toast, type Column,
+  Overlay, Resource, RowActions, SecretInput, Stack, Status, StepUpDialog, Switch, Textarea, toast, type Column,
 } from "@/ui";
 
 const base = "/admin/plugins/upstream";
@@ -219,20 +219,29 @@ function PluginConfigEditor({
   const loaded = useResource(() => api(endpoint, configViewSchema), endpoint, true);
   const action = useAction();
 
+  if (loaded?.value) {
+    return (
+      <PluginConfigDialogInner
+        row={row}
+        initial={toDraftItems(loaded.value.fields)}
+        stepUpEnabled={stepUpEnabled}
+        action={action}
+        endpoint={endpoint}
+        onClose={onClose}
+        onSaved={onSaved}
+      />
+    );
+  }
+
   return (
-    <Resource state={loaded}>
-      {data => (
-        <PluginConfigDialogInner
-          row={row}
-          initial={toDraftItems(data.fields)}
-          stepUpEnabled={stepUpEnabled}
-          action={action}
-          endpoint={endpoint}
-          onClose={onClose}
-          onSaved={onSaved}
-        />
-      )}
-    </Resource>
+    <Overlay
+      open
+      title={`配置「${row.name}」`}
+      onClose={onClose}
+      footer={<Button variant="outline" onClick={onClose}>关闭</Button>}
+    >
+      <Resource state={loaded}>{() => null}</Resource>
+    </Overlay>
   );
 }
 

@@ -11,6 +11,10 @@ import (
 	"strings"
 	"testing"
 
+	"sub2api-panel/internal/center/fleetstore"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/ingest"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
@@ -59,18 +63,52 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 		targetOrigin = origin[0]
 	}
 	app := &core.Server{
-		Origin:   targetOrigin,
-		Official: "https://official.example.test",
-		Upstream: platform.NewClient(up.URL),
-		Secret:   secret,
-		Sessions: platform.NewSessionsWithStores(db, nil, secret),
-		Database: db,
-		Balances: core.NewBalanceMonitor(),
+		Origin:      targetOrigin,
+		Official:    "https://official.example.test",
+		Upstream:    platform.NewClient(up.URL),
+		Secret:      secret,
+		Sessions:    platform.NewSessionsWithStores(db, nil, secret),
+		Database:    db,
+		Balances:    core.NewBalanceMonitor(),
+		DevAccounts: previewOperatorDevAccounts(),
 	}
+	gateStore := gatehub.NewEntStore(db)
+	ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db))
+	hub, err := gatehub.NewHub(gatehub.Options{
+		Store:        gateStore,
+		ReportSink:   fixtureIngestSink{store: gateStore, ingestor: ingestor},
+		PublicOrigin: func() string { return targetOrigin },
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.GateHub = hub
 	router.WireHubs(app)
 	f.panel = app
-	f.app = router.NewHandler(app, static)
+	f.app = router.NewHandlerWithGateHub(app, static, hub)
 	return f
+}
+
+type fixtureIngestSink struct {
+	store    gatehub.Store
+	ingestor *ingest.Ingestor
+}
+
+func (s fixtureIngestSink) HandleReport(ctx context.Context, siteKey, _ string, report fleetproto.Report) error {
+	if !report.HasChanges() {
+		return nil
+	}
+	if s.store == nil || s.ingestor == nil {
+		return fmt.Errorf("fixture report sink is not configured")
+	}
+	siteRec, err := s.store.GetSite(ctx, siteKey)
+	if err != nil {
+		return err
+	}
+	if siteRec == nil || siteRec.ID <= 0 {
+		return gatehub.ErrNotFound
+	}
+	return s.ingestor.HandleReport(ctx, siteRec.ID, report)
 }
 
 func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Request) {

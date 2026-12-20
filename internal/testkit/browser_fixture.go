@@ -131,8 +131,16 @@ func RunBrowserFixture(t *testing.T) {
 		t.Cleanup(func() { _ = kv.Close() })
 		previewKV = kv
 	}
+	f.panel.Secret = devSecret
+	f.panel.SecretBox = nil
 	f.panel.Sessions = platform.NewSessionsWithStores(f.panel.Database, previewKV, devSecret)
 	t.Logf("preview sessions persisted in PostgreSQL (redis=%v)", previewKV != nil)
+	if f.panel != nil && f.panel.Database != nil {
+		if err := seedFleetPreview(context.Background(), f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
+			t.Fatalf("seed fleet preview: %v", err)
+		}
+		t.Logf("seeded multi-site fleet preview data")
+	}
 	if os.Getenv("PANEL_TEST_BROWSER_UPDATE") == "1" {
 		setupUpdateFixture(t, f)
 	}
@@ -153,18 +161,7 @@ func RunBrowserFixture(t *testing.T) {
 		f.applyDefaultPreviewSeed(os.Getenv("PANEL_TEST_BROWSER_USAGE_FILE") == "")
 		t.Logf("loaded default preview catalog")
 	}
-	f.panel.DevAccounts = []core.DevLoginAccount{
-		{Label: "普通用户", Email: "user@example.test", Password: fixturePassword},
-		{Label: "管理员", Email: "admin@example.test", Password: fixturePassword, OTP: "123456"},
-		{Label: "其他用户", Email: "other@example.test", Password: fixturePassword},
-	}
-	for id := int64(4); id <= maxPreviewUser; id++ {
-		if len(f.previewKeys[id]) > 0 {
-			f.panel.DevAccounts = append(f.panel.DevAccounts, core.DevLoginAccount{
-				Label: fmt.Sprintf("样本用户 %02d", id-1), Email: previewEmail(id), Password: fixturePassword,
-			})
-		}
-	}
+	f.panel.DevAccounts = previewOperatorDevAccounts()
 	seedPreviewPatrol(t, f.panel)
 	seedPreviewLedger(t, f)
 	previewMux := http.NewServeMux()

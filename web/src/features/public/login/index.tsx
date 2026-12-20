@@ -22,7 +22,7 @@ export function Login({
   const siteName = config.site_name || "Sub2API 中控台";
   const [pending, setPending] = useState<{id: string; devOTP?: string}>();
   const [remember, setRemember] = useState(true);
-  const [credentials, setCredentials] = useState({email: "", password: "", totp: ""});
+  const [credentials, setCredentials] = useState({email: "", password: ""});
   const [showPwd, setShowPwd] = useState(false);
   const [selectedAccount, setSelectedAccount] = useState<DevLoginAccount>();
   const action = useAction();
@@ -49,11 +49,9 @@ export function Login({
           throw error;
         }
       } else {
-        const otp = credentials.totp.trim();
         const result = await api("/session/login", loginSchema, "POST", {
           email: credentials.email.trim(),
           password: credentials.password,
-          ...(otp ? {totp: otp} : {}),
           remember,
         }, false);
         if (result.pending) {
@@ -81,7 +79,7 @@ export function Login({
             </div>
             <div className="auth-form-titles">
               <h1>{pending ? "验证器动态码" : "登录中控台"}</h1>
-              <p>{pending ? "输入验证器应用中的 6 位动态验证码" : "使用中控台操作者账号与动态码登录"}</p>
+              <p>{pending ? "输入验证器应用中的 6 位动态验证码" : "使用中控台操作者账号登录"}</p>
             </div>
           </div>
 
@@ -125,14 +123,6 @@ export function Login({
                       required
                     />
                   </Field>
-                  <Field label="验证器动态码（可选两步）">
-                    <OtpInput
-                      name="totp"
-                      placeholder=""
-                      value={credentials.totp}
-                      onChange={event => setCredentials(value => ({...value, totp: event.target.value}))}
-                    />
-                  </Field>
                   <div className="auth-inline-row">
                     <Checkbox name="remember" label="保持登录（14 天）" checked={remember} onChange={setRemember} inline>
                       保持登录（14 天）
@@ -151,7 +141,6 @@ export function Login({
                         setCredentials({
                           email: account.email,
                           password: account.password,
-                          totp: account.otp ?? "",
                         });
                       }
                     }}

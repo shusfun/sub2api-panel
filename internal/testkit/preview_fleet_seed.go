@@ -45,9 +45,9 @@ type previewKeySpec struct {
 
 func previewOperatorDevAccounts() []core.DevLoginAccount {
 	return []core.DevLoginAccount{
-		{Label: "站长", Email: "admin@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
-		{Label: "运营", Email: "ops@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
-		{Label: "只读", Email: "viewer@example.test", Password: fixturePassword, TOTPSecret: previewOperatorTOTPSecret},
+		{Label: "站长", Email: "admin@example.test", Password: fixturePassword},
+		{Label: "运营", Email: "ops@example.test", Password: fixturePassword},
+		{Label: "只读", Email: "viewer@example.test", Password: fixturePassword},
 	}
 }
 
@@ -120,14 +120,12 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, box *platform.Sec
 				return fmt.Errorf("hash preview password: %w", err)
 			}
 		}
-		secretEnc := box.Seal(platform.OperatorTOTPAAD(spec.email), []byte(previewOperatorTOTPSecret))
 		op, err := db.Operator.Create().
 			SetEmail(spec.email).
 			SetDisplayName(spec.displayName).
 			SetPasswordHash(passwordHash).
-			SetTotpSecretEnc(secretEnc).
-			SetTotpEnabled(true).
-			SetTotpConfirmedAt(nowUnix).
+			SetTotpSecretEnc("").
+			SetTotpEnabled(false).
 			SetStatus(operator.StatusActive).
 			SetRoleCode(operator.RoleCode(spec.roleCode)).
 			SetCreatedAt(nowUnix).

@@ -123,7 +123,7 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 		RoleCode:          op.RoleCode,
 		Admin:             op.RoleCode == platform.RoleOwner,
 		CSRF:              active.CSRFToken(),
-		StepUpEnabled:     true,
+		StepUpEnabled:     op.TOTPEnabled,
 		TOTPEnabled:       op.TOTPEnabled,
 		Permissions:       platform.BuildPermissionSnapshot(op),
 		SessionID:         active.DBID(),
@@ -199,12 +199,10 @@ func (h *handler) login(w http.ResponseWriter, r *http.Request) error {
 		h.s.AuditRequest(r, opPrincipal, auditTarget, deny)
 		return deny
 	}
-	if !op.TotpEnabled || op.TotpSecretEnc == "" {
-		deny := platform.Fail(http.StatusForbidden, "totp_setup_required")
-		h.s.AuditRequest(r, opPrincipal, auditTarget, deny)
-		return deny
-	}
 	now := time.Now()
+	if !op.TotpEnabled || op.TotpSecretEnc == "" {
+		return h.startSession(w, r, opPrincipal, input.Remember, now)
+	}
 	code := strings.TrimSpace(input.TOTP)
 	if code == "" {
 		pending, cErr := h.s.Sessions.Challenge(now, platform.ChallengePayload{

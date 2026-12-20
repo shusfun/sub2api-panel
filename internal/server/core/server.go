@@ -362,10 +362,12 @@ func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
 	return op.TOTPEnabled
 }
 
-// RequireOptionalStepUp is strictly fail-closed: sensitive console actions always
-// require a valid console operator TOTP code, and any verification or lookup
-// failure denies the request.
+// RequireOptionalStepUp enforces TOTP verification whenever the operator has
+// TOTP enabled or when the lookup fails (strictly fail-closed).
 func (s *Server) RequireOptionalStepUp(r *http.Request, a SessionAuth, code string) error {
+	if !s.StepUpEnabled(r.Context(), a.Operator.ID) {
+		return nil
+	}
 	return s.StepUp(r, a, code)
 }
 

@@ -1,37 +1,13 @@
 package pool
 
 import (
-	"fmt"
 	"net/http"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
-
-const (
-	passthroughPath = "/admin/error-passthrough-rules"
-	tlsProfilePath  = "/admin/tls-fingerprint-profiles"
-)
-
-// 错误透传规则的响应白名单：只列出官方规则里面板界面用到的字段。
-type passthroughRule struct {
-	ID              int64    `json:"id"`
-	Name            string   `json:"name"`
-	Enabled         bool     `json:"enabled"`
-	Priority        int      `json:"priority"`
-	ErrorCodes      []int    `json:"error_codes"`
-	Keywords        []string `json:"keywords"`
-	MatchMode       string   `json:"match_mode"`
-	Platforms       []string `json:"platforms"`
-	PassthroughCode bool     `json:"passthrough_code"`
-	ResponseCode    *int     `json:"response_code"`
-	PassthroughBody bool     `json:"passthrough_body"`
-	CustomMessage   *string  `json:"custom_message"`
-	SkipMonitoring  bool     `json:"skip_monitoring"`
-	Description     *string  `json:"description"`
-	UpdatedAt       string   `json:"updated_at"`
-}
 
 type passthroughInput struct {
 	Name            string   `json:"name"`
@@ -47,24 +23,6 @@ type passthroughInput struct {
 	CustomMessage   *string  `json:"custom_message"`
 	SkipMonitoring  bool     `json:"skip_monitoring"`
 	Description     *string  `json:"description"`
-}
-
-// TLS 指纹档案的响应白名单。
-type tlsProfile struct {
-	ID                  int64    `json:"id"`
-	Name                string   `json:"name"`
-	Description         *string  `json:"description"`
-	EnableGREASE        bool     `json:"enable_grease"`
-	CipherSuites        []uint16 `json:"cipher_suites"`
-	Curves              []uint16 `json:"curves"`
-	PointFormats        []uint16 `json:"point_formats"`
-	SignatureAlgorithms []uint16 `json:"signature_algorithms"`
-	ALPNProtocols       []string `json:"alpn_protocols"`
-	SupportedVersions   []uint16 `json:"supported_versions"`
-	KeyShareGroups      []uint16 `json:"key_share_groups"`
-	PSKModes            []uint16 `json:"psk_modes"`
-	Extensions          []uint16 `json:"extensions"`
-	UpdatedAt           string   `json:"updated_at"`
 }
 
 type tlsProfileInput struct {
@@ -83,18 +41,18 @@ type tlsProfileInput struct {
 }
 
 func (h *handler) registerRuleRoutes(mux *http.ServeMux) {
-	h.s.Route(mux, "GET /api/admin/error-passthrough-rules", true, h.passthroughList)
-	h.s.Route(mux, "GET /api/admin/error-passthrough-rules/{id}", true, h.passthroughOne)
-	h.s.Route(mux, "POST /api/admin/error-passthrough-rules", true, h.passthroughSave)
-	h.s.Route(mux, "PUT /api/admin/error-passthrough-rules/{id}", true, h.passthroughSave)
-	h.s.Route(mux, "DELETE /api/admin/error-passthrough-rules/{id}", true, h.ruleDelete(passthroughPath))
-	h.s.Route(mux, "GET /api/admin/tls-fingerprint-profiles", true, h.tlsList)
-	h.s.Route(mux, "GET /api/admin/tls-fingerprint-profiles/{id}", true, h.tlsOne)
-	h.s.Route(mux, "POST /api/admin/tls-fingerprint-profiles", true, h.tlsSave)
-	h.s.Route(mux, "PUT /api/admin/tls-fingerprint-profiles/{id}", true, h.tlsSave)
-	h.s.Route(mux, "DELETE /api/admin/tls-fingerprint-profiles/{id}", true, h.ruleDelete(tlsProfilePath))
-	h.s.Route(mux, "POST /api/admin/accounts/{id}/set-privacy", true, h.accountPrivacy)
-	h.s.Route(mux, "POST /api/admin/accounts/{id}/shadow", true, h.accountShadow)
+	h.s.Route(mux, "GET /api/admin/error-passthrough-rules", false, h.passthroughList)
+	h.s.Route(mux, "GET /api/admin/error-passthrough-rules/{id}", false, h.passthroughOne)
+	h.s.Route(mux, "POST /api/admin/error-passthrough-rules", false, h.passthroughSave)
+	h.s.Route(mux, "PUT /api/admin/error-passthrough-rules/{id}", false, h.passthroughSave)
+	h.s.Route(mux, "DELETE /api/admin/error-passthrough-rules/{id}", false, h.ruleDelete("pool.passthrough.delete"))
+	h.s.Route(mux, "GET /api/admin/tls-fingerprint-profiles", false, h.tlsList)
+	h.s.Route(mux, "GET /api/admin/tls-fingerprint-profiles/{id}", false, h.tlsOne)
+	h.s.Route(mux, "POST /api/admin/tls-fingerprint-profiles", false, h.tlsSave)
+	h.s.Route(mux, "PUT /api/admin/tls-fingerprint-profiles/{id}", false, h.tlsSave)
+	h.s.Route(mux, "DELETE /api/admin/tls-fingerprint-profiles/{id}", false, h.ruleDelete("pool.tls_profile.delete"))
+	h.s.Route(mux, "POST /api/admin/accounts/{id}/set-privacy", false, h.accountPrivacy)
+	h.s.Route(mux, "POST /api/admin/accounts/{id}/shadow", false, h.accountShadow)
 }
 
 func nonNil[T any](v []T) []T {
@@ -104,12 +62,12 @@ func nonNil[T any](v []T) []T {
 	return v
 }
 
-func projectRule(r passthroughRule) (passthroughRule, error) {
+func projectRule(r sitecall.PoolPassthroughRuleView) (sitecall.PoolPassthroughRuleView, error) {
 	r.ErrorCodes, r.Keywords, r.Platforms = nonNil(r.ErrorCodes), nonNil(r.Keywords), nonNil(r.Platforms)
 	return r, platform.RequiredID(r.ID)
 }
 
-func projectTLS(p tlsProfile) (tlsProfile, error) {
+func projectTLS(p sitecall.PoolTLSProfileView) (sitecall.PoolTLSProfileView, error) {
 	p.CipherSuites, p.Curves, p.PointFormats = nonNil(p.CipherSuites), nonNil(p.Curves), nonNil(p.PointFormats)
 	p.SignatureAlgorithms, p.ALPNProtocols, p.SupportedVersions = nonNil(p.SignatureAlgorithms), nonNil(p.ALPNProtocols), nonNil(p.SupportedVersions)
 	p.KeyShareGroups, p.PSKModes, p.Extensions = nonNil(p.KeyShareGroups), nonNil(p.PSKModes), nonNil(p.Extensions)
@@ -117,20 +75,28 @@ func projectTLS(p tlsProfile) (tlsProfile, error) {
 }
 
 func (h *handler) passthroughList(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	rows, err := platform.Upstream[[]passthroughRule](r.Context(), h.s.Upstream, http.MethodGet, passthroughPath, a.Tokens.Access, "", "", nil)
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	rows, err := siteQueryAs[[]sitecall.PoolPassthroughRuleView](h, r.Context(), siteID, "pool.passthrough.list", nil, nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
 	items, err := platform.ProjectList(rows, projectRule)
-	return platform.Send(w, http.StatusOK, platform.PageResult[passthroughRule]{Items: items, Pages: 1}, err)
+	return platform.Send(w, http.StatusOK, platform.PageResult[sitecall.PoolPassthroughRuleView]{Items: items, Pages: 1}, err)
 }
 
 func (h *handler) passthroughOne(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	row, err := platform.Upstream[passthroughRule](r.Context(), h.s.Upstream, http.MethodGet, fmt.Sprintf("%s/%d", passthroughPath, id), a.Tokens.Access, "", "", nil)
+	row, err := siteQueryAs[sitecall.PoolPassthroughRuleView](h, r.Context(), siteID, "pool.passthrough.get", idPathParams(id), nil, poolReadTimeout)
 	if err == nil {
 		row, err = projectRule(row)
 	}
@@ -161,11 +127,14 @@ func validRuleInput(in passthroughInput) bool {
 	if in.CustomMessage != nil && len(*in.CustomMessage) > 2000 || in.Description != nil && len(*in.Description) > 500 {
 		return false
 	}
-	// 至少要有一个匹配条件，否则规则会命中全部错误。
 	return len(in.ErrorCodes) > 0 || len(in.Keywords) > 0
 }
 
 func (h *handler) passthroughSave(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[passthroughInput](r)
 	if err != nil {
 		return err
@@ -174,47 +143,61 @@ func (h *handler) passthroughSave(w http.ResponseWriter, r *http.Request, a core
 	if !validRuleInput(input) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	path, status := passthroughPath, http.StatusCreated
+	endpointID, status := "pool.passthrough.create", http.StatusCreated
+	var pathParams map[string]string
 	if r.Method == http.MethodPut {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
-			return err
+		id, pErr := platform.PathID(r, "id")
+		if pErr != nil {
+			return pErr
 		}
-		path, status = fmt.Sprintf("%s/%d", path, id), http.StatusOK
+		endpointID, status = "pool.passthrough.update", http.StatusOK
+		pathParams = idPathParams(id)
 	}
-	row, err := platform.Upstream[passthroughRule](r.Context(), h.s.Upstream, r.Method, path, a.Tokens.Access, "", "", input)
+	row, err := siteMutateAs[sitecall.PoolPassthroughRuleView](h, r.Context(), siteID, endpointID, pathParams, nil, input, "", poolWriteTimeout)
 	if err == nil {
 		row, err = projectRule(row)
 	}
 	return platform.Send(w, status, row, err)
 }
 
-func (h *handler) ruleDelete(base string) core.Task {
+func (h *handler) ruleDelete(endpointID string) core.Task {
 	return func(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+		siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+		if err != nil {
+			return err
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
 		}
-		row, err := platform.Upstream[struct{}](r.Context(), h.s.Upstream, http.MethodDelete, fmt.Sprintf("%s/%d", base, id), a.Tokens.Access, "", "", nil)
-		return platform.Send(w, http.StatusOK, row, err)
+		_, err = siteMutateAs[sitecall.PoolEmptyResult](h, r.Context(), siteID, endpointID, idPathParams(id), nil, nil, "", poolWriteTimeout)
+		return platform.Send(w, http.StatusOK, struct{}{}, err)
 	}
 }
 
 func (h *handler) tlsList(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	rows, err := platform.Upstream[[]tlsProfile](r.Context(), h.s.Upstream, http.MethodGet, tlsProfilePath, a.Tokens.Access, "", "", nil)
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	rows, err := siteQueryAs[[]sitecall.PoolTLSProfileView](h, r.Context(), siteID, "pool.tls_profiles.list", nil, nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
 	items, err := platform.ProjectList(rows, projectTLS)
-	return platform.Send(w, http.StatusOK, platform.PageResult[tlsProfile]{Items: items, Pages: 1}, err)
+	return platform.Send(w, http.StatusOK, platform.PageResult[sitecall.PoolTLSProfileView]{Items: items, Pages: 1}, err)
 }
 
 func (h *handler) tlsOne(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	row, err := platform.Upstream[tlsProfile](r.Context(), h.s.Upstream, http.MethodGet, fmt.Sprintf("%s/%d", tlsProfilePath, id), a.Tokens.Access, "", "", nil)
+	row, err := siteQueryAs[sitecall.PoolTLSProfileView](h, r.Context(), siteID, "pool.tls_profile.get", idPathParams(id), nil, poolReadTimeout)
 	if err == nil {
 		row, err = projectTLS(row)
 	}
@@ -222,6 +205,10 @@ func (h *handler) tlsOne(w http.ResponseWriter, r *http.Request, a core.SessionA
 }
 
 func (h *handler) tlsSave(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	input, err := platform.DecodeBody[tlsProfileInput](r)
 	if err != nil {
 		return err
@@ -233,38 +220,41 @@ func (h *handler) tlsSave(w http.ResponseWriter, r *http.Request, a core.Session
 	input.CipherSuites, input.Curves, input.PointFormats = nonNil(input.CipherSuites), nonNil(input.Curves), nonNil(input.PointFormats)
 	input.SignatureAlgorithms, input.ALPNProtocols, input.SupportedVersions = nonNil(input.SignatureAlgorithms), nonNil(input.ALPNProtocols), nonNil(input.SupportedVersions)
 	input.KeyShareGroups, input.PSKModes, input.Extensions = nonNil(input.KeyShareGroups), nonNil(input.PSKModes), nonNil(input.Extensions)
-	path, status := tlsProfilePath, http.StatusCreated
+	endpointID, status := "pool.tls_profile.create", http.StatusCreated
+	var pathParams map[string]string
 	if r.Method == http.MethodPut {
-		id, err := platform.PathID(r, "id")
-		if err != nil {
-			return err
+		id, pErr := platform.PathID(r, "id")
+		if pErr != nil {
+			return pErr
 		}
-		path, status = fmt.Sprintf("%s/%d", path, id), http.StatusOK
+		endpointID, status = "pool.tls_profile.update", http.StatusOK
+		pathParams = idPathParams(id)
 	}
-	row, err := platform.Upstream[tlsProfile](r.Context(), h.s.Upstream, r.Method, path, a.Tokens.Access, "", "", input)
+	row, err := siteMutateAs[sitecall.PoolTLSProfileView](h, r.Context(), siteID, endpointID, pathParams, nil, input, "", poolWriteTimeout)
 	if err == nil {
 		row, err = projectTLS(row)
 	}
 	return platform.Send(w, status, row, err)
 }
 
-// 账号隐私设置：只回传最终的 privacy_mode，不下发账号凭证和其余 extra。
 func (h *handler) accountPrivacy(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
 	}
-	raw, err := platform.Upstream[struct {
-		Extra map[string]any `json:"extra"`
-	}](r.Context(), h.s.Upstream, http.MethodPost, fmt.Sprintf("/admin/accounts/%d/set-privacy", id), a.Tokens.Access, "", "", struct{}{})
-	mode, _ := raw.Extra["privacy_mode"].(string)
-	return platform.Send(w, http.StatusOK, struct {
-		Mode string `json:"privacy_mode"`
-	}{mode}, err)
+	res, err := siteMutateAs[sitecall.PoolAccountPrivacyView](h, r.Context(), siteID, "pool.account.privacy", idPathParams(id), nil, nil, "", poolWriteTimeout)
+	return platform.Send(w, http.StatusOK, res, err)
 }
 
-// Spark 影子账号：只回传新账号的基本标识。
 func (h *handler) accountShadow(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -287,12 +277,7 @@ func (h *handler) accountShadow(w http.ResponseWriter, r *http.Request, a core.S
 		}
 	}
 	input.GroupIDs = nonNil(input.GroupIDs)
-	row, err := platform.Upstream[struct {
-		ID       int64  `json:"id"`
-		Name     string `json:"name"`
-		Platform string `json:"platform"`
-		Type     string `json:"type"`
-	}](r.Context(), h.s.Upstream, http.MethodPost, fmt.Sprintf("/admin/accounts/%d/shadow", id), a.Tokens.Access, "", "", input)
+	row, err := siteMutateAs[sitecall.PoolAccountShadowView](h, r.Context(), siteID, "pool.account.shadow", idPathParams(id), nil, input, "", poolWriteTimeout)
 	if err == nil {
 		err = platform.RequiredID(row.ID)
 	}

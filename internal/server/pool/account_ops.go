@@ -1,42 +1,19 @@
 package pool
 
 import (
-	"bufio"
-	"context"
-	"encoding/json"
-	"fmt"
-	"log/slog"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
-	"time"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-type quotaWire struct {
-	Usage   *float64   `json:"utilization"`
-	Unknown bool       `json:"utilization_unknown"`
-	Reset   *time.Time `json:"resets_at"`
-}
-
 type quotaView struct {
 	Usage *float64   `json:"percent_used"`
-	Reset *time.Time `json:"resets_at"`
-}
-
-type accountQuotaWire struct {
-	Five             *quotaWire `json:"five_hour"`
-	Week             *quotaWire `json:"seven_day"`
-	SonnetWeek       *quotaWire `json:"seven_day_sonnet"`
-	GeminiDaily      *quotaWire `json:"gemini_shared_daily"`
-	GeminiProDaily   *quotaWire `json:"gemini_pro_daily"`
-	GeminiFlashDaily *quotaWire `json:"gemini_flash_daily"`
-	ThirtyDay        *quotaWire `json:"thirty_day"`
-	SubscriptionTier string     `json:"subscription_tier"`
-	NeedsReauth      bool       `json:"needs_reauth"`
-	IsBanned         bool       `json:"is_banned"`
-	NeedsVerify      bool       `json:"needs_verify"`
+	Reset *string    `json:"resets_at"`
 }
 
 type accountQuotaView struct {
@@ -53,35 +30,42 @@ type accountQuotaView struct {
 	NeedsVerify      bool       `json:"needs_verify,omitempty"`
 }
 
-type accountWire struct {
-	platform.NamedItem
-	Platform    string `json:"platform"`
-	Status      string `json:"status"`
-	Schedulable *bool  `json:"schedulable"`
-}
-
-func projectQuotaInfo(raw accountQuotaWire) accountQuotaView {
-	project := func(window *quotaWire) *quotaView {
+func projectPoolQuotaInfo(raw sitecall.PoolAccountQuotaView) accountQuotaView {
+	project := func(window *sitecall.PoolQuotaWindow) *quotaView {
 		if window == nil {
 			return nil
 		}
-		usage := window.Usage
-		if window.Unknown {
+		usage := window.Utilization
+		if window.UtilizationUnknown {
 			usage = nil
 		}
-		return &quotaView{Usage: usage, Reset: window.Reset}
+		var reset *string
+		if window.ResetsAt != nil {
+			s := window.ResetsAt.UTC().Format("2006-01-02T15:04:05Z07:00")
+			reset = &s
+		}
+		return &quotaView{Usage: usage, Reset: reset}
 	}
 	return accountQuotaView{
-		Five: project(raw.Five), Week: project(raw.Week),
-		SonnetWeek: project(raw.SonnetWeek), GeminiDaily: project(raw.GeminiDaily),
-		GeminiProDaily: project(raw.GeminiProDaily), GeminiFlashDaily: project(raw.GeminiFlashDaily),
+		Five:             project(raw.FiveHour),
+		Week:             project(raw.SevenDay),
+		SonnetWeek:       project(raw.SevenDaySonnet),
+		GeminiDaily:      project(raw.GeminiDaily),
+		GeminiProDaily:   project(raw.GeminiProDaily),
+		GeminiFlashDaily: project(raw.GeminiFlashDaily),
 		ThirtyDay:        project(raw.ThirtyDay),
-		SubscriptionTier: raw.SubscriptionTier, NeedsReauth: raw.NeedsReauth,
-		IsBanned: raw.IsBanned, NeedsVerify: raw.NeedsVerify,
+		SubscriptionTier: raw.SubscriptionTier,
+		NeedsReauth:      raw.NeedsReauth,
+		IsBanned:         raw.IsBanned,
+		NeedsVerify:      raw.NeedsVerify,
 	}
 }
 
 func (h *handler) accountQuota(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -90,15 +74,19 @@ func (h *handler) accountQuota(w http.ResponseWriter, r *http.Request, a core.Se
 	if r.URL.Query().Get("source") == "active" {
 		source = "active"
 	}
-	raw, err := platform.Upstream[accountQuotaWire](r.Context(), h.s.Upstream, "GET", fmt.Sprintf("/admin/accounts/%d/usage?source=%s", id, source), a.Tokens.Access, "", "", nil)
+	raw, err := siteQueryAs[sitecall.PoolAccountQuotaView](h, r.Context(), siteID, "pool.account.usage", idPathParams(id), url.Values{"source": {source}}, poolReadTimeout)
 	if err != nil {
 		return err
 	}
-	platform.WriteJSON(w, 200, projectQuotaInfo(raw))
+	platform.WriteJSON(w, http.StatusOK, projectPoolQuotaInfo(raw))
 	return nil
 }
 
 func (h *handler) scheduleAccount(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
 	id, err := platform.PathID(r, "id")
 	if err != nil {
 		return err
@@ -110,88 +98,134 @@ func (h *handler) scheduleAccount(w http.ResponseWriter, r *http.Request, a core
 		return err
 	}
 	if input.On == nil {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	path := fmt.Sprintf("/admin/accounts/%d", id)
-	_, err = platform.Upstream[struct{}](r.Context(), h.s.Upstream, "POST", path+"/schedulable", a.Tokens.Access, "", "", input)
-	if err != nil {
+	params := idPathParams(id)
+	if _, err := siteMutateAs[sitecall.PoolEmptyResult](h, r.Context(), siteID, "pool.account.schedule", params, nil, input, "", poolWriteTimeout); err != nil {
 		return err
 	}
-	data, err := platform.Upstream[accountWire](r.Context(), h.s.Upstream, "GET", path, a.Tokens.Access, "", "", nil)
+	data, err := siteQueryAs[sitecall.PoolAccountView](h, r.Context(), siteID, "pool.account.get", params, nil, poolReadTimeout)
 	if err != nil {
 		return err
 	}
 	if data.ID != id || data.Schedulable == nil {
-		return platform.Fail(502, "invalid_upstream")
+		return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	if *data.Schedulable != *input.On {
-		return platform.Fail(409, "schedule_changed")
+		return platform.Fail(http.StatusConflict, "schedule_changed")
 	}
-	platform.WriteJSON(w, 200, struct{}{})
+	platform.WriteJSON(w, http.StatusOK, struct{}{})
 	return nil
 }
 
 func (h *handler) testAccount(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	id, err := platform.PathID(r, "id")
-	if err != nil {
+	if _, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite); err != nil {
+		return err
+	}
+	if _, err := platform.PathID(r, "id"); err != nil {
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
 		Model string `json:"model_id,omitempty"`
 	}](r)
 	if err != nil || len(input.Model) > 128 {
-		return platform.Fail(400, "invalid_input")
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	stream := h.s.Upstream.WithTimeout(70 * time.Second)
-	res, err := stream.Open(r.Context(), "POST", fmt.Sprintf("/api/v1/admin/accounts/%d/test", id), a.Tokens.Access, "", "", input)
+	// Live SSE streaming over Gate site.mutate is not supported in this protocol version.
+	return platform.Fail(http.StatusNotImplemented, "not_implemented")
+}
+
+func (h *handler) refreshAccountBalance(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
 	if err != nil {
 		return err
 	}
-	defer res.Body.Close()
-	if res.StatusCode != 200 {
-		return platform.UpstreamStatus{Status: res.StatusCode}
+	id, err := platform.PathID(r, "id")
+	if err != nil {
+		return err
 	}
-	if !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
-		return platform.Fail(502, "invalid_upstream")
+	raw, err := siteQueryAs[sitecall.PoolAccountBalanceView](h, r.Context(), siteID, "pool.account.balance", idPathParams(id), nil, poolReadTimeout)
+	if err != nil {
+		return err
 	}
-	w.Header().Set("Content-Type", "text/event-stream")
-	w.Header().Set("X-Accel-Buffering", "no")
-	w.WriteHeader(200)
-	scanner := bufio.NewScanner(res.Body)
-	scanner.Buffer(make([]byte, 2048), 256<<10)
-	start := time.Now()
-	emitAccountTest(w, "running")
-	for scanner.Scan() {
-		frame, ok := strings.CutPrefix(scanner.Text(), "data:")
-		if !ok {
-			continue
-		}
-		var evt struct {
-			Type    string `json:"type"`
-			Success bool   `json:"success"`
-		}
-		if json.Unmarshal([]byte(frame), &evt) == nil {
-			if evt.Type == "test_complete" && evt.Success {
-				emitAccountTest(w, "passed")
-				slogAccountResult(r.Context(), id, true, start)
-				return nil
-			}
-			if evt.Type == "error" || evt.Type == "test_complete" {
-				break
-			}
-		}
+	if !raw.Success {
+		return platform.Fail(http.StatusBadGateway, "balance_unavailable")
 	}
-	emitAccountTest(w, "failed")
-	slogAccountResult(r.Context(), id, false, start)
+	currency := strings.ToUpper(strings.TrimSpace(raw.Currency))
+	if currency == "" {
+		currency = "CNY"
+	}
+	cleanBalances := make([]core.AccountBalanceItem, 0, len(raw.Balances))
+	for _, entry := range raw.Balances {
+		c := strings.ToUpper(strings.TrimSpace(entry.Currency))
+		if c == "" {
+			c = currency
+		}
+		cleanBalances = append(cleanBalances, core.AccountBalanceItem{Currency: c, Balance: entry.Balance})
+	}
+	available := raw.Available
+	var fetched *int64
+	if raw.FetchedAt > 0 {
+		fetched = &raw.FetchedAt
+	}
+	platform.WriteJSON(w, http.StatusOK, core.AccountBalanceView{
+		Currency:  currency,
+		Balance:   raw.Balance,
+		Available: &available,
+		Balances:  cleanBalances,
+		FetchedAt: fetched,
+	})
 	return nil
 }
 
-func emitAccountTest(w http.ResponseWriter, state string) {
-	fmt.Fprintf(w, "data: {\"state\":\"%s\"}\n\n", state)
-	_ = http.NewResponseController(w).Flush()
+func (h *handler) adminAccountStats(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	id, err := platform.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	days := 7
+	if raw := strings.TrimSpace(r.URL.Query().Get("days")); raw != "" {
+		days, err = strconv.Atoi(raw)
+		if err != nil || days < 1 || days > 90 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	stats, err := siteQueryAs[sitecall.PoolAccountStatsView](h, r.Context(), siteID, "pool.account.stats", idPathParams(id), url.Values{"days": {strconv.Itoa(days)}}, poolReadTimeout)
+	return platform.Send(w, http.StatusOK, stats, err)
 }
 
-func slogAccountResult(ctx context.Context, id int64, passed bool, start time.Time) {
-	slog.Info("account test finished", "trace_id", platform.Meta(ctx).Trace, "account_id", id,
-		"passed", passed, "elapsed_ms", time.Since(start).Milliseconds())
+func (h *handler) adminAccountModels(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	id, err := platform.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	models, err := siteQueryAs[[]sitecall.PoolModelOption](h, r.Context(), siteID, "pool.account.models", idPathParams(id), nil, poolReadTimeout)
+	if err == nil && models == nil {
+		models = []sitecall.PoolModelOption{}
+	}
+	return platform.Send(w, http.StatusOK, models, err)
+}
+
+func (h *handler) syncAdminAccountModels(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolWrite)
+	if err != nil {
+		return err
+	}
+	id, err := platform.PathID(r, "id")
+	if err != nil {
+		return err
+	}
+	res, err := siteMutateAs[sitecall.PoolModelsListView](h, r.Context(), siteID, "pool.account.models_sync", idPathParams(id), nil, nil, "", poolSyncTimeout)
+	if err == nil && res.Models == nil {
+		res.Models = []string{}
+	}
+	return platform.Send(w, http.StatusOK, res, err)
 }

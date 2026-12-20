@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -94,6 +95,13 @@ func (in AccountExtraInput) applyTo(dst map[string]any) {
 	}
 	if in.ModelAllowlist != nil {
 		dst["model_allowlist"] = *in.ModelAllowlist
+	}
+}
+
+func (in AccountExtraInput) applyToPatch(dst map[string]any) {
+	in.applyTo(dst)
+	for _, key := range in.cleared {
+		dst[key] = nil
 	}
 }
 
@@ -398,6 +406,105 @@ func ProjectAdminAccount(a AccountDetailWire) (AccountAdminView, error) {
 		CreatedAt:          a.CreatedAt, UpdatedAt: a.UpdatedAt,
 		Balance: projectExtraBalance(a.Platform, a.Extra),
 	}, nil
+}
+
+func projectPoolAccount(a sitecall.PoolAccountView) (AccountAdminView, error) {
+	if a.ID < 1 || a.Name == "" || a.Schedulable == nil {
+		return AccountAdminView{}, platform.Fail(502, "invalid_upstream")
+	}
+	credStatus := a.CredentialsStatus
+	if credStatus == nil {
+		credStatus = map[string]bool{}
+	}
+	groupIDs := a.GroupIDs
+	if groupIDs == nil {
+		groupIDs = []int64{}
+	}
+	groups := make([]platform.NamedItem, 0, len(a.Groups))
+	for _, g := range a.Groups {
+		groups = append(groups, platform.NamedItem{ID: g.ID, Name: g.Name})
+	}
+	if len(groupIDs) == 0 && len(groups) > 0 {
+		for _, g := range groups {
+			groupIDs = append(groupIDs, g.ID)
+		}
+	}
+	accType := a.Type
+	if accType == "" {
+		accType = "apikey"
+	}
+	extraWire := AccountExtraWire{
+		Codex5h:                 a.Extra.Codex5h,
+		Codex5hReset:            a.Extra.Codex5hReset,
+		Codex7d:                 a.Extra.Codex7d,
+		Codex7dReset:            a.Extra.Codex7dReset,
+		Kimi5h:                  a.Extra.Kimi5h,
+		Kimi5hReset:             a.Extra.Kimi5hReset,
+		KimiWeek:                a.Extra.KimiWeek,
+		KimiWeekReset:           a.Extra.KimiWeekReset,
+		Zhipu5h:                 a.Extra.Zhipu5h,
+		Zhipu5hReset:            a.Extra.Zhipu5hReset,
+		ZhipuWeek:               a.Extra.ZhipuWeek,
+		ZhipuWeekReset:          a.Extra.ZhipuWeekReset,
+		MiniMax5h:               a.Extra.MiniMax5h,
+		MiniMax5hReset:          a.Extra.MiniMax5hReset,
+		MiniMaxWeek:             a.Extra.MiniMaxWeek,
+		MiniMaxWeekReset:        a.Extra.MiniMaxWeekReset,
+		DeepseekBalance:         a.Extra.DeepseekBalance,
+		DeepseekCurrency:        a.Extra.DeepseekCurrency,
+		DeepseekAvailable:       a.Extra.DeepseekAvailable,
+		DeepseekBalances:        toCoreBalanceItems(a.Extra.DeepseekBalances),
+		KimiBalance:             a.Extra.KimiBalance,
+		KimiCurrency:            a.Extra.KimiCurrency,
+		KimiAvailable:           a.Extra.KimiAvailable,
+		KimiBalances:            toCoreBalanceItems(a.Extra.KimiBalances),
+		WindowCostLimit:         a.Extra.WindowCostLimit,
+		WindowCostStickyReserve: a.Extra.WindowCostStickyReserve,
+		DailyQuota:              a.Extra.DailyQuota,
+		TotalQuota:              a.Extra.TotalQuota,
+		MaxSessions:             a.Extra.MaxSessions,
+		RPMLimit:                a.Extra.RPMLimit,
+		CodexCLIOnly:            a.Extra.CodexCLIOnly,
+		TLSFingerprint:          a.Extra.TLSFingerprint,
+		TLSProfileID:            a.Extra.TLSProfileID,
+		InterceptWarmup:         a.Extra.InterceptWarmup,
+		ModelAllowlist:          a.Extra.ModelAllowlist,
+	}
+	five := platform.FirstNonNil(extraWire.Codex5h, extraWire.Kimi5h, extraWire.Zhipu5h, extraWire.MiniMax5h)
+	fiveReset := platform.FirstNonNil(extraWire.Codex5hReset, extraWire.Kimi5hReset, extraWire.Zhipu5hReset, extraWire.MiniMax5hReset)
+	week := platform.FirstNonNil(extraWire.Codex7d, extraWire.KimiWeek, extraWire.ZhipuWeek, extraWire.MiniMaxWeek)
+	weekReset := platform.FirstNonNil(extraWire.Codex7dReset, extraWire.KimiWeekReset, extraWire.ZhipuWeekReset, extraWire.MiniMaxWeekReset)
+	return AccountAdminView{
+		ID: a.ID, Name: a.Name, Notes: a.Notes, Platform: a.Platform, Type: accType,
+		BaseURL: a.BaseURL, ModelMapping: a.ModelMapping, CustomHeaders: a.CustomHeaders,
+		Organization: a.Organization, Project: a.Project, Region: a.Region, AccessKeyID: a.AccessKeyID,
+		ProjectID: a.ProjectID, Location: a.Location,
+		CredentialsStatus: credStatus, ProxyFallbackID: a.ProxyFallbackID, ProxyID: a.ProxyID, ProxyName: a.ProxyName,
+		GroupIDs: groupIDs, Groups: groups,
+		Concurrency: a.Concurrency, CurrentConcurrency: a.CurrentConcurrency,
+		Priority: a.Priority, RateMultiplier: a.RateMultiplier,
+		Status: a.Status, Schedulable: *a.Schedulable,
+		Five: five, FiveResetAt: fiveReset, Week: week, WeekResetAt: weekReset,
+		RateLimitedAt: a.RateLimitedAt, RateLimitResetAt: a.RateLimitResetAt,
+		OverloadUntil: a.OverloadUntil, TempUnschedulableUntil: a.TempUnschedulableUntil,
+		LastErrorCode: a.LastErrorCode, LastErrorKind: a.LastErrorKind,
+		LastUsedAt: a.LastUsedAt, ExpiresAt: a.ExpiresAt,
+		AutoPauseOnExpired: a.AutoPauseOnExpired,
+		Extra:              projectAccountExtra(extraWire),
+		CreatedAt:          a.CreatedAt, UpdatedAt: a.UpdatedAt,
+		Balance: projectExtraBalance(a.Platform, extraWire),
+	}, nil
+}
+
+func toCoreBalanceItems(src []sitecall.PoolBalanceItem) []core.AccountBalanceItem {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make([]core.AccountBalanceItem, len(src))
+	for i, item := range src {
+		out[i] = core.AccountBalanceItem{Currency: item.Currency, Balance: item.Balance}
+	}
+	return out
 }
 
 type accountWriteInput struct {

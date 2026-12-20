@@ -106,6 +106,60 @@ func (c *challengeStore) Save(ctx context.Context, payload challengePayload) (st
 // Take atomically fetches and deletes the challenge identified by id.
 // Missing, malformed, expired, or wrong-kind challenges return 401 challenge_expired.
 func (c *challengeStore) Take(ctx context.Context, id, wantKind string) (challengePayload, error) {
+	return c.load(ctx, id, wantKind, true)
+}
+
+// Peek fetches the challenge identified by id without deleting it.
+// Missing, malformed, expired, or wrong-kind challenges return 401 challenge_expired.
+func (c *challengeStore) Peek(ctx context.Context, id, wantKind string) (challengePayload, error) {
+	return c.load(ctx, id, wantKind, false)
+}
+
+// Update replaces an existing unexpired challenge in place without extending its expiry.
+// Returns 401 challenge_expired if the challenge no longer exists or has already expired.
+func (c *challengeStore) Update(ctx context.Context, id string, payload challengePayload) error {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" || len(trimmed) > 128 || strings.ContainsAny(trimmed, " \t\r\n/:") {
+		return platform.Fail(http.StatusUnauthorized, "challenge_expired")
+	}
+	now := c.nowFn()
+	rem := time.Unix(0, payload.ExpiresNano).Sub(now)
+	if rem <= 0 {
+		return platform.Fail(http.StatusUnauthorized, "challenge_expired")
+	}
+	key := challengeKeyPrefix + trimmed
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return platform.Fail(http.StatusInternalServerError, "official_unavailable")
+	}
+	sealed := base64.RawStdEncoding.EncodeToString([]byte(c.box.Seal(key, raw)))
+	if c.kv != nil {
+		kvCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		_, ok, err := c.kv.Get(kvCtx, key)
+		if err != nil {
+			return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
+		}
+		if !ok {
+			return platform.Fail(http.StatusUnauthorized, "challenge_expired")
+		}
+		if err := c.kv.Set(kvCtx, key, sealed, rem); err != nil {
+			return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
+		}
+		return nil
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.memory[trimmed]
+	if !ok || !entry.expires.After(now) {
+		delete(c.memory, trimmed)
+		return platform.Fail(http.StatusUnauthorized, "challenge_expired")
+	}
+	c.memory[trimmed] = memChallengeEntry{sealed: sealed, expires: time.Unix(0, payload.ExpiresNano)}
+	return nil
+}
+
+func (c *challengeStore) load(ctx context.Context, id, wantKind string, consume bool) (challengePayload, error) {
 	trimmed := strings.TrimSpace(id)
 	if trimmed == "" || len(trimmed) > 128 || strings.ContainsAny(trimmed, " \t\r\n/:") {
 		return challengePayload{}, platform.Fail(http.StatusUnauthorized, "challenge_expired")
@@ -116,7 +170,16 @@ func (c *challengeStore) Take(ctx context.Context, id, wantKind string) (challen
 	if c.kv != nil {
 		kvCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		val, ok, err := c.kv.GetDel(kvCtx, key)
+		var (
+			val string
+			ok  bool
+			err error
+		)
+		if consume {
+			val, ok, err = c.kv.GetDel(kvCtx, key)
+		} else {
+			val, ok, err = c.kv.Get(kvCtx, key)
+		}
 		if err != nil {
 			return challengePayload{}, platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
 		}
@@ -127,7 +190,9 @@ func (c *challengeStore) Take(ctx context.Context, id, wantKind string) (challen
 	} else {
 		c.mu.Lock()
 		entry, ok := c.memory[trimmed]
-		delete(c.memory, trimmed)
+		if consume || !ok || !entry.expires.After(now) {
+			delete(c.memory, trimmed)
+		}
 		c.mu.Unlock()
 		if !ok || !entry.expires.After(now) {
 			return challengePayload{}, platform.Fail(http.StatusUnauthorized, "challenge_expired")

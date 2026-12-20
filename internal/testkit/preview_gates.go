@@ -94,6 +94,10 @@ func previewSiteCallHTTPClient() *http.Client {
 // long-polls signed commands, and executes site.query/site.mutate through the
 // real sitecall executor against the existing mock upstream.
 func (f *fixture) startPreviewGates(t testing.TB, parent context.Context) (online, offline int, err error) {
+	return f.startPreviewGateSpecs(t, parent, previewSiteSpecs())
+}
+
+func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, specs []previewSiteSpec) (online, offline int, err error) {
 	t.Helper()
 	if f.panel == nil || f.panel.GateHub == nil {
 		return 0, 0, errors.New("preview gate hub is not initialized")
@@ -128,7 +132,7 @@ func (f *fixture) startPreviewGates(t testing.TB, parent context.Context) (onlin
 	}
 
 	siteCallClient := previewSiteCallHTTPClient()
-	for _, spec := range previewSiteSpecs() {
+	for _, spec := range specs {
 		if !spec.online {
 			offline++
 			continue

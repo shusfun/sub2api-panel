@@ -1,6 +1,12 @@
 # Sub2API 管理面板
 
-这是 Sub2API 管理面板的独立项目。面板只面向站长与运营，提供流量门控智能渠道巡检、编译期内置模块以及全站管理工作台，所有官方数据写入均经官方 API 完成。面板包含一个 React 前端和两个 Go 进程，可与官方 Sub2API 同机部署，沿用原有官方站点的升级方式。
+这是 Sub2API 管理面板的独立项目。同一二进制按角色运行：
+
+- `center`（多站中控台）：只面向站长与运营，管理多个 Sub2API 站点、供应商、账本、批量任务与升级计划；不提供终端用户页面与接口。
+- `gate`（站点代理）：部署在各站点主机上，主动连接中控台，在本机以只读库角色汇总并经官方管理接口执行写操作。
+- `standalone`（单站接管）：同机启动中控台与本机 Gate 并整体接管官方面板（覆盖管理端与终端用户端全部页面），官方 Sub2API 仅监听本机回环作后端与网关。
+
+所有官方数据写入均经站点本机 Gate 调用官方管理接口完成，严禁直接写官方数据库。
 
 ## 构建
 
@@ -12,51 +18,156 @@ pnpm --dir web build
 go build -tags panel_release -o sub2api-panel .
 ```
 
-正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。配置 `PANEL_REDIS_URL` 时，会话（由 `PANEL_SESSION_SECRET` 或默认 `PANEL_ISSUER_SECRET` 签名加密）与运行态协同状态持久化在 Redis（`sub2api-panel:` 键前缀 + ACL），服务重启后保持登录态；未配置 Redis 时会话回退到面板进程内存中，重启后需重新登录。发码、账本、审计和运行配置统一保存在 PostgreSQL 中。
+正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。配置 `PANEL_REDIS_URL` 时，会话（由 `PANEL_SESSION_SECRET` 或默认 `PANEL_ISSUER_SECRET` 签名加密）与运行态协同状态持久化在 Redis（`sub2api-panel:` 键前缀 + ACL），服务重启后保持登录态；未配置 Redis 时会话仅用于受限场景（如单机测试）。站点主数据、账本、审计和运行配置统一保存在 PostgreSQL 中。
 
 `sub2api-panel --help` 查看命令，`sub2api-panel version` 查看版本。下载对应平台与架构的发布包后，先对照发布的 `checksums.txt` 验证压缩包。面板的 `update check` 和 `update install` 使用本地 JSON 清单，其字段为 `version`、`os`、`arch` 和候选二进制的 `sha256`。安装命令需要指定现行二进制路径，恢复时使用 `update rollback --target`。更换前停止服务管理器中的面板进程，更换完成后启动。官方实例版本在「设置 → 系统信息」查看和管理。
 
 Linux systemd 的正式版本规则、面板在线更新、首次部署与故障恢复见[面板发布与生产升级](docs/panel-release.md)。
 
-## 同机 HTTPS 部署
+## 同机 HTTPS 与反向代理部署
 
-用独立的 HTTPS 域名访问面板。下面的示例由 Caddy 终止 TLS，只将这个域名转发到面板进程。保留原有官方站点的独立配置。反向代理应保留原始路径、查询、签名请求头和 `Origin`，并让测活事件及时下发。
+### 单站接管模式（`standalone`）
+
+单站模式下，站点公开域名指向面板，官方 Sub2API **只监听本机回环地址**（示例 `127.0.0.1:8080`），自带前端不再对外。站点入口反向代理把官方网关路径直转本机官方，其余页面与 `/api/*` 全部转到面板（示例 `127.0.0.1:8741`）。网关路径清单依据 `Wei-Shaw/sub2api` 的 `backend/internal/server/routes/gateway.go` 核实（含 `/v1/*`、`/v1beta/*`、`/antigravity/{v1,v1beta}/*`、`/antigravity/models`、`/backend-api/codex/*` 及根路径兼容别名；`/models` 注意避免误匹配面板页面 `/model-plaza`）。
+
+**Caddy 示例**（与 [`deploy/Caddyfile.example`](deploy/Caddyfile.example) 同步）：
 
 ```caddyfile
-panel.example.com {
+site.example.com {
+    @internal path /internal /internal/*
+    respond @internal 404
+
+    @maintenance file {
+        root /var/lib/sub2api-panel-maintenance
+        try_files /active
+    }
+    respond @maintenance "面板更新维护中，请稍后刷新页面并重新登录。" 503
+
+    @gateway path \
+        /v1 /v1/* \
+        /v1beta /v1beta/* \
+        /antigravity/v1 /antigravity/v1/* \
+        /antigravity/v1beta /antigravity/v1beta/* \
+        /antigravity/models \
+        /backend-api/codex /backend-api/codex/* \
+        /responses /responses/* \
+        /alpha/search \
+        /models /models/* \
+        /messages/count_tokens \
+        /chat/completions \
+        /embeddings \
+        /images/generations /images/generations/async \
+        /images/edits /images/edits/async \
+        /images/tasks/* \
+        /videos /videos/* \
+        /tts /stt \
+        /custom-voices /custom-voices/* \
+        /realtime \
+        /web_search /x_search \
+        /api/event_logging/batch \
+        /setup/status
+    reverse_proxy @gateway 127.0.0.1:8080 {
+        flush_interval -1
+    }
+
     reverse_proxy 127.0.0.1:8741 {
         flush_interval -1
     }
 }
 ```
 
-分别向两个进程提供环境变量，再交由系统服务管理器启动。两个监听器只绑定回环地址，反向代理只指向 `serve`。
+**Nginx 示例**：
 
-| 环境变量 | 进程 | 示例或说明 |
+```nginx
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      close;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name site.example.com;
+
+    # ssl_certificate / ssl_certificate_key 按实际证书路径配置
+
+    location = /internal { return 404; }
+    location ^~ /internal/ { return 404; }
+
+    # 网关路径直达本机官方 Sub2API（仅监听回环）
+    location ~ ^/(v1|v1beta|antigravity/(v1|v1beta)|backend-api/codex|responses|videos|custom-voices)(/|$) {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+
+    location ~ ^/(antigravity/models|alpha/search|messages/count_tokens|chat/completions|embeddings|images/(generations(/async)?|edits(/async)?|tasks/.+)|tts|stt|realtime|web_search|x_search|api/event_logging/batch|setup/status)$ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+
+    # 精确匹配 /models 与 /models/*，避免误拦截面板 /model-plaza
+    location = /models { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+    location ^~ /models/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+
+    # 其余页面与 /api/* 全部交给面板（SSE 需关闭缓冲）
+    location / {
+        proxy_pass http://127.0.0.1:8741;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_buffering off;
+        proxy_read_timeout 300s;
+    }
+}
+```
+
+### 多站中控台模式（`center`）
+
+`center` 使用独立 HTTPS 域名，仅将面板域名转发到中控台回环监听地址；各 Sub2API 站点保留原有入口，通过本机 `gate` 主动连入中控台。
+
+| 环境变量 | 角色 | 示例或说明 |
 |---|---|---|
-| `PANEL_DATABASE_URL` | 两个进程 | PostgreSQL 连接串；迁移命令使用管理角色，两个进程使用受限角色 |
-| `PANEL_UPSTREAM` | 首次启动 | 可选的本机 Sub2API 地址种子，确认后写入 runtime 配置 |
-| `PANEL_ISSUER_ADDR` | 两个进程 | `127.0.0.1:8742` |
-| `PANEL_ISSUER_SECRET` | 两个进程 | 两个进程共享的随机通信密钥，可用 `openssl rand -hex 32` 生成 |
-| `PANEL_SESSION_SECRET` | `serve` | 可选。会话加密/签名密钥（至少 32 字符）；未设置时复用 `PANEL_ISSUER_SECRET` |
-| `PANEL_REDIS_URL` | `serve` | 可选。Redis 连接串（配合 `sub2api-panel:` 键前缀与 ACL），持久化会话、巡检锁与 SSE Pub/Sub；未设置时仅内存保存会话 |
-| `PANEL_UPSTREAM_ADMIN_KEY` | `issuer` | 为发码进程单独签发的官方管理密钥 |
-| `PANEL_ADDR` | `serve` | `127.0.0.1:8741` |
-| `PANEL_ORIGIN` | `serve` | `https://panel.example.com`，与浏览器看到的源完全一致 |
-| `PANEL_OFFICIAL_ORIGIN` | `serve` | `https://api.example.com`，官方注册和购买所在站点 |
-| `PANEL_WEB_DIST` | `serve` | 调试构建的外置前端目录，例如 `/opt/sub2api-panel/web/dist` |
-| `PANEL_UPDATE_SOCKET` | `serve` | 可选。独立更新执行器 UNIX socket 路径，例如 `/run/sub2api-panel-updater.sock` |
-| `PANEL_OFFICIAL_DATABASE_URL` | `serve` | 可选。官方 Sub2API 数据库的只读连接，用于上游账号当日扣费/成败统计及智能巡检的滑动窗口去重活跃用户聚合；未配置时自动回退官方接口 |
-| `PANEL_USAGE_TIMEZONE` | `serve` | 用量日期和趋势使用的 IANA 时区，与官方 Sub2API 的 `timezone` 保持一致，默认 `Asia/Shanghai` |
-| `PANEL_DATA_DIR` | `serve` | 可选。内置插件受控配置（`managed/*.toml`）与模型指纹缓存目录，默认 `./data` |
+| `PANEL_DATABASE_URL` | `center` / `standalone` / `migrate` | PostgreSQL 连接串；`migrate` 使用管理角色，运行进程使用受限角色 |
+| `PANEL_ADDR` | `center` / `standalone` | 回环监听地址，如 `127.0.0.1:8741` |
+| `PANEL_ORIGIN` | `center` / `standalone` | 浏览器访问源：`standalone` 为站点域名（如 `https://site.example.com`），`center` 为中控台域名 |
+| `PANEL_OFFICIAL_ORIGIN` | `center` / `standalone` | `standalone` 为本机官方回环地址（如 `http://127.0.0.1:8080`）；`center` 为外部 HTTPS 地址 |
+| `PANEL_ISSUER_SECRET` | `center` / `standalone` | 至少 32 字符随机密钥，可用 `openssl rand -hex 32` 生成（未设 `PANEL_SESSION_SECRET` 时复用作会话加密密钥） |
+| `PANEL_SESSION_SECRET` | `center` / `standalone` | 可选。会话加密/签名密钥（至少 32 字符） |
+| `PANEL_REDIS_URL` | `center` / `standalone` | 可选。Redis 连接串（配合 `sub2api-panel:` 键前缀与 ACL），承载会话、挑战、限流、租约锁与 SSE Pub/Sub |
+| `PANEL_WEB_DIST` | `center` / `standalone` | 调试构建的外置前端目录，例如 `/opt/sub2api-panel/web/dist` |
+| `PANEL_DATA_DIR` | `center` / `standalone` | 内置模块配置（`managed/*.toml`）与本机 Gate 数据目录（默认 `./data`） |
+| `GATE_DATA_DIR` | `gate` / `standalone` | Gate 配置、设备私钥与本地管理密钥目录（`standalone` 默认 `$PANEL_DATA_DIR/gate`） |
+| `PANEL_USAGE_TIMEZONE` | `center` / `standalone` | 用量日期与趋势使用的 IANA 时区，默认 `Asia/Shanghai` |
+| `PANEL_UPDATE_SOCKET` | `center` / `standalone` | 可选。独立更新执行器 UNIX socket 路径，例如 `/run/sub2api-panel-updater.sock` |
 
 ```sh
 ./sub2api-panel migrate
-./sub2api-panel issuer
-./sub2api-panel serve
+# 单站接管
+./sub2api-panel standalone
+# 或多站中控台（各站点主机另行运行 ./sub2api-panel gate）
+./sub2api-panel center
 ```
 
-官方 Sub2API `v0.2.23` 的受限管理密钥权限目录未收录发码接口。为 `issuer` 单独签发具备完整访问权限的管理密钥。把这把密钥只交给 `issuer`。`issuer` 用它访问官方发码路由，读取用户、核对码和验证 TOTP 使用操作者自己的官方登录凭据。生产部署可用不同的系统用户及独立环境文件运行两个进程。主管理员登录新版后阅读并提交官方首次确认，再到「设置 → 密码与验证」启用 TOTP，到「用户」开通或追加发码额度。
+站点管理密钥只保存在站点本机的 Gate 配置中，不上传中控台、不离开站点主机。单站模式下直接使用官方站点账号登录（管理员进入管理端、普通用户进入用户端）；多站模式下使用中控台操作者账号，已开启 TOTP 的账号执行敏感写操作时需完成二次验证。
 
 ## 发码和核对
 
@@ -95,6 +206,25 @@ $env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'
 # 示例：复用本机 dev 容器时同步传入 PostgreSQL 与 Redis（ACL 见 deploy/test-redis.acl）
 # $env:PANEL_TEST_DATABASE_URL = 'postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable'
 # $env:PANEL_TEST_REDIS_URL = 'redis://panel:panel-dev-only@127.0.0.1:28744/0'
+go test -run '^TestBrowserFixture$' -v -timeout 0
+```
+
+### 单站接管预览模式
+
+设置 `PANEL_PREVIEW_MODE=standalone` 后，同一固定入口 `http://127.0.0.1:28741/` 会以 `standalone` 角色启动（默认仍为 `center` 多站中控台），由内置模拟上游提供官方接口（含公开设置、认证、TOTP、24 条用户接口、`/v1/usage`、模型广场与可用渠道）并只启动单站 `site-caowo` 的进程内 Gate。
+
+预置官方账号（密码均为 `fixture-password`）：
+
+- `admin@example.test`：官方管理员（已开启 TOTP，验证码 `123456`）
+- `user@example.test`：普通用户（未开启 TOTP，免验证码登录）
+
+```powershell
+$env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'
+$env:PANEL_PREVIEW_MODE = 'standalone'
+$env:PANEL_TEST_DATABASE_URL = 'postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable'
+# 可选：搭配 Redis 与 Vite 热更新
+# $env:PANEL_TEST_REDIS_URL = 'redis://panel:panel-dev-only@127.0.0.1:28744/0'
+# $env:PANEL_TEST_BROWSER_VITE = 'local'
 go test -run '^TestBrowserFixture$' -v -timeout 0
 ```
 

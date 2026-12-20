@@ -127,6 +127,7 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server, opts ...Options) {
 	h.mount(mux, "POST /api/session/passkey/finish", h.postPasskeyFinish)
 	h.mount(mux, "GET /api/session/oauth/{provider}/start", h.getOAuthStart)
 	h.mount(mux, "POST /api/session/oauth/complete", h.postOAuthComplete)
+	h.mount(mux, "POST /api/session/oauth/send-verify-code", h.postOAuthSendVerifyCode)
 	h.mount(mux, "POST /api/session/oauth/complete-email", h.postOAuthCompleteEmail)
 }
 

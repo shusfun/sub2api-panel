@@ -85,7 +85,7 @@ func TestArchGuard(t *testing.T) {
 		for _, imp := range fileAST.Imports {
 			pkg := strings.Trim(imp.Path.Value, `"`)
 			if inServer && pkg == "sub2api-panel/internal/issuer" {
-				t.Errorf("%s imports internal/issuer; HTTP server must only talk to issuer via loopback client", rel)
+				t.Errorf("%s imports removed package internal/issuer", rel)
 			}
 			if pkg == "database/sql" && !allowedSQLFiles[rel] {
 				t.Errorf("%s imports database/sql directly; all queries must go through Ent", rel)

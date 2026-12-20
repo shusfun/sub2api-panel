@@ -59,28 +59,10 @@ func TestProjectKeyEnforcesOwnerAndMasksSecret(t *testing.T) {
 	}
 }
 
-func TestBuildAdminUsageSummaryScopesSnapshotToSelectedUser(t *testing.T) {
+func TestBuildAdminUsageSummaryReturnsEmptyWithoutCenterDB(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/api/v1/admin/dashboard/snapshot-v2" {
-			t.Errorf("unexpected upstream path %q", r.URL.Path)
-		}
-		if got := r.URL.Query().Get("user_id"); got != "42" {
-			t.Errorf("snapshot user_id = %q, want 42", got)
-		}
-		if got := r.URL.Query().Get("model"); got != "model-a" {
-			t.Errorf("snapshot model = %q, want model-a", got)
-		}
-		platform.WriteJSON(w, 200, map[string]any{"code": 0, "data": map[string]any{
-			"start_date": "2026-01-01",
-			"end_date":   "2026-01-01",
-			"trend": []any{map[string]any{
-				"date": "2026-01-01", "requests": 2, "input_tokens": 12, "output_tokens": 7,
-				"cache_read_tokens": 4, "cache_creation_tokens": 1, "actual_cost": 0.3,
-				"account_cost": 999, "internal": fixtureLeak,
-			}},
-			"models": []any{map[string]any{"model": "model-a", "requests": 2, "total_tokens": 24, "actual_cost": 0.3, "account_cost": 999}},
-			"stats":  map[string]any{"total_users": 999},
-		}})
+		t.Errorf("unexpected upstream call %q; admin usage summary must read center DB only", r.URL.Path)
+		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer server.Close()
 	zone, _ := core.LoadUsageLocation("Asia/Shanghai")
@@ -89,17 +71,13 @@ func TestBuildAdminUsageSummaryScopesSnapshotToSelectedUser(t *testing.T) {
 		"user_id": {"42"}, "model": {"model-a"},
 		"start_date": {"2026-01-01"}, "end_date": {"2026-01-01"},
 	}
-	result, err := observe.BuildAdminUsageSummary(app, context.Background(), "admin-session", query, 1)
+	op := platform.OperatorPrincipal{ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive}
+	result, err := observe.BuildAdminUsageSummary(app, context.Background(), op, query, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	encoded, err := json.Marshal(result)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if result.Totals.Requests != 2 || result.Totals.Input != 12 || result.Models.Items[0].Model != "model-a" ||
-		strings.Contains(string(encoded), fixtureLeak) || strings.Contains(string(encoded), "account_cost") || strings.Contains(string(encoded), "total_users") {
-		t.Fatalf("unexpected projected usage summary %s", encoded)
+	if result.Totals.Requests != 0 || len(result.Models.Items) != 0 {
+		t.Fatalf("expected empty summary without center DB, got %+v", result)
 	}
 }
 

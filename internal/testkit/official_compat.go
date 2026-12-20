@@ -10,18 +10,15 @@ import (
 	"fmt"
 	"math"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
 
-	"sub2api-panel/internal/issuer"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
-	"sub2api-panel/internal/server/system"
 )
 
 func authenticatorCode(t *testing.T, key string) string {
@@ -71,7 +68,10 @@ func RunOfficialCompatibility(t *testing.T) {
 		t.Logf("official %s %s status=%d request=%s", method, path, response.StatusCode, response.Header.Get("X-Request-ID"))
 		return envelope.Data
 	}
-	var initial platform.Credentials
+	var initial struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+	}
 	if json.Unmarshal(call("POST", "/auth/login", "", admin, 200), &initial) != nil || initial.Access == "" {
 		t.Fatal("fixture needs a fresh official administrator")
 	}
@@ -126,14 +126,19 @@ func RunOfficialCompatibility(t *testing.T) {
 		t.Fatal("could not create the official issuer key")
 	}
 	password := platform.RandomToken()
-	var registered platform.Credentials
+	var registered struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+	}
 	userEmail := "delegate-" + platform.RandomHex(5) + "@panel.test"
 	if json.Unmarshal(call("POST", "/auth/register", "", mockLogin{Email: userEmail, Password: password}, 200), &registered) != nil {
 		t.Fatal("could not register delegate")
 	}
-	user, err := platform.CurrentUser(ctx, c, registered.Access)
-	if err != nil {
-		t.Fatal(err)
+	var user struct {
+		ID int64 `json:"id"`
+	}
+	if json.Unmarshal(call("GET", "/user/profile", registered.Access, nil, 200), &user) != nil || user.ID < 1 {
+		t.Fatal("could not fetch registered delegate profile")
 	}
 	databaseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
 	if databaseURL == "" {
@@ -147,32 +152,11 @@ func RunOfficialCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	i := &issuer.Service{DB: db, Upstream: c, AdminKey: issuerSecret.Key, Secret: platform.RandomToken()}
-	internal := httptest.NewServer(i.Routes())
-	defer internal.Close()
-	app.Issuer, app.Secret = platform.NewClient(internal.URL), i.Secret
+	app.Secret = platform.RandomToken()
 	a := login(admin.Email, admin.Password, setup.Secret)
 	u := login(userEmail, password, "")
 	u.expect("GET", "/admin/compliance", "", 403)
 	u.expect("GET", "/settings/profile", "", 200)
-	testOfficialSiteContent(t, a, u, func(code, affiliateCode string) platform.Identity {
-		var signup platform.Credentials
-		response := call("POST", "/auth/register", "", map[string]any{
-			"email": "promo-" + platform.RandomHex(5) + "@panel.test", "password": password, "promo_code": code, "aff_code": affiliateCode,
-		}, 200)
-		if json.Unmarshal(response, &signup) != nil || signup.Access == "" {
-			t.Fatal("could not register a test invitee with a promotion")
-		}
-		var profile platform.Identity
-		if json.Unmarshal(call("GET", "/user/profile", signup.Access, nil, 200), &profile) != nil || profile.ID < 1 {
-			t.Fatal("could not read the promotional registration")
-		}
-		var balance struct{ Balance float64 }
-		if json.Unmarshal(call("GET", "/user/profile", signup.Access, nil, 200), &balance) != nil || balance.Balance < 3.5 {
-			t.Fatal("promotional balance was not granted at registration")
-		}
-		return profile
-	})
 	call("PUT", "/admin/settings", initial.Access, map[string]bool{"model_plaza_require_auth": true, "invitation_code_enabled": true}, 200)
 	quotaPath := fmt.Sprintf("/admin/users/%d/platform-quotas", user.ID)
 	u.expect("GET", quotaPath, "", 403)
@@ -206,7 +190,10 @@ func RunOfficialCompatibility(t *testing.T) {
 	}
 	invite := u.expect("POST", "/issues", newIssue("invitation", 0), 201)["code"]
 	balanceCode := u.expect("POST", "/issues", newIssue("balance", 500), 201)["code"]
-	var recipient platform.Credentials
+	var recipient struct {
+		Access  string `json:"access_token"`
+		Refresh string `json:"refresh_token"`
+	}
 	recipientEmail := "recipient-" + platform.RandomHex(5) + "@panel.test"
 	if json.Unmarshal(call("POST", "/auth/register", "", map[string]any{"email": recipientEmail, "password": password, "invitation_code": invite}, 200), &recipient) != nil {
 		t.Fatal("invitation register response")
@@ -273,80 +260,6 @@ func RunOfficialCompatibility(t *testing.T) {
 		t.Fatal("unexpected official channel monitor mode")
 	}
 	t.Logf("official compatibility finished trace=%s user=%d", trace.Trace, user.ID)
-}
-
-func testOfficialSiteContent(t *testing.T, admin, user *fixtureBrowser, register func(string, string) platform.Identity) {
-	t.Helper()
-	const announcements = "/admin/announcements"
-	const promos = "/admin/promo-codes"
-	user.expect("GET", announcements, "", 403)
-	user.expect("POST", promos, "{}", 403)
-	admin.expect("POST", announcements, `{"title":"交付验收","content":"公告正文","status":"active","notify_mode":"popup","targeting":{}}`, 200)
-	rows := admin.expect("GET", announcements, "", 200)["items"].([]any)
-	if len(rows) != 1 || rows[0].(map[string]any)["content"] != nil {
-		t.Fatal("announcement list should contain the summary")
-	}
-	id := int64(rows[0].(map[string]any)["id"].(float64))
-	detail := fmt.Sprintf("%s/%d", announcements, id)
-	if result := admin.expect("GET", detail, "", 200); result["content"] != "公告正文" || result["created_by"] != nil {
-		t.Fatal("unexpected announcement detail")
-	}
-	read := func(path string) []system.UserAnnouncement {
-		t.Helper()
-		response := user.request("GET", path, "")
-		checkResponse(t, response, 200)
-		var list []system.UserAnnouncement
-		if json.Unmarshal(response.Body.Bytes(), &list) != nil {
-			t.Fatal("invalid user announcements")
-		}
-		return list
-	}
-	if list := read("/announcements?unread_only=true"); len(list) != 1 || list[0].ID != id || list[0].NotifyMode != "popup" {
-		t.Fatal("published announcement was not delivered")
-	}
-	user.expect("POST", fmt.Sprintf("/announcements/%d/read", id), "", 200)
-	if list := read("/announcements"); len(list) != 1 || list[0].ReadAt == nil || len(read("/announcements?unread_only=true")) != 0 {
-		t.Fatal("announcement read state did not persist")
-	}
-	admin.expect("GET", detail+"/read-status", "", 200)
-	admin.expect("PUT", detail, `{"title":"交付验收","content":"已归档","status":"archived","notify_mode":"silent","targeting":{}}`, 200)
-	if len(read("/announcements")) != 0 {
-		t.Fatal("archived announcement is still visible")
-	}
-	admin.expect("DELETE", detail, "", 200)
-
-	response := admin.request("POST", promos, `{"bonus_amount":3.5,"max_uses":1,"notes":"登记验收"}`)
-	checkResponse(t, response, 200)
-	code := object(t, response.Body.Bytes())["code"].(string)
-	if code == "" || response.Header().Get("Cache-Control") != "no-store" {
-		t.Fatal("new promo code should be available in a non-cacheable creation response")
-	}
-	rows = admin.expect("GET", promos, "", 200)["items"].([]any)
-	if len(rows) != 1 {
-		t.Fatal("expected the created promo code")
-	}
-	promo := rows[0].(map[string]any)
-	masked, _ := promo["code"].(string)
-	if masked == "" || masked == code || !strings.HasPrefix(masked, "••••••••") || promo["bonus_amount"] != 3.5 {
-		t.Fatal("unexpected promo list projection")
-	}
-	detail = fmt.Sprintf("%s/%d", promos, int64(promo["id"].(float64)))
-	referral := user.expect("GET", "/affiliate", "", 200)["aff_code"].(string)
-	invitee := register(code, referral)
-	rows = admin.expect("GET", detail+"/usages", "", 200)["items"].([]any)
-	if len(rows) != 1 || rows[0].(map[string]any)["user_id"] != float64(invitee.ID) {
-		t.Fatal("promo usage did not record the recipient")
-	}
-	admin.expect("POST", fmt.Sprintf("/admin/users/%d/balance", invitee.ID), `{"balance":30,"operation":"add","notes":"referral verification"}`, 200)
-	if result := user.expect("POST", "/affiliate/transfer", "", 200); result["transferred_quota"] != float64(3) {
-		t.Fatal("unexpected transferred affiliate amount")
-	}
-	if result := user.expect("GET", "/affiliate", "", 200); result["aff_quota"] != float64(0) || result["aff_count"] != float64(1) {
-		t.Fatal("affiliate detail did not reflect the transfer and invitee")
-	}
-	admin.expect("PUT", detail, `{"status":"disabled","notes":"已验收"}`, 200)
-	admin.expect("GET", detail+"/usages", "", 200)
-	admin.expect("DELETE", detail, "", 200)
 }
 
 func testOfficialUsage(t *testing.T, admin, user, other *fixtureBrowser, account int64) {

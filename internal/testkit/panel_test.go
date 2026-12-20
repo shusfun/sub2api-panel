@@ -1,21 +1,17 @@
 package testkit
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync"
 	"testing"
 
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/issue"
 	"sub2api-panel/internal/platform"
-	"sub2api-panel/internal/server/core"
-	"sub2api-panel/internal/server/system"
 )
 
 func resetTestIssueState(t *testing.T, f *fixture) {
@@ -222,62 +218,4 @@ func TestFieldErrorAndConflictContract(t *testing.T) {
 		t.Fatalf("expected 409 upstream status to map to conflict, got %v", conflictErr)
 	}
 	_ = prob
-}
-
-func TestOfficialPluginConfigRedactionAndMerge(t *testing.T) {
-	stored := map[string]json.RawMessage{
-		"api_key":     json.RawMessage(`"sk-super-secret"`),
-		"enabled":     json.RawMessage(`true`),
-		"max_retries": json.RawMessage(`3`),
-		"endpoint":    json.RawMessage(`"https://relay.example.test"`),
-	}
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/settings":
-			officialSuccess(w, map[string]any{"step_up_enabled": false})
-		case "/api/v1/admin/plugins/1/config":
-			if r.Method == http.MethodPut {
-				var next map[string]json.RawMessage
-				if err := json.NewDecoder(r.Body).Decode(&next); err != nil {
-					w.WriteHeader(http.StatusBadRequest)
-					return
-				}
-				stored = next
-			}
-			platform.WriteJSON(w, http.StatusOK, stored)
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer up.Close()
-
-	p := &core.Server{Origin: fixtureOrigin, Upstream: platform.NewClient(up.URL)}
-	getReq := httptest.NewRequest(http.MethodGet, "/api/admin/plugins/upstream/1/config", nil)
-	getReq.SetPathValue("id", "1")
-	getRec := httptest.NewRecorder()
-	if err := system.OfficialPluginConfig(p, getRec, getReq, core.SessionAuth{User: platform.Identity{ID: 1, Role: "admin"}, Tokens: platform.Credentials{Access: "op"}}); err != nil {
-		t.Fatal(err)
-	}
-	if bytes.Contains(getRec.Body.Bytes(), []byte("sk-super-secret")) {
-		t.Fatalf("plugin secret leaked in GET response: %s", getRec.Body.String())
-	}
-	var view system.OfficialPluginConfigView
-	if err := json.Unmarshal(getRec.Body.Bytes(), &view); err != nil {
-		t.Fatal(err)
-	}
-	if len(view.Fields) != 4 || view.Fields[0].Key != "api_key" || view.Fields[0].Kind != "secret" || !view.Fields[0].Configured {
-		t.Fatalf("unexpected classified plugin fields: %+v", view.Fields)
-	}
-
-	putBody := `{"totp":"","config":{"enabled":false,"max_retries":5,"endpoint":"https://new.example.test"},"preserve_secrets":["api_key"]}`
-	putReq := httptest.NewRequest(http.MethodPut, "/api/admin/plugins/upstream/1/config", strings.NewReader(putBody))
-	putReq.Header.Set("Content-Type", "application/json")
-	putReq.SetPathValue("id", "1")
-	putRec := httptest.NewRecorder()
-	if err := system.OfficialPluginConfig(p, putRec, putReq, core.SessionAuth{User: platform.Identity{ID: 1, Role: "admin"}, Tokens: platform.Credentials{Access: "op"}}); err != nil {
-		t.Fatal(err)
-	}
-	if string(stored["api_key"]) != `"sk-super-secret"` || string(stored["max_retries"]) != "5" {
-		t.Fatalf("expected secret to be preserved and max_retries updated, got %s", stored)
-	}
 }

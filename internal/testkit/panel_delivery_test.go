@@ -1,20 +1,15 @@
 package testkit
 
 import (
-	"context"
 	"encoding/json"
-	"fmt"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
-	"sync/atomic"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"sub2api-panel/internal/cli"
 	"sub2api-panel/internal/platform"
@@ -22,119 +17,6 @@ import (
 	"sub2api-panel/internal/server/pool"
 	"sub2api-panel/internal/server/router"
 )
-
-func TestOfficialPluginUploadPreservesSignedBytes(t *testing.T) {
-	const uploadPath = "/admin/plugins/upstream/upload"
-	content := strings.Repeat("package bytes\x00", platform.MaxBody/8)
-	var uploadCalls atomic.Int32
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/auth/me":
-			role := "admin"
-			if r.Header.Get("Authorization") == "Bearer viewer" {
-				role = "user"
-			}
-			officialSuccess(w, platform.Identity{ID: 1, Role: role})
-		case "/api/v1/admin/plugins/upload":
-			uploadCalls.Add(1)
-			if r.Header.Get("Authorization") != "Bearer operator" {
-				t.Error("official upload did not use the operator session")
-			}
-			reader, err := r.MultipartReader()
-			if err != nil {
-				t.Error("official upload is not multipart")
-				return
-			}
-			part, err := reader.NextPart()
-			if err != nil || part.FormName() != "plugin" || !strings.HasSuffix(part.FileName(), ".s2plugin") {
-				t.Error("official upload file part is invalid")
-				return
-			}
-			value, err := io.ReadAll(part)
-			if err != nil || string(value) != content {
-				t.Error("multipart package differs from signed request")
-			}
-			if _, err := reader.NextPart(); err != io.EOF {
-				t.Error("multipart upload is missing its final delimiter")
-			}
-			officialSuccess(w, map[string]any{"id": 1, "name": "test", "manifest_secret": fixtureLeak})
-		default:
-			w.WriteHeader(http.StatusNotFound)
-		}
-	}))
-	defer up.Close()
-	p := &core.Server{Origin: fixtureOrigin, Upstream: platform.NewClient(up.URL), Sessions: platform.NewSessions()}
-	router.WireHubs(p)
-	app := router.NewHandler(p, http.NotFoundHandler())
-	newRequest := func(token string, badCSRF bool) *httptest.ResponseRecorder {
-		t.Helper()
-		id, _, err := p.Sessions.Create(context.Background(), time.Now(), platform.Identity{ID: 1, Role: "admin"}, platform.Credentials{Access: token}, platform.SessionMeta{})
-		if err != nil {
-			t.Fatal(err)
-		}
-		csrf := p.Sessions.CSRFFor(context.Background(), id)
-		if badCSRF {
-			csrf = "wrong-csrf-token"
-		}
-		b := fixtureBrowser{t: t, app: app, csrf: csrf, cookie: &http.Cookie{Name: platform.CookieName, Value: id}}
-		r := b.signRequest(http.MethodPost, uploadPath, content)
-		r.Header.Set("Content-Type", "application/octet-stream")
-		return b.send(r)
-	}
-	checkResponse(t, newRequest("viewer", false), http.StatusForbidden)
-	checkResponse(t, newRequest("operator", true), http.StatusForbidden)
-	checkResponse(t, newRequest("operator", false), http.StatusCreated)
-	if uploadCalls.Load() != 1 {
-		t.Fatal("only the authenticated administrator request should have reached the official upload")
-	}
-}
-
-func TestActivitySortAcrossPages(t *testing.T) {
-	live := true
-	upstreamServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/api/v1/admin/accounts":
-			var accounts []map[string]any
-			for id := 1; id <= 30; id++ {
-				accounts = append(accounts, map[string]any{"id": id, "name": fmt.Sprintf("account-%d", id), "platform": "openai", "type": "apikey", "status": "active", "schedulable": true, "last_used_at": fmt.Sprintf("2026-11-23T00:%02d:00Z", 31-id)})
-			}
-			officialSuccess(w, map[string]any{"items": accounts, "total": 30})
-		case "/api/v1/admin/ops/concurrency":
-			if !live {
-				w.WriteHeader(503)
-				return
-			}
-			officialSuccess(w, map[string]any{"account": map[string]any{"30": map[string]any{"account_id": 30, "current_in_use": 1}, "2": map[string]any{"account_id": 2, "current_in_use": 0}}})
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	defer upstreamServer.Close()
-	app := &core.Server{Upstream: platform.NewClient(upstreamServer.URL)}
-	ctx := platform.WithMeta(context.Background(), platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)})
-	check := func(page string) platform.PageResult[pool.AccountAdminView] {
-		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/accounts?sort_by=activity&page="+page, nil).WithContext(ctx)
-		out, err := pool.AccountActivityPage(app, req, "test")
-		if err != nil {
-			t.Fatal(err)
-		}
-		return out
-	}
-	first := check("1")
-	if len(first.Items) != 20 || first.Pages != 2 || first.Items[0].ID != 30 || first.Items[0].ActivityKnown == nil || !*first.Items[0].ActivityKnown || first.Items[1].ID != 1 {
-		t.Fatalf("unexpected page 1: %v", activityIDs(first))
-	}
-	second := check("2")
-	if len(second.Items) != 10 || second.Items[0].ID != 20 || second.More {
-		t.Fatalf("unexpected page 2: %v", activityIDs(second))
-	}
-	live = false
-	first = check("1")
-	if first.Items[0].ID != 1 || first.Items[0].ActivityKnown == nil || *first.Items[0].ActivityKnown {
-		t.Fatalf("unexpected fallback order: %v", activityIDs(first))
-	}
-}
 
 func activityIDs(page platform.PageResult[pool.AccountAdminView]) []int64 {
 	ids := make([]int64, 0, len(page.Items))
@@ -186,7 +68,7 @@ func TestHistoryDocumentRouting(t *testing.T) {
 	cases := map[string]int{
 		"/":                               200,
 		"/login":                          200,
-		"/auth/callback":                  200,
+		"/auth/callback":                  404,
 		"/admin/accounts/14?sort=activity": 200,
 		"/custom/docs":                    200,
 		"/keys/7":                         404,

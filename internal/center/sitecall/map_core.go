@@ -35,6 +35,34 @@ type SiteHealthView struct {
 	Status string `json:"status"`
 }
 
+// AckView represents a sanitized acknowledgement response from a mutating endpoint.
+type AckView struct {
+	OK bool `json:"ok"`
+}
+
+// DeletedCountView wraps an integer deletion count.
+type DeletedCountView struct {
+	Deleted int64 `json:"deleted"`
+}
+
+func mapAck(raw json.RawMessage) (any, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("{}")) {
+		return AckView{OK: true}, nil
+	}
+	var env struct {
+		Code *int            `json:"code"`
+		Data json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(trimmed, &env); err != nil {
+		return nil, ErrInvalidPayload
+	}
+	if env.Code != nil && *env.Code != 0 {
+		return nil, ErrUpstreamEnvelope
+	}
+	return AckView{OK: true}, nil
+}
+
 type officialSettingsPayload struct {
 	SiteName              string       `json:"site_name"`
 	SiteSubtitle          string       `json:"site_subtitle"`

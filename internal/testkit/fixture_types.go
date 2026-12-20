@@ -1,13 +1,11 @@
 package testkit
 
 import (
-	"encoding/json"
 	"net/http"
 	"sync"
 	"sync/atomic"
 	"time"
 
-	"sub2api-panel/internal/issuer"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/observe"
@@ -264,7 +262,6 @@ type fixtureUsageRow struct {
 type fixture struct {
 	app               http.Handler
 	panel             *core.Server
-	issuer            *issuer.Service
 	issues            atomic.Int64
 	issueStatus       atomic.Int64
 	invitation        atomic.Bool
@@ -292,8 +289,6 @@ type fixture struct {
 	previewTLSSeq           int64
 	previewRules        map[int64]mockChannelRule
 	previewRuleID       int64
-	previewOfficial     *system.OfficialPlugin
-	previewPluginConf   map[string]json.RawMessage
 	previewRisk         *system.RiskConfigView
 	previewRiskLogs     []system.RiskLogRow
 	previewRoutes     map[string]previewUsageRoute

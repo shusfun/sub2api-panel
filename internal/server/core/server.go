@@ -17,14 +17,13 @@ import (
 	"time"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/siteuser"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/platformcfg"
 	"sub2api-panel/internal/pluginrt"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/officialuser"
 	"sub2api-panel/plugins/all"
 	patrolplugin "sub2api-panel/plugins/patrol"
 	"sub2api-panel/plugins/probelmfpd"
@@ -49,7 +48,6 @@ type Server struct {
 	AccountHub         *OpsStreamHub
 	Balances           *BalanceMonitor
 	Database           *ent.Client
-	OfficialDB         *officialent.Client
 	LedgerCards        func(ctx context.Context, ids []int64) (map[int64]LedgerCardSummary, error)
 	DataDir            string
 	PluginRT           *pluginrt.Runtime
@@ -214,13 +212,18 @@ func inferAuditTarget(r *http.Request, pattern, action string, siteIDFn func(*ht
 		if sid := siteIDFn(r); sid > 0 {
 			t.SiteID = sid
 		}
-	} else if raw := strings.TrimSpace(r.PathValue("site_id")); raw != "" {
-		if sid, err := strconv.ParseInt(raw, 10, 64); err == nil && sid > 0 {
-			t.SiteID = sid
+	} else {
+		raw := strings.TrimSpace(r.PathValue("site_id"))
+		if raw == "" {
+			raw = strings.TrimSpace(r.URL.Query().Get("site_id"))
 		}
-	} else if raw := strings.TrimSpace(r.URL.Query().Get("site_id")); raw != "" {
-		if sid, err := strconv.ParseInt(raw, 10, 64); err == nil && sid > 0 {
-			t.SiteID = sid
+		if raw == "" {
+			raw = strings.TrimSpace(r.URL.Query().Get("site"))
+		}
+		if raw != "" {
+			if sid, err := strconv.ParseInt(raw, 10, 64); err == nil && sid > 0 {
+				t.SiteID = sid
+			}
 		}
 	}
 	if id := strings.TrimSpace(r.PathValue("id")); id != "" {
@@ -392,15 +395,18 @@ func (s *Server) ResolveUserLabels(ctx context.Context, token string, ids []int6
 	if len(unique) == 0 {
 		return out
 	}
-	if s.OfficialDB != nil {
-		if rows, err := s.OfficialDB.OfficialUser.Query().Where(officialuser.IDIn(unique...)).All(ctx); err == nil {
+	if s.Database != nil {
+		if rows, err := s.Database.SiteUser.Query().
+			Where(siteuser.UserIDIn(unique...)).
+			Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).
+			All(ctx); err == nil {
 			for _, u := range rows {
-				label := u.Email
+				label := strings.TrimSpace(u.Email)
 				if label == "" {
-					label = u.Username
+					label = strings.TrimSpace(u.Username)
 				}
 				if label != "" {
-					out[u.ID] = label
+					out[u.UserID] = label
 				}
 			}
 		}

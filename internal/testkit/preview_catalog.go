@@ -159,7 +159,7 @@ func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, rol
 	}
 	if f.preview != nil && role == "admin" {
 		if f.servePreviewProxy(w, r, path) || f.servePreviewUpstreamRules(w, r, path) || f.servePreviewBackup(w, r, path) || f.servePreviewAdminPayment(w, r, path) ||
-			f.servePreviewChannelRule(w, r, path) || f.servePreviewOfficialPlugin(w, r, path) || f.servePreviewRisk(w, r, path) {
+			f.servePreviewChannelRule(w, r, path) || f.servePreviewRisk(w, r, path) {
 			return true
 		}
 	}

@@ -1,148 +1,150 @@
 /*
- * 「精密调度仪器舱（Precision Dispatch Desk）」三层设计变量：
- * 1. 色板：五档物理灰阶（底座 → 凹槽 → 舞台 → 面板 → 浮层），明暗双主题严格同向单调递进。
- *    组件不直接引用 --weir-swatch-*。
- * 2. 语义：页面与组件只使用 --weir-* 语义变量。
- * 3. 材质：细 1px 实边 + 顶边微高光 / 凹槽微内影，无持续重绘动效。
- * 所有写死像素刻度均为奇数（0px/1px 细线除外），数值默认等宽带斜线零。
+ * 「方向 A · 明亮金融风」三层设计变量（ADR 0012 第 12 节，取自 fleet.html 原型）：
+ * 1. 色板（--weir-swatch-*）：仅本文件引用，明暗两套基础色值与状态色。
+ * 2. 语义（--weir-*）：页面与组件只使用语义变量，少用框线、大号表格数字为焦点、单一靛蓝强调色、金融绿表利润。
+ * 3. 材质：柔和微阴影与反色浮动胶囊投影，无持续循环动画。
+ * 所有写死像素刻度均为奇数（0px/1px/2px 细线除外），数值默认等宽带斜线零。
  */
 :root {
-  /* ========== 1. 色板（五档矿物石 / 阳极石墨物理灰阶 + 低饱和语义色） ========== */
-  /* 明亮主题：矿物石五档递进，拒绝刺眼纯白大表 */
-  --weir-swatch-day-frame: #e9e9e4;
-  --weir-swatch-day-well: #e5e5df;
-  --weir-swatch-day-window: #f2f2ee;
-  --weir-swatch-day-group: #fafaf7;
-  --weir-swatch-day-float: #ffffff;
-  --weir-swatch-day-slate: #262a31;
-  --weir-swatch-day-slate-lo: #171a20;
-  --weir-swatch-day-ink: #1e2126;
-  --weir-swatch-day-ink-2: #525864;
-  --weir-swatch-day-ink-3: #717885;
-  --weir-swatch-day-blue: #3f67a3;
-  --weir-swatch-day-blue-ink: #2f548a;
-  --weir-swatch-day-green: #589167;
-  --weir-swatch-day-green-ink: #356643;
-  --weir-swatch-day-orange: #c0832e;
-  --weir-swatch-day-orange-ink: #835412;
-  --weir-swatch-day-red: #d1535d;
-  --weir-swatch-day-red-ink: #ad343e;
+  /* ========== 1. 色板（仅 tokens.css 内部引用） ========== */
+  /* 明亮主题：暖纸灰画布 + 纯白表层 + 墨黑主键 + 靛蓝强调 + 金融绿盈利 */
+  --weir-swatch-day-bg: #f6f6f3;
+  --weir-swatch-day-surface: #ffffff;
+  --weir-swatch-day-sunken: #f1f1ed;
+  --weir-swatch-day-hover: #f7f7f4;
+  --weir-swatch-day-ink: #0f1115;
+  --weir-swatch-day-ink-2: #4a4f59;
+  --weir-swatch-day-ink-3: #80858f;
+  --weir-swatch-day-ink-4: #b9bcc2;
+  --weir-swatch-day-primary-ink: #ffffff;
+  --weir-swatch-day-accent: #4b4fd6;
+  --weir-swatch-day-accent-lo: #3c40b8;
+  --weir-swatch-day-accent-ink: #3a3eb8;
+  --weir-swatch-day-pos: #12805c;
+  --weir-swatch-day-pos-ink: #0e6b4c;
+  --weir-swatch-day-warn: #b26a00;
+  --weir-swatch-day-warn-ink: #8f5500;
+  --weir-swatch-day-neg: #c8323f;
+  --weir-swatch-day-neg-ink: #a62632;
 
-  /* 暗色主题：阳极石墨五档递进 */
-  --weir-swatch-night-frame: #0e0d0c;
-  --weir-swatch-night-well: #121110;
-  --weir-swatch-night-window: #171614;
-  --weir-swatch-night-group: #1e1c1a;
-  --weir-swatch-night-float: #292622;
-  --weir-swatch-night-slate: #e9a76a;
-  --weir-swatch-night-slate-lo: #dc9659;
-  --weir-swatch-night-ink: #f0ede7;
-  --weir-swatch-night-ink-2: #bfb9b0;
-  --weir-swatch-night-ink-3: #928c83;
-  --weir-swatch-night-blue: #79a1de;
-  --weir-swatch-night-blue-ink: #96b8ed;
-  --weir-swatch-night-green: #7cc392;
-  --weir-swatch-night-orange: #e6b14f;
-  --weir-swatch-night-red: #ec7d85;
-  --weir-swatch-night-red-ink: #f59aa1;
+  /* 暗色主题：深墨底色 + 炭黑卡片 + 亮灰主键 + 柔靛强调 + 翠绿盈利 */
+  --weir-swatch-night-bg: #0b0c0e;
+  --weir-swatch-night-surface: #131418;
+  --weir-swatch-night-sunken: #0f1013;
+  --weir-swatch-night-hover: #181a1f;
+  --weir-swatch-night-ink: #eef0f3;
+  --weir-swatch-night-ink-2: #b3b8c1;
+  --weir-swatch-night-ink-3: #7c828c;
+  --weir-swatch-night-ink-4: #4a4f58;
+  --weir-swatch-night-primary-ink: #0b0c0e;
+  --weir-swatch-night-accent: #8b8ff5;
+  --weir-swatch-night-accent-lo: #7579e8;
+  --weir-swatch-night-accent-ink: #b2b5fa;
+  --weir-swatch-night-pos: #3fc495;
+  --weir-swatch-night-pos-ink: #5dd4aa;
+  --weir-swatch-night-warn: #e3a447;
+  --weir-swatch-night-warn-ink: #ecc071;
+  --weir-swatch-night-neg: #f0707a;
+  --weir-swatch-night-neg-ink: #f5949c;
 
   /* ========== 2. 语义 ========== */
-  /* 五档表面：外框底座 → 凹槽 → 舞台画布 → 面板/表行 → 浮层弹窗/选中胶囊 */
-  --weir-base-deep: var(--weir-swatch-day-frame);
-  --weir-well: var(--weir-swatch-day-well);
-  --weir-base: var(--weir-swatch-day-window);
-  --weir-panel: var(--weir-swatch-day-group);
-  --weir-raised: var(--weir-swatch-day-float);
+  /* 表面层级：画布底座 → 下沉槽位 → 卡片面板 → 浮层 */
+  --weir-base-deep: var(--weir-swatch-day-bg);
+  --weir-well: var(--weir-swatch-day-sunken);
+  --weir-base: var(--weir-swatch-day-bg);
+  --weir-panel: var(--weir-swatch-day-surface);
+  --weir-raised: var(--weir-swatch-day-surface);
+  --weir-hover: var(--weir-swatch-day-hover);
+  --weir-document-surface: var(--weir-swatch-day-surface);
 
   /* 叠加填充：悬停、按下、轨道 */
-  --weir-fill: rgb(25 32 45 / 0.13);
-  --weir-fill-2: rgb(25 32 45 / 0.09);
-  --weir-fill-3: rgb(25 32 45 / 0.06);
-  --weir-fill-4: rgb(25 32 45 / 0.04);
+  --weir-fill: rgb(15 17 21 / 0.13);
+  --weir-fill-2: rgb(15 17 21 / 0.09);
+  --weir-fill-3: rgb(15 17 21 / 0.06);
+  --weir-fill-4: rgb(15 17 21 / 0.04);
 
-  /* 控件：亮面输入框与浮起选中胶囊 */
-  --weir-key: rgb(25 32 45 / 0.05);
-  --weir-key-hover: rgb(25 32 45 / 0.09);
-  --weir-input: var(--weir-swatch-day-float);
-  --weir-input-line: rgb(25 35 52 / 0.16);
-  --weir-key-selected: var(--weir-swatch-day-float);
-  --weir-key-selected-ring: rgb(25 35 52 / 0.11);
-  --weir-key-selected-glow: rgb(25 35 52 / 0.09);
+  /* 控件：白面输入框与下沉轨道选中滑块 */
+  --weir-key: var(--weir-swatch-day-sunken);
+  --weir-input: var(--weir-swatch-day-surface);
+  --weir-input-line: rgb(15 17 21 / 0.09);
+  --weir-key-selected: var(--weir-swatch-day-surface);
+  --weir-key-selected-ring: rgb(15 17 21 / 0.06);
+  --weir-key-selected-glow: rgb(15 17 21 / 0.05);
 
   /* 分隔线与顶边高光 */
-  --weir-line: rgb(25 35 52 / 0.13);
-  --weir-line-soft: rgb(25 35 52 / 0.08);
+  --weir-line: rgb(15 17 21 / 0.09);
+  --weir-line-soft: rgb(15 17 21 / 0.05);
   --weir-highlight-top: rgb(255 255 255 / 0.85);
-  --weir-well-inset: rgb(25 35 52 / 0.06);
+  --weir-well-inset: rgb(15 17 21 / 0.04);
 
   /* 文字 */
   --weir-ink: var(--weir-swatch-day-ink);
   --weir-ink-2: var(--weir-swatch-day-ink-2);
   --weir-ink-3: var(--weir-swatch-day-ink-3);
-  --weir-ink-4: rgb(25 35 52 / 0.27);
+  --weir-ink-4: var(--weir-swatch-day-ink-4);
 
-  /* 主操作与链接 */
-  --weir-accent: var(--weir-swatch-day-slate);
-  --weir-accent-lo: var(--weir-swatch-day-slate-lo);
+  /* 主键（反色胶囊/保存栏）与单一强调色（靛蓝） */
+  --weir-primary: var(--weir-swatch-day-ink);
+  --weir-primary-ink: var(--weir-swatch-day-primary-ink);
+  --weir-primary-line: rgb(255 255 255 / 0.22);
+  --weir-accent: var(--weir-swatch-day-accent);
+  --weir-accent-lo: var(--weir-swatch-day-accent-lo);
   --weir-accent-ink: #ffffff;
-  --weir-accent-text: var(--weir-swatch-day-blue-ink);
-  --weir-accent-soft: rgb(63 103 163 / 0.11);
-  --weir-accent-soft-hi: rgb(63 103 163 / 0.19);
-  --weir-accent-soft-ink: var(--weir-swatch-day-blue-ink);
-  --weir-focus: var(--weir-swatch-day-blue);
-  --weir-focus-ring: rgb(63 103 163 / 0.29);
+  --weir-accent-text: var(--weir-swatch-day-accent-ink);
+  --weir-accent-soft: rgb(75 79 214 / 0.09);
+  --weir-accent-soft-hi: rgb(75 79 214 / 0.16);
+  --weir-accent-soft-ink: var(--weir-swatch-day-accent-ink);
+  --weir-focus: var(--weir-swatch-day-accent);
+  --weir-focus-ring: rgb(75 79 214 / 0.23);
 
   /* 导航当前项与表格 */
-  --weir-nav-active: var(--weir-key-selected);
+  --weir-nav-active: var(--weir-swatch-day-surface);
   --weir-nav-active-ink: var(--weir-ink);
-  --weir-table-header: color-mix(in srgb, var(--weir-ink) 3%, var(--weir-panel));
-  --weir-table-hover: color-mix(in srgb, var(--weir-ink) 2.5%, var(--weir-panel));
-  --weir-table-selected: color-mix(in srgb, var(--weir-swatch-day-blue) 9%, var(--weir-panel));
+  --weir-table-header: var(--weir-panel);
+  --weir-table-hover: var(--weir-hover);
+  --weir-table-selected: var(--weir-accent-soft);
 
   /* 状态色 */
-  --weir-ok: var(--weir-swatch-day-green);
-  --weir-ok-ink: var(--weir-swatch-day-green-ink);
-  --weir-ok-soft: rgb(88 145 103 / 0.13);
-  --weir-warn: var(--weir-swatch-day-orange);
-  --weir-warn-ink: var(--weir-swatch-day-orange-ink);
-  --weir-warn-soft: rgb(192 131 46 / 0.13);
-  --weir-bad: var(--weir-swatch-day-red);
-  --weir-bad-ink: var(--weir-swatch-day-red-ink);
-  --weir-bad-soft: rgb(209 83 93 / 0.11);
-  --weir-bad-soft-hi: rgb(209 83 93 / 0.19);
-  --weir-info-ink: var(--weir-swatch-day-blue-ink);
-  --weir-info-soft: rgb(63 103 163 / 0.11);
-  --weir-bar-ok: #79a782;
-  --weir-bar-bad: #e37b82;
-  --weir-bar-run: #6591e2;
-  --weir-bar-skip: #cacfd8;
-  --weir-bar-empty: #e3e5df;
-  --weir-switch-on: var(--weir-swatch-day-slate);
+  --weir-ok: var(--weir-swatch-day-pos);
+  --weir-ok-ink: var(--weir-swatch-day-pos-ink);
+  --weir-ok-soft: rgb(18 128 92 / 0.1);
+  --weir-warn: var(--weir-swatch-day-warn);
+  --weir-warn-ink: var(--weir-swatch-day-warn-ink);
+  --weir-warn-soft: rgb(178 106 0 / 0.1);
+  --weir-bad: var(--weir-swatch-day-neg);
+  --weir-bad-ink: var(--weir-swatch-day-neg-ink);
+  --weir-bad-soft: rgb(200 50 63 / 0.09);
+  --weir-bad-soft-hi: rgb(200 50 63 / 0.16);
+  --weir-info-ink: var(--weir-swatch-day-accent-ink);
+  --weir-info-soft: rgb(75 79 214 / 0.09);
+  --weir-bar-ok: #12805c;
+  --weir-bar-bad: #c8323f;
+  --weir-bar-run: #4b4fd6;
+  --weir-bar-skip: #c7cbd2;
+  --weir-bar-empty: #e8e8e3;
+  --weir-switch-on: var(--weir-swatch-day-accent);
   --weir-knob: #ffffff;
-  --weir-scrim: rgb(20 24 33 / 0.35);
+  --weir-scrim: rgb(15 17 21 / 0.35);
 
   /* 图表 */
-  --weir-chart-1: #4770ac;
-  --weir-chart-2: #8766ab;
-  --weir-chart-3: #4594a2;
-  --weir-chart-4: #589167;
-  --weir-chart-5: #c0832e;
-  --weir-plat-openai: #3f9a7d;
-  --weir-plat-anthropic: #c7754a;
-  --weir-plat-gemini: #4f7fd6;
-  --weir-plat-deepseek: #5e6ad2;
-  --weir-plat-grok: #7d828b;
-  --weir-chart-6: #d1535d;
-  --weir-chart-grid: rgb(25 35 52 / 0.07);
-  --weir-chart-axis: #616773;
-  --weir-scroll-thumb: rgb(25 35 52 / 0.23);
-  --weir-scroll-thumb-active: rgb(25 35 52 / 0.41);
+  --weir-chart-1: #4b4fd6;
+  --weir-chart-2: #7b66b8;
+  --weir-chart-3: #3b8ea5;
+  --weir-chart-4: #12805c;
+  --weir-chart-5: #b26a00;
+  --weir-chart-6: #c8323f;
+  --weir-chart-grid: rgb(15 17 21 / 0.06);
+  --weir-chart-axis: #80858f;
+  --weir-scroll-thumb: rgb(15 17 21 / 0.19);
+  --weir-scroll-thumb-active: rgb(15 17 21 / 0.37);
 
   /* 字体 */
   --weir-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  --weir-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "PingFang SC", "Microsoft YaHei UI", monospace;
+  --weir-mono: "SF Mono", "Cascadia Code", "JetBrains Mono", ui-monospace, "PingFang SC", "Microsoft YaHei UI", monospace;
 
   /* 字号层级（全部奇数） */
+  --weir-text-hero: 45px;
+  --weir-leading-hero: 49px;
   --weir-text-large-title: 35px;
   --weir-leading-large-title: 41px;
   --weir-text-title1: 29px;
@@ -183,14 +185,14 @@
   --weir-leading-title: var(--weir-leading-title3);
   --weir-text-display: var(--weir-text-title3);
   --weir-leading-display: var(--weir-leading-title3);
-  --weir-track-heading: -0.011em;
+  --weir-track-heading: -0.015em;
 
-  /* 圆角（奇数刻度 + 超椭圆） */
+  /* 圆角（奇数刻度，对应原型 --r: 9px / --r-lg: 13px，组件配合 corner-shape: squircle） */
   --weir-radius-xs: 5px;
-  --weir-radius-sm: 5px;
-  --weir-radius: 7px;
-  --weir-radius-card: 9px;
-  --weir-radius-dialog: 13px;
+  --weir-radius-sm: 7px;
+  --weir-radius: 9px;
+  --weir-radius-card: 13px;
+  --weir-radius-dialog: 17px;
   --weir-radius-full: 9999px;
 
   /* 间距与尺寸（全部奇数） */
@@ -201,9 +203,6 @@
   --weir-activity-wire-stroke: 1.5;
   --weir-activity-flow-duration: 1300ms;
   --weir-activity-ink: var(--weir-ok-ink);
-  --weir-terminal-bg: #15181e;
-  --weir-terminal-ink: #e9ecf2;
-  --weir-terminal-line: rgb(255 255 255 / 0.08);
   --weir-terminal-dot: rgb(255 255 255 / 0.19);
   --weir-terminal-muted: #9aa3b5;
   --weir-terminal-ok: #79a782;
@@ -269,7 +268,6 @@
   --weir-press: 100ms;
   --weir-fast: 150ms;
   --weir-mid: 250ms;
-  --weir-slow: 350ms;
   --weir-spring-dur: 400ms;
   --weir-bounce-dur: 600ms;
   --weir-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -293,98 +291,103 @@
   --weir-choice-min: 139px;
   --weir-hold-duration: 1000ms;
 
-  /* ========== 3. 材质（细描边 + 顶边微白高光 + 凹槽微内影） ========== */
-  --weir-shade-faint: rgb(23 43 77 / 0.05);
-  --weir-shade: rgb(23 43 77 / 0.08);
-  --weir-shade-strong: rgb(21 32 50 / 0.19);
+  /* ========== 3. 材质（对齐原型柔和微阴影 + 反色浮动胶囊） ========== */
+  --weir-shade: rgb(15 17 21 / 0.06);
+  --weir-shade-strong: rgb(15 17 21 / 0.16);
   --weir-shadow-well: inset 0 1px 0 var(--weir-well-inset);
-  --weir-shadow-stage: 0 0 0 1px var(--weir-line), 0 1px 3px var(--weir-shade-faint), 0 7px 19px rgb(23 43 77 / 0.04);
-  --weir-shadow-card: inset 0 1px 0 var(--weir-highlight-top), 0 0 0 1px var(--weir-line-soft), 0 1px 3px var(--weir-shade-faint);
-  --weir-shadow-float: 0 0 0 1px var(--weir-line-soft), 0 17px 49px var(--weir-shade-strong);
+  --weir-shadow-card: 0 1px 1px rgb(15 17 21 / 0.03), 0 3px 9px rgb(15 17 21 / 0.04);
+  --weir-shadow-stage: 0 1px 1px rgb(15 17 21 / 0.03), 0 3px 11px rgb(15 17 21 / 0.05);
+  --weir-shadow-float: 0 0 0 1px var(--weir-line), 0 13px 41px rgb(15 17 21 / 0.14);
+  --weir-shadow-pill: 0 9px 29px rgb(15 17 21 / 0.19);
   color-scheme: light;
 }
 
 .dark {
-  --weir-base-deep: var(--weir-swatch-night-frame);
-  --weir-well: var(--weir-swatch-night-well);
-  --weir-base: var(--weir-swatch-night-window);
-  --weir-panel: var(--weir-swatch-night-group);
-  --weir-raised: var(--weir-swatch-night-float);
+  --weir-base-deep: var(--weir-swatch-night-bg);
+  --weir-well: var(--weir-swatch-night-sunken);
+  --weir-base: var(--weir-swatch-night-bg);
+  --weir-panel: var(--weir-swatch-night-surface);
+  --weir-raised: var(--weir-swatch-night-surface);
+  --weir-hover: var(--weir-swatch-night-hover);
 
   --weir-fill: rgb(255 255 255 / 0.15);
   --weir-fill-2: rgb(255 255 255 / 0.11);
   --weir-fill-3: rgb(255 255 255 / 0.07);
   --weir-fill-4: rgb(255 255 255 / 0.04);
-  --weir-key: rgb(255 255 255 / 0.08);
-  --weir-key-hover: rgb(255 255 255 / 0.13);
-  --weir-input: var(--weir-swatch-night-well);
-  --weir-input-line: rgb(255 255 255 / 0.12);
-  --weir-key-selected: var(--weir-swatch-night-float);
-  --weir-key-selected-ring: rgb(233 167 106 / 0.23);
-  --weir-key-selected-glow: rgb(0 0 0 / 0.35);
+  --weir-key: var(--weir-swatch-night-sunken);
+  --weir-input: var(--weir-swatch-night-sunken);
+  --weir-input-line: rgb(255 255 255 / 0.09);
+  --weir-key-selected: var(--weir-swatch-night-hover);
+  --weir-key-selected-ring: rgb(255 255 255 / 0.08);
+  --weir-key-selected-glow: rgb(0 0 0 / 0.31);
 
-  --weir-line: rgb(255 255 255 / 0.12);
-  --weir-line-soft: rgb(255 255 255 / 0.07);
-  --weir-highlight-top: rgb(255 255 255 / 0.05);
-  --weir-well-inset: rgb(0 0 0 / 0.33);
+  --weir-line: rgb(255 255 255 / 0.09);
+  --weir-line-soft: rgb(255 255 255 / 0.05);
+  --weir-highlight-top: rgb(255 255 255 / 0.04);
+  --weir-well-inset: rgb(0 0 0 / 0.29);
 
   --weir-ink: var(--weir-swatch-night-ink);
   --weir-ink-2: var(--weir-swatch-night-ink-2);
   --weir-ink-3: var(--weir-swatch-night-ink-3);
-  --weir-ink-4: rgb(255 255 255 / 0.27);
+  --weir-ink-4: var(--weir-swatch-night-ink-4);
 
-  --weir-accent: var(--weir-swatch-night-slate);
-  --weir-accent-lo: var(--weir-swatch-night-slate-lo);
-  --weir-accent-ink: #1b1510;
-  --weir-accent-text: #f2bd8f;
-  --weir-accent-soft: rgb(233 167 106 / 0.15);
-  --weir-accent-soft-hi: rgb(233 167 106 / 0.25);
-  --weir-accent-soft-ink: #f2bd8f;
-  --weir-focus: var(--weir-swatch-night-slate);
-  --weir-focus-ring: rgb(233 167 106 / 0.35);
+  --weir-primary: var(--weir-swatch-night-ink);
+  --weir-primary-ink: var(--weir-swatch-night-primary-ink);
+  --weir-primary-line: rgb(11 12 14 / 0.2);
+  --weir-accent: var(--weir-swatch-night-accent);
+  --weir-accent-lo: var(--weir-swatch-night-accent-lo);
+  --weir-accent-ink: #0b0c0e;
+  --weir-accent-text: var(--weir-swatch-night-accent-ink);
+  --weir-accent-soft: rgb(139 143 245 / 0.13);
+  --weir-accent-soft-hi: rgb(139 143 245 / 0.21);
+  --weir-accent-soft-ink: var(--weir-swatch-night-accent-ink);
+  --weir-focus: var(--weir-swatch-night-accent);
+  --weir-focus-ring: rgb(139 143 245 / 0.31);
 
-  --weir-ok: var(--weir-swatch-night-green);
-  --weir-ok-ink: #8fd0a3;
-  --weir-ok-soft: rgb(124 195 146 / 0.15);
-  --weir-warn: var(--weir-swatch-night-orange);
-  --weir-warn-ink: #efc36b;
-  --weir-warn-soft: rgb(230 177 79 / 0.15);
-  --weir-bad: var(--weir-swatch-night-red);
-  --weir-bad-ink: var(--weir-swatch-night-red-ink);
-  --weir-bad-soft: rgb(236 125 133 / 0.15);
-  --weir-bad-soft-hi: rgb(236 125 133 / 0.23);
-  --weir-info-ink: var(--weir-swatch-night-blue-ink);
-  --weir-info-soft: rgb(121 161 222 / 0.17);
-  --weir-bar-ok: #6ea37b;
-  --weir-bar-bad: #d97179;
-  --weir-bar-run: #6892de;
-  --weir-bar-skip: #3e3a34;
-  --weir-bar-empty: #27241f;
-  --weir-switch-on: #c98a4f;
+  --weir-nav-active: var(--weir-swatch-night-surface);
+  --weir-nav-active-ink: var(--weir-ink);
+  --weir-table-header: var(--weir-panel);
+  --weir-table-hover: var(--weir-hover);
+  --weir-table-selected: var(--weir-accent-soft);
+
+  --weir-ok: var(--weir-swatch-night-pos);
+  --weir-ok-ink: var(--weir-swatch-night-pos-ink);
+  --weir-ok-soft: rgb(63 196 149 / 0.13);
+  --weir-warn: var(--weir-swatch-night-warn);
+  --weir-warn-ink: var(--weir-swatch-night-warn-ink);
+  --weir-warn-soft: rgb(227 164 71 / 0.13);
+  --weir-bad: var(--weir-swatch-night-neg);
+  --weir-bad-ink: var(--weir-swatch-night-neg-ink);
+  --weir-bad-soft: rgb(240 112 122 / 0.13);
+  --weir-bad-soft-hi: rgb(240 112 122 / 0.21);
+  --weir-info-ink: var(--weir-swatch-night-accent-ink);
+  --weir-info-soft: rgb(139 143 245 / 0.13);
+  --weir-bar-ok: #3fc495;
+  --weir-bar-bad: #f0707a;
+  --weir-bar-run: #8b8ff5;
+  --weir-bar-skip: #3a3d45;
+  --weir-bar-empty: #22242a;
+  --weir-switch-on: var(--weir-swatch-night-accent);
   --weir-knob: #ffffff;
-  --weir-scrim: rgb(0 0 0 / 0.57);
+  --weir-scrim: rgb(0 0 0 / 0.59);
 
-  --weir-chart-1: #e9a76a;
-  --weir-chart-2: #a887cc;
-  --weir-chart-3: #63b6c4;
-  --weir-chart-4: #72b082;
-  --weir-chart-5: #dba04a;
-  --weir-plat-openai: #5fbf9f;
-  --weir-plat-anthropic: #e3946d;
-  --weir-plat-gemini: #7da5ee;
-  --weir-plat-deepseek: #929af3;
-  --weir-plat-grok: #a7acb5;
-  --weir-chart-6: #e0727a;
-  --weir-chart-grid: rgb(255 255 255 / 0.07);
-  --weir-chart-axis: #98989e;
-  --weir-scroll-thumb: rgb(255 255 255 / 0.21);
-  --weir-scroll-thumb-active: rgb(255 255 255 / 0.37);
+  --weir-chart-1: #8b8ff5;
+  --weir-chart-2: #a894e6;
+  --weir-chart-3: #5ec1d6;
+  --weir-chart-4: #3fc495;
+  --weir-chart-5: #e3a447;
+  --weir-chart-6: #f0707a;
+  --weir-chart-grid: rgb(255 255 255 / 0.06);
+  --weir-chart-axis: #7c828c;
+  --weir-scroll-thumb: rgb(255 255 255 / 0.19);
+  --weir-scroll-thumb-active: rgb(255 255 255 / 0.35);
 
-  --weir-shade-faint: rgb(0 0 0 / 0.23);
   --weir-shade: rgb(0 0 0 / 0.35);
   --weir-shade-strong: rgb(0 0 0 / 0.57);
-  --weir-shadow-stage: 0 0 0 1px var(--weir-line), 0 1px 3px var(--weir-shade-faint), 0 9px 23px rgb(0 0 0 / 0.35);
-  --weir-shadow-card: inset 0 1px 0 var(--weir-highlight-top), 0 0 0 1px var(--weir-line-soft), 0 1px 3px var(--weir-shade-faint);
+  --weir-shadow-card: 0 0 0 1px rgb(255 255 255 / 0.04);
+  --weir-shadow-stage: 0 0 0 1px rgb(255 255 255 / 0.05);
+  --weir-shadow-float: 0 0 0 1px var(--weir-line), 0 17px 49px rgb(0 0 0 / 0.55);
+  --weir-shadow-pill: 0 9px 29px rgb(0 0 0 / 0.55);
   color-scheme: dark;
 }
 

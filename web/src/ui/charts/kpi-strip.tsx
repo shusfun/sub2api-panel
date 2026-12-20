@@ -1,5 +1,6 @@
 import type {ReactNode} from "react";
 import type {TelemetryTone} from "./telemetry";
+import {Sparkline} from "./mini-charts";
 
 export type KpiItem = {
   id: string;
@@ -13,29 +14,8 @@ export type KpiItem = {
   actionLabel?: string;
 };
 
-const sparkWidth = 91;
-const sparkHeight = 29;
-const sparkPad = 3;
-
-// 迷你趋势线：纵轴下限固定为 0（有负值时取最小值），上限至少比下限高 1，
-// 避免全是 0 的序列里一次报错把线顶满。
 function KpiSpark({values}: {values: readonly number[]}) {
-  if (values.length < 2) return null;
-  const lower = Math.min(0, ...values);
-  const upper = Math.max(lower + 1, ...values);
-  const step = (sparkWidth - sparkPad * 2) / (values.length - 1);
-  const points = values.map((value, index) => [
-    sparkPad + index * step,
-    sparkHeight - sparkPad - ((value - lower) / (upper - lower)) * (sparkHeight - sparkPad * 2),
-  ] as const);
-  const line = points.map(([x, y], index) => `${index === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${line} L${(sparkWidth - sparkPad).toFixed(1)},${sparkHeight} L${sparkPad},${sparkHeight} Z`;
-  return (
-    <svg className="weir-kpi-spark" viewBox={`0 0 ${sparkWidth} ${sparkHeight}`} aria-hidden>
-      <path d={area} fill="currentColor" fillOpacity="0.13" />
-      <path d={line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <Sparkline className="weir-kpi-spark" values={values} width={91} height={29} showArea anchorZero />;
 }
 
 function KpiBody({item}: {item: KpiItem}) {

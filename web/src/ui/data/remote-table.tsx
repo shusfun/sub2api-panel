@@ -4,6 +4,8 @@ import {api, streamSnapshot, type UsageStreamStatus} from "@/lib/http";
 import {onResourceCacheClear, useResource} from "@/lib/requests";
 import {page} from "@/schemas";
 import {PagedTable, type Column, type TableSelection, type TableSort} from "./data-table";
+import {DataCardGrid, MappedDataCard, type DataCardExtras} from "./data-card";
+import type {ListLayout} from "./view-layout";
 
 const pageMemory = new Map<string, number>();
 onResourceCacheClear(() => {
@@ -28,6 +30,8 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   fallback,
   pinActions,
   renderItems,
+  view = "table",
+  cardExtras,
   livePath,
   holdLiveUpdates = false,
   onLiveStatus,
@@ -52,6 +56,8 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   livePath?: string;
   holdLiveUpdates?: boolean;
   onLiveStatus?: (status: UsageStreamStatus) => void;
+  view?: ListLayout;
+  cardExtras?: (row: z.output<Schema>) => DataCardExtras;
   renderItems?: (rows: z.output<Schema>[], stale: boolean) => ReactNode;
 }) {
   const [current, setPage] = useState(() => ({path, number: pageMemory.get(path) ?? 1}));
@@ -102,9 +108,28 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
       sort={sort}
       onSort={onSort}
       empty={empty}
-      fallback={fallback}
+      fallback={fallback ?? (view === "cards" ? <DataCardGrid loading>{null}</DataCardGrid> : undefined)}
       pinActions={pinActions}
-      renderItems={renderItems}
+      renderItems={renderItems ?? (view === "cards" ? (rows) => (
+        <DataCardGrid empty={empty} ariaLabel={label}>
+          {rows.map(row => {
+            const id = rowID(row);
+            const extra = cardExtras?.(row);
+            return (
+              <MappedDataCard
+                key={id}
+                row={row}
+                columns={columns}
+                extras={{
+                  ...extra,
+                  selected: extra?.selected ?? (activeRowID !== undefined && activeRowID === id),
+                  onClick: extra?.onClick ?? (onRowClick ? () => onRowClick(row) : undefined),
+                }}
+              />
+            );
+          })}
+        </DataCardGrid>
+      ) : undefined)}
     />
   );
 }

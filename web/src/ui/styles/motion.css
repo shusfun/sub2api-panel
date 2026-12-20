@@ -104,6 +104,8 @@
   .weir-button:not(:disabled):active svg { translate: 0 1px; scale: 0.93; }
   @media (prefers-reduced-motion: reduce) {
     .weir-button:not(:disabled):is(:hover, :focus-visible, :active) svg,
-    .weir-table-sort-btn:is(:hover, :focus-visible) .weir-sort-icon { translate: none; scale: none; }
+    .weir-table-sort-btn:is(:hover, :focus-visible) .weir-sort-icon,
+    .weir-view-toggle-btn:is(:hover, :focus-visible, :active) svg,
+    .weir-scope-trigger:hover .weir-scope-chevron { translate: none; scale: none; }
   }
 }

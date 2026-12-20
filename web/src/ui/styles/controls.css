@@ -167,38 +167,37 @@
   .weir-segmented, .obs-quick-pills {
     display: inline-flex;
     align-items: center;
-    gap: var(--weir-gap-1);
+    gap: 1px;
     max-width: 100%;
     min-width: 0;
-    padding: var(--weir-gap-1);
+    padding: var(--weir-gap-3);
     overflow-x: auto;
     scrollbar-width: none;
-    border-radius: var(--weir-radius);
-    corner-shape: squircle;
-    background: var(--weir-key);
+    border-radius: var(--weir-radius-full);
+    border: 1px solid var(--weir-line-soft);
+    background: var(--weir-well);
   }
   .weir-segmented > .segmented-option, .obs-pill-btn {
     display: inline-flex;
     align-items: center;
     gap: var(--weir-gap-5);
-    min-height: calc(var(--weir-control-height) - 2 * var(--weir-gap-1));
-    padding-inline: var(--weir-space-2);
+    min-height: calc(var(--weir-control-height) - var(--weir-gap-5));
+    padding-inline: var(--weir-space-3);
     border: 0;
-    border-radius: var(--weir-radius-sm);
-    corner-shape: squircle;
+    border-radius: var(--weir-radius-full);
     background: transparent;
     color: var(--weir-ink-2);
     font-size: var(--weir-text-control);
     line-height: var(--weir-leading-control);
     white-space: nowrap;
     cursor: pointer;
-    transition: background-color var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease);
+    transition: background-color var(--weir-fast) var(--weir-ease), color var(--weir-fast) var(--weir-ease), box-shadow var(--weir-fast) var(--weir-ease);
   }
   .weir-segmented > .segmented-option[data-selected], .obs-pill-btn.is-selected {
     background: var(--weir-key-selected);
     color: var(--weir-ink);
-    font-weight: var(--weir-weight-medium);
-    box-shadow: 0 0 0 1px var(--weir-key-selected-ring), 0 1px 3px var(--weir-key-selected-glow);
+    font-weight: var(--weir-weight-semibold);
+    box-shadow: var(--weir-shadow-card);
   }
   .weir-segmented > .segmented-option:is(:hover, :focus-visible), .obs-pill-btn:hover { color: var(--weir-ink); }
   /* 不撑满时只占内容宽度：放在网格 / 纵向 flex 里也不会被拉成整行 */
@@ -572,9 +571,9 @@
   position: absolute;
   left: 0;
   bottom: 0;
-  height: 3px;
+  height: 2px;
   border-radius: var(--weir-radius-full);
-  background: var(--weir-accent);
+  background: var(--weir-primary);
   pointer-events: none;
   transition: transform var(--weir-fast) var(--weir-ease), width var(--weir-fast) var(--weir-ease);
 }
@@ -608,9 +607,9 @@
   content: "";
   position: absolute;
   inset: auto var(--weir-space-2) 0 var(--weir-space-2);
-  height: 3px;
+  height: 2px;
   border-radius: var(--weir-radius-full);
-  background: var(--weir-accent);
+  background: var(--weir-primary);
 }
 .weir-button[data-action-status="done"] {
   background: var(--weir-ok-soft);

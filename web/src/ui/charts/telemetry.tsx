@@ -1,6 +1,7 @@
 import type {ReactNode} from "react";
 import {cn} from "cn";
 import {durationText} from "@/lib/format";
+import {Sparkline} from "./mini-charts";
 
 export type TelemetryTone = "neutral" | "accent" | "ok" | "warn" | "bad" | "cyan" | "violet";
 
@@ -45,23 +46,7 @@ export function StatusBanner({
 }
 
 function MiniAreaSpark({values, color}: {values: readonly number[]; color: string}) {
-  if (values.length < 2) return null;
-  const max = Math.max(...values);
-  const min = Math.min(...values);
-  const span = max - min || 1;
-  const w = 91;
-  const h = 29;
-  const pad = 3;
-  const step = (w - pad * 2) / (values.length - 1);
-  const pts = values.map((v, i) => [pad + i * step, h - pad - ((v - min) / span) * (h - pad * 2)] as const);
-  const line = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
-  const area = `${line} L${(w - pad).toFixed(1)},${h} L${pad},${h} Z`;
-  return (
-    <svg className="swift-spark" viewBox={`0 0 ${w} ${h}`} aria-hidden>
-      <path d={area} fill={color} fillOpacity="0.13" />
-      <path d={line} fill="none" stroke={color} strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <Sparkline className="swift-spark" values={values} width={91} height={29} color={color} showArea />;
 }
 
 export type MetricStripItem = {

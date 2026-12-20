@@ -10,6 +10,23 @@ export type TableSort = {
   dir: "asc" | "desc";
 };
 
+export type CardSlot =
+  | "title"
+  | "subtitle"
+  | "status"
+  | "metric"
+  | "secondary"
+  | "stat"
+  | "tag"
+  | "action";
+
+export type ColumnCardConfig<Row> = {
+  slot: CardSlot;
+  label?: string;
+  render?: (row: Row) => ReactNode;
+  tone?: (row: Row) => "neutral" | "ok" | "warn" | "bad" | "accent" | "muted" | undefined;
+};
+
 export type Column<Row> = {
   id: string;
   title: string;
@@ -19,6 +36,8 @@ export type Column<Row> = {
   hideWhenNarrow?: boolean;
   hideWhenCompact?: boolean;
   render: (row: Row) => ReactNode;
+  /** 可选：卡片视图槽位映射，与表格共用同一份字段定义与口径。 */
+  card?: ColumnCardConfig<Row>;
 };
 
 export type TableSelection<ID extends string | number = number> = {

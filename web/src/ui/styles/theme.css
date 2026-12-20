@@ -44,6 +44,8 @@
   --text-title--line-height: var(--weir-leading-title);
   --text-display: var(--weir-text-display);
   --text-display--line-height: var(--weir-leading-display);
+  --text-hero: var(--weir-text-hero);
+  --text-hero--line-height: var(--weir-leading-hero);
   --text-large-title: var(--weir-text-large-title);
   --text-large-title--line-height: var(--weir-leading-large-title);
   --text-title1: var(--weir-text-title1);
@@ -125,13 +127,14 @@
 @layer components {
   /*
    * 可按的键（按钮、分段项、标签键、导航项）。
-   * 按下：缩到 --weir-press-scale，::after 叠一层 systemFill；实心键（.weir-key-solid）同时降不透明度。
+   * 按下：缩到 --weir-press-scale，::after 叠一层填充色；实心键（.weir-key-solid）同时降不透明度。
    * 按下用 --weir-press 快速到位，松开按 --weir-spring 回弹。位移和缩放用独立的 scale 属性，不覆盖业务类里的 transform。
    * ::before 留给触屏扩大命中区（.weir-hit），这里不用。
    */
   .weir-key {
     position: relative;
     isolation: isolate;
+    border-radius: var(--weir-radius);
     corner-shape: squircle;
     background: var(--weir-key);
     border: 1px solid transparent;
@@ -270,5 +273,3 @@
   animation-iteration-count: 1 !important;
   scroll-behavior: auto !important;
 }
-
-:root { --weir-document-surface: var(--weir-swatch-day-float); }

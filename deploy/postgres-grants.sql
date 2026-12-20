@@ -9,7 +9,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.ledger_events, public.ledger_hours, public.ledger_samples, public.ledger_wallets,
   public.site_users, public.site_api_keys, public.key_purposes, public.site_accounts,
   public.site_groups, public.site_account_groups, public.usage_hours, public.usage_key_hours,
-  public.usage_days, public.suppliers
+  public.usage_days, public.suppliers,
+  public.sites, public.gate_devices, public.gate_commands,
+  public.operators, public.operator_roles, public.operator_site_grants, public.audit_events
 TO panel_serve;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
@@ -25,7 +27,9 @@ WITH owned(table_name, runtime_role) AS (
     'ledger_hours', 'ledger_samples', 'ledger_wallets',
     'site_users', 'site_api_keys', 'key_purposes', 'site_accounts',
     'site_groups', 'site_account_groups', 'usage_hours', 'usage_key_hours',
-    'usage_days', 'suppliers'
+    'usage_days', 'suppliers',
+    'sites', 'gate_devices', 'gate_commands',
+    'operators', 'operator_roles', 'operator_site_grants', 'audit_events'
   ]), 'panel_serve'
   UNION ALL
   SELECT unnest(ARRAY['runtime_settings', 'grants', 'issues', 'grant_audits']), 'panel_issuer'

@@ -2,6 +2,8 @@ package pool
 
 import (
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -391,6 +393,7 @@ func (h *handler) batchCreateProxies(w http.ResponseWriter, r *http.Request, a c
 	}
 	input, err := platform.DecodeBody[struct {
 		Proxies []proxyInput `json:"proxies"`
+		TOTP    string       `json:"totp,omitempty"`
 	}](r)
 	if err != nil || len(input.Proxies) == 0 || len(input.Proxies) > 100 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
@@ -400,7 +403,10 @@ func (h *handler) batchCreateProxies(w http.ResponseWriter, r *http.Request, a c
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 	}
-	result, err := siteMutateAs[sitecall.PoolProxyBatchCreateView](h, r.Context(), siteID, "pool.proxies.batch_create", nil, nil, input, "", poolWriteTimeout)
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
+		return err
+	}
+	result, err := siteMutateAs[sitecall.PoolProxyBatchCreateView](h, r.Context(), siteID, "pool.proxies.batch_create", nil, nil, map[string]any{"proxies": input.Proxies}, "", poolWriteTimeout)
 	return platform.Send(w, http.StatusOK, result, err)
 }
 
@@ -411,25 +417,58 @@ func (h *handler) importProxies(w http.ResponseWriter, r *http.Request, a core.S
 	}
 	var input struct {
 		Proxies []proxyInput `json:"proxies"`
+		TOTP    string       `json:"totp,omitempty"`
 	}
 	if err := platform.DecodeBodyInto(r, &input); err != nil || len(input.Proxies) == 0 || len(input.Proxies) > 100 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
+	rows := make([]map[string]any, 0, len(input.Proxies))
 	for _, proxy := range input.Proxies {
 		if !proxy.valid(true) {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-	}
-	created, skipped := 0, 0
-	for _, proxy := range input.Proxies {
-		if _, err := siteMutateAs[sitecall.PoolProxyView](h, r.Context(), siteID, "pool.proxy.create", nil, nil, proxy, "", poolWriteTimeout); err != nil {
-			skipped++
-			continue
+		status := proxy.Status
+		if status == "" {
+			status = "active"
 		}
-		created++
+		row := map[string]any{
+			"name":     strings.TrimSpace(proxy.Name),
+			"protocol": proxy.Protocol,
+			"host":     strings.TrimSpace(proxy.Host),
+			"port":     proxy.Port,
+			"status":   status,
+		}
+		if proxy.Username != nil && *proxy.Username != "" {
+			row["username"] = *proxy.Username
+		}
+		if proxy.Password != nil && *proxy.Password != "" {
+			row["password"] = *proxy.Password
+		}
+		if proxy.Expires != nil {
+			row["expires_at"] = *proxy.Expires
+		}
+		if proxy.Fallback != "" {
+			row["fallback_mode"] = proxy.Fallback
+		}
+		if proxy.ExpiryWarnDays != nil {
+			row["expiry_warn_days"] = *proxy.ExpiryWarnDays
+		}
+		rows = append(rows, row)
 	}
-	platform.WriteJSON(w, http.StatusOK, sitecall.PoolProxyBatchCreateView{Created: created, Skipped: skipped})
-	return nil
+	if err := h.s.RequireOptionalStepUp(r, a, input.TOTP); err != nil {
+		return err
+	}
+	payload := map[string]any{
+		"data": map[string]any{
+			"type":        "sub2api-data",
+			"version":     1,
+			"exported_at": time.Now().UTC().Format(time.RFC3339),
+			"proxies":     rows,
+			"accounts":    []any{},
+		},
+	}
+	result, err := siteMutateAs[sitecall.PoolProxyImportView](h, r.Context(), siteID, "pool.proxies.data_import", nil, nil, payload, "", poolSyncTimeout)
+	return platform.Send(w, http.StatusOK, result, err)
 }
 
 func (h *handler) exportProxies(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -437,24 +476,32 @@ func (h *handler) exportProxies(w http.ResponseWriter, r *http.Request, a core.S
 	if err != nil {
 		return err
 	}
-	_, params, err := platform.ListQuery(r, "search", "protocol", "status", "sort_by", "sort_order")
+	query := url.Values{}
+	if rawIDs := strings.TrimSpace(r.URL.Query().Get("ids")); rawIDs != "" {
+		parts := strings.Split(rawIDs, ",")
+		if len(parts) > 1000 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		cleanIDs := make([]string, 0, len(parts))
+		for _, part := range parts {
+			id, pErr := strconv.ParseInt(strings.TrimSpace(part), 10, 64)
+			if pErr != nil || id < 1 {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			cleanIDs = append(cleanIDs, strconv.FormatInt(id, 10))
+		}
+		query.Set("ids", strings.Join(cleanIDs, ","))
+	} else {
+		_, params, qErr := platform.ListQuery(r, "search", "protocol", "status", "sort_by", "sort_order")
+		if qErr != nil {
+			return qErr
+		}
+		query = params
+	}
+	exported, err := siteQueryAs[sitecall.PoolProxyExportView](h, r.Context(), siteID, "pool.proxies.data_export", nil, query, poolReadTimeout)
 	if err != nil {
 		return err
 	}
-	all := make([]ProxyView, 0)
-	for page := 1; page <= 100; page++ {
-		rows, err := siteQueryPage(h, r.Context(), siteID, "pool.proxies.list", page, params, projectPoolProxy)
-		if err != nil {
-			return err
-		}
-		all = append(all, rows.Items...)
-		if !rows.More {
-			platform.WriteJSON(w, http.StatusOK, struct {
-				ExportedAt time.Time   `json:"exported_at"`
-				Proxies    []ProxyView `json:"proxies"`
-			}{time.Now().UTC(), all})
-			return nil
-		}
-	}
-	return platform.Fail(http.StatusRequestEntityTooLarge, "invalid_input")
+	w.Header().Set("Cache-Control", "no-store")
+	return platform.Send(w, http.StatusOK, exported, nil)
 }

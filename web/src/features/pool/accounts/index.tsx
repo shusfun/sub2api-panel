@@ -21,6 +21,7 @@ import {ReorderMotion} from "@/ui/primitives/activity-motion";
 import {type AccountRow} from "@/features/pool/shared";
 import {AddAccountDialog} from "./account-add-dialog";
 import {AccountBatch} from "./account-batch";
+import {BatchCreateAccountsDialog} from "./account-batch-create";
 import {buildAccountColumns} from "./account-columns";
 import {needsAttention, useLedgerTotals} from "./account-ledger-summary";
 import {AccountWorkspaceHeader, createAccountRowControls} from "./account-controls";
@@ -63,6 +64,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
   const [addOpen, setAddOpen] = useState(false);
   const [bulkBindOpen, setBulkBindOpen] = useState(false);
   const [crsOpen, setCRSOpen] = useState(false);
+  const [batchCreateOpen, setBatchCreateOpen] = useState(false);
   const [accountData, setAccountData] = useState<"import" | "export">();
   const [batchTargets, setBatchTargets] = useState<z.infer<typeof named>[]>();
   const [deleting, setDeleting] = useState<AccountRow | "batch">();
@@ -238,6 +240,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
           onAddOpen={() => setAddOpen(true)}
           onSearchChange={setSearch}
           onCRSOpen={() => setCRSOpen(true)}
+          onBatchCreateOpen={() => setBatchCreateOpen(true)}
           onAccountData={setAccountData}
           onBatchFiltered={() => void batchAction.run(async () => {
             const matching = await api(withSiteKey(query.replace("/admin/accounts", "/admin/accounts/batch-targets"), siteKey), z.array(named));
@@ -267,7 +270,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
             onItemsLoaded={setRows}
             livePath="/admin/accounts/stream"
             onLiveStatus={setLiveStatus}
-            holdLiveUpdates={rowInteraction || rowMenuOpen || selected.length > 0 || addOpen || bulkBindOpen || crsOpen || !!accountData || !!batchTargets || !!modelsAccount || !!deleting || busyID !== undefined || batchAction.busy}
+            holdLiveUpdates={rowInteraction || rowMenuOpen || selected.length > 0 || addOpen || batchCreateOpen || bulkBindOpen || crsOpen || !!accountData || !!batchTargets || !!modelsAccount || !!deleting || busyID !== undefined || batchAction.busy}
             empty={emptyState}
             renderItems={(items, stale) => {
               const activityAvailable = liveStatus !== "reconnecting" && liveStatus !== "denied";
@@ -296,6 +299,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
       <AccountModelsDialog accountRow={modelsAccount} onClose={() => setModelsAccount(undefined)} />
       {batchTargets && <AccountBatch targets={batchTargets} onClose={() => setBatchTargets(undefined)} onChanged={refresh} />}
       {crsOpen && <AccountCRS onClose={() => setCRSOpen(false)} onChanged={refresh} />}
+      {batchCreateOpen && <BatchCreateAccountsDialog open onClose={() => setBatchCreateOpen(false)} onCreated={refresh} />}
       {accountData && <AccountData mode={accountData} selected={selected} onClose={() => setAccountData(undefined)} onChanged={refresh} />}
 
       <AddAccountDialog

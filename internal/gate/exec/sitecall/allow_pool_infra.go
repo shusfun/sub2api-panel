@@ -435,6 +435,23 @@ func registerPoolInfra(r *Registry) {
 			AllowedBody:      []string{"proxies"},
 			MaxResponseBytes: 128 << 10,
 		},
+		{
+			ID:                "pool.proxies.data_export",
+			Kind:              fleetproto.CommandSiteQuery,
+			Method:            http.MethodGet,
+			PathTemplate:      "/api/v1/admin/proxies/data",
+			AllowedQuery:      []string{"ids", "protocol", "status", "search", "sort_by", "sort_order"},
+			RedactResponseLog: true,
+			MaxResponseBytes:  1 << 20,
+		},
+		{
+			ID:               "pool.proxies.data_import",
+			Kind:             fleetproto.CommandSiteMutate,
+			Method:           http.MethodPost,
+			PathTemplate:     "/api/v1/admin/proxies/data",
+			AllowedBody:      []string{"data"},
+			MaxResponseBytes: 512 << 10,
+		},
 
 		// --- Upstream rules & TLS profiles ---
 		{

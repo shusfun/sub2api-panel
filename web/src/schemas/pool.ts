@@ -232,6 +232,52 @@ export const channelRowSchema = z.object({
   updated_at: z.string(),
 });
 
+export const accountBatchCreateItemSchema = z.object({
+  name: z.string(),
+  id: id.optional(),
+  success: z.boolean(),
+  error: z.string().optional(),
+}).strict();
+
+export const accountBatchCreateResultSchema = z.object({
+  success: z.number(),
+  failed: z.number(),
+  results: z.array(accountBatchCreateItemSchema),
+}).strict();
+
+export const proxyExportRowSchema = z.object({
+  name: z.string(),
+  protocol: z.enum(["http", "https", "socks5", "socks5h"]),
+  host: z.string(),
+  port: z.number().int().min(1).max(65535),
+  has_auth: z.boolean(),
+  status: z.string(),
+  expires_at: z.number().nullish(),
+  fallback_mode: z.string().optional(),
+  backup_proxy_name: z.string().optional(),
+  expiry_warn_days: z.number().optional(),
+}).strict();
+
+export const proxyExportBundleSchema = z.object({
+  type: z.literal("sub2api-data"),
+  version: z.literal(1),
+  exported_at: z.string(),
+  proxies: z.array(proxyExportRowSchema),
+}).strict();
+
+export const proxyImportErrorSchema = z.object({
+  kind: z.string().optional(),
+  name: z.string().optional(),
+  message: z.string(),
+}).strict();
+
+export const proxyImportResultSchema = z.object({
+  proxy_created: z.number(),
+  proxy_reused: z.number(),
+  proxy_failed: z.number(),
+  errors: z.array(proxyImportErrorSchema).optional(),
+}).strict();
+
 export const proxyRow = z.object({
   id,
   name: z.string(),

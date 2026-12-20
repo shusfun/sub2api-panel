@@ -2,6 +2,7 @@ package sitecall
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -50,6 +51,15 @@ type Endpoint struct {
 	// NoAuth disables attaching the local admin API key header. Defaults to false
 	// (fail-closed authenticated) so new admin endpoints cannot accidentally omit auth.
 	NoAuth bool
+	// SendIdempotencyKey forwards the command's op_id as the Idempotency-Key HTTP header.
+	SendIdempotencyKey bool
+	// RedactResponseLog omits raw upstream response snippets from local Gate logs
+	// (required for endpoints that may return tokens or credentials).
+	RedactResponseLog bool
+	// LocalExec runs a multi-step local Sub2API flow strictly inside Gate (for example,
+	// OAuth code/cookie exchange followed immediately by account create/apply) so
+	// upstream tokens never leave the host.
+	LocalExec func(c *Client, ctx context.Context, opID string, body []byte) (json.RawMessage, error)
 }
 
 type compiledEndpoint struct {

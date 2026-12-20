@@ -2,7 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {Activity, Download, FileUp, Gauge, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {proxyQuality, proxyRow, proxyTest} from "@/schemas";
+import {proxyExportBundleSchema, proxyQuality, proxyRow, proxyTest} from "@/schemas";
 import {count, enumLabel, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -200,14 +200,24 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
 
   async function exportProxies() {
     await action.run(async () => {
-      const data = await api(withSiteKey("/admin/proxies/export", siteKey), z.object({exported_at: z.string(), proxies: z.array(proxyRow)}));
+      const p = new URLSearchParams();
+      if (selected.length > 0) {
+        p.set("ids", selected.join(","));
+      } else {
+        if (debouncedSearch) p.set("search", debouncedSearch);
+        if (status) p.set("status", status);
+        if (protocol) p.set("protocol", protocol);
+      }
+      const qs = p.toString();
+      const target = "/admin/proxies/export" + (qs ? "?" + qs : "");
+      const data = await api(withSiteKey(target, siteKey), proxyExportBundleSchema);
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
       const a = document.createElement("a");
       a.href = url;
       a.download = "proxies.json";
       a.click();
-      URL.revokeObjectURL(url);
-      toast(`已导出 ${data.proxies.length} 条代理配置`);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast(`已导出 ${data.proxies.length} 条脱敏代理配置`);
     });
   }
 

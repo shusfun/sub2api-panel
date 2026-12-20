@@ -120,6 +120,7 @@ export const routeActionLabels: Record<string, string> = {
   "POST /api/admin/accounts/{id}/shadow": "切换账号影子模式",
   "POST /api/admin/accounts/{id}/probe": "探测上游账号",
   "POST /api/admin/accounts/{id}/probe-pass": "签发账号探测通行证",
+  "POST /api/admin/accounts/batch": "批量创建上游账号",
   "POST /api/admin/accounts/batch-clear-error": "批量清除上游账号错误",
   "POST /api/admin/accounts/batch-delete": "批量删除上游账号",
   "POST /api/admin/accounts/batch-refresh": "批量刷新上游账号",

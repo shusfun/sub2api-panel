@@ -85,6 +85,7 @@ export function AccountWorkspaceHeader({
   onAddOpen,
   onSearchChange,
   onCRSOpen,
+  onBatchCreateOpen,
   onAccountData,
   onBatchFiltered,
   onClearSelected,
@@ -116,6 +117,7 @@ export function AccountWorkspaceHeader({
   onAddOpen: () => void;
   onSearchChange: (next: string) => void;
   onCRSOpen: () => void;
+  onBatchCreateOpen: () => void;
   onAccountData: (mode: "import" | "export") => void;
   onBatchFiltered: () => void;
   onClearSelected: () => void;
@@ -154,6 +156,7 @@ export function AccountWorkspaceHeader({
           <div className="obs-filter-spacer">
             <RefreshButton iconOnly size="default" variant="ghost" label="刷新账号" onClick={onRefresh} />
             <MoreActions label="导入导出与批量">
+              <MenuItem onSelect={onBatchCreateOpen}>批量创建账号</MenuItem>
               <MenuItem onSelect={() => onAccountData("import")}>导入配置</MenuItem>
               <MenuItem onSelect={() => onAccountData("export")}>导出配置</MenuItem>
               <MenuSeparator />

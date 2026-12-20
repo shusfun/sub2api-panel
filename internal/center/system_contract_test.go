@@ -430,8 +430,14 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":5,"name":"Claude Primary","platform":"anthropic","type":"apikey","status":"active","schedulable":true,"priority":1,"rate_multiplier":1,"concurrency":5,"current_concurrency":1,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "pool.groups.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":2,"name":"Pro","platform":"anthropic","rate_multiplier":1,"status":"active","subscription_type":"standard","created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.account.batch_create":
+		return json.RawMessage(`{"code":0,"data":{"success":1,"failed":0,"results":[{"name":"Claude Batch","id":15,"success":true}]}}`)
 	case endpointID == "pool.proxies.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":4,"name":"SG Exit","protocol":"socks5","host":"proxy.example.com","port":1080,"status":"active","account_count":2,"expiry_warn_days":7,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
+	case endpointID == "pool.proxies.data_export":
+		return json.RawMessage(`{"code":0,"data":{"exported_at":"2026-12-20T01:00:00Z","proxies":[{"proxy_key":"socks5://u:p@proxy.example.com:1080","name":"SG Exit","protocol":"socks5","host":"proxy.example.com","port":1080,"username":"u","password":"p","status":"active","expiry_warn_days":7}]}}`)
+	case endpointID == "pool.proxies.data_import":
+		return json.RawMessage(`{"code":0,"data":{"proxy_created":1,"proxy_reused":0,"proxy_failed":0}}`)
 	case endpointID == "pool.channels.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":6,"name":"Default Pricing","description":"main","status":"active","billing_model_source":"requested","restrict_models":false,"group_ids":[2],"model_pricing":[],"model_mapping":{},"apply_pricing_to_account_stats":false,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "pool.passthrough.list":
@@ -656,9 +662,12 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_risk_config.json":       doReq(http.MethodGet, "/api/admin/risk-control/config?site_key=site-alpha", nil),
 		"admin_risk_logs.json":         doReq(http.MethodGet, "/api/admin/risk-control/logs?site_key=site-alpha", nil),
 		"admin_payment_orders.json":    doReq(http.MethodGet, "/api/admin/payment/orders?site_key=site-alpha", nil),
-		"admin_accounts.json":          doReq(http.MethodGet, "/api/admin/accounts?site_key=site-alpha", nil),
-		"admin_groups.json":            doReq(http.MethodGet, "/api/admin/groups?site_key=site-alpha", nil),
-		"admin_proxies.json":           doReq(http.MethodGet, "/api/admin/proxies?site_key=site-alpha", nil),
+		"admin_accounts.json":              doReq(http.MethodGet, "/api/admin/accounts?site_key=site-alpha", nil),
+		"admin_accounts_batch_create.json": doReq(http.MethodPost, "/api/admin/accounts/batch?site_key=site-alpha", map[string]any{"accounts": []map[string]any{{"name": "Claude Batch", "platform": "anthropic", "type": "apikey", "credentials": map[string]any{"api_key": "sk-contract-1"}}}}),
+		"admin_groups.json":                doReq(http.MethodGet, "/api/admin/groups?site_key=site-alpha", nil),
+		"admin_proxies.json":               doReq(http.MethodGet, "/api/admin/proxies?site_key=site-alpha", nil),
+		"admin_proxies_export.json":        doReq(http.MethodGet, "/api/admin/proxies/export?site_key=site-alpha", nil),
+		"admin_proxies_import.json":        doReq(http.MethodPost, "/api/admin/proxies/import?site_key=site-alpha", map[string]any{"proxies": []map[string]any{{"name": "SG Exit", "protocol": "socks5", "host": "proxy.example.com", "port": 1080}}}),
 		"admin_channels.json":          doReq(http.MethodGet, "/api/admin/channels?site_key=site-alpha", nil),
 		"admin_passthrough_rules.json": doReq(http.MethodGet, "/api/admin/error-passthrough-rules?site_key=site-alpha", nil),
 		"admin_channel_monitors.json":  doReq(http.MethodGet, "/api/admin/channel-monitors?site_key=site-alpha", nil),

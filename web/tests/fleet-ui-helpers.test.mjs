@@ -80,6 +80,9 @@ test("siteIssueLabel deduplicates issue matching health label and handles bounda
   assert.equal(siteIssueLabel("offline", undefined), undefined);
   assert.equal(siteIssueLabel("warn", "配置偏差"), "配置偏差");
   assert.equal(siteIssueLabel("bad", "错误率 8.4%"), "错误率 8.4%");
+  assert.equal(siteIssueLabel("warn", "配置与默认模板存在 2 项偏差", 2), undefined);
+  assert.equal(siteIssueLabel("warn", "错误率过高", 2), "错误率过高");
+  assert.equal(siteIssueLabel("warn", "配置与默认模板存在 2 项偏差", 0), "配置与默认模板存在 2 项偏差");
 });
 
 test("buildVersionDistributionSegments assigns status tones and unique shades per version", () => {

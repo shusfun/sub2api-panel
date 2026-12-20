@@ -104,11 +104,12 @@ export function SitesPage({
       width: "status",
       render: row => {
         const meta = siteHealthMeta(row.health);
-        const issue = siteIssueLabel(row.health, row.issue);
+        const fullIssue = siteIssueLabel(row.health, row.issue);
+        const extraIssue = siteIssueLabel(row.health, row.issue, row.drift_count);
         return (
-          <span className="fleet-status-cell">
+          <span className="fleet-status-cell" title={fullIssue}>
             <Status value={row.health === "offline" ? "inactive" : row.health} label={meta.label} />
-            {issue && <span className="fleet-cell-sub">· {issue}</span>}
+            {extraIssue && <span className="fleet-cell-sub">· {extraIssue}</span>}
           </span>
         );
       },
@@ -299,7 +300,7 @@ export function SitesPage({
           }
         >
           {items.map(row => {
-            const issue = siteIssueLabel(row.health, row.issue);
+            const issue = siteIssueLabel(row.health, row.issue, row.drift_count);
             return (
               <MappedDataCard
                 key={row.site_key}

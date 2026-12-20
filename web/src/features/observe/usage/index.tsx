@@ -52,12 +52,11 @@ function resolveProfitRange(period: Period, custom?: Range): Range {
   return {start: formatDay(startDate), end: formatDay(endDate)};
 }
 
-export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID: string; queryString?: string; admin?: boolean}) {
+export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {keyID: string; queryString?: string; canCleanup?: boolean}) {
   const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const initialUser = initial.get("user") ?? "";
   const [viewMode, setViewMode] = useState<"usage" | "profit" | "breakdown">(() => {
-    if (!admin) return "usage";
     const tab = initial.get("tab") ?? initial.get("view");
     if (tab === "profit") return "profit";
     if (tab === "breakdown") return "breakdown";
@@ -65,7 +64,6 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   });
   const [excludeSelf, setExcludeSelf] = useState(true);
   const [user, setUser] = useState(() => {
-    if (!admin) return "self";
     if (initialUser === "self" || /^[1-9]\d*$/.test(initialUser)) return initialUser;
     return "all";
   });
@@ -93,19 +91,17 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
     const params = new URLSearchParams(queryString);
     if (params.has("key")) setKey(params.get("key") ?? "");
     if (params.has("model")) setModel(params.get("model") ?? "");
-    if (admin && params.has("user")) {
+    if (params.has("user")) {
       const u = params.get("user") ?? "all";
       setUser(u === "self" || /^[1-9]\d*$/.test(u) ? u : "all");
     }
-    if (admin && params.has("group")) setGroupID(params.get("group") ?? "");
-    if (admin && params.has("account")) setAccountID(params.get("account") ?? "");
-    if (admin) {
-      const tab = params.get("tab") ?? params.get("view");
-      setViewMode(tab === "profit" ? "profit" : tab === "breakdown" ? "breakdown" : "usage");
-    }
-  }, [admin, queryString]);
+    if (params.has("group")) setGroupID(params.get("group") ?? "");
+    if (params.has("account")) setAccountID(params.get("account") ?? "");
+    const tab = params.get("tab") ?? params.get("view");
+    setViewMode(tab === "profit" ? "profit" : tab === "breakdown" ? "breakdown" : "usage");
+  }, [queryString]);
 
-  const root = admin ? "/admin/usage" : "/usage";
+  const root = "/admin/usage";
   const criteria = new URLSearchParams({granularity, analysis: "models"});
   if (period === "custom" && range) {
     criteria.set("start_date", range.start);
@@ -113,13 +109,11 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   } else {
     criteria.set("period", period === "custom" ? "7d" : period);
   }
-  if (admin) {
-    if (user === "all") criteria.set("user_id", "all");
-    else if (user !== "self") criteria.set("user_id", user);
-    if (groupID) criteria.set("group_id", groupID);
-    if (accountID) criteria.set("account_id", accountID);
-  }
-  const keyRoute = root + "/keys" + (admin ? (user === "all" ? "?user_id=all" : user !== "self" ? "?user_id=" + user : "") : "");
+  if (user === "all") criteria.set("user_id", "all");
+  else if (user !== "self") criteria.set("user_id", user);
+  if (groupID) criteria.set("group_id", groupID);
+  if (accountID) criteria.set("account_id", accountID);
+  const keyRoute = root + "/keys" + (user === "all" ? "?user_id=all" : user !== "self" ? "?user_id=" + user : "");
   if (key) criteria.set("api_key_id", key);
   if (siteKey) criteria.set("site_key", siteKey);
   const filter = criteria.toString();
@@ -146,20 +140,18 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   };
 
   const chips: FilterChip[] = [];
-  if (admin && user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : `用户 ${user}`, onRemove: () => { setUser("all"); setKey(""); }});
-  if (admin && groupID) chips.push({id: "group", label: "分组", value: `分组 ${groupID}`, onRemove: () => setGroupID("")});
-  if (admin && accountID) chips.push({id: "account", label: "上游账号", value: `上游账号 ${accountID}`, onRemove: () => setAccountID("")});
+  if (user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : `用户 ${user}`, onRemove: () => { setUser("all"); setKey(""); }});
+  if (groupID) chips.push({id: "group", label: "分组", value: `分组 ${groupID}`, onRemove: () => setGroupID("")});
+  if (accountID) chips.push({id: "account", label: "上游账号", value: `上游账号 ${accountID}`, onRemove: () => setAccountID("")});
   if (key) chips.push({id: "key", label: "API Key", value: `Key ${key}`, onRemove: () => setKey("")});
   if (model) chips.push({id: "model", label: "模型", value: model, onRemove: () => setModel("")});
   if (stream) chips.push({id: "stream", label: "调用方式", value: stream === "true" ? "流式" : "非流式", onRemove: () => setStream("")});
   if (time) chips.push({id: "time", label: "时间下钻", value: time.slice(5, 16).replace("T", " "), onRemove: () => setTime("")});
 
   const resetAll = () => {
-    if (admin) {
-      setUser("all");
-      setGroupID("");
-      setAccountID("");
-    }
+    setUser("all");
+    setGroupID("");
+    setAccountID("");
     setKey("");
     setModel("");
     setStream("");
@@ -168,8 +160,8 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   };
 
   const idx = inspected ? pageRows.findIndex(r => r.id === inspected.id) : -1;
-  const isProfit = admin && viewMode === "profit";
-  const isBreakdown = admin && viewMode === "breakdown";
+  const isProfit = viewMode === "profit";
+  const isBreakdown = viewMode === "breakdown";
   const isAltView = isProfit || isBreakdown;
   const profitRange = useMemo(() => resolveProfitRange(period, range), [period, range]);
 
@@ -196,18 +188,16 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
                 <InsetRow label="缓存读取"><span className="weir-digits">{inspected.cache_read_tokens === null ? "未知" : count.format(inspected.cache_read_tokens)}</span></InsetRow>
                 <InsetRow label="缓存创建"><span className="weir-digits">{inspected.cache_creation_tokens === null ? "未知" : count.format(inspected.cache_creation_tokens)}</span></InsetRow>
               </InsetGroup>
-              {admin && (
-                <InsetGroup title="链路耗时与关联实体">
-                  <InsetRow label="首字响应 (TTFT)"><span className="weir-digits">{durationText(inspected.first_token_ms)}</span></InsetRow>
-                  <InsetRow label="总响应耗时"><span className="weir-digits">{durationText(inspected.duration_ms)}</span></InsetRow>
-                  {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || `用户 ${inspected.user_id}`} /></InsetRow>}
-                  {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || `渠道分组 ${inspected.group_id}`} /></InsetRow>}
-                  {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || `上游账号 ${inspected.account_id}`} /></InsetRow>}
-                  <InsetRow label="API Key">
-                    <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
-                  </InsetRow>
-                </InsetGroup>
-              )}
+              <InsetGroup title="链路耗时与关联实体">
+                <InsetRow label="首字响应 (TTFT)"><span className="weir-digits">{durationText(inspected.first_token_ms)}</span></InsetRow>
+                <InsetRow label="总响应耗时"><span className="weir-digits">{durationText(inspected.duration_ms)}</span></InsetRow>
+                {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || `用户 ${inspected.user_id}`} /></InsetRow>}
+                {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || `渠道分组 ${inspected.group_id}`} /></InsetRow>}
+                {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || `上游账号 ${inspected.account_id}`} /></InsetRow>}
+                <InsetRow label="API Key">
+                  <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
+                </InsetRow>
+              </InsetGroup>
             </>
           )}
         </Inspector>
@@ -215,27 +205,25 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
     >
       <FilterBar sticky>
         <div className="obs-filter-row">
-          {admin && (
-            <Segmented
-              label="分析视图"
-              options={[["usage", "用量统计"], ["profit", "经营净毛利"], ["breakdown", "用户明细与回填"]] as const}
-              value={viewMode}
-              onChange={next => {
-                setViewMode(next);
-                setInspected(undefined);
-                const nextParams = Object.fromEntries(new URLSearchParams(queryString));
-                if (next === "profit" || next === "breakdown") {
-                  nextParams.tab = next;
-                  delete nextParams.view;
-                } else {
-                  delete nextParams.tab;
-                  delete nextParams.view;
-                }
-                navigateTo("usage", nextParams, true);
-              }}
-            />
-          )}
-          {!isAltView && admin && (
+          <Segmented
+            label="分析视图"
+            options={[["usage", "用量统计"], ["profit", "经营净毛利"], ["breakdown", "用户明细与回填"]] as const}
+            value={viewMode}
+            onChange={next => {
+              setViewMode(next);
+              setInspected(undefined);
+              const nextParams = Object.fromEntries(new URLSearchParams(queryString));
+              if (next === "profit" || next === "breakdown") {
+                nextParams.tab = next;
+                delete nextParams.view;
+              } else {
+                delete nextParams.tab;
+                delete nextParams.view;
+              }
+              navigateTo("usage", nextParams, true);
+            }}
+          />
+          {!isAltView && (
             <div className="w-60 max-w-full min-w-0">
               <UserSelect
                 value={user}
@@ -254,9 +242,9 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
               />
             </div>
           )}
-          {!isAltView && admin && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
-          {!isAltView && admin && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
-          {!isAltView && (!admin || user !== "all") && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && user !== "all" && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
           <QuickPills label="日期范围" options={periodOptions.map(([value, label]) => ({value, label}))} value={customOpen ? "custom" : period} onChange={selectPeriod} />
           {!isAltView ? (
             <Segmented
@@ -303,8 +291,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
               key={root + filter}
               root={root}
               filter={filter}
-              admin={admin}
-              allUsers={admin && user === "all"}
+              allUsers={user === "all"}
               scoped={Boolean(groupID || accountID)}
               time={time}
               model={model}
@@ -322,7 +309,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
               onFilterAccount={id => setAccountID(String(id))}
               onFilterUser={id => { setUser(String(id)); setKey(""); }}
             />
-            {admin && <UsageCleanupPanel />}
+            {canCleanup && <UsageCleanupPanel />}
           </>
         )}
       </WorkspaceContent>

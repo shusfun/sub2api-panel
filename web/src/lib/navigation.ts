@@ -30,7 +30,7 @@ function entityPath(base: string, id: string | number, extra?: RouteParams) {
 export function entityHref(kind: EntityKind, id: string | number, extra?: Record<string, string | number | undefined>): string {
   switch (kind) {
     case "user":
-      return entityPath("/admin/users", id, extra);
+      return withQuery("/users", extra);
     case "group":
       return entityPath("/admin/groups", id, extra);
     case "account": {
@@ -43,10 +43,7 @@ export function entityHref(kind: EntityKind, id: string | number, extra?: Record
     case "proxy":
       return entityPath("/admin/proxies", id, extra);
     case "key":
-      if (extra?.user_id) {
-        return entityPath("/admin/users", extra.user_id, {tab: "keys"});
-      }
-      return withQuery("/admin/users", extra);
+      return withQuery("/users", extra);
     case "model":
       return withQuery("/usage", {model: id, ...extra});
     case "request":

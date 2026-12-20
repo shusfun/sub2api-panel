@@ -45,16 +45,15 @@ type Choice = {
 };
 
 type GroupSource = {
-  admin?: boolean;
   platform?: string;
   subscriptionOnly?: boolean;
   privateOnly?: boolean;
   revision?: number;
 };
 
-export function useGroups({admin = true, revision}: GroupSource, enabled = true) {
+export function useGroups({revision}: GroupSource, enabled = true) {
   const siteKey = useSiteKey();
-  const path = admin ? withSiteKey("/admin/groups/all", siteKey) : "/key-groups";
+  const path = withSiteKey("/admin/groups/all", siteKey);
   return useResource(() => api(path, z.array(groupOption)), path, enabled, revision);
 }
 
@@ -343,7 +342,7 @@ export function GroupSelect({
 
   if (variant === "cards") {
     const resource = useGroups(source);
-    const activeOnly = source.admin === false || (source.subscriptionOnly && !clearable);
+    const activeOnly = Boolean(source.subscriptionOnly && !clearable);
     const items = filterSourceGroups(resource?.value ?? [], source, selectedIDs, activeOnly);
     return (
       <Resource state={resource} fallback={<GroupCardsSkeleton />}>
@@ -449,7 +448,7 @@ function GroupTrigger({
           value={value}
           allowEmpty={clearable}
           multiple={multiple}
-          activeOnly={multiple || source.admin === false || (source.subscriptionOnly && !clearable)}
+          activeOnly={multiple || Boolean(source.subscriptionOnly && !clearable)}
           finalFocus={trigger}
           onClose={() => setOpen(false)}
           onApply={ids => {

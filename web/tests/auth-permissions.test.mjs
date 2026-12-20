@@ -67,7 +67,6 @@ function buildSession(op) {
     email: "test@panel.test",
     display_name: "Test",
     role_code: op.role_code,
-    admin: op.role_code === "owner",
     csrf: "csrf-test",
     step_up_enabled: false,
     totp_enabled: false,

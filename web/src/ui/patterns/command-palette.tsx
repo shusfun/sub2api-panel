@@ -79,7 +79,7 @@ export function CommandPalette({
           {id: "nav-channels", section: "工作台", label: "渠道定价", meta: "渠道 · 定价 · 模型调价", icon: Tag, run: () => go("/admin/channels")},
           {id: "nav-proxies", section: "工作台", label: "代理节点", meta: "测速 · 出口质量 · 导入导出", icon: Network, run: () => go("/admin/proxies")},
           {id: "nav-upstream-rules", section: "工作台", label: "上游规则", meta: "错误透传 · 透传 · TLS 指纹 · 指纹", icon: Waypoints, run: () => go("/admin/upstream-rules")},
-          {id: "nav-users", section: "工作台", label: "用户", meta: "调余额 · 私有分组", icon: UsersRound, run: () => go("/admin/users")},
+          {id: "nav-users", section: "工作台", label: "用户", meta: "调余额 · 私有分组", icon: UsersRound, run: () => go("/users")},
           {id: "nav-subscriptions", section: "工作台", label: "订阅", meta: "订阅 · 批量操作 · 到期", icon: CreditCard, run: () => go("/admin/subscriptions")},
           {id: "nav-codes", section: "工作台", label: "卡密与优惠", meta: "兑换码 · 优惠码 · 子管理员发码", icon: Ticket, run: () => go("/admin/redeem")},
           {id: "nav-orders", section: "工作台", label: "支付订单", meta: "充值订单 · 支付状态", icon: Wallet, run: () => go("/admin/orders")},

@@ -12,7 +12,7 @@ import {
   RefreshButton, RemoteTable, Resource, SearchInput, Stack, Status, StepUpDialog, WorkspaceStage,
   toast, useGroups, useSiteKey, withSiteKey, type Column, type FilterChip,
 } from "@/ui";
-import {AssignSubscriptionDialog, ExtendSubscription} from "../users/user-dialogs";
+import {AssignSubscriptionDialog, ExtendSubscription} from "./subscription-dialogs";
 
 type SubRow = z.infer<typeof adminSubscriptionRow>;
 

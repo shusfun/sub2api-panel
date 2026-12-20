@@ -242,6 +242,23 @@ for (const {file, text} of sources) {
     ) {
       checkColumnArray(node.initializer.expression, ast, file);
     }
+    if (
+      ts.isPropertyAccessExpression(node) &&
+      node.name.text === "admin" &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "session"
+    ) {
+      fail(node, "禁止使用 session.admin 判断权限，请改用 page-permissions.ts / canOperatorAt / canOperatorAny");
+    }
+    if (
+      ts.isElementAccessExpression(node) &&
+      ts.isIdentifier(node.expression) &&
+      node.expression.text === "session" &&
+      ts.isStringLiteralLike(node.argumentExpression) &&
+      node.argumentExpression.text === "admin"
+    ) {
+      fail(node, "禁止使用 session[\"admin\"] 判断权限，请改用 page-permissions.ts / canOperatorAt / canOperatorAny");
+    }
     if (ts.isIdentifier(node)) {
       if (node.text === "AuthParallaxShell") {
         fail(node, "禁止引入 AuthParallaxShell（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）");

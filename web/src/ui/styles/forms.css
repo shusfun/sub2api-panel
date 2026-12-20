@@ -1,5 +1,5 @@
 /* ---- 分组凹槽（InsetGroup / InsetRow）：分组面色、行间缩进分隔线 ---- */
-.swift-group { display: grid; gap: var(--weir-gap-5); min-width: 0; scroll-margin-top: calc(var(--weir-tap-lg) + var(--weir-space-4)); }
+.swift-group { display: grid; gap: var(--weir-space-2); min-width: 0; scroll-margin-top: calc(var(--weir-tap-lg) + var(--weir-space-4)); }
 .swift-group-head {
   display: flex;
   flex-wrap: wrap;
@@ -20,6 +20,9 @@
   overflow: hidden;
   display: grid;
   min-width: 0;
+}
+.swift-group-surface > [data-slot="form"] {
+  padding: var(--weir-space-3);
 }
 .swift-group-foot { padding-inline: var(--weir-space-3); font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
 .swift-group[data-inset] .swift-group-surface { background: var(--weir-well); }

@@ -72,7 +72,6 @@ type SessionResponse struct {
 	Email             string                      `json:"email"`
 	DisplayName       string                      `json:"display_name,omitempty"`
 	RoleCode          string                      `json:"role_code"`
-	Admin             bool                        `json:"admin"`
 	CSRF              string                      `json:"csrf"`
 	StepUpEnabled     bool                        `json:"step_up_enabled"`
 	TOTPEnabled       bool                        `json:"totp_enabled"`
@@ -103,7 +102,6 @@ func BuildSessionResponse(op platform.OperatorPrincipal, siteKeys map[int64]stri
 		Email:             op.Email,
 		DisplayName:       op.DisplayName,
 		RoleCode:          op.RoleCode,
-		Admin:             op.RoleCode == platform.RoleOwner,
 		CSRF:              meta.CSRF,
 		StepUpEnabled:     op.TOTPEnabled,
 		TOTPEnabled:       op.TOTPEnabled,

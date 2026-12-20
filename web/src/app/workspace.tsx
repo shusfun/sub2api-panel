@@ -9,15 +9,16 @@ import {canOperatorAny, canOperatorAt, empty, type CenterConfig, type CenterSess
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {FleetCommandPalette} from "./fleet-palette";
+import {canAccessPage, pageNoPermissionDescription} from "./page-permissions";
 import {
   buildHref, buildScopedHref, customPageSlug, navigatePath,
-  readFleetPeriod, readSiteScope, useRoute, type FleetPageID, type WorkspaceID,
+  readFleetPeriod, readSiteScope, useRoute, type FleetPageID, type LegacyWorkspaceID, type WorkspaceID,
 } from "./route";
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
   ErrorLine, Feedback, MenuToggle, NoPermissionState, PageSkeleton, ScopeSelect, Segmented,
   SettingsSkeleton, SidebarToggleMorphIcon, SiteScopeGate, ThemeControl, WorkspaceContent,
-  WorkspaceErrorBoundary, type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
+  WorkspaceErrorBoundary, singleSiteKey, type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
 
 const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
@@ -173,8 +174,13 @@ export function Workspace({
 
   const canBatch = canOperatorAny(session, "batch.execute");
   const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
-  const canReadAudit = canOperatorAny(session, "audit.read");
-  const canManageSettings = canOperatorAt(session, "system.settings", "");
+  const selectedSiteKey = singleSiteKey(scope);
+  const canPage = (pageId: LegacyWorkspaceID) => canAccessPage(session, pageId, selectedSiteKey);
+  const renderDenied = (pageId: LegacyWorkspaceID) => (
+    <WorkspaceContent>
+      <NoPermissionState description={pageNoPermissionDescription(pageId)} />
+    </WorkspaceContent>
+  );
   const sitesLoading = sitesRes?.value === undefined && !sitesRes?.error;
   const openSiteDetail = useCallback(
     (targetSiteKey: string) => navigatePath(buildScopedHref("sites", route.params, undefined, {siteKey: targetSiteKey})),
@@ -393,100 +399,139 @@ export function Workspace({
                   {route.page === "system" && <SystemPage session={session} params={route.params} />}
 
                   {route.page === "patrol" && (
-                    <SiteScopeGate {...gateProps} feature="渠道健康">
-                      {() => <PatrolWorkspace admin={session.admin} queryString={route.queryString} />}
-                    </SiteScopeGate>
+                    canPage("patrol") ? (
+                      <SiteScopeGate {...gateProps} feature="渠道健康">
+                        {siteKey => (
+                          <PatrolWorkspace
+                            canWrite={canOperatorAt(session, "pool.write", siteKey)}
+                            queryString={route.queryString}
+                          />
+                        )}
+                      </SiteScopeGate>
+                    ) : renderDenied("patrol")
                   )}
                   {route.page === "usage" && (
-                    <SiteScopeGate {...gateProps} feature="用量分析">
-                      {() => <UsageDashboard keyID={route.params.get("key") ?? ""} queryString={route.queryString} admin={session.admin} />}
-                    </SiteScopeGate>
+                    canPage("usage") ? (
+                      <SiteScopeGate {...gateProps} feature="用量分析">
+                        {siteKey => (
+                          <UsageDashboard
+                            keyID={route.params.get("key") ?? ""}
+                            queryString={route.queryString}
+                            canCleanup={canOperatorAt(session, "site.write", siteKey)}
+                          />
+                        )}
+                      </SiteScopeGate>
+                    ) : renderDenied("usage")
                   )}
-                  {route.page === "accounts" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="旧上游账号">
-                      {() => legacyAccountDetail && /^[1-9][0-9]*$/.test(legacyAccountDetail) && Number.isSafeInteger(Number(legacyAccountDetail))
-                        ? <AccountDetailWorkspace key={legacyAccountDetail} id={Number(legacyAccountDetail)} queryString={route.queryString} />
-                        : <AccountsWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "accounts" && (
+                    canPage("accounts") ? (
+                      <SiteScopeGate {...gateProps} feature="旧上游账号">
+                        {() => legacyAccountDetail && /^[1-9][0-9]*$/.test(legacyAccountDetail) && Number.isSafeInteger(Number(legacyAccountDetail))
+                          ? <AccountDetailWorkspace key={legacyAccountDetail} id={Number(legacyAccountDetail)} queryString={route.queryString} />
+                          : <AccountsWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("accounts")
                   )}
-                  {route.page === "groups" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="旧调度分组">
-                      {() => <GroupsWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "groups" && (
+                    canPage("groups") ? (
+                      <SiteScopeGate {...gateProps} feature="旧调度分组">
+                        {() => <GroupsWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("groups")
                   )}
-                  {route.page === "proxies" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="代理节点">
-                      {() => <ProxiesWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "proxies" && (
+                    canPage("proxies") ? (
+                      <SiteScopeGate {...gateProps} feature="代理节点">
+                        {() => <ProxiesWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("proxies")
                   )}
-                  {route.page === "codes" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="卡密与优惠">
-                      {() => <CodesWorkspace />}
-                    </SiteScopeGate>
+                  {route.page === "codes" && (
+                    canPage("codes") ? (
+                      <SiteScopeGate {...gateProps} feature="卡密与优惠">
+                        {() => <CodesWorkspace />}
+                      </SiteScopeGate>
+                    ) : renderDenied("codes")
                   )}
                   {route.page === "plugins" && (
-                    canManageSettings ? (
-                      <PluginsWorkspace />
-                    ) : (
-                      <WorkspaceContent>
-                        <NoPermissionState description="内置插件配置仅限拥有系统设置权限（system.settings）的账号访问。" />
-                      </WorkspaceContent>
-                    )
+                    canPage("plugins") ? <PluginsWorkspace /> : renderDenied("plugins")
                   )}
-                  {route.page === "manage-announcements" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="站点公告">
-                      {() => <ManageAnnouncements onChanged={() => {}} />}
-                    </SiteScopeGate>
+                  {route.page === "manage-announcements" && (
+                    canPage("manage-announcements") ? (
+                      <SiteScopeGate {...gateProps} feature="站点公告">
+                        {() => <ManageAnnouncements onChanged={() => {}} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("manage-announcements")
                   )}
                   {route.page === "audit-logs" && (
-                    canReadAudit ? (
-                      <AuditLogs />
-                    ) : (
-                      <WorkspaceContent>
-                        <NoPermissionState description="当前账号缺少操作审计查看权限（audit.read）。如需查阅，请联系站长调整授权。" />
-                      </WorkspaceContent>
-                    )
+                    canPage("audit-logs") ? <AuditLogs /> : renderDenied("audit-logs")
                   )}
                   {route.page === "backups" && (
-                    <SiteScopeGate {...gateProps} feature="备份与恢复">
-                      {() => <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
-                    </SiteScopeGate>
+                    canPage("backups") ? (
+                      <SiteScopeGate {...gateProps} feature="备份与恢复">
+                        {() => <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("backups")
                   )}
                   {route.page === "payment-orders" && (
-                    <SiteScopeGate {...gateProps} feature="支付订单">
-                      {() => <PaymentOrders />}
-                    </SiteScopeGate>
+                    canPage("payment-orders") ? (
+                      <SiteScopeGate {...gateProps} feature="支付订单">
+                        {() => <PaymentOrders />}
+                      </SiteScopeGate>
+                    ) : renderDenied("payment-orders")
                   )}
-                  {route.page === "risk-control" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="风控与审计">
-                      {() => <RiskControl />}
-                    </SiteScopeGate>
+                  {route.page === "risk-control" && (
+                    canPage("risk-control") ? (
+                      <SiteScopeGate {...gateProps} feature="风控与审计">
+                        {() => <RiskControl />}
+                      </SiteScopeGate>
+                    ) : renderDenied("risk-control")
                   )}
-                  {route.page === "subscriptions" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="订阅">
-                      {() => <SubscriptionsWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "subscriptions" && (
+                    canPage("subscriptions") ? (
+                      <SiteScopeGate {...gateProps} feature="订阅">
+                        {() => <SubscriptionsWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("subscriptions")
                   )}
-                  {route.page === "channels" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="渠道定价">
-                      {() => <ChannelsWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "channels" && (
+                    canPage("channels") ? (
+                      <SiteScopeGate {...gateProps} feature="渠道定价">
+                        {() => <ChannelsWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("channels")
                   )}
-                  {route.page === "upstream-rules" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="上游规则">
-                      {() => <UpstreamRulesWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "upstream-rules" && (
+                    canPage("upstream-rules") ? (
+                      <SiteScopeGate {...gateProps} feature="上游规则">
+                        {() => <UpstreamRulesWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("upstream-rules")
                   )}
-                  {route.page === "affiliates" && session.admin && (
-                    <SiteScopeGate {...gateProps} feature="推广返利">
-                      {() => <AffiliatesWorkspace queryString={route.queryString} />}
-                    </SiteScopeGate>
+                  {route.page === "affiliates" && (
+                    canPage("affiliates") ? (
+                      <SiteScopeGate {...gateProps} feature="推广返利">
+                        {() => <AffiliatesWorkspace queryString={route.queryString} />}
+                      </SiteScopeGate>
+                    ) : renderDenied("affiliates")
                   )}
-                  {(route.page === "settings" || route.page === "site-settings") && (
+                  {route.page === "site-settings" && (
+                    canPage("site-settings") ? (
+                      <SettingsWorkspace
+                        scope="site"
+                        siteScope={scope}
+                        canSiteSettings={canAccessPage(session, "site-settings", selectedSiteKey)}
+                        stepUpEnabled={session.step_up_enabled}
+                        section={route.params.get("section") ?? ""}
+                        onSection={section => route.setParams({section}, false)}
+                      />
+                    ) : renderDenied("site-settings")
+                  )}
+                  {route.page === "settings" && (
                     <SettingsWorkspace
-                      scope={route.page === "site-settings" ? "site" : "personal"}
+                      scope="personal"
                       siteScope={scope}
-                      admin={session.admin}
+                      canSiteSettings={canAccessPage(session, "site-settings", selectedSiteKey)}
                       stepUpEnabled={session.step_up_enabled}
                       section={route.params.get("section") ?? ""}
                       onSection={section => route.setParams({section}, false)}

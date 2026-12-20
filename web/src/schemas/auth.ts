@@ -32,7 +32,6 @@ export const centerSessionSchema = z.object({
   email: z.string(),
   display_name: z.string().optional().default(""),
   role_code: operatorRoleSchema,
-  admin: z.boolean(),
   csrf: z.string(),
   step_up_enabled: z.boolean(),
   totp_enabled: z.boolean(),

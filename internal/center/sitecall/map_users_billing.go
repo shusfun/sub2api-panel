@@ -1,7 +1,6 @@
 package sitecall
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"time"
@@ -10,9 +9,6 @@ import (
 func init() {
 	RegisterUsersBilling(DefaultRegistry())
 }
-
-// AckView represents an empty success acknowledgment for write endpoints.
-type AckView struct{}
 
 // AffectedView is the allowlisted count returned by batch user/affiliate actions.
 type AffectedView struct {
@@ -28,11 +24,6 @@ type MigratedKeysView struct {
 type BulkCountView struct {
 	SuccessCount int `json:"success_count"`
 	FailedCount  int `json:"failed_count"`
-}
-
-// DeletedCountView is returned by redeem.batch_delete.
-type DeletedCountView struct {
-	Deleted int `json:"deleted"`
 }
 
 // UpdatedCountView is returned by redeem.batch_update.
@@ -423,23 +414,6 @@ func RegisterUsersBilling(r *Registry) {
 	r.MustRegister("redeem.delete", mapAck)
 	r.MustRegister("redeem.batch_delete", mapDataIdentity[DeletedCountView]())
 	r.MustRegister("redeem.batch_update", mapDataIdentity[UpdatedCountView]())
-}
-
-func mapAck(raw json.RawMessage) (any, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 {
-		return AckView{}, nil
-	}
-	var env struct {
-		Code *int `json:"code"`
-	}
-	if err := json.Unmarshal(trimmed, &env); err != nil {
-		return nil, ErrInvalidPayload
-	}
-	if env.Code != nil && *env.Code != 0 {
-		return nil, ErrUpstreamEnvelope
-	}
-	return AckView{}, nil
 }
 
 func ubMapData[In, Out any](convert func(In) (Out, error)) MapperFunc {

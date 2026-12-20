@@ -1,7 +1,6 @@
 package sitecall
 
 import (
-	"bytes"
 	"encoding/json"
 	"strings"
 	"time"
@@ -9,11 +8,6 @@ import (
 
 func init() {
 	RegisterSystemObserve(DefaultRegistry())
-}
-
-// AckView represents a sanitized acknowledgement response from a mutating endpoint.
-type AckView struct {
-	OK bool `json:"ok"`
 }
 
 // OfficialPageView is the allowlisted pagination wrapper returned by list mappers.
@@ -390,11 +384,6 @@ type RiskKeyTestView struct {
 // DeletedBoolView wraps a boolean deletion result.
 type DeletedBoolView struct {
 	Deleted bool `json:"deleted"`
-}
-
-// DeletedCountView wraps an integer deletion count.
-type DeletedCountView struct {
-	Deleted int64 `json:"deleted"`
 }
 
 // PromptEndpointView holds non-secret prompt audit endpoint metadata.
@@ -888,24 +877,6 @@ func maskPromoCode(raw string) string {
 		return "••••••••" + string(runes[len(runes)-4:])
 	}
 	return "••••••••"
-}
-
-func mapAck(raw json.RawMessage) (any, error) {
-	trimmed := bytes.TrimSpace(raw)
-	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("{}")) {
-		return AckView{OK: true}, nil
-	}
-	var env struct {
-		Code *int            `json:"code"`
-		Data json.RawMessage `json:"data"`
-	}
-	if err := json.Unmarshal(trimmed, &env); err != nil {
-		return nil, ErrInvalidPayload
-	}
-	if env.Code != nil && *env.Code != 0 {
-		return nil, ErrUpstreamEnvelope
-	}
-	return AckView{OK: true}, nil
 }
 
 func mapFilteredSettings(allowed map[string]struct{}, stripProviderSecrets bool) MapperFunc {

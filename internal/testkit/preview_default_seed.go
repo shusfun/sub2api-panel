@@ -8,7 +8,6 @@ import (
 	"strings"
 	"time"
 
-	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/observe"
 	"sub2api-panel/internal/server/system"
 )
@@ -107,21 +106,6 @@ func (f *fixture) applyDefaultPreviewSeed(seedUsage bool) {
 	f.previewRules = map[int64]mockChannelRule{
 		1: {ID: 1, Name: "OpenAI 主力可用性探针", Provider: "openai", GroupName: "Example", PrimaryModel: "gpt-5.4", Status: "healthy", Latency: &lat1, Uptime: 99.8, APIMode: "responses", Endpoint: "https://api.openai.com/v1", Key: "***", Models: []string{"gpt-5.2"}, Enabled: true, Interval: 60, Jitter: 5, Check: "probe", Account: &acc5},
 		2: {ID: 2, Name: "Anthropic 折扣池巡检", Provider: "anthropic", GroupName: "Anthropic 编码直连池", PrimaryModel: "claude-sonnet-4-6", Status: "healthy", Latency: &lat2, Uptime: 99.4, APIMode: "messages", Endpoint: "https://api.anthropic.com/v1", Key: "***", Models: []string{"claude-opus-4-6"}, Enabled: true, Interval: 120, Jitter: 10, Check: "quota_probe", Account: &acc6},
-	}
-
-	f.previewOfficial = &system.OfficialPlugin{
-		NamedItem:   platform.NamedItem{ID: 1, Name: "智能路由增强插件"},
-		Version:     "1.2.0",
-		Description: "内置动态权重与限流感知路由插件",
-		State:       "enabled",
-		Healthy:     true,
-	}
-	f.previewOfficial.Compatibility.Status = "compatible"
-	f.previewPluginConf = map[string]json.RawMessage{
-		"endpoint":   json.RawMessage(`"https://router.example.test"`),
-		"timeout_ms": json.RawMessage(`3000`),
-		"enabled":    json.RawMessage(`true`),
-		"api_key":    json.RawMessage(`"sk-plugin-preview-secret"`),
 	}
 
 	u3, u2 := int64(3), int64(2)

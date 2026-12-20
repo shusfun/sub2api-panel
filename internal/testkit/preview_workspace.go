@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/system"
 )
 
@@ -326,69 +325,6 @@ func (f *fixture) servePreviewChannelRule(w http.ResponseWriter, r *http.Request
 		delete(f.previewRules, id)
 	}
 	officialSuccess(w, row)
-	return true
-}
-
-func (f *fixture) servePreviewOfficialPlugin(w http.ResponseWriter, r *http.Request, path string) bool {
-	const base = "/admin/plugins"
-	if path != base && !strings.HasPrefix(path, base+"/") {
-		return false
-	}
-	f.previewMu.Lock()
-	defer f.previewMu.Unlock()
-	if path == base && r.Method == http.MethodGet {
-		rows := []system.OfficialPlugin{}
-		if f.previewOfficial != nil {
-			rows = append(rows, *f.previewOfficial)
-		}
-		officialSuccess(w, rows)
-		return true
-	}
-	if path == base+"/upload" && r.Method == http.MethodPost {
-		file, _, err := r.FormFile("plugin")
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return true
-		}
-		_ = file.Close()
-		if r.MultipartForm != nil {
-			defer r.MultipartForm.RemoveAll()
-		}
-		row := &system.OfficialPlugin{NamedItem: platform.NamedItem{ID: 1, Name: "预览插件"}, Description: "本地预览夹具", Version: "1.0.0", State: "disabled"}
-		row.Compatibility.Status = "compatible"
-		f.previewOfficial = row
-		f.previewPluginConf = map[string]json.RawMessage{}
-		officialSuccess(w, row)
-		return true
-	}
-	if f.previewOfficial == nil {
-		w.WriteHeader(http.StatusNotFound)
-		return true
-	}
-	row := f.previewOfficial
-	switch path {
-	case base + "/1/config":
-		if r.Method == http.MethodPut && json.NewDecoder(r.Body).Decode(&f.previewPluginConf) != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			return true
-		}
-		platform.WriteJSON(w, http.StatusOK, f.previewPluginConf)
-	case base + "/1/enable":
-		row.State, row.Healthy = "enabled", true
-		officialSuccess(w, row)
-	case base + "/1/disable":
-		row.State, row.Healthy = "disabled", false
-		officialSuccess(w, row)
-	case base + "/1/test":
-		officialSuccess(w, map[string]any{"success": row.Healthy, "latency_ms": 20})
-	case base + "/1":
-		if r.Method == http.MethodDelete {
-			f.previewOfficial = nil
-		}
-		officialSuccess(w, struct{}{})
-	default:
-		w.WriteHeader(http.StatusNotFound)
-	}
 	return true
 }
 

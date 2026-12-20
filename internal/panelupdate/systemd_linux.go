@@ -25,7 +25,6 @@ const (
 	maintenanceRoot = "/var/lib/sub2api-panel-maintenance"
 	startPermit     = "/run/sub2api-panel-updater/start-allowed"
 	serveUnit       = "sub2api-panel-serve.service"
-	issuerUnit      = "sub2api-panel-issuer.service"
 )
 
 func syncDir(path string) error {
@@ -37,8 +36,7 @@ func syncDir(path string) error {
 }
 
 type systemdHost struct {
-	serveAddress  string
-	issuerAddress string
+	serveAddress string
 }
 
 func RunExecutor() error {
@@ -52,12 +50,10 @@ func RunExecutor() error {
 	if channel != "stable" && channel != "rc" {
 		return errors.New("invalid PANEL_UPDATE_CHANNEL")
 	}
-	host := systemdHost{os.Getenv("PANEL_ADDR"), os.Getenv("PANEL_ISSUER_ADDR")}
-	for _, addr := range []string{host.serveAddress, host.issuerAddress} {
-		ip, port, err := net.SplitHostPort(addr)
-		if err != nil || !net.ParseIP(ip).IsLoopback() || port == "" || port == "0" {
-			return errors.New("updater requires fixed loopback addresses")
-		}
+	host := systemdHost{os.Getenv("PANEL_ADDR")}
+	ip, port, err := net.SplitHostPort(host.serveAddress)
+	if err != nil || !net.ParseIP(ip).IsLoopback() || port == "" || port == "0" {
+		return errors.New("updater requires fixed loopback addresses")
 	}
 	for _, path := range []string{stateRoot, filepath.Join(installRoot, "releases")} {
 		if err := os.MkdirAll(path, 0755); err != nil {
@@ -242,10 +238,7 @@ func unitCommand(ctx context.Context, budget time.Duration, action, unit string)
 }
 
 func (systemdHost) stop(ctx context.Context) error {
-	if err := unitCommand(ctx, 105*time.Second, "stop", serveUnit); err != nil {
-		return err
-	}
-	return unitCommand(ctx, 105*time.Second, "stop", issuerUnit)
+	return unitCommand(ctx, 105*time.Second, "stop", serveUnit)
 }
 
 func (systemdHost) backup(ctx context.Context, id string) error {
@@ -271,9 +264,6 @@ func (h systemdHost) start(ctx context.Context, version string) error {
 	if err := touch(startPermit, 0644); err != nil {
 		return err
 	}
-	if err := unitCommand(ctx, time.Minute, "start", issuerUnit); err != nil {
-		return err
-	}
 	if err := unitCommand(ctx, time.Minute, "start", serveUnit); err != nil {
 		return err
 	}
@@ -291,18 +281,16 @@ func (h systemdHost) ready(ctx context.Context, version string) error {
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
 	for {
-		if checkReady(ctx, client, h.issuerAddress, "issuer", version) &&
-			checkReady(ctx, client, h.serveAddress, "serve", version) {
+		if checkReady(ctx, client, h.serveAddress, "serve", version) {
 			return nil
 		}
 		if version == "0.1.0-rc.3" &&
-			checkRC3(ctx, client, issuerUnit, h.issuerAddress, "/internal/grant", http.StatusForbidden) &&
 			checkRC3(ctx, client, serveUnit, h.serveAddress, "/", http.StatusOK) {
 			return nil
 		}
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("issuer and serve did not become ready on version %s: %w", version, ctx.Err())
+			return fmt.Errorf("serve did not become ready on version %s: %w", version, ctx.Err())
 		case <-time.After(time.Second):
 		}
 	}

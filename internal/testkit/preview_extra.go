@@ -143,8 +143,8 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 	actorID := int64(1)
 	if f.previewAuditLogs == nil {
 		f.previewAuditLogs = []system.AuditEntry{
-			{ID: 101, CreatedAt: now, ActorID: &actorID, Email: "admin@example.test", Role: "admin", Auth: "session", Action: "更新站点设置", Method: "PUT", Path: "/api/admin/settings/site", RequestID: "94ac478e5f6289772114db249efdef24", IP: "127.0.0.1", Status: 200, Latency: 14},
-			{ID: 102, CreatedAt: now.Add(-18 * time.Minute), ActorID: &actorID, Email: "admin@example.test", Role: "admin", Auth: "session", Action: "同步上游模型", Method: "POST", Path: "/api/admin/accounts/5/models/sync", RequestID: "fb893e74ef4b28590fcb478765285803", IP: "127.0.0.1", Status: 200, Latency: 128},
+			{ID: 101, CreatedAt: now, OperatorID: actorID, OperatorEmail: "admin@example.test", RoleCode: "owner", Action: "更新站点设置", Result: "success", Method: "PUT", Path: "/api/admin/settings/site", RequestID: "94ac478e5f6289772114db249efdef24", IP: "127.0.0.1", Status: 200},
+			{ID: 102, CreatedAt: now.Add(-18 * time.Minute), OperatorID: actorID, OperatorEmail: "admin@example.test", RoleCode: "owner", Action: "同步上游模型", Result: "success", Method: "POST", Path: "/api/admin/accounts/5/models/sync", RequestID: "fb893e74ef4b28590fcb478765285803", IP: "127.0.0.1", Status: 200},
 		}
 	}
 
@@ -161,7 +161,7 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 			if success == "true" && item.Status >= 400 || success == "false" && item.Status < 400 {
 				continue
 			}
-			if q != "" && !strings.Contains(strings.ToLower(item.Path+item.Action+item.Email), q) {
+			if q != "" && !strings.Contains(strings.ToLower(item.Path+item.Action+item.OperatorEmail), q) {
 				continue
 			}
 			filtered = append(filtered, item)

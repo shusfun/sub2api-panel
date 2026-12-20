@@ -11,7 +11,6 @@ import (
 	"strings"
 	"testing"
 
-	"sub2api-panel/internal/issuer"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
@@ -54,9 +53,7 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	f.issuer = &issuer.Service{DB: db, Upstream: platform.NewClient(up.URL), Secret: platform.RandomToken(), AdminKey: fixtureKey}
-	internal := httptest.NewServer(f.issuer.Routes())
-	t.Cleanup(internal.Close)
+	secret := platform.RandomToken()
 	targetOrigin := fixtureOrigin
 	if len(origin) != 0 {
 		targetOrigin = origin[0]
@@ -65,9 +62,8 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 		Origin:   targetOrigin,
 		Official: "https://official.example.test",
 		Upstream: platform.NewClient(up.URL),
-		Issuer:   platform.NewClient(internal.URL),
-		Secret:   f.issuer.Secret,
-		Sessions: platform.NewSessionsWithStores(db, nil, f.issuer.Secret),
+		Secret:   secret,
+		Sessions: platform.NewSessionsWithStores(db, nil, secret),
 		Database: db,
 		Balances: core.NewBalanceMonitor(),
 	}
@@ -165,7 +161,7 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 			officialSuccess(w, map[string]any{"requires_2fa": true, "temp_token": fixtureTOTPToken + ":" + name})
 			return
 		}
-		officialSuccess(w, platform.Credentials{Access: name + "-token", Refresh: name + "-refresh"})
+		officialSuccess(w, map[string]string{"access_token": name + "-token", "refresh_token": name + "-refresh"})
 	case "/auth/login/2fa":
 		var input map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&input)
@@ -174,7 +170,7 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 			w.WriteHeader(401)
 			return
 		}
-		officialSuccess(w, platform.Credentials{Access: name + "-token", Refresh: name + "-refresh"})
+		officialSuccess(w, map[string]string{"access_token": name + "-token", "refresh_token": name + "-refresh"})
 	case "/auth/logout":
 		platform.WriteJSON(w, 200, map[string]any{"code": 0})
 	case "/auth/send-verify-code":
@@ -184,7 +180,7 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 	case "/auth/validate-promo-code":
 		officialSuccess(w, map[string]any{"valid": true, "bonus_amount": 5.0})
 	case "/auth/register":
-		officialSuccess(w, platform.Credentials{Access: "user-token", Refresh: "user-refresh"})
+		officialSuccess(w, map[string]string{"access_token": "user-token", "refresh_token": "user-refresh"})
 	case "/auth/forgot-password", "/auth/reset-password":
 		officialSuccess(w, map[string]any{"message": "ok"})
 	case "/auth/me":

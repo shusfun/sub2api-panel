@@ -96,7 +96,7 @@ func TestUsageSummaryUpstreamUnavailableIncludesRequestID(t *testing.T) {
 	admin := browserLogin(t, f.app, "admin")
 	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/api/v1/auth/me" {
-			officialSuccess(w, platform.Identity{ID: 1, Role: "admin"})
+			officialSuccess(w, map[string]any{"id": 1, "role": "admin"})
 			return
 		}
 		w.WriteHeader(http.StatusServiceUnavailable)

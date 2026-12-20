@@ -91,19 +91,21 @@ func RegisterSystemObserve(r *Registry) {
 func registerSystemEndpoints(r *Registry) {
 	// Main settings & custom menu.
 	r.MustRegister(Endpoint{
-		ID:               "system.settings.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/settings",
-		MaxResponseBytes: 1 << 20,
+		ID:                "system.settings.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/settings",
+		RedactResponseLog: true,
+		MaxResponseBytes:  1 << 20,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.settings.update",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPut,
-		PathTemplate:     "/api/v1/admin/settings",
-		AllowedBody:      mainSettingsWritableKeys,
-		MaxResponseBytes: 256 << 10,
+		ID:                "system.settings.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/settings",
+		AllowedBody:       mainSettingsWritableKeys,
+		RedactResponseLog: true,
+		MaxResponseBytes:  256 << 10,
 	})
 
 	// Sub-setting sources.
@@ -123,40 +125,45 @@ func registerSystemEndpoints(r *Registry) {
 		{"web_search", "/api/v1/admin/settings/web-search-emulation", []string{"enabled", "providers"}},
 	}
 	for _, src := range subSources {
+		redact := src.key == "web_search"
 		r.MustRegister(Endpoint{
-			ID:               "system.settings." + src.key + ".get",
-			Kind:             fleetproto.CommandSiteQuery,
-			Method:           http.MethodGet,
-			PathTemplate:     src.path,
-			MaxResponseBytes: 512 << 10,
+			ID:                "system.settings." + src.key + ".get",
+			Kind:              fleetproto.CommandSiteQuery,
+			Method:            http.MethodGet,
+			PathTemplate:      src.path,
+			RedactResponseLog: redact,
+			MaxResponseBytes:  512 << 10,
 		})
 		r.MustRegister(Endpoint{
-			ID:               "system.settings." + src.key + ".update",
-			Kind:             fleetproto.CommandSiteMutate,
-			Method:           http.MethodPut,
-			PathTemplate:     src.path,
-			AllowedBody:      src.body,
-			MaxResponseBytes: 256 << 10,
+			ID:                "system.settings." + src.key + ".update",
+			Kind:              fleetproto.CommandSiteMutate,
+			Method:            http.MethodPut,
+			PathTemplate:      src.path,
+			AllowedBody:       src.body,
+			RedactResponseLog: redact,
+			MaxResponseBytes:  256 << 10,
 		})
 	}
 
 	// Mail probe & templates.
 	mailBody := []string{"email", "smtp_host", "smtp_port", "smtp_username", "smtp_password", "smtp_from_email", "smtp_from_name", "smtp_use_tls"}
 	r.MustRegister(Endpoint{
-		ID:               "system.mail.test_smtp",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/settings/test-smtp",
-		AllowedBody:      mailBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.mail.test_smtp",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/settings/test-smtp",
+		AllowedBody:       mailBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.mail.send_test",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/settings/send-test-email",
-		AllowedBody:      mailBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.mail.send_test",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/settings/send-test-email",
+		AllowedBody:       mailBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.mail.templates.list",
@@ -201,25 +208,28 @@ func registerSystemEndpoints(r *Registry) {
 
 	// Legacy admin key & official system lifecycle.
 	r.MustRegister(Endpoint{
-		ID:               "system.admin_key.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-key",
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.admin_key.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-key",
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.admin_key.rotate",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-key/regenerate",
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.admin_key.rotate",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-key/regenerate",
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.admin_key.delete",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodDelete,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-key",
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.admin_key.delete",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodDelete,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-key",
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.check_updates",
@@ -241,52 +251,58 @@ func registerSystemEndpoints(r *Registry) {
 	// Scoped admin access keys.
 	accessKeyBody := []string{"name", "description", "enabled", "expires_at", "allowed_ips", "policy", "confirm_full_access"}
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.list",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys",
-		MaxResponseBytes: 512 << 10,
+		ID:                "system.access_keys.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys",
+		RedactResponseLog: true,
+		MaxResponseBytes:  512 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.create",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys",
-		AllowedBody:      accessKeyBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.access_keys.create",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys",
+		AllowedBody:       accessKeyBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.update",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPut,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys/:id",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		AllowedBody:      accessKeyBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.access_keys.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys/:id",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		AllowedBody:       accessKeyBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.delete",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodDelete,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys/:id",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.access_keys.delete",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodDelete,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys/:id",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.rotate",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys/:id/rotate",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.access_keys.rotate",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys/:id/rotate",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.access_keys.delete_record",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodDelete,
-		PathTemplate:     "/api/v1/admin/settings/admin-api-keys/:id/record",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.access_keys.delete_record",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodDelete,
+		PathTemplate:      "/api/v1/admin/settings/admin-api-keys/:id/record",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 
 	// Compliance.
@@ -332,45 +348,50 @@ func registerSystemEndpoints(r *Registry) {
 		MaxResponseBytes: 32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.download_url",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/backups/:id/download-url",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.backups.download_url",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/backups/:id/download-url",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.restore",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/backups/:id/restore",
-		PathParams:       map[string]ParamRule{"id": ParamSlug},
-		AllowedBody:      []string{"password"},
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.restore",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/backups/:id/restore",
+		PathParams:        map[string]ParamRule{"id": ParamSlug},
+		AllowedBody:       []string{"password"},
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	s3Body := []string{"endpoint", "region", "bucket", "access_key_id", "secret_access_key", "prefix", "force_path_style"}
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.s3.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/backups/s3-config",
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.s3.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/backups/s3-config",
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.s3.update",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPut,
-		PathTemplate:     "/api/v1/admin/backups/s3-config",
-		AllowedBody:      s3Body,
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.s3.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/backups/s3-config",
+		AllowedBody:       s3Body,
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.s3.test",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/backups/s3-config/test",
-		AllowedBody:      s3Body,
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.s3.test",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/backups/s3-config/test",
+		AllowedBody:       s3Body,
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.backups.schedule.get",
@@ -393,27 +414,30 @@ func registerSystemEndpoints(r *Registry) {
 		"access_key_id", "secret_access_key", "force_path_style",
 	}
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.image_storage.get",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/backups/image-storage",
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.image_storage.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/backups/image-storage",
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.image_storage.update",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPut,
-		PathTemplate:     "/api/v1/admin/backups/image-storage",
-		AllowedBody:      imgStorageBody,
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.image_storage.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/backups/image-storage",
+		AllowedBody:       imgStorageBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.backups.image_storage.test",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/backups/image-storage/test",
-		AllowedBody:      imgStorageBody,
-		MaxResponseBytes: 32 << 10,
+		ID:                "system.backups.image_storage.test",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/backups/image-storage/test",
+		AllowedBody:       imgStorageBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  32 << 10,
 	})
 
 	// Announcements & promo codes.
@@ -470,29 +494,32 @@ func registerSystemEndpoints(r *Registry) {
 	})
 	promoBody := []string{"code", "bonus_amount", "max_uses", "status", "expires_at", "notes"}
 	r.MustRegister(Endpoint{
-		ID:               "system.promo_codes.list",
-		Kind:             fleetproto.CommandSiteQuery,
-		Method:           http.MethodGet,
-		PathTemplate:     "/api/v1/admin/promo-codes",
-		AllowedQuery:     []string{"page", "page_size", "status", "search"},
-		MaxResponseBytes: 512 << 10,
+		ID:                "system.promo_codes.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/promo-codes",
+		AllowedQuery:      []string{"page", "page_size", "status", "search"},
+		RedactResponseLog: true,
+		MaxResponseBytes:  512 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.promo_codes.create",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPost,
-		PathTemplate:     "/api/v1/admin/promo-codes",
-		AllowedBody:      promoBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.promo_codes.create",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/promo-codes",
+		AllowedBody:       promoBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:               "system.promo_codes.update",
-		Kind:             fleetproto.CommandSiteMutate,
-		Method:           http.MethodPut,
-		PathTemplate:     "/api/v1/admin/promo-codes/:id",
-		PathParams:       map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:      promoBody,
-		MaxResponseBytes: 64 << 10,
+		ID:                "system.promo_codes.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/promo-codes/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       promoBody,
+		RedactResponseLog: true,
+		MaxResponseBytes:  64 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.promo_codes.delete",

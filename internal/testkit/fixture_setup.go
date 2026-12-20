@@ -82,6 +82,7 @@ func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origi
 		Store:        gateStore,
 		KV:           kv,
 		ReportSink:   fixtureIngestSink{store: gateStore, ingestor: ingestor},
+		SecretBox:    app.EnsureSecretBox(),
 		PublicOrigin: func() string { return targetOrigin },
 	})
 	if err != nil {

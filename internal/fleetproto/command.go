@@ -92,20 +92,29 @@ type commandCanonical struct {
 	KeyID         string      `json:"key_id"`
 }
 
-// SigningBytes produces the exact canonical bytes signed by center and verified by Gate.
-// JSON payloads are canonicalized (sorted object keys, compact whitespace, exact numbers,
-// unescaped HTML characters) so persistence round-trips through PostgreSQL jsonb do not
-// invalidate center signatures.
-func (e CommandEnvelope) SigningBytes() ([]byte, error) {
-	payload := e.Payload
+// PayloadSHA256 returns the lowercase hex SHA-256 digest of the canonicalized JSON
+// payload used by center command signatures and stored in gate_commands.payload_sha256.
+func PayloadSHA256(payload json.RawMessage) (string, error) {
 	if len(payload) == 0 {
 		payload = json.RawMessage(`{}`)
 	}
 	canonPayload, err := canonicalJSON(payload)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	sum := sha256.Sum256(canonPayload)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// SigningBytes produces the exact canonical bytes signed by center and verified by Gate.
+// JSON payloads are canonicalized (sorted object keys, compact whitespace, exact numbers,
+// unescaped HTML characters) so persistence round-trips through PostgreSQL jsonb do not
+// invalidate center signatures.
+func (e CommandEnvelope) SigningBytes() ([]byte, error) {
+	payloadHash, err := PayloadSHA256(e.Payload)
+	if err != nil {
+		return nil, err
+	}
 	canon := commandCanonical{
 		CommandID:     e.CommandID,
 		OpID:          e.OpID,
@@ -113,7 +122,7 @@ func (e CommandEnvelope) SigningBytes() ([]byte, error) {
 		SiteKey:       e.SiteKey,
 		Kind:          e.Kind,
 		Version:       e.Version,
-		PayloadSHA256: hex.EncodeToString(sum[:]),
+		PayloadSHA256: payloadHash,
 		IssuedAt:      e.IssuedAt,
 		ExpiresAt:     e.ExpiresAt,
 		KeyID:         e.KeyID,

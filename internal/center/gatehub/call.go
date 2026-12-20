@@ -156,7 +156,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 	)
 
 	// Fast path: idempotent replay may already have a terminal result stored.
-	if res, done, err := evalCommandTerminal(rec); done {
+	if res, done, err := h.evalCommandTerminal(ctx, rec); done {
 		return res, err
 	}
 
@@ -177,7 +177,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 
 	// Re-check once after registering waiters to close the check-then-wait race window.
 	if cur, qerr := h.store.GetCommand(ctx, rec.CommandID); qerr == nil {
-		if res, done, err := evalCommandTerminal(cur); done {
+		if res, done, err := h.evalCommandTerminal(ctx, cur); done {
 			return res, err
 		}
 	}
@@ -198,7 +198,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 		case <-timer.C:
 			// Final lookup avoids reporting timeout when result landed concurrently.
 			if cur, qerr := h.store.GetCommand(ctx, rec.CommandID); qerr == nil {
-				if res, done, err := evalCommandTerminal(cur); done {
+				if res, done, err := h.evalCommandTerminal(ctx, cur); done {
 					return res, err
 				}
 			}
@@ -208,7 +208,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 			if qerr != nil {
 				return nil, qerr
 			}
-			if res, done, err := evalCommandTerminal(cur); done {
+			if res, done, err := h.evalCommandTerminal(ctx, cur); done {
 				return res, err
 			}
 			// Re-arm local waiter only if a spurious wakeup occurred.
@@ -219,7 +219,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 			if qerr != nil {
 				return nil, qerr
 			}
-			if res, done, err := evalCommandTerminal(cur); done {
+			if res, done, err := h.evalCommandTerminal(ctx, cur); done {
 				return res, err
 			}
 			remoteCh = nil // avoid busy loop if channel was closed; polling fallback takes over
@@ -228,7 +228,7 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 			if qerr != nil {
 				continue
 			}
-			if res, done, err := evalCommandTerminal(cur); done {
+			if res, done, err := h.evalCommandTerminal(ctx, cur); done {
 				return res, err
 			}
 		}
@@ -249,9 +249,12 @@ func (h *Hub) notifyCommandResult(ctx context.Context, commandID string) {
 	}
 }
 
-func evalCommandTerminal(rec *CommandRecord) (json.RawMessage, bool, error) {
+func (h *Hub) evalCommandTerminal(ctx context.Context, rec *CommandRecord) (json.RawMessage, bool, error) {
 	switch rec.Status {
 	case fleetproto.CommandStatusSucceeded:
+		if raw, ok := h.takeTransientResult(ctx, rec, isOneTimeRedactedResult(rec)); ok {
+			return raw, true, nil
+		}
 		if len(rec.Result) == 0 {
 			return json.RawMessage(`{}`), true, nil
 		}

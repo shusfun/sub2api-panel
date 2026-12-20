@@ -219,13 +219,14 @@ func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind f
 	defer d.mu.Unlock()
 	d.seq++
 	raw, _ := json.Marshal(payload)
+	sha, _ := fleetproto.PayloadSHA256(raw)
 	rec := &gatehub.CommandRecord{
-		CommandID: fmt.Sprintf("cmd_%08d", d.seq),
-		OpID:      opID,
-		DeviceID:  dev,
-		Kind:      kind,
-		Payload:   raw,
-		Status:    fleetproto.CommandStatusPending,
+		CommandID:     fmt.Sprintf("cmd_%08d", d.seq),
+		OpID:          opID,
+		DeviceID:      dev,
+		Kind:          kind,
+		PayloadSHA256: sha,
+		Status:        fleetproto.CommandStatusPending,
 	}
 	d.cmds[rec.CommandID] = rec
 	d.kinds = append(d.kinds, kind)

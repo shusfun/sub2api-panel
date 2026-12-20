@@ -65,8 +65,30 @@ func (_c *GateCommandCreate) SetNillableVersion(v *int) *GateCommandCreate {
 }
 
 // SetPayload sets the "payload" field.
-func (_c *GateCommandCreate) SetPayload(v json.RawMessage) *GateCommandCreate {
+func (_c *GateCommandCreate) SetPayload(v string) *GateCommandCreate {
 	_c.mutation.SetPayload(v)
+	return _c
+}
+
+// SetNillablePayload sets the "payload" field if the given value is not nil.
+func (_c *GateCommandCreate) SetNillablePayload(v *string) *GateCommandCreate {
+	if v != nil {
+		_c.SetPayload(*v)
+	}
+	return _c
+}
+
+// SetPayloadSha256 sets the "payload_sha256" field.
+func (_c *GateCommandCreate) SetPayloadSha256(v string) *GateCommandCreate {
+	_c.mutation.SetPayloadSha256(v)
+	return _c
+}
+
+// SetNillablePayloadSha256 sets the "payload_sha256" field if the given value is not nil.
+func (_c *GateCommandCreate) SetNillablePayloadSha256(v *string) *GateCommandCreate {
+	if v != nil {
+		_c.SetPayloadSha256(*v)
+	}
 	return _c
 }
 
@@ -249,6 +271,14 @@ func (_c *GateCommandCreate) defaults() {
 		v := gatecommand.DefaultVersion
 		_c.mutation.SetVersion(v)
 	}
+	if _, ok := _c.mutation.Payload(); !ok {
+		v := gatecommand.DefaultPayload
+		_c.mutation.SetPayload(v)
+	}
+	if _, ok := _c.mutation.PayloadSha256(); !ok {
+		v := gatecommand.DefaultPayloadSha256
+		_c.mutation.SetPayloadSha256(v)
+	}
 	if _, ok := _c.mutation.Status(); !ok {
 		v := gatecommand.DefaultStatus
 		_c.mutation.SetStatus(v)
@@ -323,6 +353,12 @@ func (_c *GateCommandCreate) check() error {
 	}
 	if _, ok := _c.mutation.Version(); !ok {
 		return &ValidationError{Name: "version", err: errors.New(`ent: missing required field "GateCommand.version"`)}
+	}
+	if _, ok := _c.mutation.Payload(); !ok {
+		return &ValidationError{Name: "payload", err: errors.New(`ent: missing required field "GateCommand.payload"`)}
+	}
+	if _, ok := _c.mutation.PayloadSha256(); !ok {
+		return &ValidationError{Name: "payload_sha256", err: errors.New(`ent: missing required field "GateCommand.payload_sha256"`)}
 	}
 	if _, ok := _c.mutation.KeyID(); !ok {
 		return &ValidationError{Name: "key_id", err: errors.New(`ent: missing required field "GateCommand.key_id"`)}
@@ -449,8 +485,12 @@ func (_c *GateCommandCreate) createSpec() (*GateCommand, *sqlgraph.CreateSpec) {
 		_node.Version = value
 	}
 	if value, ok := _c.mutation.Payload(); ok {
-		_spec.SetField(gatecommand.FieldPayload, field.TypeJSON, value)
+		_spec.SetField(gatecommand.FieldPayload, field.TypeString, value)
 		_node.Payload = value
+	}
+	if value, ok := _c.mutation.PayloadSha256(); ok {
+		_spec.SetField(gatecommand.FieldPayloadSha256, field.TypeString, value)
+		_node.PayloadSha256 = value
 	}
 	if value, ok := _c.mutation.KeyID(); ok {
 		_spec.SetField(gatecommand.FieldKeyID, field.TypeString, value)

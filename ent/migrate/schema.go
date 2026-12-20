@@ -216,7 +216,8 @@ var (
 		{Name: "site_key", Type: field.TypeString},
 		{Name: "kind", Type: field.TypeString},
 		{Name: "version", Type: field.TypeInt, Default: 1},
-		{Name: "payload", Type: field.TypeJSON, Nullable: true},
+		{Name: "payload", Type: field.TypeString, Size: 2147483647, Default: ""},
+		{Name: "payload_sha256", Type: field.TypeString, Default: ""},
 		{Name: "key_id", Type: field.TypeString},
 		{Name: "signature", Type: field.TypeString},
 		{Name: "issued_at", Type: field.TypeInt64},
@@ -241,12 +242,17 @@ var (
 			{
 				Name:    "gatecommand_device_id_status_expires_at",
 				Unique:  false,
-				Columns: []*schema.Column{GateCommandsColumns[3], GateCommandsColumns[12], GateCommandsColumns[11]},
+				Columns: []*schema.Column{GateCommandsColumns[3], GateCommandsColumns[13], GateCommandsColumns[12]},
 			},
 			{
 				Name:    "gatecommand_site_key_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{GateCommandsColumns[4], GateCommandsColumns[19]},
+				Columns: []*schema.Column{GateCommandsColumns[4], GateCommandsColumns[20]},
+			},
+			{
+				Name:    "gatecommand_status_expires_at",
+				Unique:  false,
+				Columns: []*schema.Column{GateCommandsColumns[13], GateCommandsColumns[12]},
 			},
 		},
 	}

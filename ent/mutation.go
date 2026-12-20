@@ -5620,8 +5620,8 @@ type GateCommandMutation struct {
 	kind             *string
 	version          *int
 	addversion       *int
-	payload          *json.RawMessage
-	appendpayload    json.RawMessage
+	payload          *string
+	payload_sha256   *string
 	key_id           *string
 	signature        *string
 	issued_at        *int64
@@ -5985,13 +5985,12 @@ func (m *GateCommandMutation) ResetVersion() {
 }
 
 // SetPayload sets the "payload" field.
-func (m *GateCommandMutation) SetPayload(jm json.RawMessage) {
-	m.payload = &jm
-	m.appendpayload = nil
+func (m *GateCommandMutation) SetPayload(s string) {
+	m.payload = &s
 }
 
 // Payload returns the value of the "payload" field in the mutation.
-func (m *GateCommandMutation) Payload() (r json.RawMessage, exists bool) {
+func (m *GateCommandMutation) Payload() (r string, exists bool) {
 	v := m.payload
 	if v == nil {
 		return
@@ -6002,7 +6001,7 @@ func (m *GateCommandMutation) Payload() (r json.RawMessage, exists bool) {
 // OldPayload returns the old "payload" field's value of the GateCommand entity.
 // If the GateCommand object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GateCommandMutation) OldPayload(ctx context.Context) (v json.RawMessage, err error) {
+func (m *GateCommandMutation) OldPayload(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldPayload is only allowed on UpdateOne operations")
 	}
@@ -6016,37 +6015,45 @@ func (m *GateCommandMutation) OldPayload(ctx context.Context) (v json.RawMessage
 	return oldValue.Payload, nil
 }
 
-// AppendPayload adds jm to the "payload" field.
-func (m *GateCommandMutation) AppendPayload(jm json.RawMessage) {
-	m.appendpayload = append(m.appendpayload, jm...)
-}
-
-// AppendedPayload returns the list of values that were appended to the "payload" field in this mutation.
-func (m *GateCommandMutation) AppendedPayload() (json.RawMessage, bool) {
-	if len(m.appendpayload) == 0 {
-		return nil, false
-	}
-	return m.appendpayload, true
-}
-
-// ClearPayload clears the value of the "payload" field.
-func (m *GateCommandMutation) ClearPayload() {
-	m.payload = nil
-	m.appendpayload = nil
-	m.clearedFields[gatecommand.FieldPayload] = struct{}{}
-}
-
-// PayloadCleared returns if the "payload" field was cleared in this mutation.
-func (m *GateCommandMutation) PayloadCleared() bool {
-	_, ok := m.clearedFields[gatecommand.FieldPayload]
-	return ok
-}
-
 // ResetPayload resets all changes to the "payload" field.
 func (m *GateCommandMutation) ResetPayload() {
 	m.payload = nil
-	m.appendpayload = nil
-	delete(m.clearedFields, gatecommand.FieldPayload)
+}
+
+// SetPayloadSha256 sets the "payload_sha256" field.
+func (m *GateCommandMutation) SetPayloadSha256(s string) {
+	m.payload_sha256 = &s
+}
+
+// PayloadSha256 returns the value of the "payload_sha256" field in the mutation.
+func (m *GateCommandMutation) PayloadSha256() (r string, exists bool) {
+	v := m.payload_sha256
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPayloadSha256 returns the old "payload_sha256" field's value of the GateCommand entity.
+// If the GateCommand object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GateCommandMutation) OldPayloadSha256(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPayloadSha256 is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPayloadSha256 requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPayloadSha256: %w", err)
+	}
+	return oldValue.PayloadSha256, nil
+}
+
+// ResetPayloadSha256 resets all changes to the "payload_sha256" field.
+func (m *GateCommandMutation) ResetPayloadSha256() {
+	m.payload_sha256 = nil
 }
 
 // SetKeyID sets the "key_id" field.
@@ -6756,7 +6763,7 @@ func (m *GateCommandMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GateCommandMutation) Fields() []string {
-	fields := make([]string, 0, 21)
+	fields := make([]string, 0, 22)
 	if m.command_id != nil {
 		fields = append(fields, gatecommand.FieldCommandID)
 	}
@@ -6777,6 +6784,9 @@ func (m *GateCommandMutation) Fields() []string {
 	}
 	if m.payload != nil {
 		fields = append(fields, gatecommand.FieldPayload)
+	}
+	if m.payload_sha256 != nil {
+		fields = append(fields, gatecommand.FieldPayloadSha256)
 	}
 	if m.key_id != nil {
 		fields = append(fields, gatecommand.FieldKeyID)
@@ -6842,6 +6852,8 @@ func (m *GateCommandMutation) Field(name string) (ent.Value, bool) {
 		return m.Version()
 	case gatecommand.FieldPayload:
 		return m.Payload()
+	case gatecommand.FieldPayloadSha256:
+		return m.PayloadSha256()
 	case gatecommand.FieldKeyID:
 		return m.KeyID()
 	case gatecommand.FieldSignature:
@@ -6893,6 +6905,8 @@ func (m *GateCommandMutation) OldField(ctx context.Context, name string) (ent.Va
 		return m.OldVersion(ctx)
 	case gatecommand.FieldPayload:
 		return m.OldPayload(ctx)
+	case gatecommand.FieldPayloadSha256:
+		return m.OldPayloadSha256(ctx)
 	case gatecommand.FieldKeyID:
 		return m.OldKeyID(ctx)
 	case gatecommand.FieldSignature:
@@ -6973,11 +6987,18 @@ func (m *GateCommandMutation) SetField(name string, value ent.Value) error {
 		m.SetVersion(v)
 		return nil
 	case gatecommand.FieldPayload:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetPayload(v)
+		return nil
+	case gatecommand.FieldPayloadSha256:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPayloadSha256(v)
 		return nil
 	case gatecommand.FieldKeyID:
 		v, ok := value.(string)
@@ -7206,9 +7227,6 @@ func (m *GateCommandMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *GateCommandMutation) ClearedFields() []string {
 	var fields []string
-	if m.FieldCleared(gatecommand.FieldPayload) {
-		fields = append(fields, gatecommand.FieldPayload)
-	}
 	if m.FieldCleared(gatecommand.FieldResult) {
 		fields = append(fields, gatecommand.FieldResult)
 	}
@@ -7226,9 +7244,6 @@ func (m *GateCommandMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *GateCommandMutation) ClearField(name string) error {
 	switch name {
-	case gatecommand.FieldPayload:
-		m.ClearPayload()
-		return nil
 	case gatecommand.FieldResult:
 		m.ClearResult()
 		return nil
@@ -7260,6 +7275,9 @@ func (m *GateCommandMutation) ResetField(name string) error {
 		return nil
 	case gatecommand.FieldPayload:
 		m.ResetPayload()
+		return nil
+	case gatecommand.FieldPayloadSha256:
+		m.ResetPayloadSha256()
 		return nil
 	case gatecommand.FieldKeyID:
 		m.ResetKeyID()

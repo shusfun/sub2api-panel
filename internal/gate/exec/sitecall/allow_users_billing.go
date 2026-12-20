@@ -22,33 +22,37 @@ func RegisterUsersBilling(r *Registry) {
 
 	// Users & groups
 	r.MustRegister(Endpoint{
-		ID:           "users.list",
-		Kind:         fleetproto.CommandSiteQuery,
-		Method:       http.MethodGet,
-		PathTemplate: "/api/v1/admin/users",
-		AllowedQuery: []string{"page", "page_size", "search", "status", "role", "group_name", "api_key_group_id", "sort_by", "sort_order"},
+		ID:                "users.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/users",
+		AllowedQuery:      []string{"page", "page_size", "search", "status", "role", "group_name", "api_key_group_id", "sort_by", "sort_order"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.get",
-		Kind:         fleetproto.CommandSiteQuery,
-		Method:       http.MethodGet,
-		PathTemplate: "/api/v1/admin/users/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		ID:                "users.get",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/users/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.create",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/users",
-		AllowedBody:  []string{"email", "password", "username", "notes", "role", "balance", "concurrency", "rpm_limit", "allowed_groups"},
+		ID:                "users.create",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/users",
+		AllowedBody:       []string{"email", "password", "username", "notes", "role", "balance", "concurrency", "rpm_limit", "allowed_groups"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.update",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPut,
-		PathTemplate: "/api/v1/admin/users/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"username", "password", "notes", "role", "status", "restrict_public_groups", "concurrency", "rpm_limit", "allowed_groups"},
+		ID:                "users.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/users/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"username", "password", "notes", "role", "status", "restrict_public_groups", "concurrency", "rpm_limit", "allowed_groups"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "users.delete",
@@ -103,27 +107,30 @@ func RegisterUsersBilling(r *Registry) {
 		AllowedBody:  []string{"user_ids"},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.keys.list",
-		Kind:         fleetproto.CommandSiteQuery,
-		Method:       http.MethodGet,
-		PathTemplate: "/api/v1/admin/users/:id/api-keys",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedQuery: []string{"page", "page_size"},
+		ID:                "users.keys.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/users/:id/api-keys",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedQuery:      []string{"page", "page_size"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "api_keys.update",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPut,
-		PathTemplate: "/api/v1/admin/api-keys/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"group_id", "status", "quota", "reset_usage", "rate_multiplier", "allowed_groups", "ip_whitelist", "ip_blacklist"},
+		ID:                "api_keys.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/api-keys/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"group_id", "status", "quota", "reset_usage", "rate_multiplier", "allowed_groups", "ip_whitelist", "ip_blacklist"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "api_keys.delete",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodDelete,
-		PathTemplate: "/api/v1/admin/api-keys/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		ID:                "api_keys.delete",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodDelete,
+		PathTemplate:      "/api/v1/admin/api-keys/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "groups.all",
@@ -149,19 +156,21 @@ func RegisterUsersBilling(r *Registry) {
 		AllowedQuery: []string{"enabled"},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "user_attrs.create",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/user-attributes",
-		AllowedBody:  []string{"key", "label", "name", "type", "description", "required", "enabled", "options"},
+		ID:                "user_attrs.create",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/user-attributes",
+		AllowedBody:       []string{"key", "label", "name", "type", "description", "required", "enabled", "options"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "user_attrs.update",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPut,
-		PathTemplate: "/api/v1/admin/user-attributes/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"key", "label", "name", "type", "description", "required", "enabled", "options"},
+		ID:                "user_attrs.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/user-attributes/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"key", "label", "name", "type", "description", "required", "enabled", "options"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "user_attrs.delete",
@@ -296,12 +305,13 @@ func RegisterUsersBilling(r *Registry) {
 		PathParams:   map[string]ParamRule{"id": ParamDigits},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.auth_identities.bind",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/users/:id/auth-identities",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"provider_type", "provider_key", "provider_subject", "issuer", "metadata", "channel"},
+		ID:                "users.auth_identities.bind",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/users/:id/auth-identities",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"provider_type", "provider_key", "provider_subject", "issuer", "metadata", "channel"},
+		RedactResponseLog: true,
 	})
 
 	// Affiliates
@@ -363,12 +373,13 @@ func RegisterUsersBilling(r *Registry) {
 		AllowedBody:  []string{"amount"},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "affiliates.update",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPut,
-		PathTemplate: "/api/v1/admin/affiliates/users/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"aff_code", "aff_rebate_rate_percent", "clear_rebate_rate"},
+		ID:                "affiliates.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/affiliates/users/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"aff_code", "aff_rebate_rate_percent", "clear_rebate_rate"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "affiliates.clear",
@@ -489,62 +500,70 @@ func RegisterUsersBilling(r *Registry) {
 		PathParams:   map[string]ParamRule{"id": ParamDigits},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "payment.providers.list",
-		Kind:         fleetproto.CommandSiteQuery,
-		Method:       http.MethodGet,
-		PathTemplate: "/api/v1/admin/payment/providers",
+		ID:                "payment.providers.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/payment/providers",
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "payment.providers.create",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/payment/providers",
-		AllowedBody:  []string{"provider_key", "name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+		ID:                "payment.providers.create",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/payment/providers",
+		AllowedBody:       []string{"provider_key", "name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "payment.providers.update",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPut,
-		PathTemplate: "/api/v1/admin/payment/providers/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+		ID:                "payment.providers.update",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPut,
+		PathTemplate:      "/api/v1/admin/payment/providers/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:       []string{"name", "config", "supported_types", "enabled", "payment_mode", "sort_order", "limits", "refund_enabled", "allow_user_refund"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "payment.providers.delete",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodDelete,
-		PathTemplate: "/api/v1/admin/payment/providers/:id",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		ID:                "payment.providers.delete",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodDelete,
+		PathTemplate:      "/api/v1/admin/payment/providers/:id",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		RedactResponseLog: true,
 	})
 
 	// Admin redeem codes (no redeem.stats: official stats endpoint is an all-zero mock)
 	r.MustRegister(Endpoint{
-		ID:           "redeem.list",
-		Kind:         fleetproto.CommandSiteQuery,
-		Method:       http.MethodGet,
-		PathTemplate: "/api/v1/admin/redeem-codes",
-		AllowedQuery: []string{"page", "page_size", "type", "status", "search", "sort_by", "sort_order"},
+		ID:                "redeem.list",
+		Kind:              fleetproto.CommandSiteQuery,
+		Method:            http.MethodGet,
+		PathTemplate:      "/api/v1/admin/redeem-codes",
+		AllowedQuery:      []string{"page", "page_size", "type", "status", "search", "sort_by", "sort_order"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "redeem.generate",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/redeem-codes/generate",
-		AllowedBody:  []string{"count", "type", "value", "group_id", "validity_days", "expires_in_days"},
+		ID:                "redeem.generate",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/redeem-codes/generate",
+		AllowedBody:       []string{"count", "type", "value", "group_id", "validity_days", "expires_in_days"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "redeem.create_and_redeem",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/redeem-codes/create-and-redeem",
-		AllowedBody:  []string{"code", "user_id", "type", "value", "notes", "group_id", "validity_days"},
+		ID:                "redeem.create_and_redeem",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/redeem-codes/create-and-redeem",
+		AllowedBody:       []string{"code", "user_id", "type", "value", "notes", "group_id", "validity_days"},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
-		ID:           "redeem.expire",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/redeem-codes/:id/expire",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
+		ID:                "redeem.expire",
+		Kind:              fleetproto.CommandSiteMutate,
+		Method:            http.MethodPost,
+		PathTemplate:      "/api/v1/admin/redeem-codes/:id/expire",
+		PathParams:        map[string]ParamRule{"id": ParamDigits},
+		RedactResponseLog: true,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "redeem.delete",

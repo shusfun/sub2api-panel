@@ -200,6 +200,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		Store:         gateStore,
 		KV:            kv,
 		ReportSink:    ingestReportSink{store: gateStore, ingestor: ingestor},
+		SecretBox:     app.EnsureSecretBox(),
 		DataDir:       dataDir,
 		Version:       version,
 		LocalPairFile: localPairFile,

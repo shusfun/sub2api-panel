@@ -83,6 +83,16 @@ func Version(v int) predicate.GateCommand {
 	return predicate.GateCommand(sql.FieldEQ(FieldVersion, v))
 }
 
+// Payload applies equality check predicate on the "payload" field. It's identical to PayloadEQ.
+func Payload(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEQ(FieldPayload, v))
+}
+
+// PayloadSha256 applies equality check predicate on the "payload_sha256" field. It's identical to PayloadSha256EQ.
+func PayloadSha256(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEQ(FieldPayloadSha256, v))
+}
+
 // KeyID applies equality check predicate on the "key_id" field. It's identical to KeyIDEQ.
 func KeyID(v string) predicate.GateCommand {
 	return predicate.GateCommand(sql.FieldEQ(FieldKeyID, v))
@@ -508,14 +518,134 @@ func VersionLTE(v int) predicate.GateCommand {
 	return predicate.GateCommand(sql.FieldLTE(FieldVersion, v))
 }
 
-// PayloadIsNil applies the IsNil predicate on the "payload" field.
-func PayloadIsNil() predicate.GateCommand {
-	return predicate.GateCommand(sql.FieldIsNull(FieldPayload))
+// PayloadEQ applies the EQ predicate on the "payload" field.
+func PayloadEQ(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEQ(FieldPayload, v))
 }
 
-// PayloadNotNil applies the NotNil predicate on the "payload" field.
-func PayloadNotNil() predicate.GateCommand {
-	return predicate.GateCommand(sql.FieldNotNull(FieldPayload))
+// PayloadNEQ applies the NEQ predicate on the "payload" field.
+func PayloadNEQ(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldNEQ(FieldPayload, v))
+}
+
+// PayloadIn applies the In predicate on the "payload" field.
+func PayloadIn(vs ...string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldIn(FieldPayload, vs...))
+}
+
+// PayloadNotIn applies the NotIn predicate on the "payload" field.
+func PayloadNotIn(vs ...string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldNotIn(FieldPayload, vs...))
+}
+
+// PayloadGT applies the GT predicate on the "payload" field.
+func PayloadGT(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldGT(FieldPayload, v))
+}
+
+// PayloadGTE applies the GTE predicate on the "payload" field.
+func PayloadGTE(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldGTE(FieldPayload, v))
+}
+
+// PayloadLT applies the LT predicate on the "payload" field.
+func PayloadLT(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldLT(FieldPayload, v))
+}
+
+// PayloadLTE applies the LTE predicate on the "payload" field.
+func PayloadLTE(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldLTE(FieldPayload, v))
+}
+
+// PayloadContains applies the Contains predicate on the "payload" field.
+func PayloadContains(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldContains(FieldPayload, v))
+}
+
+// PayloadHasPrefix applies the HasPrefix predicate on the "payload" field.
+func PayloadHasPrefix(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldHasPrefix(FieldPayload, v))
+}
+
+// PayloadHasSuffix applies the HasSuffix predicate on the "payload" field.
+func PayloadHasSuffix(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldHasSuffix(FieldPayload, v))
+}
+
+// PayloadEqualFold applies the EqualFold predicate on the "payload" field.
+func PayloadEqualFold(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEqualFold(FieldPayload, v))
+}
+
+// PayloadContainsFold applies the ContainsFold predicate on the "payload" field.
+func PayloadContainsFold(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldContainsFold(FieldPayload, v))
+}
+
+// PayloadSha256EQ applies the EQ predicate on the "payload_sha256" field.
+func PayloadSha256EQ(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEQ(FieldPayloadSha256, v))
+}
+
+// PayloadSha256NEQ applies the NEQ predicate on the "payload_sha256" field.
+func PayloadSha256NEQ(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldNEQ(FieldPayloadSha256, v))
+}
+
+// PayloadSha256In applies the In predicate on the "payload_sha256" field.
+func PayloadSha256In(vs ...string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldIn(FieldPayloadSha256, vs...))
+}
+
+// PayloadSha256NotIn applies the NotIn predicate on the "payload_sha256" field.
+func PayloadSha256NotIn(vs ...string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldNotIn(FieldPayloadSha256, vs...))
+}
+
+// PayloadSha256GT applies the GT predicate on the "payload_sha256" field.
+func PayloadSha256GT(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldGT(FieldPayloadSha256, v))
+}
+
+// PayloadSha256GTE applies the GTE predicate on the "payload_sha256" field.
+func PayloadSha256GTE(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldGTE(FieldPayloadSha256, v))
+}
+
+// PayloadSha256LT applies the LT predicate on the "payload_sha256" field.
+func PayloadSha256LT(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldLT(FieldPayloadSha256, v))
+}
+
+// PayloadSha256LTE applies the LTE predicate on the "payload_sha256" field.
+func PayloadSha256LTE(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldLTE(FieldPayloadSha256, v))
+}
+
+// PayloadSha256Contains applies the Contains predicate on the "payload_sha256" field.
+func PayloadSha256Contains(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldContains(FieldPayloadSha256, v))
+}
+
+// PayloadSha256HasPrefix applies the HasPrefix predicate on the "payload_sha256" field.
+func PayloadSha256HasPrefix(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldHasPrefix(FieldPayloadSha256, v))
+}
+
+// PayloadSha256HasSuffix applies the HasSuffix predicate on the "payload_sha256" field.
+func PayloadSha256HasSuffix(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldHasSuffix(FieldPayloadSha256, v))
+}
+
+// PayloadSha256EqualFold applies the EqualFold predicate on the "payload_sha256" field.
+func PayloadSha256EqualFold(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldEqualFold(FieldPayloadSha256, v))
+}
+
+// PayloadSha256ContainsFold applies the ContainsFold predicate on the "payload_sha256" field.
+func PayloadSha256ContainsFold(v string) predicate.GateCommand {
+	return predicate.GateCommand(sql.FieldContainsFold(FieldPayloadSha256, v))
 }
 
 // KeyIDEQ applies the EQ predicate on the "key_id" field.

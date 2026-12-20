@@ -34,13 +34,14 @@ const (
 
 // Options configures a center gatehub.Hub.
 type Options struct {
-	Store         Store
-	KV            platform.KV
-	ReportSink    ReportSink
-	CommandKey    ed25519.PrivateKey
-	DataDir       string
-	Version       string
-	LocalPairFile string
+	Store            Store
+	KV               platform.KV
+	ReportSink       ReportSink
+	CommandKey       ed25519.PrivateKey
+	SecretBox        *platform.SecretBox
+	DataDir          string
+	Version          string
+	LocalPairFile    string
 	PublicOrigin     func() string
 	PollWait         time.Duration
 	CallPollInterval time.Duration
@@ -50,15 +51,16 @@ type Options struct {
 
 // Hub coordinates Gate pairing, authentication, heartbeats, and command dispatch.
 type Hub struct {
-	store         Store
-	kv            platform.KV
-	reportSink    ReportSink
-	reportMetrics reportCounters
-	cmdPriv       ed25519.PrivateKey
-	cmdPub        ed25519.PublicKey
-	cmdPubB64     string
-	cmdKeyID      string
-	dataDir       string
+	store            Store
+	kv               platform.KV
+	reportSink       ReportSink
+	reportMetrics    reportCounters
+	cmdPriv          ed25519.PrivateKey
+	cmdPub           ed25519.PublicKey
+	cmdPubB64        string
+	cmdKeyID         string
+	secretBox        *platform.SecretBox
+	dataDir          string
 	version       string
 	localPairFile string
 	publicOrigin  func() string
@@ -119,15 +121,23 @@ func NewHub(opts Options) (*Hub, error) {
 	if originFn == nil {
 		originFn = func() string { return "" }
 	}
+	secretBox := opts.SecretBox
+	if secretBox == nil {
+		if strings.TrimSpace(opts.DataDir) != "" {
+			slog.Warn("gatehub running with ephemeral SecretBox; pass Options.SecretBox for restart-safe command payloads")
+		}
+		secretBox = platform.NewSecretBox("")
+	}
 	hub := &Hub{
-		store:         opts.Store,
-		kv:            kv,
-		reportSink:    opts.ReportSink,
-		cmdPriv:       priv,
-		cmdPub:        pub,
-		cmdPubB64:     base64.StdEncoding.EncodeToString(pub),
-		cmdKeyID:      keyID,
-		dataDir:       opts.DataDir,
+		store:            opts.Store,
+		kv:               kv,
+		reportSink:       opts.ReportSink,
+		cmdPriv:          priv,
+		cmdPub:           pub,
+		cmdPubB64:        base64.StdEncoding.EncodeToString(pub),
+		cmdKeyID:         keyID,
+		secretBox:        secretBox,
+		dataDir:          opts.DataDir,
 		version:       version,
 		localPairFile: opts.LocalPairFile,
 		publicOrigin:  originFn,
@@ -154,9 +164,14 @@ func (h *Hub) CommandPublicKey() (string, string) {
 	return h.cmdPubB64, h.cmdKeyID
 }
 
-// StartCheckpoint runs the periodic offline-device checkpoint loop until ctx ends.
+// StartCheckpoint runs the periodic offline-device checkpoint and expired
+// command cleanup loop until ctx ends. It also runs a one-time bounded sweep
+// to clear any legacy plaintext/ciphertext payloads left on terminal commands.
 func (h *Hub) StartCheckpoint(ctx context.Context) {
 	go func() {
+		if _, err := h.PurgeTerminalPayloads(ctx); err != nil && ctx.Err() == nil {
+			slog.Warn("gatehub legacy terminal payload purge failed", "error", err)
+		}
 		ticker := time.NewTicker(DefaultCheckpointInterval)
 		defer ticker.Stop()
 		for {
@@ -164,8 +179,12 @@ func (h *Hub) StartCheckpoint(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				if err := h.CheckpointOfflineGates(ctx, h.nowFn().UTC()); err != nil && ctx.Err() == nil {
+				now := h.nowFn().UTC()
+				if err := h.CheckpointOfflineGates(ctx, now); err != nil && ctx.Err() == nil {
 					slog.Warn("gate checkpoint failed", "error", err)
+				}
+				if _, err := h.ExpireCommands(ctx, now); err != nil && ctx.Err() == nil {
+					slog.Warn("gatehub command expiry sweep failed", "error", err)
 				}
 			}
 		}

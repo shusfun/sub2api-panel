@@ -127,7 +127,7 @@ func (h *handler) affiliateWithdraw(w http.ResponseWriter, r *http.Request, a co
 	if err != nil || input.Amount <= 0 || input.Amount > 1e9 || input.Operation == "" || len(input.Operation) > 100 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "affiliate.withdraw", siteID, "affiliate_user", errTargetID(id), err)
 		return err
 	}

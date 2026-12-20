@@ -137,7 +137,6 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
       {dialog?.kind === "create" && (
         <StepUpDialog
           title="创建数据库备份"
-          requireTotp={stepUpEnabled}
           confirmLabel="开始备份"
           busy={action.busy}
           error={action.error}
@@ -169,7 +168,6 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
         <StepUpDialog
           title="恢复官方数据库"
           description={`将使用备份文件「${dialog.row.file_name || dialog.row.id}」完整覆盖官方数据库，期间服务会短暂中断。`}
-          requireTotp={stepUpEnabled}
           requirePassword
           critical
           confirmLabel="确认覆盖恢复"
@@ -206,12 +204,12 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
         </ConfirmDialog>
       )}
 
-      {dialog?.kind === "download" && <BackupDownload row={dialog.row} close={() => setDialog(undefined)} stepUp={stepUpEnabled} />}
+      {dialog?.kind === "download" && <BackupDownload row={dialog.row} close={() => setDialog(undefined)} />}
     </WorkspaceContent>
   );
 }
 
-function BackupDownload({row, close, stepUp}: {row: Row; close: () => void; stepUp: boolean}) {
+function BackupDownload({row, close}: {row: Row; close: () => void}) {
   const path = base + "/" + row.id + "/download-url";
   const [links, setLinks] = useState<z.infer<typeof downloadSchema>>();
   const action = useAction();
@@ -235,7 +233,6 @@ function BackupDownload({row, close, stepUp}: {row: Row; close: () => void; step
     <StepUpDialog
       title="获取短期下载链接"
       labels={[row.file_name || row.id]}
-      requireTotp={stepUp}
       confirmLabel="获取下载链接"
       busy={action.busy}
       error={action.error}

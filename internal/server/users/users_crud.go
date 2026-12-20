@@ -366,7 +366,7 @@ func (h *handler) deleteAdminUser(w http.ResponseWriter, r *http.Request, a core
 	if err != nil {
 		return err
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, "")); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
 		h.auditWrite(r, a, "user.delete", siteID, "site_user", errTargetID(id), err)
 		return err
 	}
@@ -395,7 +395,7 @@ func (h *handler) adjustAdminUserBalance(w http.ResponseWriter, r *http.Request,
 		(input.Operation != "set" && input.Balance == 0) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "user.balance_adjust", siteID, "site_user", errTargetID(id), err)
 		return err
 	}

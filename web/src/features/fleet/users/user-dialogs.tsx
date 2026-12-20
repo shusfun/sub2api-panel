@@ -11,9 +11,9 @@ import {
   InsetGroup,
   InsetRow,
   MaskedSecret,
-  OtpInput,
   Overlay,
   Select,
+  StepUpDialog,
   toast,
 } from "@/ui";
 import {api, describeError} from "@/lib/http";
@@ -97,7 +97,6 @@ export function UserBatchDialog({
   const [deltaAmount, setDeltaAmount] = useState("");
   const [rateValue, setRateValue] = useState("");
   const [reason, setReason] = useState("");
-  const [totp, setTotp] = useState("");
 
   if (!actionType) return null;
   const meta = ACTION_META[actionType];
@@ -108,12 +107,11 @@ export function UserBatchDialog({
     setDeltaAmount("");
     setRateValue("");
     setReason("");
-    setTotp("");
     action.clearError();
     onClose();
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = (totp: string) => {
     void action.run(async () => {
       if (targets.length === 0) {
         throw new Error("所选用户缺少具体站点账号信息，请关闭「同邮箱合并」后重试。");
@@ -144,96 +142,90 @@ export function UserBatchDialog({
       setDeltaAmount("");
       setRateValue("");
       setReason("");
-      setTotp("");
       onDone();
       onClose();
     });
   };
 
-  const needsParamValid = actionType === "adjust_balance"
-    ? deltaAmount.trim().length > 0
-    : actionType === "set_group_rate"
-      ? rateValue.trim().length > 0
-      : true;
+  if (targets.length === 0) {
+    return (
+      <Overlay
+        open
+        title={meta.title}
+        busy={action.busy}
+        onClose={closeAll}
+        footer={
+          <FormActions>
+            <Button variant="ghost" disabled={action.busy} onClick={closeAll}>取消</Button>
+          </FormActions>
+        }
+      >
+        <Feedback>{meta.description}</Feedback>
+        <InsetGroup title="目标范围">
+          <InsetRow label={`共 ${targets.length} 个站点账号`}>
+            <Badge variant="soft" tone="info">{siteCount} 个站点</Badge>
+          </InsetRow>
+        </InsetGroup>
+        <Feedback tone="error">当前列表未提供合并行对应的站点账号目标，请关闭「同邮箱合并为一人」后重新勾选。</Feedback>
+        <ErrorLine value={action.error} />
+      </Overlay>
+    );
+  }
 
   return (
-    <Overlay
+    <StepUpDialog
       open
       title={meta.title}
+      description={meta.description}
+      confirmLabel={meta.confirmLabel}
       busy={action.busy}
+      error={action.error}
+      fieldErrors={action.fieldErrors}
       onClose={closeAll}
-      footer={
-        <FormActions>
-          <Button variant="ghost" disabled={action.busy} onClick={closeAll}>取消</Button>
-          <Button
-            busy={action.busy}
-            disabled={targets.length === 0 || !needsParamValid || !/^\d{6}$/.test(totp.trim())}
-            onClick={handleSubmit}
-          >
-            {meta.confirmLabel}
-          </Button>
-        </FormActions>
-      }
+      onConfirm={({totp}) => handleSubmit(totp)}
     >
-      <Feedback>{meta.description}</Feedback>
       <InsetGroup title="目标范围">
         <InsetRow label={`共 ${targets.length} 个站点账号`}>
           <Badge variant="soft" tone="info">{siteCount} 个站点</Badge>
         </InsetRow>
       </InsetGroup>
 
-      {targets.length === 0 ? (
-        <Feedback tone="error">当前列表未提供合并行对应的站点账号目标，请关闭「同邮箱合并为一人」后重新勾选。</Feedback>
-      ) : (
-        <Form busy={action.busy} errors={action.fieldErrors} onSubmit={handleSubmit}>
-          {actionType === "adjust_balance" && (
-            <>
-              <Field label="调整金额" name="delta_micros" hint="正数加款，负数扣款，单位美元 ($)。">
-                <Input
-                  name="delta_micros"
-                  prefix="$"
-                  value={deltaAmount}
-                  onChange={e => setDeltaAmount(e.currentTarget.value)}
-                  placeholder="例如 20 或 -5"
-                  required
-                />
-              </Field>
-              <Field label="备注（可选）" name="reason">
-                <Input
-                  name="reason"
-                  value={reason}
-                  onChange={e => setReason(e.currentTarget.value)}
-                  placeholder="调账原因"
-                />
-              </Field>
-            </>
-          )}
-
-          {actionType === "set_group_rate" && (
-            <Field label="专属分组倍率" name="rate_micros" hint="×1 表示标准价。">
-              <Input
-                name="rate_micros"
-                prefix="×"
-                value={rateValue}
-                onChange={e => setRateValue(e.currentTarget.value)}
-                placeholder="例如 0.85"
-                required
-              />
-            </Field>
-          )}
-
-          <Field label="验证器 6 位动态码" name="totp">
-            <OtpInput
-              name="totp"
-              value={totp}
-              onChange={e => setTotp(e.currentTarget.value)}
+      {actionType === "adjust_balance" && (
+        <>
+          <Field label="调整金额" name="delta_micros" hint="正数加款，负数扣款，单位美元 ($)。">
+            <Input
+              name="delta_micros"
+              prefix="$"
+              value={deltaAmount}
+              onChange={e => setDeltaAmount(e.currentTarget.value)}
+              placeholder="例如 20 或 -5"
               required
             />
           </Field>
-        </Form>
+          <Field label="备注（可选）" name="reason">
+            <Input
+              name="reason"
+              value={reason}
+              onChange={e => setReason(e.currentTarget.value)}
+              placeholder="调账原因"
+            />
+          </Field>
+        </>
       )}
-      <ErrorLine value={action.error} />
-    </Overlay>
+
+      {actionType === "set_group_rate" && (
+        <Field label="专属分组倍率" name="rate_micros" hint="×1 表示标准价。">
+          <Input
+            name="rate_micros"
+            prefix="×"
+            value={rateValue}
+            onChange={e => setRateValue(e.currentTarget.value)}
+            placeholder="例如 0.85"
+            required
+          />
+        </Field>
+      )}
+    </StepUpDialog>
   );
 }
 

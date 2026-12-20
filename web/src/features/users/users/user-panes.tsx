@@ -350,7 +350,6 @@ export function GrantEditor({user}: {user: number}) {
       {pending && (
         <StepUpDialog
           title="验证发码授权"
-          requireTotp
           labels={[`邀请码 ${pending.invites} 张`, `余额码预算 ${money(pending.budget_cents / 100)}`]}
           confirmLabel="验证并保存"
           busy={save.busy}

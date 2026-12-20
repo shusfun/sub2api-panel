@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {useAction} from "@/lib/requests";
-import {Button, Checkbox, ErrorLine, Feedback, Field, FilePicker, Form, OtpInput, Overlay, toast} from "@/ui";
+import {Button, Checkbox, ErrorLine, Feedback, Field, FilePicker, Form, Overlay, StepUpDialog, toast} from "@/ui";
 
 const base = "/admin/accounts/data";
 const account = z.object({name: z.string(), platform: z.string(), type: z.string(), concurrency: z.number(), priority: z.number(),
@@ -21,16 +21,45 @@ export function AccountData({mode, selected, onClose, onChanged}: {
   const [files, setFiles] = useState<File[]>([]);
   const exporting = mode === "export";
 
+  if (exporting) {
+    return (
+      <StepUpDialog
+        open
+        title="导出账号配置"
+        confirmLabel="下载脱敏配置"
+        busy={action.busy}
+        error={action.error}
+        fieldErrors={action.fieldErrors}
+        onClose={onClose}
+        onConfirm={({totp}) => {
+          void action.run(async () => {
+            const data = await api(base + "/export", bundle, "POST", {ids: selected, ...(totp ? {totp} : {})});
+            const uri = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
+            const link = document.createElement("a");
+            link.href = uri;
+            link.download = "sub2api-account-config.json";
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(uri), 1000);
+            toast("已导出 " + data.accounts.length + " 个账号" + (data.skipped_shadows ? "，跳过 " + data.skipped_shadows + " 个影子账号" : ""));
+            onClose();
+          });
+        }}
+      >
+        <Feedback>{selected.length ? `将导出选中的 ${selected.length} 个账号。` : "将导出全部账号。"} 导出文件已剥离敏感凭据，重新导入前需补录密钥与代理。</Feedback>
+      </StepUpDialog>
+    );
+  }
+
   return (
     <Overlay
       open
-      title={exporting ? "导出账号配置" : "导入账号配置"}
+      title="导入账号配置"
       onClose={onClose}
       busy={action.busy}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>取消</Button>
-          <Button type="submit" form={formID} busy={action.busy}>{exporting ? "下载脱敏配置" : "导入账号"}</Button>
+          <Button type="submit" form={formID} busy={action.busy}>导入账号</Button>
         </>
       }
     >
@@ -38,21 +67,8 @@ export function AccountData({mode, selected, onClose, onChanged}: {
         id={formID}
         busy={action.busy}
         errors={action.fieldErrors}
-        onSubmit={event => {
-          const values = new FormData(event.currentTarget);
+        onSubmit={() => {
           void action.run(async () => {
-            if (exporting) {
-              const data = await api(base + "/export", bundle, "POST", {ids: selected, totp: values.get("totp")});
-              const uri = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], {type: "application/json"}));
-              const link = document.createElement("a");
-              link.href = uri;
-              link.download = "sub2api-account-config.json";
-              link.click();
-              setTimeout(() => URL.revokeObjectURL(uri), 1000);
-              toast("已导出 " + data.accounts.length + " 个账号" + (data.skipped_shadows ? "，跳过 " + data.skipped_shadows + " 个影子账号" : ""));
-              onClose();
-              return;
-            }
             const file = files[0];
             if (!file || !file.size || file.size > 30 * 1024) throw new Error("请选择 30 KiB 以内的账号 JSON 文件");
             const parsed = bundle.safeParse(JSON.parse(await file.text()));
@@ -71,29 +87,18 @@ export function AccountData({mode, selected, onClose, onChanged}: {
           });
         }}
       >
-        {exporting ? (
-          <>
-            <Feedback>{selected.length ? `将导出选中的 ${selected.length} 个账号。` : "将导出全部账号。"} 导出文件已剥离敏感凭据，重新导入前需补录密钥与代理。</Feedback>
-            <Field label="验证器 6 位验证码" name="totp">
-              <OtpInput name="totp" autoFocus required />
-            </Field>
-          </>
-        ) : (
-          <>
-            <Field label="账号 JSON 配置文件" name="file">
-              <FilePicker
-                name="file"
-                accept="application/json,.json"
-                maxBytes={30 * 1024}
-                hint="导出的 JSON 文件需补录 credentials 后上传，最大 30 KiB"
-                value={files}
-                onChange={setFiles}
-                required
-              />
-            </Field>
-            <Checkbox checked={bind} onChange={setBind} label="自动绑定默认调度分组">自动绑定默认调度分组</Checkbox>
-          </>
-        )}
+        <Field label="账号 JSON 配置文件" name="file">
+          <FilePicker
+            name="file"
+            accept="application/json,.json"
+            maxBytes={30 * 1024}
+            hint="导出的 JSON 文件需补录 credentials 后上传，最大 30 KiB"
+            value={files}
+            onChange={setFiles}
+            required
+          />
+        </Field>
+        <Checkbox checked={bind} onChange={setBind} label="自动绑定默认调度分组">自动绑定默认调度分组</Checkbox>
         <ErrorLine value={action.error} />
       </Form>
     </Overlay>

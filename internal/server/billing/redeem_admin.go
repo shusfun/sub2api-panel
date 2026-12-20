@@ -163,7 +163,7 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 		len(input.Operation) > 128 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "redeem.generate", siteID, "redeem_code", input.Type, err)
 		return err
 	}
@@ -216,7 +216,7 @@ func (h *handler) createAndRedeemForUser(w http.ResponseWriter, r *http.Request,
 		input.Type == "subscription" && (input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "redeem.create_and_redeem", siteID, "site_user", strconv.FormatInt(input.UserID, 10), err)
 		return err
 	}
@@ -263,7 +263,7 @@ func (h *handler) deleteAdminRedeemCode(w http.ResponseWriter, r *http.Request, 
 	if err != nil {
 		return err
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, "")); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
 		h.auditWrite(r, a, "redeem.delete", siteID, "redeem_code", strconv.FormatInt(id, 10), err)
 		return err
 	}
@@ -289,7 +289,7 @@ func (h *handler) batchDeleteAdminRedeemCodes(w http.ResponseWriter, r *http.Req
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 	}
-	if err := h.s.StepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "redeem.batch_delete", siteID, "redeem_code", "batch", err)
 		return err
 	}

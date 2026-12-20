@@ -24,7 +24,7 @@ const categoryLabels: Record<string, string> = {
   security: "安全风控",
 };
 
-export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boolean}) {
+export function PluginsWorkspace() {
   const [revision, revise] = useState(0);
   const bundle = useResource(() => api("/admin/plugins", adminPluginsBundleSchema), "admin-plugins", true, revision);
   const [editingBuiltin, setEditingBuiltin] = useState<BuiltinPlugin>();
@@ -106,7 +106,7 @@ export function PluginsWorkspace({stepUpEnabled = false}: {stepUpEnabled?: boole
         <Resource state={bundle}>
           {data => (
             <Stack>
-              {data.upstream_enabled && <OfficialPlugins stepUpEnabled={stepUpEnabled} />}
+              {data.upstream_enabled && <OfficialPlugins />}
 
               <InsetGroup title="编译期内置模块">
                 {data.builtin.length === 0 ? (

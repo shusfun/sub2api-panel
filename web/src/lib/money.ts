@@ -39,6 +39,28 @@ export function moneyMicros(value: number | null | undefined): string {
   return money(fromMicros(value));
 }
 
+export function moneyPerMillion(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) return "未知";
+  return `${money(value * MICROS)} / 百万 Token`;
+}
+
+export function formatModelPricing(
+  pricing: {
+    input_price?: number | null;
+    output_price?: number | null;
+    per_request_price?: number | null;
+  } | null | undefined,
+): string {
+  if (!pricing) return "按分组费率计费";
+  if (pricing.per_request_price != null && Number.isFinite(pricing.per_request_price)) {
+    return `${money(pricing.per_request_price)} / 次`;
+  }
+  const hasInput = pricing.input_price != null && Number.isFinite(pricing.input_price);
+  const hasOutput = pricing.output_price != null && Number.isFinite(pricing.output_price);
+  if (!hasInput && !hasOutput) return "按分组费率计费";
+  return `输入 ${moneyPerMillion(pricing.input_price)} · 输出 ${moneyPerMillion(pricing.output_price)}`;
+}
+
 export function formatRateMicros(value: number | null | undefined): string {
   const v = fromMicros(value);
   return v === null ? "未知" : `×${Number(v.toFixed(4))}`;

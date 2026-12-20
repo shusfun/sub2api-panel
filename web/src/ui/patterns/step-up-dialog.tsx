@@ -1,7 +1,7 @@
 import {useId, useState, type ReactNode} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {navigatePath} from "@/lib/navigation";
+import {getNavigationMode, navigatePath, type NavigationMode} from "@/lib/navigation";
 import {useResource} from "@/lib/requests";
 import {Button} from "../primitives/button";
 import {ErrorLine, Feedback} from "./feedback";
@@ -13,11 +13,100 @@ import {OtpInput} from "../primitives/otp-input";
 import {Overlay} from "./overlay";
 import {PasswordInput} from "../primitives/password-input";
 
-const totpStatusSchema = z.object({enabled: z.boolean(), feature_enabled: z.boolean()});
-const sessionStepUpSchema = z.object({step_up_enabled: z.boolean()});
+const totpStatusSchema = z.object({
+  enabled: z.boolean(),
+  feature_enabled: z.boolean(),
+  enabled_at: z.string().optional(),
+});
+const sessionStepUpSchema = z.object({
+  mode: z.enum(["center", "standalone"]),
+  step_up_enabled: z.boolean(),
+});
 
-export function useTotpStatus(revision = 0, enabled = true) {
-  return useResource(() => api("/settings/totp", totpStatusSchema), "/settings/totp", enabled, revision);
+export type StepUpTotpTarget = {
+  statusPath: "/settings/totp" | "/user/totp/status";
+  bindPath: "/settings?section=password" | "/profile";
+  bindLabel: string;
+};
+
+export function resolveStepUpTotpTarget(mode: NavigationMode): StepUpTotpTarget {
+  if (mode === "standalone") {
+    return {
+      statusPath: "/user/totp/status",
+      bindPath: "/profile",
+      bindLabel: "前往绑定验证器",
+    };
+  }
+  return {
+    statusPath: "/settings/totp",
+    bindPath: "/settings?section=password",
+    bindLabel: "前往绑定验证器",
+  };
+}
+
+export type StepUpResolvedState = {
+  targetMode: NavigationMode;
+  target: StepUpTotpTarget;
+  sessionLoading: boolean;
+  sessionFailed: boolean;
+  sessionReady: boolean;
+  needTotp: boolean;
+  totpLoading: boolean;
+  totpFailed: boolean;
+  totpBound: boolean;
+  totpUnbound: boolean;
+  readyToRenderForm: boolean;
+};
+
+export function resolveStepUpState({
+  fallbackMode,
+  sessionLoading,
+  sessionError,
+  sessionValue,
+  totpLoading,
+  totpError,
+  totpValue,
+}: {
+  fallbackMode: NavigationMode;
+  sessionLoading: boolean;
+  sessionError?: string;
+  sessionValue?: {mode: NavigationMode; step_up_enabled: boolean};
+  totpLoading: boolean;
+  totpError?: string;
+  totpValue?: {enabled: boolean; feature_enabled: boolean};
+}): StepUpResolvedState {
+  const sessionFailed = Boolean(sessionError) || (!sessionLoading && sessionValue === undefined);
+  const resolvedSession = !sessionLoading && !sessionFailed ? sessionValue : undefined;
+  const sessionReady = resolvedSession !== undefined;
+  const targetMode: NavigationMode = resolvedSession?.mode ?? fallbackMode;
+  const target = resolveStepUpTotpTarget(targetMode);
+  // Strictly fail-closed: only skip TOTP when /session succeeded with step_up_enabled === false.
+  const needTotp = resolvedSession ? resolvedSession.step_up_enabled : true;
+
+  const isTotpLoading = sessionReady && needTotp && totpLoading;
+  const totpFailed = sessionReady && needTotp && (Boolean(totpError) || (!isTotpLoading && totpValue === undefined));
+  const totpBound = sessionReady && needTotp && !isTotpLoading && !totpFailed && totpValue?.enabled === true;
+  const totpUnbound = sessionReady && needTotp && !isTotpLoading && !totpFailed && totpValue?.enabled === false;
+  const readyToRenderForm = sessionReady && (!needTotp || totpBound);
+
+  return {
+    targetMode,
+    target,
+    sessionLoading,
+    sessionFailed,
+    sessionReady,
+    needTotp,
+    totpLoading: isTotpLoading,
+    totpFailed,
+    totpBound,
+    totpUnbound,
+    readyToRenderForm,
+  };
+}
+
+export function useTotpStatus(revision = 0, enabled = true, mode: NavigationMode = getNavigationMode()) {
+  const {statusPath} = resolveStepUpTotpTarget(mode);
+  return useResource(() => api(statusPath, totpStatusSchema), statusPath, enabled, revision);
 }
 
 export function resolveStepUpCopy({
@@ -76,24 +165,39 @@ export function StepUpDialog({
     open,
     sessionRev,
   );
-  const sessionLoading = !sessionStepUp || sessionStepUp.loading;
-  const sessionFailed = Boolean(sessionStepUp?.error) || (!sessionLoading && sessionStepUp.value === undefined);
-  const sessionValue = !sessionLoading && !sessionFailed ? sessionStepUp?.value : undefined;
-  const sessionReady = sessionValue !== undefined;
-  // Strictly fail-closed: only skip TOTP when /session succeeded with step_up_enabled === false.
-  const needTotp = sessionValue ? sessionValue.step_up_enabled : true;
+  const fallbackMode = getNavigationMode();
+  const initialSessionLoading = !sessionStepUp || sessionStepUp.loading;
+  const initialSessionFailed = Boolean(sessionStepUp?.error) || (!initialSessionLoading && sessionStepUp.value === undefined);
+  const initialSessionValue = !initialSessionLoading && !initialSessionFailed ? sessionStepUp?.value : undefined;
+  const initialSessionReady = initialSessionValue !== undefined;
+  const initialTargetMode: NavigationMode = initialSessionValue?.mode ?? fallbackMode;
+  const initialNeedTotp = initialSessionValue ? initialSessionValue.step_up_enabled : true;
 
-  const status = useTotpStatus(totpRev, open && sessionReady && needTotp);
-  const totpLoading = sessionReady && needTotp && (!status || status.loading);
-  const totpFailed = sessionReady && needTotp && (Boolean(status?.error) || (!totpLoading && status?.value === undefined));
-  const totpBound = sessionReady && needTotp && !totpLoading && !totpFailed && status?.value?.enabled === true;
-  const totpUnbound = sessionReady && needTotp && !totpLoading && !totpFailed && status?.value?.enabled === false;
+  const status = useTotpStatus(totpRev, open && initialSessionReady && initialNeedTotp, initialTargetMode);
+  const {
+    target: totpTarget,
+    sessionLoading,
+    sessionFailed,
+    needTotp,
+    totpLoading,
+    totpFailed,
+    totpBound,
+    totpUnbound,
+    readyToRenderForm,
+  } = resolveStepUpState({
+    fallbackMode,
+    sessionLoading: initialSessionLoading,
+    sessionError: sessionStepUp?.error,
+    sessionValue: initialSessionValue,
+    totpLoading: !status || status.loading,
+    totpError: status?.error,
+    totpValue: status?.value,
+  });
 
   const formID = useId();
   const [totp, setTotp] = useState("");
   const [password, setPassword] = useState("");
 
-  const readyToRenderForm = sessionReady && (!needTotp || totpBound);
   const canSubmit = readyToRenderForm && (!needTotp || /^\d{6}$/.test(totp)) && (!requirePassword || password.length > 0);
   const resolvedCopy = resolveStepUpCopy({
     needTotp,
@@ -129,10 +233,10 @@ export function StepUpDialog({
             <Button
               onClick={() => {
                 onClose();
-                navigatePath("/settings?section=password");
+                navigatePath(totpTarget.bindPath);
               }}
             >
-              前往绑定验证器
+              {totpTarget.bindLabel}
             </Button>
           ) : null}
         </FormActions>

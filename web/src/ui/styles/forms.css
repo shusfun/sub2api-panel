@@ -153,6 +153,7 @@
 @container weir-form-grid (min-width: 33rem) {
   .form-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+.field[data-width="md"] { max-inline-size: min(var(--weir-field-md-width), 100%); }
 .form-section { display: grid; min-width: 0; gap: var(--weir-space-3); }
 .form-section:not(:first-child, [data-plain]) { border-block-start: 1px solid var(--weir-line-soft); padding-block-start: var(--weir-space-4); }
 .form-section-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--weir-space-2); }

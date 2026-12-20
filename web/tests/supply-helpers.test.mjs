@@ -33,6 +33,9 @@ test.before(async () => {
   const reactStubPath = join(tmpRoot, "react-stub.mjs");
   writeFileSync(reactStubPath, "export function useEffect() {} export function useState(v) { return [v, () => {}]; }\n", "utf8");
 
+  const useLocationStubPath = join(tmpRoot, "use-location-stub.mjs");
+  writeFileSync(useLocationStubPath, "export function useLocation() { return '/'; }\n", "utf8");
+
   const helperSrc = readFileSync(join(webDir, "src", "features", "fleet", "supply", "supply-helpers.ts"), "utf8");
   const helperOut = ts.transpileModule(helperSrc, {
     fileName: "supply-helpers.ts",
@@ -47,7 +50,7 @@ test.before(async () => {
     throw new Error(`Transpile failed for supply-helpers.ts: ${helperOut.diagnostics.map(d => d.messageText).join("; ")}`);
   }
   const rewritten = helperOut.outputText
-    .replaceAll('"react"', JSON.stringify(pathToFileURL(reactStubPath).href))
+    .replaceAll('"@/lib/use-location"', JSON.stringify(pathToFileURL(useLocationStubPath).href))
     .replaceAll('"@/lib/money"', JSON.stringify(pathToFileURL(moneyPath).href));
   const helperPath = join(tmpRoot, "supply-helpers.mjs");
   writeFileSync(helperPath, rewritten, "utf8");

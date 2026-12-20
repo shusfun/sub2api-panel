@@ -107,3 +107,26 @@ test("fleet shell resets WorkspaceContent height and protects section scroll mar
   assert.match(formsCss, /\.swift-group\s*\{[\s\S]*?scroll-margin-top:/);
   assert.match(formsCss, /\.swift-group-head\s*\{[\s\S]*?scroll-margin-top:/);
 });
+
+test("observability.css keeps DateRange on one row inside FilterBar on desktop and wraps on mobile", () => {
+  const obsCss = readFileSync(join(webDir, "src", "ui", "styles", "observability.css"), "utf8");
+  assert.match(
+    obsCss,
+    /\.obs-filter-controls\s*>\s*form:has\(\.obs-date-range\)\s*\{[\s\S]*?flex:\s*0\s+0\s+auto/,
+  );
+  assert.match(
+    obsCss,
+    /\.form-fields\.obs-date-range\s*\{[\s\S]*?flex-wrap:\s*nowrap[\s\S]*?align-items:\s*flex-end/,
+  );
+  assert.match(
+    obsCss,
+    /@media\s*\(max-width:\s*767\.98px\)\s*\{[\s\S]*?\.form-fields\.obs-date-range\s*\{[\s\S]*?flex-wrap:\s*wrap/,
+  );
+});
+
+test("forms.css defines common medium field width token rule for single-column controls", () => {
+  const tokensCss = readFileSync(join(webDir, "src", "ui", "styles", "tokens.css"), "utf8");
+  const formsCss = readFileSync(join(webDir, "src", "ui", "styles", "forms.css"), "utf8");
+  assert.match(tokensCss, /--weir-field-md-width:\s*365px/);
+  assert.match(formsCss, /\.field\[data-width="md"\]\s*\{[\s\S]*?--weir-field-md-width/);
+});

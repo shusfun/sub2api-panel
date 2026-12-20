@@ -1,5 +1,6 @@
-import {startTransition, useCallback, useEffect, useMemo, useState} from "react";
+import {useCallback, useMemo} from "react";
 import {entityHref, getNavigationMode, navigatePath, withQuery, type EntityKind, type RouteParams} from "@/lib/navigation";
+import {useLocation} from "@/lib/use-location";
 import {fleetSegmentID} from "@/schemas/fleet-id";
 import type {FleetPeriod} from "@/schemas/fleet-overview";
 import type {SiteScope} from "@/ui";
@@ -46,15 +47,15 @@ export function customPageSlug(path = location.pathname) {
   return customSlugFromPath(path);
 }
 
-export function resolvePublicRoute(): {
+export function resolvePublicRoute(pathname = location.pathname, search = location.search): {
   page: PublicPageID | "workspace" | "missing" | "ui-gallery";
   params: URLSearchParams;
 } {
-  if (location.pathname === "/_ui") return {page: "ui-gallery", params: new URLSearchParams(location.search)};
-  const page = (Object.keys(CENTER_PUBLIC_PATHS) as PublicPageID[]).find(id => CENTER_PUBLIC_PATHS[id] === location.pathname);
+  if (pathname === "/_ui") return {page: "ui-gallery", params: new URLSearchParams(search)};
+  const page = (Object.keys(CENTER_PUBLIC_PATHS) as PublicPageID[]).find(id => CENTER_PUBLIC_PATHS[id] === pathname);
   return {
-    page: page ?? ((matchWorkspace(location.pathname) || customPageSlug()) ? "workspace" : "missing"),
-    params: new URLSearchParams(location.search),
+    page: page ?? ((matchWorkspace(pathname) || customPageSlug(pathname)) ? "workspace" : "missing"),
+    params: new URLSearchParams(search),
   };
 }
 
@@ -218,13 +219,8 @@ export function interceptStandaloneLinks(event: MouseEvent) {
 }
 
 export function useRoute() {
-  const [url, setURL] = useState(() => location.pathname + location.search);
-  useEffect(() => {
-    const sync = () => startTransition(() => setURL(location.pathname + location.search));
-    window.addEventListener("popstate", sync);
-    return () => window.removeEventListener("popstate", sync);
-  }, []);
-  const state = useMemo(() => readRoute(url), [url]);
+  const locationKey = useLocation();
+  const state = useMemo(() => readRoute(locationKey), [locationKey]);
 
   const setParams = useCallback((updates: Record<string, string | number | undefined | null>, replace = true) => {
     const current = readRoute(location.pathname + location.search);

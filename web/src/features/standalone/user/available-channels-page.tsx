@@ -1,5 +1,5 @@
 import {api} from "@/lib/http";
-import {money} from "@/lib/money";
+import {formatModelPricing} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {userChannelsListSchema} from "@/schemas/user";
 import {
@@ -13,18 +13,6 @@ import {
   Stack,
 } from "@/ui";
 import {formatSubscriptionTypeLabel} from "./logic";
-
-function formatModelPricingText(pricing: {
-  input_price: number | null;
-  output_price: number | null;
-  per_request_price: number | null;
-} | null): string {
-  if (!pricing) return "按分组费率计费";
-  if (pricing.per_request_price !== null) {
-    return `${money(pricing.per_request_price)} / 次`;
-  }
-  return `输入 ${money(pricing.input_price)} · 输出 ${money(pricing.output_price)}`;
-}
 
 export function StandaloneUserAvailableChannelsPage() {
   const channelsState = useResource(
@@ -78,7 +66,7 @@ export function StandaloneUserAvailableChannelsPage() {
                       ) : (
                         pf.supported_models.map(model => (
                           <InsetRow key={`${pf.platform}:${model.name}`} label={model.name}>
-                            {formatModelPricingText(model.pricing)}
+                            {formatModelPricing(model.pricing)}
                           </InsetRow>
                         ))
                       )}

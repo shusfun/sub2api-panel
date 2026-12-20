@@ -24,6 +24,7 @@ import {
   rangeStartPresets,
 } from "@/ui";
 import {safeLogoUrl} from "../auth/auth-shell";
+import {formatUserStatusLabel} from "../user/logic";
 
 export function StandaloneKeyUsagePage({
   config,
@@ -160,7 +161,11 @@ export function StandaloneKeyUsagePage({
           <InsetRow label="有效性">
             <Status value={result.is_valid ? "valid" : "disabled"} label={result.is_valid ? "有效" : "无效"} />
           </InsetRow>
-          {result.status && <InsetRow label="状态">{result.status}</InsetRow>}
+          {result.status && (
+            <InsetRow label="状态">
+              <Status value={result.status} label={formatUserStatusLabel(result.status)} />
+            </InsetRow>
+          )}
           {result.plan_name && <InsetRow label="套餐">{result.plan_name}</InsetRow>}
           {result.balance_micros !== undefined && (
             <InsetRow label="余额">{moneyMicros(result.balance_micros)}</InsetRow>

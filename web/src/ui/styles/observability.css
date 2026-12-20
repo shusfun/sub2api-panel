@@ -750,19 +750,39 @@
     }
   }
 }
+.obs-filter-controls > form:has(.obs-date-range) {
+  flex: 0 0 auto;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.obs-filter-controls:has(> form > .obs-date-range) {
+  align-items: flex-end;
+}
+
 .form-fields.obs-date-range {
   display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: var(--weir-space-3);
+  flex-wrap: nowrap;
+  align-items: flex-end;
+  gap: var(--weir-space-2);
 }
 
 .obs-date-range > button {
-  margin-block-start: calc(var(--weir-leading-fine) + var(--weir-gap-3));
+  flex-shrink: 0;
 }
 
 .obs-date-range .field {
   flex: 0 1 var(--weir-filter-slot-width);
+  min-inline-size: min(var(--weir-filter-column), 100%);
+}
+
+@media (max-width: 767.98px) {
+  .obs-filter-controls > form:has(.obs-date-range) {
+    flex: 1 1 100%;
+  }
+  .form-fields.obs-date-range {
+    flex-wrap: wrap;
+  }
 }
 
 .weir-checkbox-wrap { display: inline-grid; place-items: center; min-width: var(--weir-gap-25); min-height: var(--weir-gap-25); cursor: pointer; }

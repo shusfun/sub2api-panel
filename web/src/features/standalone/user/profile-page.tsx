@@ -347,8 +347,9 @@ function TotpSection() {
     setPassword: (value: string) => void,
     emailCode: string,
     setEmailCode: (value: string) => void,
+    width: "full" | "md" = "full",
   ) => method === "email" ? (
-    <Field label="邮箱 6 位验证码">
+    <Field label="邮箱 6 位验证码" width={width}>
       <OtpInput
         value={emailCode}
         onChange={e => setEmailCode(e.currentTarget.value)}
@@ -358,7 +359,7 @@ function TotpSection() {
       />
     </Field>
   ) : (
-    <Field label="当前密码">
+    <Field label="当前密码" width={width}>
       <PasswordInput
         value={password}
         onChange={e => setPassword(e.currentTarget.value)}
@@ -412,7 +413,7 @@ function TotpSection() {
               <Resource state={methodState}>
                 {() => (
                   <Form busy={action.busy} onSubmit={beginSetup}>
-                    {renderProofField(setupPassword, setSetupPassword, setupEmailCode, setSetupEmailCode)}
+                    {renderProofField(setupPassword, setSetupPassword, setupEmailCode, setSetupEmailCode, "md")}
                     <ErrorLine value={sendError || action.error} />
                     <FormActions>
                       <Button type="submit" busy={action.busy} disabled={!proofReady(setupPassword, setupEmailCode)}>

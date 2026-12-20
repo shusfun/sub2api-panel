@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
 import {withQuery} from "@/lib/navigation";
+import {useLocation} from "@/lib/use-location";
 import {clearResourceCache, useAction} from "@/lib/requests";
 import {empty, type StandaloneConfig, type StandaloneSessionInfo} from "@/schemas";
 import {FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
@@ -151,13 +152,15 @@ function StandaloneShell({
 
   const siteName = config.site_name || "Sub2API";
   const pageTitle = standaloneRouteTitle(route);
+  const locationKey = useLocation();
+  const parsedSearch = useMemo(() => new URL(locationKey, window.location.origin).search, [locationKey]);
   const searchParams = useMemo(() => {
-    const next = new URLSearchParams(location.search);
+    const next = new URLSearchParams(parsedSearch);
     if (route.entityId) {
       next.set(route.page === "admin-accounts" ? "detail" : "inspect", route.entityId);
     }
     return next;
-  }, [location.search, route.entityId, route.page]);
+  }, [parsedSearch, route.entityId, route.page]);
   const queryString = searchParams.toString();
   const period = useMemo(() => readFleetPeriod(searchParams), [searchParams]);
   const updateQueryParam = useCallback((key: string, value: string, replace = false) => {

@@ -112,9 +112,12 @@ export function ScopeSelect({
     }
     if (value.kind === "site") {
       const site = sites.find(s => s.id === value.id);
+      const label = site?.name ?? value.id;
+      const rawSub = site?.domain ?? "单站";
+      const sub = rawSub.trim().toLowerCase() === label.trim().toLowerCase() ? "" : rawSub;
       return {
-        label: site?.name ?? value.id,
-        sub: site?.domain ?? "单站",
+        label,
+        sub,
         tone: HEALTH_TONE[site?.health ?? "off"],
       };
     }
@@ -162,7 +165,7 @@ export function ScopeSelect({
       >
         <StatusDot tone={current.tone} />
         <span className="weir-scope-trigger-label">{current.label}</span>
-        <span className="weir-scope-trigger-sub weir-digits">{current.sub}</span>
+        {current.sub && <span className="weir-scope-trigger-sub weir-digits">{current.sub}</span>}
         <span className="weir-scope-chevron" aria-hidden>
           <SelectChevronIcon open={open} />
         </span>
@@ -252,7 +255,9 @@ export function ScopeSelect({
                       >
                         <StatusDot tone={HEALTH_TONE[site.health]} />
                         <span className="weir-scope-item-main">{site.name}</span>
-                        <span className="weir-scope-item-meta">{site.domain}</span>
+                        {site.domain && site.domain.trim().toLowerCase() !== site.name.trim().toLowerCase() && (
+                          <span className="weir-scope-item-meta">{site.domain}</span>
+                        )}
                         {selected && <Check className="weir-scope-check" aria-hidden />}
                       </button>
                     );

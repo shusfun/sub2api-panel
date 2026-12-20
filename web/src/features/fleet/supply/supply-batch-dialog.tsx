@@ -11,26 +11,26 @@ import {
 import type {AccountBatchOperation} from "./accounts-view";
 import {formatDiffValue} from "../shared";
 
-const OP_META: Record<AccountBatchOperation, {title: string; description: string; confirmLabel: string}> = {
+const OP_META: Record<AccountBatchOperation, {title: string; description: string; actionLabel: string}> = {
   account_test: {
     title: "批量测活",
     description: "对所选上游账号生成测活任务计划，逐站预览后提交各站 Gate 执行。",
-    confirmLabel: "验证并开始测活",
+    actionLabel: "开始测活",
   },
   account_sync_rate: {
     title: "批量同步倍率",
     description: "将所选账号的本地倍率对齐上游实际探测值，逐站预览差异后提交执行。",
-    confirmLabel: "验证并同步倍率",
+    actionLabel: "同步倍率",
   },
   account_move_group: {
     title: "批量移到分组",
     description: "将所选账号移入指定分组，先生成逐站变更预览后再执行。",
-    confirmLabel: "验证并移动分组",
+    actionLabel: "移动分组",
   },
   account_disable: {
     title: "批量停用调度",
-    description: "停用所选账号的调度流量，逐站预览后需二次验证确认。",
-    confirmLabel: "验证并停用调度",
+    description: "停用所选账号的调度流量，逐站预览后提交执行。",
+    actionLabel: "停用调度",
   },
 };
 
@@ -114,7 +114,7 @@ export function SupplyBatchDialog({
         open
         title={meta.title}
         description={meta.description}
-        confirmLabel={meta.confirmLabel}
+        actionLabel={meta.actionLabel}
         busy={action.busy}
         error={action.error}
         fieldErrors={action.fieldErrors}

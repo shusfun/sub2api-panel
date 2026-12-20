@@ -20,12 +20,30 @@ export function useTotpStatus(revision = 0, enabled = true) {
   return useResource(() => api("/settings/totp", totpStatusSchema), "/settings/totp", enabled, revision);
 }
 
+export function resolveStepUpCopy({
+  needTotp,
+  title,
+  confirmLabel,
+  actionLabel,
+}: {
+  needTotp: boolean;
+  title?: string;
+  confirmLabel?: string;
+  actionLabel?: string;
+}): {title: string; confirmLabel: string} {
+  const resolvedTitle = title ?? (needTotp ? "验证敏感变更" : "确认敏感变更");
+  const resolvedConfirmLabel = confirmLabel
+    ?? (actionLabel ? (needTotp ? `验证并${actionLabel}` : `确认并${actionLabel}`) : (needTotp ? "验证并继续" : "确认并继续"));
+  return {title: resolvedTitle, confirmLabel: resolvedConfirmLabel};
+}
+
 export function StepUpDialog({
   open = true,
-  title = "安全验证",
+  title,
   description,
   labels,
-  confirmLabel = "验证并继续",
+  actionLabel,
+  confirmLabel,
   requirePassword = false,
   critical = false,
   busy,
@@ -39,6 +57,7 @@ export function StepUpDialog({
   title?: string;
   description?: ReactNode;
   labels?: readonly string[];
+  actionLabel?: string;
   confirmLabel?: string;
   requirePassword?: boolean;
   critical?: boolean;
@@ -76,11 +95,17 @@ export function StepUpDialog({
 
   const readyToRenderForm = sessionReady && (!needTotp || totpBound);
   const canSubmit = readyToRenderForm && (!needTotp || /^\d{6}$/.test(totp)) && (!requirePassword || password.length > 0);
+  const resolvedCopy = resolveStepUpCopy({
+    needTotp,
+    title,
+    confirmLabel,
+    actionLabel,
+  });
 
   return (
     <Overlay
       open={open}
-      title={title}
+      title={resolvedCopy.title}
       onClose={onClose}
       busy={busy}
       footer={
@@ -93,11 +118,11 @@ export function StepUpDialog({
                 disabled={!canSubmit}
                 onConfirm={() => onConfirm({totp: needTotp ? totp.trim() : "", password})}
               >
-                {confirmLabel}
+                {resolvedCopy.confirmLabel}
               </HoldButton>
             ) : (
               <Button form={formID} type="submit" busy={busy} disabled={!canSubmit}>
-                {confirmLabel}
+                {resolvedCopy.confirmLabel}
               </Button>
             )
           ) : totpUnbound ? (
@@ -141,6 +166,7 @@ export function StepUpDialog({
             errors={fieldErrors}
             onSubmit={() => onConfirm({totp: totp.trim(), password})}
           >
+            <Feedback>此操作需要两步验证动态码，验证通过后立即提交。</Feedback>
             {children}
             {requirePassword && (
               <Field label="当前登录密码" name="password">

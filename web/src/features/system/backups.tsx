@@ -363,8 +363,8 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
 
       {confirming && (
         <StepUpDialog
-          title="确认保存对象存储配置"
-          confirmLabel="验证并保存"
+          title="保存对象存储配置"
+          actionLabel="保存"
           busy={action.busy}
           error={action.error}
           fieldErrors={action.fieldErrors}

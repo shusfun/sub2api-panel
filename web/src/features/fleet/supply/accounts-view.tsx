@@ -3,7 +3,7 @@ import {formatMicros, formatRateMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
 import {canOperatorAt, type SessionInfo} from "@/schemas/auth";
 import type {FleetAccount} from "@/schemas/fleet-supply";
-import {formatCount, formatPct, hasRateMismatch, healthLabel, healthToStatusValue} from "./supply-helpers";
+import {formatCount, formatPct, hasOfficialRateDeviation, hasRateMismatch, healthLabel, healthToStatusValue} from "./supply-helpers";
 
 export function accountRowKey(row: Pick<FleetAccount, "site_key" | "account_id">): string {
   return `${row.site_key}:${row.account_id}`;
@@ -14,6 +14,8 @@ export type AccountBatchOperation = "account_test" | "account_sync_rate" | "acco
 function accountStatusDisplay(row: FleetAccount): {value: string; label: string} {
   const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
   if (row.status === "ok" && mismatch) return {value: "warn", label: "倍率不一致"};
+  const officialDeviation = hasOfficialRateDeviation(row.rate_micros, row.effective_rate_micros, row.official);
+  if (row.status === "ok" && officialDeviation) return {value: "warn", label: "倍率偏差"};
   return {value: healthToStatusValue(row.status), label: row.status_text || healthLabel(row.status)};
 }
 
@@ -101,14 +103,19 @@ export function AccountsView({
       align: "number",
       render: row => {
         const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
+        const officialDeviation = hasOfficialRateDeviation(row.rate_micros, row.effective_rate_micros, row.official);
         return (
           <div className="grid justify-items-end">
-            <span className="weir-digits">{formatRateMicros(row.rate_micros)}</span>
+            <span className={mismatch || officialDeviation ? "weir-digits fleet-tone-warn" : "weir-digits"}>
+              {formatRateMicros(row.rate_micros)}
+            </span>
             {mismatch && (
               <span className="feedback text-xs" data-tone="neutral">上游 {formatRateMicros(row.upstream_rate_micros)}</span>
             )}
             {!mismatch && row.official && row.effective_rate_micros !== null && (
-              <span className="muted text-xs">实际 {formatRateMicros(row.effective_rate_micros)}</span>
+              <span className={officialDeviation ? "fleet-tone-warn text-xs" : "muted text-xs"}>
+                实际 {formatRateMicros(row.effective_rate_micros)}
+              </span>
             )}
           </div>
         );
@@ -211,6 +218,7 @@ export function AccountsView({
                   const checked = selectedSet.has(key);
                   const st = accountStatusDisplay(row);
                   const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
+                  const officialDeviation = hasOfficialRateDeviation(row.rate_micros, row.effective_rate_micros, row.official);
                   const remainValue = row.official
                     ? (row.window_5h_pct === null ? "未知" : `5h ${formatPct(row.window_5h_pct)}`)
                     : row.balance_micros === null
@@ -258,7 +266,7 @@ export function AccountsView({
                         {
                           label: "账号倍率",
                           value: formatRateMicros(row.rate_micros),
-                          tone: mismatch || (row.official && row.effective_rate_micros !== null && row.effective_rate_micros !== row.rate_micros) ? "warn" : "neutral",
+                          tone: mismatch || officialDeviation ? "warn" : "neutral",
                         },
                         {
                           label: "今日成本",
@@ -281,7 +289,7 @@ export function AccountsView({
                             </Badge>
                           )}
                           {!mismatch && row.official && row.effective_rate_micros !== null && (
-                            <Badge variant="soft" tone="warn">实际 {formatRateMicros(row.effective_rate_micros)}</Badge>
+                            <Badge variant="soft" tone={officialDeviation ? "warn" : "neutral"}>实际 {formatRateMicros(row.effective_rate_micros)}</Badge>
                           )}
                         </>
                       }

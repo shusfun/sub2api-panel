@@ -140,7 +140,7 @@ export function AccountAccessTab({
         open={replaceOpen}
         title="替换 API Key"
         description={`新密钥将直接由 ${ov.site_name} 的 Gate 写入本机官方接口；明文只在本次提交中使用，不保存到中控台，也不回显。`}
-        confirmLabel="验证并替换"
+        actionLabel="替换"
         busy={replaceBusy}
         error={replaceError}
         onClose={() => {

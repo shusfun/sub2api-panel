@@ -247,9 +247,9 @@ export function SettingSection({id, onDirty, onDraftChange}: {id: string; onDirt
     </Form>
     {confirming && (
       <StepUpDialog
-        title="确认保存敏感设置"
+        title="保存敏感设置"
         labels={Object.keys(draft).map(key => fields.find(field => field.key === key)?.label ?? key)}
-        confirmLabel="验证并保存"
+        actionLabel="保存"
         busy={save.busy}
         error={save.error}
         fieldErrors={save.fieldErrors}

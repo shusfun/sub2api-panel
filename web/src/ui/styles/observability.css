@@ -462,10 +462,20 @@
   }
   /* 筛选栏里的选择器槽位：统一宽度，页面不写尺寸 */
   .obs-filter-slot,
-  .obs-filter-row > :is(.obs-combobox, .obs-select-wrap),
-  .obs-filter-bar-inline > :is(.obs-combobox, .obs-select-wrap) {
+  .obs-filter-row > :is(.obs-combobox, .obs-select-wrap) {
     width: min(var(--weir-filter-slot-width), 100%);
     min-width: 0;
+  }
+  .obs-filter-bar-inline > :is(.obs-filter-slot, .obs-combobox, .obs-select-wrap) {
+    flex: 0 1 var(--weir-filter-slot-width);
+    width: auto;
+    min-width: min(var(--weir-filter-column), 100%);
+  }
+  .obs-filter-bar-inline > .obs-search-input {
+    flex: 0 1 var(--weir-toolbar-search-width);
+  }
+  .obs-filter-bar-inline > :is(.weir-segmented, .weir-view-toggle) {
+    flex-shrink: 0;
   }
   .obs-filter-bar-sticky {
     position: sticky;

@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, type SessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetJobDetailSchema, fleetJobExecuteResponseSchema, fleetJobPlanResponseSchema,
@@ -49,6 +49,7 @@ export function JobsPage({
   const execAction = useAction();
   const retryAction = useAction();
 
+  const canBatchAny = canOperatorAny(session, "batch.execute");
   const canPlanSelected = selectedSites.length > 0 && selectedSites.every(sk =>
     canOperatorAt(session, "batch.execute", sk),
   );
@@ -209,6 +210,7 @@ export function JobsPage({
       {step === 0 && (
         <OperationStep
           operation={operation}
+          canBatch={canBatchAny}
           onChange={setOperation}
           onNext={() => setStep(1)}
         />
@@ -231,6 +233,7 @@ export function JobsPage({
         <PreviewStep
           plan={plan}
           canExecute={canExecutePlan}
+          stepUpEnabled={session.step_up_enabled}
           onBack={() => setStep(1)}
           onExecute={() => { execAction.clearError(); setStepUpOpen(true); }}
         />
@@ -264,9 +267,9 @@ export function JobsPage({
 
       <StepUpDialog
         open={stepUpOpen}
-        title="验证并执行批量任务"
+        title="执行批量任务"
         description={`将执行「${operationLabel(operation)}」，影响 ${plan?.items.length ?? 0} 个站点。`}
-        confirmLabel="验证并执行"
+        actionLabel="执行"
         busy={execAction.busy}
         error={execAction.error}
         fieldErrors={execAction.fieldErrors}

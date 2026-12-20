@@ -497,7 +497,7 @@
 .swift-palette-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .swift-palette-meta { font-size: var(--weir-text-fine); color: var(--weir-ink-3); }
 
-.feedback, .muted { color: var(--weir-ink-3); overflow-wrap: anywhere; }
+.feedback, .muted { color: var(--weir-ink-3); overflow-wrap: anywhere; text-wrap: pretty; }
 .feedback[data-tone="error"] { color: var(--weir-bad-ink); }
 .feedback[data-tone="success"] { color: var(--weir-ok-ink); }
 

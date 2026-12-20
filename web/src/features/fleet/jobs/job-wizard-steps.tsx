@@ -12,24 +12,34 @@ type SiteSelectionFilter = "suggested" | "all" | "attention";
 
 export function OperationStep({
   operation,
+  canBatch,
   onChange,
   onNext,
 }: {
   operation: string;
+  canBatch: boolean;
   onChange: (next: string) => void;
   onNext: () => void;
 }) {
+  const options = useMemo(
+    () => JOB_OPERATIONS.map(item => (canBatch ? item : {...item, disabled: true})),
+    [canBatch],
+  );
+
   return (
     <div className="fleet-wizard-panel">
       <ChoiceCards
         label="选择批量操作"
         columns={3}
         value={operation}
-        options={JOB_OPERATIONS}
-        onChange={onChange}
+        options={options}
+        onChange={next => {
+          if (canBatch) onChange(next);
+        }}
       />
       <div className="fleet-wizard-foot">
-        <Button onClick={onNext}>下一步：选择站点</Button>
+        {!canBatch && <Badge variant="soft" tone="neutral">只读账号无法发起批量任务</Badge>}
+        <Button disabled={!canBatch} onClick={() => { if (canBatch) onNext(); }}>下一步：选择站点</Button>
       </div>
     </div>
   );
@@ -150,11 +160,13 @@ export function SitesStep({
 export function PreviewStep({
   plan,
   canExecute,
+  stepUpEnabled,
   onBack,
   onExecute,
 }: {
   plan: FleetJobPlanResponse;
   canExecute: boolean;
+  stepUpEnabled: boolean;
   onBack: () => void;
   onExecute: () => void;
 }) {
@@ -198,14 +210,15 @@ export function PreviewStep({
       )}
 
       <Feedback>
-        共预览 {plan.items.length} 个站点，其中 {actionableCount} 个存在待执行变更。执行前需要完成 TOTP 二次验证。
+        共预览 {plan.items.length} 个站点，其中 {actionableCount} 个存在待执行变更。
+        {stepUpEnabled ? "执行前需要完成两步验证动态码校验。" : "确认后将提交各站 Gate 分批执行。"}
       </Feedback>
 
       <div className="fleet-wizard-foot">
         <Button variant="outline" onClick={onBack}>上一步</Button>
         {canExecute ? (
           <Button disabled={actionableCount === 0} onClick={onExecute}>
-            验证并执行
+            {stepUpEnabled ? "验证并执行" : "确认并执行"}
           </Button>
         ) : (
           <Badge variant="soft" tone="neutral">无批量执行权限</Badge>

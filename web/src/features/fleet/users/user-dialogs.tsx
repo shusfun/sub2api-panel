@@ -37,31 +37,31 @@ export type FleetUserKeyTarget = {
   user_id: string;
 };
 
-const ACTION_META: Record<FleetUserActionType, {title: string; description: string; confirmLabel: string}> = {
+const ACTION_META: Record<FleetUserActionType, {title: string; description: string; actionLabel: string}> = {
   adjust_balance: {
     title: "批量调余额",
     description: "通过各目标站点的 Gate 调用官方接口调整用户余额，正数为增加、负数为扣减。",
-    confirmLabel: "验证并调整余额",
+    actionLabel: "调整余额",
   },
   set_group_rate: {
     title: "设置专属倍率",
     description: "为所选用户统一设置专属分组倍率，由对应站点 Gate 写入。",
-    confirmLabel: "验证并设置倍率",
+    actionLabel: "设置倍率",
   },
   disable: {
     title: "批量停用用户",
-    description: "停用所选用户在各自站点的账号，需二次验证确认。",
-    confirmLabel: "验证并停用",
+    description: "停用所选用户在各自站点的账号，确认后由对应站点 Gate 执行。",
+    actionLabel: "停用",
   },
   enable: {
     title: "批量启用用户",
     description: "重新启用所选用户在各自站点的账号。",
-    confirmLabel: "验证并启用",
+    actionLabel: "启用",
   },
   reset_limits: {
     title: "重置限额",
     description: "重置所选用户的速率或用量限额。",
-    confirmLabel: "验证并重置",
+    actionLabel: "重置",
   },
 };
 
@@ -175,7 +175,7 @@ export function UserBatchDialog({
       open
       title={meta.title}
       description={meta.description}
-      confirmLabel={meta.confirmLabel}
+      actionLabel={meta.actionLabel}
       busy={action.busy}
       error={action.error}
       fieldErrors={action.fieldErrors}

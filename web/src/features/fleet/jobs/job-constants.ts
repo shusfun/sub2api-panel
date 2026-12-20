@@ -39,7 +39,7 @@ export const JOB_OPERATIONS: readonly FleetJobOperationOption[] = [
     value: "adjust_users",
     title: "调整用户",
     description: "批量调余额、专属倍率或停用账号",
-    meta: "需 TOTP 验证",
+    meta: "敏感操作",
   },
 ];
 

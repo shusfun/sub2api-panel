@@ -155,7 +155,7 @@ function App() {
                 <OperatorSetup
                   onComplete={next => {
                     setChanged(next);
-                    navigateTo("ops", undefined, true);
+                    navigateTo("overview", undefined, true);
                   }}
                 />
               );
@@ -176,7 +176,7 @@ function App() {
                   config={value}
                   onLogin={next => {
                     setChanged(next);
-                    if (pub.page !== "workspace" || location.pathname === "/") navigateTo("ops", undefined, true);
+                    if (pub.page !== "workspace" || location.pathname === "/login") navigateTo("overview", undefined, true);
                   }}
                 />
               );

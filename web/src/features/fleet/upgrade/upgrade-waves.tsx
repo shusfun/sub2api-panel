@@ -1,0 +1,138 @@
+import type {FleetSiteItem} from "@/schemas/fleet-sites";
+import type {FleetUpgradeDetail} from "@/schemas/fleet-upgrade";
+import {Badge, Button, EmptyState, Select} from "@/ui";
+
+export type PlannedWave = {
+  label: string;
+  sites: FleetSiteItem[];
+};
+
+export function buildDefaultWaves(sites: readonly FleetSiteItem[], batchSize: number): PlannedWave[] {
+  const upgradable = sites.filter(s => s.upgrade_available && s.supported);
+  if (!upgradable.length) return [];
+  const size = Math.max(1, batchSize);
+  const waves: PlannedWave[] = [{label: "灰度", sites: [upgradable[0]]}];
+  const rest = upgradable.slice(1);
+  for (let i = 0; i < rest.length; i += size) {
+    waves.push({
+      label: `第 ${waves.length} 批`,
+      sites: rest.slice(i, i + size),
+    });
+  }
+  return waves;
+}
+
+export function UpgradeWavesPlanner({
+  waves,
+  batchSize,
+  canUpgrade,
+  onBatchSizeChange,
+  onMoveSiteToGray,
+  onRemoveSite,
+}: {
+  waves: readonly PlannedWave[];
+  batchSize: number;
+  canUpgrade: boolean;
+  onBatchSizeChange: (next: number) => void;
+  onMoveSiteToGray: (siteId: string) => void;
+  onRemoveSite: (siteId: string) => void;
+}) {
+  if (!waves.length) {
+    return (
+      <div className="fleet-card fleet-card-pad">
+        <EmptyState title="当前没有可升级的受支持站点" description="不支持的旧版本站点需先人工处理后再接入升级计划。" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="fleet-card fleet-card-flush">
+      <div className="fleet-wave-toolbar">
+        <span className="muted">每批站点数量</span>
+        <Select
+          aria-label="每批站点数量"
+          disabled={!canUpgrade}
+          value={String(batchSize)}
+          onChange={e => onBatchSizeChange(Number(e.target.value) || 6)}
+        >
+          <option value="2">每批 2 个</option>
+          <option value="4">每批 4 个</option>
+          <option value="6">每批 6 个</option>
+          <option value="10">每批 10 个</option>
+        </Select>
+      </div>
+      {waves.map((wave, idx) => (
+        <div key={wave.label} className="fleet-wave">
+          <div>
+            <strong>{wave.label}</strong>
+            <div className="fleet-cell-sub weir-digits">{wave.sites.length} 个站点</div>
+          </div>
+          <div className="fleet-wave-pills">
+            {wave.sites.map(site => (
+              <span key={site.id} className="fleet-wave-pill-item">
+                <Badge variant="soft" tone="neutral">{site.name}</Badge>
+                {canUpgrade && idx > 0 && (
+                  <Button size="xs" variant="ghost" onClick={() => onMoveSiteToGray(site.id)}>
+                    设为灰度
+                  </Button>
+                )}
+                {canUpgrade && (
+                  <Button size="xs" variant="ghost" onClick={() => onRemoveSite(site.id)}>
+                    移出
+                  </Button>
+                )}
+              </span>
+            ))}
+          </div>
+          <div>
+            <span className="muted">待开始</span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const HEALTH_BADGE: Record<FleetUpgradeDetail["waves"][number]["health"], {label: string; tone: "neutral" | "ok" | "bad"}> = {
+  pending: {label: "待检查", tone: "neutral"},
+  passed: {label: "健康检查通过", tone: "ok"},
+  failed: {label: "健康检查未通过", tone: "bad"},
+};
+
+export function UpgradeWavesStatus({detail}: {detail: FleetUpgradeDetail}) {
+  return (
+    <div className="fleet-card fleet-card-flush">
+      {detail.waves.map(wave => {
+        const health = HEALTH_BADGE[wave.health];
+        const doneCount = wave.sites.filter(s => s.status === "succeeded" || s.status === "completed").length;
+        return (
+          <div key={wave.index} className="fleet-wave">
+            <div>
+              <strong>{wave.index === 0 ? "灰度" : `第 ${wave.index} 批`}</strong>
+              <div className="fleet-cell-sub weir-digits">
+                {doneCount} / {wave.sites.length} 完成
+              </div>
+            </div>
+            <div className="fleet-wave-pills">
+              {wave.sites.slice(0, 8).map(site => (
+                <Badge
+                  key={site.id}
+                  variant="soft"
+                  tone={site.status === "failed" ? "bad" : site.status === "succeeded" || site.status === "completed" ? "ok" : site.status === "running" ? "info" : "neutral"}
+                >
+                  {site.name}
+                </Badge>
+              ))}
+              {wave.sites.length > 8 && (
+                <Badge variant="soft" tone="neutral">+{wave.sites.length - 8}</Badge>
+              )}
+            </div>
+            <div>
+              <Badge variant="soft" tone={health.tone}>{health.label}</Badge>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

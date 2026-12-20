@@ -1,0 +1,108 @@
+import {z} from "zod";
+
+export const fleetSiteHealthSchema = z.enum(["ok", "warn", "bad", "offline"]);
+export type FleetSiteHealth = z.infer<typeof fleetSiteHealthSchema>;
+
+export const fleetSiteFilterSchema = z.enum(["all", "attention", "drift", "upgradable", "offline"]);
+export type FleetSiteFilter = z.infer<typeof fleetSiteFilterSchema>;
+
+export const fleetSiteTrendPointSchema = z.object({
+  revenue_micros: z.number().int(),
+  cost_micros: z.number().int(),
+});
+
+export const fleetSiteGateSummarySchema = z.object({
+  online: z.boolean(),
+  last_seen: z.string().nullable(),
+});
+
+export const fleetSiteItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  domain: z.string(),
+  region: z.string(),
+  tags: z.array(z.string()),
+  deploy: z.string(),
+  version: z.string(),
+  upgrade_available: z.boolean(),
+  supported: z.boolean(),
+  health: fleetSiteHealthSchema,
+  issue: z.string().nullable(),
+  gate: fleetSiteGateSummarySchema,
+  today_revenue_micros: z.number().int().nullable(),
+  revenue_7d_micros: z.number().int(),
+  profit_7d_micros: z.number().int(),
+  requests_7d: z.number().int().nonnegative(),
+  error_rate_pct: z.number().nullable(),
+  drift_count: z.number().int().nonnegative(),
+  trend_7d: z.array(fleetSiteTrendPointSchema),
+});
+
+export const fleetSitesResponseSchema = z.object({
+  items: z.array(fleetSiteItemSchema),
+});
+
+export type FleetSiteItem = z.infer<typeof fleetSiteItemSchema>;
+export type FleetSitesResponse = z.infer<typeof fleetSitesResponseSchema>;
+
+export const fleetSiteHostSchema = z.object({
+  cpu_pct: z.number().nullable(),
+  mem_pct: z.number().nullable(),
+  disk_pct: z.number().nullable(),
+});
+
+export const fleetSiteGateDetailSchema = fleetSiteGateSummarySchema.extend({
+  version: z.string().nullable(),
+  db_cursor_at: z.string().nullable(),
+  exit_probe: z.string().nullable(),
+  host: fleetSiteHostSchema,
+});
+
+export const fleetSiteDriftItemSchema = z.object({
+  field: z.string(),
+  template_value: z.string(),
+  actual_value: z.string(),
+});
+
+export const fleetSiteAccountSummarySchema = z.object({
+  account_id: z.string(),
+  name: z.string(),
+  official: z.boolean(),
+  rate_micros: z.number().int(),
+  upstream_rate_micros: z.number().int().nullable(),
+});
+
+export const fleetSiteDetailSchema = fleetSiteItemSchema.extend({
+  gate: fleetSiteGateDetailSchema,
+  drift: z.array(fleetSiteDriftItemSchema),
+  accounts_summary: z.array(fleetSiteAccountSummarySchema),
+});
+
+export type FleetSiteDetail = z.infer<typeof fleetSiteDetailSchema>;
+export type FleetSiteDriftItem = z.infer<typeof fleetSiteDriftItemSchema>;
+export type FleetSiteAccountSummary = z.infer<typeof fleetSiteAccountSummarySchema>;
+
+export const fleetSitePairingSchema = z.object({
+  command: z.string(),
+  expires_at: z.string(),
+});
+
+export type FleetSitePairing = z.infer<typeof fleetSitePairingSchema>;
+
+export const fleetSitePatchSchema = z.object({
+  name: z.string().optional(),
+  region: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+});
+
+export const fleetCommandStatusSchema = z.object({
+  id: z.string(),
+  site_id: z.string(),
+  kind: z.string(),
+  status: z.string(),
+  result: z.unknown().nullable(),
+  error: z.string().nullable(),
+  updated_at: z.string(),
+});
+
+export type FleetCommandStatus = z.infer<typeof fleetCommandStatusSchema>;

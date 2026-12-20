@@ -1,57 +1,41 @@
-import {z} from "zod";
-import {lazy, Suspense, useCallback, useEffect, useRef, useState} from "react";
+import {lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
-  Activity, ClipboardList, Compass, CreditCard, DatabaseBackup, Gauge,
-  Layers3, Megaphone, Network, Puzzle, Search, Server, Settings,
-  ShieldCheck, Share2, SlidersHorizontal, Tag, Ticket, UsersRound, Waypoints, Wallet,
+  ArrowUpFromLine, BarChart3, Layers3, LayoutGrid, ListChecks,
+  Search, Settings, UsersRound,
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
-import {adminOverview, customMenuItem, empty, type Config, type SessionInfo} from "@/schemas";
-import {buildHref, customPageSlug, navigatePath, useRoute, type WorkspaceID} from "./route";
+import {canOperator, empty, type Config, type SessionInfo} from "@/schemas";
+import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
+import {fleetReleasesResponseSchema} from "@/schemas/fleet-upgrade";
+import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
+import {FleetCommandPalette} from "./fleet-palette";
 import {
-  AccountMenu, Brand, Button, CardsPageSkeleton, CommandPalette, DashboardSkeleton, DetailSkeleton, EmptyState, ErrorLine, Feedback, Field, Form,
-  InsetGroup, InsetRow, Input, MenuToggle, PageSkeleton, SettingsSkeleton, SidebarToggleMorphIcon, StageHeader, ThemeControl,
-  WorkspaceContent, WorkspaceErrorBoundary, WorkspaceStage,
-  type AccountMenuLink,
+  buildHref, buildScopedHref, customPageSlug, navigatePath,
+  readFleetPeriod, readSiteScope, useRoute, type FleetPageID, type WorkspaceID,
+} from "./route";
+import {
+  AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
+  EmptyState, ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
+  SettingsSkeleton, SidebarToggleMorphIcon, ThemeControl, WorkspaceErrorBoundary,
+  type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
 
-const customMenuList = z.array(customMenuItem);
-const adminCompliance = z.object({required: z.boolean(), version: z.string(), document_url_zh: z.string(), ack_phrase_zh: z.string()});
+const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
+const SitesPage = lazy(() => import("@/features/fleet/sites").then(m => ({default: m.SitesPage})));
+const UsersPage = lazy(() => import("@/features/fleet/users").then(m => ({default: m.UsersPage})));
+const SupplyPage = lazy(() => import("@/features/fleet/supply").then(m => ({default: m.SupplyPage})));
+const AccountDetailPage = lazy(() => import("@/features/fleet/account").then(m => ({default: m.AccountDetailPage})));
+const JobsPage = lazy(() => import("@/features/fleet/jobs").then(m => ({default: m.JobsPage})));
+const UpgradePage = lazy(() => import("@/features/fleet/upgrade").then(m => ({default: m.UpgradePage})));
+const SystemPage = lazy(() => import("@/features/fleet/system").then(m => ({default: m.SystemPage})));
 
-function AdminConfirmation({status, onAccepted}: {status: z.infer<typeof adminCompliance>; onAccepted: () => void}) {
-  const action = useAction();
-  const [phrase, setPhrase] = useState("");
-  return (
-    <WorkspaceContent>
-      <InsetGroup title="管理员首次确认">
-        <InsetRow label="Sub2API 部署与运营合规承诺" hint={status.version}>
-          <Button variant="outline" render={<a href={status.document_url_zh} target="_blank" rel="noopener noreferrer" />}>阅读官方承诺</Button>
-        </InsetRow>
-        <InsetRow label="确认语句" hint={status.ack_phrase_zh} vertical>
-          <Form busy={action.busy} onSubmit={() => void action.run(async () => {
-            const result = await api("/admin/compliance/accept", adminCompliance, "POST", {phrase: phrase.trim()});
-            if (result.required) throw new Error("官方仍要求完成确认");
-            onAccepted();
-          })}>
-            <Field label="输入确认语句"><Input value={phrase} onChange={event => setPhrase(event.target.value)} maxLength={300} required /></Field>
-            <ErrorLine value={action.error} />
-            <Button type="submit" busy={action.busy} disabled={phrase.trim() !== status.ack_phrase_zh}>确认并进入管理工作区</Button>
-          </Form>
-        </InsetRow>
-      </InsetGroup>
-    </WorkspaceContent>
-  );
-}
-
-const OpsWorkspace = lazy(() => import("@/features/observe/ops").then(m => ({default: m.OpsWorkspace})));
 const PatrolWorkspace = lazy(() => import("@/features/observe/patrol").then(m => ({default: m.PatrolWorkspace})));
 const UsageDashboard = lazy(() => import("@/features/observe/usage").then(m => ({default: m.UsageDashboard})));
 const AccountsWorkspace = lazy(() => import("@/features/pool/accounts").then(m => ({default: m.AccountsWorkspace})));
 const AccountDetailWorkspace = lazy(() => import("@/features/pool/accounts").then(m => ({default: m.AccountDetailWorkspace})));
 const GroupsWorkspace = lazy(() => import("@/features/pool/groups").then(m => ({default: m.GroupsWorkspace})));
 const ProxiesWorkspace = lazy(() => import("@/features/pool/proxies").then(m => ({default: m.ProxiesWorkspace})));
-const UsersWorkspace = lazy(() => import("@/features/users/users").then(m => ({default: m.UsersWorkspace})));
 const CodesWorkspace = lazy(() => import("@/features/billing/codes").then(m => ({default: m.CodesWorkspace})));
 const PluginsWorkspace = lazy(() => import("@/features/system/plugins").then(m => ({default: m.PluginsWorkspace})));
 const SettingsWorkspace = lazy(() => import("@/features/system/settings").then(m => ({default: m.SettingsWorkspace})));
@@ -64,39 +48,62 @@ const SubscriptionsWorkspace = lazy(() => import("@/features/users/subscriptions
 const ChannelsWorkspace = lazy(() => import("@/features/pool/channels").then(m => ({default: m.ChannelsWorkspace})));
 const UpstreamRulesWorkspace = lazy(() => import("@/features/pool/upstream-rules").then(m => ({default: m.UpstreamRulesWorkspace})));
 const AffiliatesWorkspace = lazy(() => import("@/features/users/affiliates").then(m => ({default: m.AffiliatesWorkspace})));
-const LedgerAlertBell = lazy(() => import("@/features/pool/accounts/ledger-bell").then(m => ({default: m.LedgerAlertBell})));
-const RailUpdatePill = lazy(() => import("@/features/system/settings/panel-update").then(m => ({default: m.RailUpdatePill})));
 
 type NavItem = {
-  id: WorkspaceID;
+  id: FleetPageID;
   label: string;
-  icon: typeof Activity;
-  group: string;
+  icon: typeof BarChart3;
 };
 
-const settingsNav: NavItem = {id: "settings", label: "账户设置", icon: Settings, group: "个人"};
-const orderNav: NavItem = {id: "payment-orders", label: "支付订单", icon: Wallet, group: "用户"};
-
-const adminNavBase: readonly NavItem[] = [
-  {id: "ops", label: "实时监控", icon: Gauge, group: "观测"},
-  {id: "patrol", label: "渠道健康", icon: ShieldCheck, group: "观测"},
-  {id: "usage", label: "用量分析", icon: Activity, group: "观测"},
-  {id: "accounts", label: "上游账号", icon: Server, group: "号池"},
-  {id: "groups", label: "调度分组", icon: Layers3, group: "号池"},
-  {id: "channels", label: "渠道定价", icon: Tag, group: "号池"},
-  {id: "proxies", label: "代理节点", icon: Network, group: "号池"},
-  {id: "upstream-rules", label: "上游规则", icon: Waypoints, group: "号池"},
-  {id: "users", label: "用户", icon: UsersRound, group: "用户"},
-  {id: "subscriptions", label: "订阅", icon: CreditCard, group: "用户"},
-  {id: "codes", label: "卡密与优惠", icon: Ticket, group: "用户"},
-  {id: "affiliates", label: "推广返利", icon: Share2, group: "用户"},
-  {id: "manage-announcements", label: "站点公告", icon: Megaphone, group: "系统"},
-  {id: "risk-control", label: "风控与审计", icon: ShieldCheck, group: "系统"},
-  {id: "audit-logs", label: "操作审计", icon: ClipboardList, group: "系统"},
-  {id: "backups", label: "备份与恢复", icon: DatabaseBackup, group: "系统"},
-  {id: "plugins", label: "插件生态", icon: Puzzle, group: "系统"},
-  {id: "site-settings", label: "站点设置", icon: SlidersHorizontal, group: "系统"},
+const FLEET_NAV: readonly NavItem[] = [
+  {id: "overview", label: "总览", icon: BarChart3},
+  {id: "sites", label: "站点", icon: LayoutGrid},
+  {id: "users", label: "用户", icon: UsersRound},
+  {id: "supply", label: "货源", icon: Layers3},
+  {id: "jobs", label: "批量任务", icon: ListChecks},
+  {id: "upgrade", label: "升级", icon: ArrowUpFromLine},
+  {id: "system", label: "系统", icon: Settings},
 ];
+
+const PAGE_TITLES: Record<WorkspaceID, string> = {
+  overview: "总览",
+  sites: "站点",
+  users: "用户",
+  supply: "货源",
+  account: "上游账号详情",
+  jobs: "批量任务",
+  upgrade: "升级",
+  system: "系统",
+  patrol: "渠道健康",
+  usage: "用量分析",
+  accounts: "旧上游账号",
+  groups: "旧调度分组",
+  proxies: "代理节点",
+  codes: "卡密与优惠",
+  plugins: "内置插件",
+  settings: "账户设置",
+  "manage-announcements": "站点公告",
+  "audit-logs": "操作审计",
+  "risk-control": "风控与审计",
+  backups: "备份与恢复",
+  "payment-orders": "支付订单",
+  subscriptions: "订阅",
+  channels: "渠道定价",
+  "upstream-rules": "上游规则",
+  affiliates: "推广返利",
+  "site-settings": "站点设置",
+};
+
+function toScopeHealth(health: FleetSiteItem["health"]): ScopeHealth {
+  return health === "offline" ? "off" : health;
+}
+
+function summarizeGroupHealth(sites: readonly FleetSiteItem[]): ScopeHealth {
+  if (!sites.length) return "off";
+  if (sites.some(s => s.health === "bad")) return "bad";
+  if (sites.some(s => s.health === "warn" || s.health === "offline")) return "warn";
+  return "ok";
+}
 
 export function Workspace({
   config,
@@ -107,61 +114,99 @@ export function Workspace({
   session: SessionInfo;
   logout: () => void;
 }) {
-  const route = useRoute(session.admin);
+  const route = useRoute();
+  const scope = useMemo(() => readSiteScope(route.params), [route.params]);
+  const period = useMemo(() => readFleetPeriod(route.params), [route.params]);
   const [mobile, openMobile] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(() => localStorage.getItem("panel-rail-collapsed-v1") === "1");
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return localStorage.getItem("fleet-rail-collapsed-v1") === "1";
+    } catch {
+      return false;
+    }
+  });
   const toggleRail = useCallback(() => setCollapsed(prev => {
-    localStorage.setItem("panel-rail-collapsed-v1", prev ? "0" : "1");
-    return !prev;
+    const next = !prev;
+    try { localStorage.setItem("fleet-rail-collapsed-v1", next ? "1" : "0"); } catch { /* ignore */ }
+    return next;
   }), []);
   const action = useAction();
-  const [confirmationRevision, refreshConfirmation] = useState(0);
-  const confirmation = useResource(() => api("/admin/compliance", adminCompliance), "admin-compliance", session.admin, confirmationRevision);
-  const needsConfirmation = confirmation?.value?.required === true;
 
-  const [menuRevision, refreshMenu] = useState(0);
-  useEffect(() => {
-    const refresh = () => refreshMenu(value => value + 1);
-    window.addEventListener("panel-site-settings-saved", refresh);
-    return () => window.removeEventListener("panel-site-settings-saved", refresh);
-  }, []);
-  const administratorMenus = useResource(() => api("/admin/custom-menu", customMenuList), "admin-custom-menu", confirmation?.value?.required === false, menuRevision);
-  const overview = useResource(() => api("/admin/overview", adminOverview), "admin-overview", session.admin && confirmation?.value?.required === false);
-  const badAccounts = (overview?.value?.accounts.error ?? 0) + (overview?.value?.accounts.rate_limited ?? 0) + (overview?.value?.accounts.overloaded ?? 0);
-  const menu = [...config.custom_menu_items, ...(administratorMenus?.value ?? [])].sort((a, b) => a.sort_order - b.sort_order);
+  const sitesRes = useResource(
+    () => api("/fleet/sites?filter=all", fleetSitesResponseSchema),
+    "fleet-sites-all",
+    true,
+  );
+  const releasesRes = useResource(
+    () => api("/fleet/upgrades/releases", fleetReleasesResponseSchema),
+    "fleet-upgrades-releases",
+    true,
+  );
+
+  const allSites = sitesRes?.value?.items ?? [];
+  const attentionCount = useMemo(() => allSites.filter(s => s.health !== "ok").length, [allSites]);
+  const upgradableCount = useMemo(() => {
+    if (allSites.length) return allSites.filter(s => s.upgrade_available).length;
+    const dist = releasesRes?.value?.distribution ?? [];
+    const latest = releasesRes?.value?.latest;
+    if (!latest) return 0;
+    return dist.filter(d => d.version !== latest).reduce((sum, d) => sum + d.count, 0);
+  }, [allSites, releasesRes?.value]);
+
+  const scopeSites = useMemo<ScopeSiteOption[]>(() => (
+    allSites.map(s => ({
+      id: s.id,
+      name: s.name,
+      domain: s.domain,
+      health: toScopeHealth(s.health),
+      tags: s.tags,
+    }))
+  ), [allSites]);
+
+  const scopeGroups = useMemo<ScopeGroupOption[]>(() => {
+    const byTag = new Map<string, FleetSiteItem[]>();
+    for (const s of allSites) {
+      for (const tag of s.tags) {
+        const list = byTag.get(tag) ?? [];
+        list.push(s);
+        byTag.set(tag, list);
+      }
+    }
+    return [...byTag.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0], "zh-CN"))
+      .map(([tag, list]) => ({
+        id: tag,
+        name: tag,
+        count: list.length,
+        health: summarizeGroupHealth(list),
+      }));
+  }, [allSites]);
+
+  const canBatch = canOperator(session, "batch.execute");
+  const canUpgrade = canOperator(session, "upgrade.execute");
+
+  const accountLinks: readonly AccountMenuLink[] = [
+    {id: "settings", label: "账户设置", href: buildHref("settings"), icon: Settings},
+  ];
+  const accountName = session.display_name || session.email || "站长";
+  const badgeRaw = accountName.replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
+  const accountBadge = (/^[\u4e00-\u9fa5]/.test(badgeRaw) ? badgeRaw.slice(0, 1) : badgeRaw.slice(0, 2).toUpperCase()) || "OP";
+  const roleLabel = roleDisplayName(session.role_code);
+  const consoleName = config.site_name || "中控台";
   const slug = customPageSlug();
-  const custom = menu.find(item => item.page_slug === slug);
-
-  const ordered: readonly NavItem[] = session.admin
-    ? [...adminNavBase.slice(0, 12), ...(config.purchase_enabled ? [orderNav] : []), ...adminNavBase.slice(12)]
-    : [];
-
-  const accountItems: readonly NavItem[] = [settingsNav];
-  const accountLinks: readonly AccountMenuLink[] = accountItems.map(item => ({id: item.id, label: item.label, href: buildHref(item.id), icon: item.icon}));
-  const accountName = session.email || session.display_name || (session.admin ? "站长" : "操作者");
-  const badgeRaw = (session.display_name || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
-  const accountBadge = (/^[\u4e00-\u9fa5]/.test(badgeRaw) ? badgeRaw.slice(0, 1) : badgeRaw.slice(0, 2).toUpperCase()) || (session.admin ? "AD" : "OP");
-
-  const allNav = [...ordered, ...accountItems, orderNav, settingsNav];
-  const active = allNav.find(item => item.id === route.page) ?? ordered[0] ?? settingsNav;
-  const accountDetail = route.page === "accounts" ? route.params.get("detail") : null;
-  const groups = [...new Set(ordered.map(item => item.group))];
-  const siteName = config.site_name || "Sub2API";
-  const stageTitle = route.forbidden ? "无权访问" : (custom?.label ?? (slug ? "自定义页面" : active.label));
+  const stageTitle = slug ? "自定义页面" : PAGE_TITLES[route.page];
+  const activeNavId: FleetPageID = route.page === "account"
+    ? "supply"
+    : (FLEET_NAV.some(item => item.id === route.page) ? route.page as FleetPageID : "system");
 
   const mainContentRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    document.title = stageTitle + " · " + siteName;
+    document.title = `${stageTitle} · ${consoleName}`;
     openMobile(false);
-    const root = mainContentRef.current;
-    if (root) {
-      root.scrollTop = 0;
-      const stageMain = root.querySelector<HTMLElement>(".swift-stage-main");
-      if (stageMain) stageMain.scrollTop = 0;
-    }
-  }, [stageTitle, route.page, route.queryString, siteName]);
+    if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
+  }, [stageTitle, route.page, route.siteId, consoleName]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -181,36 +226,28 @@ export function Workspace({
     return () => window.removeEventListener("keydown", onKey);
   }, [toggleRail]);
 
-  if (route.forbidden) {
-    return (
-      <WorkspaceStage>
-        <EmptyState
-          title="无权访问该页面"
-          description="当前账号没有访问此中控台的权限。"
-          action={
-            <Button size="sm" variant="outline" onClick={() => void action.run(async () => {
-              await api("/session/logout", empty, "POST");
-              clearSessionState();
-              clearResourceCache();
-              navigatePath("/login", true);
-              logout();
-            })}>
-              退出登录
-            </Button>
-          }
-        />
-      </WorkspaceStage>
-    );
-  }
+  const legacyAccountDetail = route.page === "accounts" ? route.params.get("detail") : null;
+  const doLogout = () => void action.run(async () => {
+    await api("/session/logout", empty, "POST");
+    clearSessionState();
+    clearResourceCache();
+    navigatePath("/login", true);
+    logout();
+  });
 
-  const disabledModule = (title: string, section?: string) => (
+  const navCounts: Partial<Record<FleetPageID, number>> = {
+    sites: attentionCount,
+    upgrade: upgradableCount,
+  };
+
+  const disabledModule = (title: string) => (
     <EmptyState
       title={title}
-      description={session.admin ? "该功能当前未开启，可前往站点设置一键启用。" : undefined}
+      description={canOperator(session, "system.settings") ? "该功能当前未开启。" : undefined}
       action={
-        session.admin ? (
-          <Button size="sm" variant="outline" onClick={() => navigatePath(buildHref("site-settings", section ? {section} : undefined))}>
-            前往站点设置开启 →
+        canOperator(session, "system.settings") ? (
+          <Button size="sm" variant="outline" onClick={() => navigatePath(buildHref("site-settings"))}>
+            前往站点设置
           </Button>
         ) : undefined
       }
@@ -222,55 +259,50 @@ export function Workspace({
       <aside className="rail" data-open={mobile} id="panel-nav">
         <div className="rail-head">
           <div className="rail-brand-row">
-            <Brand name={siteName} logo={config.site_logo || undefined} />
-            {session.admin && <Suspense fallback={null}><RailUpdatePill stepUpEnabled={session.step_up_enabled} /></Suspense>}
+            <Brand name={consoleName} logo={config.site_logo || undefined} />
           </div>
-          <Button
-            className="rail-search"
-            variant="ghost"
-            size="sm"
-            title="快速搜索跳转 (Ctrl/⌘+K)"
-            aria-label="快速搜索跳转"
-            onClick={() => setPaletteOpen(true)}
-          >
-            <Search aria-hidden />
-            <span className="rail-search-label">速跳工作台…</span>
-            <kbd>⌘K</kbd>
-          </Button>
+          {!collapsed && allSites.length > 0 && (
+            <span className="fleet-brand-sub weir-digits">{allSites.length} 个站点</span>
+          )}
         </div>
 
         <div className="rail-groups">
-          {groups.map(group => (
-            <div key={group} className="rail-group">
-              <span className="rail-group-title">{group}</span>
-              <nav aria-label={group}>
-                {ordered.filter(item => item.group === group).map(({id, label, icon: Icon}) => (
-                  <a
-                    key={id}
-                    href={buildHref(id)}
-                    title={collapsed ? label : undefined}
-                    aria-current={!slug && active.id === id ? "page" : undefined}
-                    onClick={() => openMobile(false)}
-                  >
-                    <Icon className="rail-icon" aria-hidden />
-                    <span className="rail-label">{label}</span>
-                    {id === "accounts" && badAccounts > 0 && <span className="rail-badge" aria-label={`${badAccounts} 个异常账号`}>{badAccounts}</span>}
-                  </a>
-                ))}
-              </nav>
-            </div>
-          ))}
-          {!!menu.length && (
-            <div className="rail-group">
-              <span className="rail-group-title">自定义菜单</span>
-              <nav aria-label="自定义菜单">
-                {menu.map(item => (
-                  <a key={item.id} href={"/custom/" + item.page_slug} aria-current={slug === item.page_slug ? "page" : undefined}>
-                    {item.icon_svg ? <img className="rail-icon" alt="" src={"data:image/svg+xml," + encodeURIComponent(item.icon_svg)} /> : <Compass className="rail-icon" aria-hidden="true" />}
-                    <span>{item.label}</span>
-                  </a>
-                ))}
-              </nav>
+          <nav aria-label="主导航" className="fleet-nav">
+            {FLEET_NAV.map(({id, label, icon: Icon}) => {
+              const count = navCounts[id] ?? 0;
+              return (
+                <a
+                  key={id}
+                  href={buildScopedHref(id, route.params)}
+                  title={collapsed ? label : undefined}
+                  aria-current={!slug && activeNavId === id ? "page" : undefined}
+                  onClick={() => openMobile(false)}
+                >
+                  <Icon className="rail-icon" aria-hidden />
+                  <span className="rail-label">{label}</span>
+                  {count > 0 && (
+                    <span className="rail-badge weir-digits" aria-label={`${count} 项待处理`}>{count}</span>
+                  )}
+                </a>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="fleet-rail-footer">
+          <AccountMenu
+            name={accountName}
+            meta={scope.kind === "all" ? `${roleLabel} · 全部站点` : roleLabel}
+            badge={accountBadge}
+            tone={session.role_code === "owner" ? "accent" : "neutral"}
+            links={accountLinks}
+            logoutBusy={action.busy}
+            onLogout={doLogout}
+          />
+          {!collapsed && (
+            <div className="fleet-rail-me-copy">
+              <strong className="fleet-rail-me-name">{accountName}</strong>
+              <span className="fleet-rail-me-meta">{roleLabel}</span>
             </div>
           )}
         </div>
@@ -278,130 +310,127 @@ export function Workspace({
 
       <div className="workspace-stage-frame">
         <div className="workspace-viewport">
-          <StageHeader
-            title={stageTitle}
-            leading={
-              <>
-                <Button
-                  className="rail-toggle-btn"
-                  variant="ghost"
-                  size="icon-sm"
-                  title={collapsed ? "展开侧栏 ([)" : "折叠侧栏 ([)"}
-                  aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
-                  onClick={toggleRail}
-                >
-                  <SidebarToggleMorphIcon collapsed={collapsed} />
-                </Button>
-                <Button
-                  className="mobile-toggle"
-                  variant="ghost"
-                  size="icon-sm"
-                  title={mobile ? "关闭菜单" : "打开菜单"}
-                  aria-label={mobile ? "关闭菜单" : "打开菜单"}
-                  aria-controls="panel-nav"
-                  aria-expanded={mobile}
-                  onClick={() => openMobile(v => !v)}
-                >
-                  <MenuToggle open={mobile} />
-                </Button>
-              </>
-            }
-            meta={!slug ? <span>{active.group}</span> : undefined}
-            actions={
-              <>
-                <Button
-                  className="stage-search-btn"
-                  variant="ghost"
-                  size="icon-sm"
-                  title="快速搜索跳转 (Ctrl/⌘+K)"
-                  aria-label="快速搜索跳转"
-                  onClick={() => setPaletteOpen(true)}
-                >
-                  <Search aria-hidden />
-                </Button>
-                <ThemeControl />
-                {session.admin && <Suspense fallback={null}><LedgerAlertBell /></Suspense>}
-                <AccountMenu
-                  name={accountName}
-                  meta={session.admin ? "管理员" : "普通用户"}
-                  badge={accountBadge}
-                  tone={session.admin ? "accent" : "neutral"}
-                  links={accountLinks}
-                  logoutBusy={action.busy}
-                  onLogout={() => void action.run(async () => {
-                    await api("/session/logout", empty, "POST");
-                    clearSessionState();
-                    clearResourceCache();
-                    navigatePath("/login", true);
-                    logout();
-                  })}
-                />
-              </>
-            }
-          />
+          <header className="fleet-topbar">
+            <div className="fleet-topbar-lead">
+              <Button
+                className="rail-toggle-btn"
+                variant="ghost"
+                size="icon-sm"
+                title={collapsed ? "展开侧栏 ([)" : "折叠侧栏 ([)"}
+                aria-label={collapsed ? "展开侧栏" : "折叠侧栏"}
+                onClick={toggleRail}
+              >
+                <SidebarToggleMorphIcon collapsed={collapsed} />
+              </Button>
+              <Button
+                className="mobile-toggle"
+                variant="ghost"
+                size="icon-sm"
+                title={mobile ? "关闭菜单" : "打开菜单"}
+                aria-label={mobile ? "关闭菜单" : "打开菜单"}
+                aria-controls="panel-nav"
+                aria-expanded={mobile}
+                onClick={() => openMobile(v => !v)}
+              >
+                <MenuToggle open={mobile} />
+              </Button>
 
-          <main ref={mainContentRef} className="main-content" aria-label={stageTitle}>
+              <ScopeSelect
+                value={scope}
+                sites={scopeSites}
+                groups={scopeGroups}
+                loading={sitesRes?.loading && !allSites.length}
+                onChange={route.setScope}
+              />
+
+              <Button
+                variant="outline"
+                size="sm"
+                className="fleet-search-trigger"
+                aria-label="搜索站点或跳转 (Ctrl/⌘+K)"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <Search aria-hidden />
+                <span className="fleet-search-label">搜索站点、用户，或输入操作</span>
+                <kbd>⌘K</kbd>
+              </Button>
+            </div>
+
+            <div className="fleet-topbar-actions">
+              {route.page === "overview" && (
+                <Segmented
+                  label="统计区间"
+                  value={period}
+                  options={FLEET_PERIOD_OPTIONS}
+                  onChange={route.setPeriod}
+                />
+              )}
+              <ThemeControl />
+            </div>
+          </header>
+
+          <main ref={mainContentRef} className="fleet-main-scroll" aria-label={stageTitle}>
             <ErrorLine value={action.error} />
-            {confirmation?.loading ? (
-              <Feedback>正在读取管理员确认状态…</Feedback>
-            ) : confirmation?.error ? (
-              <WorkspaceContent>
-                <ErrorLine value={confirmation.error} />
-                <Button variant="outline" onClick={() => refreshConfirmation(value => value + 1)}>重试</Button>
-              </WorkspaceContent>
-            ) : needsConfirmation && confirmation.value ? (
-              <AdminConfirmation status={confirmation.value} onAccepted={() => refreshConfirmation(value => value + 1)} />
-            ) : slug ? (
-              custom ? (
-                <section className="custom-workspace">
-                  {!custom.hide_open_button && <Button variant="outline" size="sm" render={<a href={custom.url} target="_blank" rel="noopener noreferrer" />}>在新窗口打开</Button>}
-                  <iframe title={custom.label} src={custom.url} sandbox="allow-scripts allow-forms allow-popups" referrerPolicy="no-referrer" />
-                </section>
-              ) : administratorMenus?.loading ? (
-                <Feedback>正在加载…</Feedback>
-              ) : (
-                <EmptyState title="此页面不可用" />
-              )
+            {slug ? (
+              <Feedback>此自定义页面暂不可用。</Feedback>
             ) : (
-              <WorkspaceErrorBoundary resetKey={`${active.id}:${accountDetail}:${route.queryString}`}>
+              <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteId ?? ""}:${route.accountId ?? ""}:${route.queryString}`}>
                 <Suspense fallback={
-                  active.id === "ops" || active.id === "usage" ? <DashboardSkeleton /> :
-                  (active.id === "accounts" && accountDetail) || (active.id === "users" && route.params.get("inspect")) ? <DetailSkeleton /> :
-                  active.id === "patrol" || active.id === "plugins" ? <CardsPageSkeleton /> :
-                  active.id === "settings" ? <SettingsSkeleton /> :
+                  route.page === "overview" ? <DashboardSkeleton /> :
+                  route.page === "sites" && !route.siteId ? <CardsPageSkeleton /> :
+                  route.page === "account" || legacyAccountDetail ? <DetailSkeleton /> :
+                  route.page === "settings" || route.page === "site-settings" ? <SettingsSkeleton /> :
                   <PageSkeleton />
                 }>
-                  {active.id === "ops" && session.admin && <OpsWorkspace queryString={route.queryString} />}
-                  {active.id === "patrol" && (
+                  {route.page === "overview" && (
+                    <OverviewPage session={session} scope={scope} period={period} params={route.params} />
+                  )}
+                  {route.page === "sites" && (
+                    <SitesPage
+                      session={session}
+                      scope={scope}
+                      params={route.params}
+                      detailSiteId={route.siteId}
+                    />
+                  )}
+                  {route.page === "users" && <UsersPage />}
+                  {route.page === "supply" && <SupplyPage />}
+                  {route.page === "account" && <AccountDetailPage />}
+                  {route.page === "jobs" && (
+                    <JobsPage session={session} scope={scope} params={route.params} />
+                  )}
+                  {route.page === "upgrade" && (
+                    <UpgradePage session={session} scope={scope} params={route.params} />
+                  )}
+                  {route.page === "system" && <SystemPage session={session} params={route.params} />}
+
+                  {route.page === "patrol" && (
                     <PatrolWorkspace admin={session.admin} monitorEnabled={config.channel_monitor_enabled} queryString={route.queryString} />
                   )}
-                  {active.id === "usage" && (
+                  {route.page === "usage" && (
                     <UsageDashboard keyID={route.params.get("key") ?? ""} queryString={route.queryString} admin={session.admin} />
                   )}
-                  {active.id === "accounts" && session.admin && (
-                    accountDetail && /^[1-9][0-9]*$/.test(accountDetail) && Number.isSafeInteger(Number(accountDetail))
-                      ? <AccountDetailWorkspace key={accountDetail} id={Number(accountDetail)} queryString={route.queryString} />
+                  {route.page === "accounts" && session.admin && (
+                    legacyAccountDetail && /^[1-9][0-9]*$/.test(legacyAccountDetail) && Number.isSafeInteger(Number(legacyAccountDetail))
+                      ? <AccountDetailWorkspace key={legacyAccountDetail} id={Number(legacyAccountDetail)} queryString={route.queryString} />
                       : <AccountsWorkspace queryString={route.queryString} />
                   )}
-                  {active.id === "groups" && session.admin && <GroupsWorkspace queryString={route.queryString} />}
-                  {active.id === "proxies" && session.admin && <ProxiesWorkspace queryString={route.queryString} />}
-                  {active.id === "users" && session.admin && <UsersWorkspace queryString={route.queryString} affiliateEnabled={config.affiliate} />}
-                  {active.id === "codes" && session.admin && <CodesWorkspace config={config} />}
-                  {active.id === "plugins" && session.admin && <PluginsWorkspace stepUpEnabled={session.step_up_enabled} />}
-                  {active.id === "manage-announcements" && session.admin && (
-                    <ManageAnnouncements onChanged={() => {}} />
-                  )}
-                  {active.id === "audit-logs" && session.admin && <AuditLogs />}
-                  {active.id === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
-                  {active.id === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : disabledModule("站点暂未开启支付"))}
-                  {active.id === "risk-control" && session.admin && <RiskControl />}
-                  {active.id === "subscriptions" && session.admin && <SubscriptionsWorkspace queryString={route.queryString} />}
-                  {active.id === "channels" && session.admin && <ChannelsWorkspace queryString={route.queryString} />}
-                  {active.id === "upstream-rules" && session.admin && <UpstreamRulesWorkspace queryString={route.queryString} />}
-                  {active.id === "affiliates" && session.admin && (config.affiliate ? <AffiliatesWorkspace queryString={route.queryString} /> : disabledModule("站点尚未开放推广返利"))}
-                  {(active.id === "settings" || active.id === "site-settings") && (
+                  {route.page === "groups" && session.admin && <GroupsWorkspace queryString={route.queryString} />}
+                  {route.page === "proxies" && session.admin && <ProxiesWorkspace queryString={route.queryString} />}
+                  {route.page === "codes" && session.admin && <CodesWorkspace config={config} />}
+                  {route.page === "plugins" && session.admin && <PluginsWorkspace stepUpEnabled={session.step_up_enabled} />}
+                  {route.page === "manage-announcements" && session.admin && <ManageAnnouncements onChanged={() => {}} />}
+                  {route.page === "audit-logs" && session.admin && <AuditLogs />}
+                  {route.page === "backups" && <BackupWorkspace stepUpEnabled={session.step_up_enabled} queryString={route.queryString} />}
+                  {route.page === "payment-orders" && (config.purchase_enabled ? <PaymentOrders /> : disabledModule("站点暂未开启支付"))}
+                  {route.page === "risk-control" && session.admin && <RiskControl />}
+                  {route.page === "subscriptions" && session.admin && <SubscriptionsWorkspace queryString={route.queryString} />}
+                  {route.page === "channels" && session.admin && <ChannelsWorkspace queryString={route.queryString} />}
+                  {route.page === "upstream-rules" && session.admin && <UpstreamRulesWorkspace queryString={route.queryString} />}
+                  {route.page === "affiliates" && session.admin && (config.affiliate ? <AffiliatesWorkspace queryString={route.queryString} /> : disabledModule("站点尚未开放推广返利"))}
+                  {(route.page === "settings" || route.page === "site-settings") && (
                     <SettingsWorkspace
-                      scope={active.id === "site-settings" ? "site" : "personal"}
+                      scope={route.page === "site-settings" ? "site" : "personal"}
                       admin={session.admin}
                       section={route.params.get("section") ?? ""}
                       onSection={section => route.setParams({section}, false)}
@@ -414,7 +443,14 @@ export function Workspace({
         </div>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} admin={session.admin} />
+      <FleetCommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        sites={allSites}
+        params={route.params}
+        canBatch={canBatch}
+        canUpgrade={canUpgrade}
+      />
     </div>
   );
 }

@@ -86,7 +86,9 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
 
   const columns: Column<Row>[] = [
     {id: "file", title: "备份文件", width: "primary", render: row => <EllipsisText text={row.file_name || row.id} mono />},
-    {id: "status", title: "备份状态", width: "status", align: "center", render: row => <Status value={row.progress || row.status} />},
+    {id: "status", title: "备份状态", width: "status", align: "center", render: row => row.status !== "completed" && row.progress
+      ? <InlineStack density="compact" justify="center"><Status value={row.status} /><span className="muted">{row.progress}</span></InlineStack>
+      : <Status value={row.status} />},
     {id: "restore", title: "恢复状态", width: "status", align: "center", hideWhenCompact: true, render: row => row.restore_status ? <Status value={row.restore_status} /> : <span className="muted">—</span>},
     {id: "size", title: "大小", width: "number", align: "number", hideWhenCompact: true, render: row => row.size_bytes ? formatBytes(row.size_bytes) : "—"},
     {id: "created", title: "开始时间", width: "time", hideWhenNarrow: true, render: row => row.started_at ? date(row.started_at) : "—"},

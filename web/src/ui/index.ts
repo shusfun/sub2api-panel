@@ -37,7 +37,6 @@ export {Brand, ThemeControl, themeNames, useTheme, type Theme} from "./patterns/
 export {CaptchaFrame, type CaptchaFrameConfig} from "./patterns/captcha-frame";
 export {ChoiceCards, type ChoiceOption} from "./patterns/choice-cards";
 export {SearchSelect, type SelectOption} from "./patterns/combobox";
-export {CommandPalette} from "./patterns/command-palette";
 export {CopyButton} from "./patterns/copy-button";
 export {CopyValue} from "./patterns/copy-value";
 export {CronField, type CronPreset} from "./patterns/cron-field";

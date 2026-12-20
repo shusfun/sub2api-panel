@@ -10,8 +10,6 @@ import (
 	"time"
 
 	"sub2api-panel/internal/server/core"
-	officialent "sub2api-panel/official"
-	"sub2api-panel/official/usagelog"
 )
 
 var llmLatencyBucketDefs = []struct {
@@ -53,47 +51,9 @@ func opsTimeWindow(timeRange string) time.Duration {
 	}
 }
 
-func buildLLMLatencyBuckets(ctx context.Context, s *core.Server, params url.Values, upstreamHist []opsLatencyBucket) ([]opsLatencyBucket, *opsPercentilesView) {
-	if s != nil && s.OfficialDB != nil && (params.Get("platform") == "" || params.Get("group_id") != "") {
-		since := time.Now().Add(-opsTimeWindow(params.Get("time_range")))
-		q := s.OfficialDB.UsageLog.Query().Where(usagelog.CreatedAtGTE(since))
-		if rawGroup := params.Get("group_id"); rawGroup != "" {
-			if gid, err := strconv.ParseInt(rawGroup, 10, 64); err == nil && gid > 0 {
-				q = q.Where(usagelog.GroupIDEQ(gid))
-			}
-		}
-		if rows, err := q.Select(usagelog.FieldDurationMs).All(ctx); err == nil && len(rows) > 0 {
-			counts := make([]int64, len(llmLatencyBucketDefs))
-			samples := make([]float64, 0, len(rows))
-			for _, row := range rows {
-				if row.DurationMs == nil || *row.DurationMs < 0 {
-					continue
-				}
-				ms := int64(*row.DurationMs)
-				samples = append(samples, float64(ms))
-				switch {
-				case ms < 1000:
-					counts[0]++
-				case ms < 3000:
-					counts[1]++
-				case ms < 10000:
-					counts[2]++
-				case ms < 30000:
-					counts[3]++
-				default:
-					counts[4]++
-				}
-			}
-			if len(samples) > 0 {
-				buckets := make([]opsLatencyBucket, len(llmLatencyBucketDefs))
-				for i, def := range llmLatencyBucketDefs {
-					buckets[i] = opsLatencyBucket{Range: def.Label, Count: counts[i]}
-				}
-				pct := computePercentiles(samples)
-				return buckets, &pct
-			}
-		}
-	}
+func buildLLMLatencyBuckets(_ context.Context, _ *core.Server, _ url.Values, upstreamHist []opsLatencyBucket) ([]opsLatencyBucket, *opsPercentilesView) {
+	// Direct official usage_logs reads from the center process were removed per ADR 0012;
+	// fall back to upstream latency histogram until site Gate rollups are wired.
 	return mergeHistogramToLLMBuckets(upstreamHist), nil
 }
 
@@ -367,35 +327,7 @@ func parseRemainingSeconds(raw string, now time.Time) int64 {
 	return 0
 }
 
-func recentAccountTrafficShares(ctx context.Context, s *core.Server, groupID int64, now time.Time) (map[int64]float64, bool) {
-	if s == nil || s.OfficialDB == nil {
-		return nil, false
-	}
-	since := now.Add(-5 * time.Minute)
-	q := s.OfficialDB.UsageLog.Query().Where(usagelog.CreatedAtGTE(since))
-	if groupID > 0 {
-		q = q.Where(usagelog.GroupIDEQ(groupID))
-	}
-	var rows []struct {
-		AccountID int64 `json:"account_id"`
-		Count     int64 `json:"count"`
-	}
-	if err := q.GroupBy(usagelog.FieldAccountID).Aggregate(officialent.Count()).Scan(ctx, &rows); err != nil {
-		return nil, false
-	}
-	var total int64
-	for _, r := range rows {
-		if r.AccountID > 0 && r.Count > 0 {
-			total += r.Count
-		}
-	}
-	shares := make(map[int64]float64, len(rows))
-	if total > 0 {
-		for _, r := range rows {
-			if r.AccountID > 0 && r.Count > 0 {
-				shares[r.AccountID] = math.Round((float64(r.Count)/float64(total))*10000) / 100
-			}
-		}
-	}
-	return shares, true
+func recentAccountTrafficShares(_ context.Context, _ *core.Server, _ int64, _ time.Time) (map[int64]float64, bool) {
+	// Direct official usage_logs reads from the center process were removed per ADR 0012.
+	return nil, false
 }

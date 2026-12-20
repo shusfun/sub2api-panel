@@ -8,6 +8,54 @@ import (
 	"sub2api-panel/official"
 )
 
+// The APIKeyFunc type is an adapter to allow the use of ordinary
+// function as APIKey mutator.
+type APIKeyFunc func(context.Context, *official.APIKeyMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f APIKeyFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.APIKeyMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.APIKeyMutation", m)
+}
+
+// The AccountFunc type is an adapter to allow the use of ordinary
+// function as Account mutator.
+type AccountFunc func(context.Context, *official.AccountMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AccountFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.AccountMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.AccountMutation", m)
+}
+
+// The AccountGroupFunc type is an adapter to allow the use of ordinary
+// function as AccountGroup mutator.
+type AccountGroupFunc func(context.Context, *official.AccountGroupMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AccountGroupFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.AccountGroupMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.AccountGroupMutation", m)
+}
+
+// The GroupFunc type is an adapter to allow the use of ordinary
+// function as Group mutator.
+type GroupFunc func(context.Context, *official.GroupMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f GroupFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.GroupMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.GroupMutation", m)
+}
+
 // The OfficialUserFunc type is an adapter to allow the use of ordinary
 // function as OfficialUser mutator.
 type OfficialUserFunc func(context.Context, *official.OfficialUserMutation) (official.Value, error)
@@ -30,6 +78,18 @@ func (f OpsErrorLogFunc) Mutate(ctx context.Context, m official.Mutation) (offic
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.OpsErrorLogMutation", m)
+}
+
+// The SchemaMigrationFunc type is an adapter to allow the use of ordinary
+// function as SchemaMigration mutator.
+type SchemaMigrationFunc func(context.Context, *official.SchemaMigrationMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SchemaMigrationFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.SchemaMigrationMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.SchemaMigrationMutation", m)
 }
 
 // The UsageLogFunc type is an adapter to allow the use of ordinary

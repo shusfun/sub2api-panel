@@ -1,0 +1,321 @@
+// Package fleetproto defines the strongly typed wire contract shared between
+// site Gates and the multi-site center console.
+package fleetproto
+
+import (
+	"errors"
+	"math"
+	"math/big"
+	"strings"
+	"time"
+)
+
+const (
+	// ReportSchemaVersion is the current wire schema version for Gate reports.
+	ReportSchemaVersion = 1
+
+	// MicroScale represents 1.0 in micro-units (1e-6).
+	// All monetary amounts (USD) and rate multipliers in reports are stored as
+	// int64 values scaled by MicroScale to avoid floating-point drift.
+	MicroScale int64 = 1_000_000
+)
+
+var (
+	// ErrInvalidMicroFloat is returned when a floating-point value cannot be
+	// safely converted to int64 micro-units.
+	ErrInvalidMicroFloat = errors.New("fleetproto: invalid non-finite or out-of-range float")
+
+	bigMicroScale = big.NewInt(MicroScale)
+	bigHalfScale  = big.NewInt(MicroScale / 2)
+)
+
+// Report is the incremental payload produced by a site Gate collector.
+// Raw usage_logs rows and plaintext API keys or upstream credentials never
+// appear in this structure.
+type Report struct {
+	SchemaVersion   int                      `json:"schema_version"`
+	GeneratedAt     time.Time                `json:"generated_at"`
+	FullSync        bool                     `json:"full_sync,omitempty"`
+	Status          *SiteStatus              `json:"status,omitempty"`
+	UsageBuckets    []UsageAccountHourBucket `json:"usage_buckets,omitempty"`
+	KeyUsageBuckets []UsageKeyHourBucket     `json:"key_usage_buckets,omitempty"`
+	Catalog         *CatalogDelta            `json:"catalog,omitempty"`
+	Cursor          *ReportCursor            `json:"cursor,omitempty"`
+}
+
+// HasChanges reports whether the report contains any state, usage, or catalog
+// updates to transmit or persist.
+func (r Report) HasChanges() bool {
+	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 {
+		return true
+	}
+	return r.Catalog != nil && r.Catalog.HasChanges()
+}
+
+// SiteStatus describes the official Sub2API instance observed by the Gate.
+type SiteStatus struct {
+	OfficialVersion     string    `json:"official_version"`
+	MinSupportedVersion string    `json:"min_supported_version"`
+	Compatible          bool      `json:"compatible"`
+	RejectReason        string    `json:"reject_reason,omitempty"`
+	DeployMode          string    `json:"deploy_mode,omitempty"`
+	Health              string    `json:"health"`
+	ObservedAt          time.Time `json:"observed_at"`
+}
+
+// UsageAccountHourBucket aggregates usage_logs by (hour, group, account, model).
+// Monetary fields are int64 micro-USD (1e-6 USD).
+type UsageAccountHourBucket struct {
+	HourStart           time.Time `json:"hour_start"`
+	GroupID             int64     `json:"group_id"`
+	AccountID           int64     `json:"account_id"`
+	Model               string    `json:"model"`
+	Requests            int64     `json:"requests"`
+	InputTokens         int64     `json:"input_tokens"`
+	OutputTokens        int64     `json:"output_tokens"`
+	CacheReadTokens     int64     `json:"cache_read_tokens"`
+	CacheCreationTokens int64     `json:"cache_creation_tokens"`
+	TotalCostMicros     int64     `json:"total_cost_micros"`
+	ActualCostMicros    int64     `json:"actual_cost_micros"`
+	AccountCostMicros   int64     `json:"account_cost_micros"`
+	Sealed              bool      `json:"sealed,omitempty"`
+}
+
+// UsageKeyHourBucket aggregates usage_logs by (hour, api_key, model).
+// Monetary fields are int64 micro-USD (1e-6 USD).
+type UsageKeyHourBucket struct {
+	HourStart           time.Time `json:"hour_start"`
+	APIKeyID            int64     `json:"api_key_id"`
+	UserID              int64     `json:"user_id"`
+	GroupID             int64     `json:"group_id"`
+	Model               string    `json:"model"`
+	Requests            int64     `json:"requests"`
+	InputTokens         int64     `json:"input_tokens"`
+	OutputTokens        int64     `json:"output_tokens"`
+	CacheReadTokens     int64     `json:"cache_read_tokens"`
+	CacheCreationTokens int64     `json:"cache_creation_tokens"`
+	TotalCostMicros     int64     `json:"total_cost_micros"`
+	ActualCostMicros    int64     `json:"actual_cost_micros"`
+	AccountCostMicros   int64     `json:"account_cost_micros"`
+	Sealed              bool      `json:"sealed,omitempty"`
+}
+
+// CatalogDelta carries incremental directory snapshots ordered by (updated_at, id).
+type CatalogDelta struct {
+	Users         []UserSnapshot         `json:"users,omitempty"`
+	APIKeys       []APIKeySnapshot       `json:"api_keys,omitempty"`
+	Accounts      []AccountSnapshot      `json:"accounts,omitempty"`
+	Groups        []GroupSnapshot        `json:"groups,omitempty"`
+	AccountGroups []AccountGroupSnapshot `json:"account_groups,omitempty"`
+}
+
+// HasChanges reports whether any catalog collection contains entries.
+func (c CatalogDelta) HasChanges() bool {
+	return len(c.Users) > 0 ||
+		len(c.APIKeys) > 0 ||
+		len(c.Accounts) > 0 ||
+		len(c.Groups) > 0 ||
+		len(c.AccountGroups) > 0
+}
+
+// UserSnapshot is a sanitized snapshot of an official users row.
+// Password hashes, TOTP secrets, and auth tokens are never included.
+type UserSnapshot struct {
+	ID                  int64      `json:"id"`
+	Email               string     `json:"email"`
+	Username            string     `json:"username"`
+	Role                string     `json:"role"`
+	Status              string     `json:"status"`
+	BalanceMicros       int64      `json:"balance_micros"`
+	FrozenBalanceMicros int64      `json:"frozen_balance_micros"`
+	TotalRechargedMicro int64      `json:"total_recharged_micros"`
+	Concurrency         int        `json:"concurrency"`
+	RPMLimit            int        `json:"rpm_limit"`
+	UpdatedAt           time.Time  `json:"updated_at"`
+	DeletedAt           *time.Time `json:"deleted_at,omitempty"`
+}
+
+// APIKeySnapshot is a sanitized snapshot of an official api_keys row.
+// By design it contains only Prefix and Mask; plaintext keys are forbidden.
+type APIKeySnapshot struct {
+	ID              int64      `json:"id"`
+	UserID          int64      `json:"user_id"`
+	GroupID         *int64     `json:"group_id,omitempty"`
+	Name            string     `json:"name"`
+	Prefix          string     `json:"prefix"`
+	Mask            string     `json:"mask"`
+	Status          string     `json:"status"`
+	QuotaMicros     int64      `json:"quota_micros"`
+	QuotaUsedMicros int64      `json:"quota_used_micros"`
+	LastUsedAt      *time.Time `json:"last_used_at,omitempty"`
+	ExpiresAt       *time.Time `json:"expires_at,omitempty"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+	DeletedAt       *time.Time `json:"deleted_at,omitempty"`
+}
+
+// AccountGroupPriority records an account's priority inside a specific group.
+type AccountGroupPriority struct {
+	GroupID  int64 `json:"group_id"`
+	Priority int   `json:"priority"`
+}
+
+// AccountSnapshot is a sanitized snapshot of an official accounts row.
+// Upstream credentials and raw extra maps never leave the site host.
+type AccountSnapshot struct {
+	ID                                   int64                  `json:"id"`
+	Name                                 string                 `json:"name"`
+	Platform                             string                 `json:"platform"`
+	Type                                 string                 `json:"type"`
+	Status                               string                 `json:"status"`
+	Schedulable                          bool                   `json:"schedulable"`
+	Priority                             int                    `json:"priority"`
+	Concurrency                          int                    `json:"concurrency"`
+	RateMultiplierMicros                 int64                  `json:"rate_multiplier_micros"`
+	UpstreamProbeStatus                  string                 `json:"upstream_probe_status,omitempty"`
+	UpstreamRateMultiplierMicros         *int64                 `json:"upstream_rate_multiplier_micros,omitempty"`
+	UpstreamEffectiveRateMultiplierMicro *int64                 `json:"upstream_effective_rate_multiplier_micros,omitempty"`
+	UpstreamSyncedRateMultiplierMicros   *int64                 `json:"upstream_synced_rate_multiplier_micros,omitempty"`
+	UpstreamRateSyncEnabled              bool                   `json:"upstream_rate_sync_enabled"`
+	UpstreamProbeReceivedAt              *time.Time             `json:"upstream_probe_received_at,omitempty"`
+	GroupIDs                             []int64                `json:"group_ids,omitempty"`
+	GroupPriorities                      []AccountGroupPriority `json:"group_priorities,omitempty"`
+	LastUsedAt                           *time.Time             `json:"last_used_at,omitempty"`
+	ExpiresAt                            *time.Time             `json:"expires_at,omitempty"`
+	UpdatedAt                            time.Time              `json:"updated_at"`
+	DeletedAt                            *time.Time             `json:"deleted_at,omitempty"`
+}
+
+// GroupSnapshot is a sanitized snapshot of an official groups row.
+type GroupSnapshot struct {
+	ID                       int64      `json:"id"`
+	Name                     string     `json:"name"`
+	Platform                 string     `json:"platform"`
+	Status                   string     `json:"status"`
+	IsExclusive              bool       `json:"is_exclusive"`
+	RateMultiplierMicros     int64      `json:"rate_multiplier_micros"`
+	PeakRateEnabled          bool       `json:"peak_rate_enabled"`
+	PeakStart                string     `json:"peak_start,omitempty"`
+	PeakEnd                  string     `json:"peak_end,omitempty"`
+	PeakRateMultiplierMicros int64      `json:"peak_rate_multiplier_micros"`
+	UpdatedAt                time.Time  `json:"updated_at"`
+	DeletedAt                *time.Time `json:"deleted_at,omitempty"`
+}
+
+// AccountGroupSnapshot represents a row in official account_groups.
+type AccountGroupSnapshot struct {
+	AccountID int64     `json:"account_id"`
+	GroupID   int64     `json:"group_id"`
+	Priority  int       `json:"priority"`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// ReportCursor stores strictly monotonic incremental cursors persisted locally
+// on the Gate host. Catalog entities use (updated_at, id) to break timestamp ties.
+type ReportCursor struct {
+	UsageLogID        int64     `json:"usage_log_id"`
+	UsersUpdatedAt    time.Time `json:"users_updated_at,omitempty"`
+	UsersID           int64     `json:"users_id,omitempty"`
+	APIKeysUpdatedAt  time.Time `json:"api_keys_updated_at,omitempty"`
+	APIKeysID         int64     `json:"api_keys_id,omitempty"`
+	AccountsUpdatedAt time.Time `json:"accounts_updated_at,omitempty"`
+	AccountsID        int64     `json:"accounts_id,omitempty"`
+	GroupsUpdatedAt   time.Time `json:"groups_updated_at,omitempty"`
+	GroupsID          int64     `json:"groups_id,omitempty"`
+}
+
+// AccountCostMicros computes the official Sub2API account cost formula:
+//
+//	COALESCE(account_stats_cost, total_cost) * COALESCE(account_rate_multiplier, 1)
+//
+// All inputs and the output are int64 values scaled by MicroScale (1e-6).
+// An explicit zero multiplier yields 0; a nil multiplier defaults to 1.0 (MicroScale).
+// Uses arbitrary-precision integer arithmetic to prevent overflow on large values
+// and rounds half away from zero.
+func AccountCostMicros(totalCostMicros int64, accountStatsCostMicros *int64, accountRateMultiplierMicros *int64) int64 {
+	base := totalCostMicros
+	if accountStatsCostMicros != nil {
+		base = *accountStatsCostMicros
+	}
+	mult := MicroScale
+	if accountRateMultiplierMicros != nil {
+		mult = *accountRateMultiplierMicros
+	}
+	if base == 0 || mult == 0 {
+		return 0
+	}
+	if mult == MicroScale {
+		return base
+	}
+
+	prod := new(big.Int).Mul(big.NewInt(base), big.NewInt(mult))
+	neg := prod.Sign() < 0
+	if neg {
+		prod.Neg(prod)
+	}
+	prod.Add(prod, bigHalfScale)
+	quot := new(big.Int).Quo(prod, bigMicroScale)
+	if neg {
+		quot.Neg(quot)
+	}
+	if !quot.IsInt64() {
+		if neg {
+			return math.MinInt64
+		}
+		return math.MaxInt64
+	}
+	return quot.Int64()
+}
+
+// FloatToMicros converts a decimal value read at the database boundary into
+// int64 micro-units (1e-6). Non-finite or out-of-range values fail closed.
+func FloatToMicros(v float64) (int64, error) {
+	if math.IsNaN(v) || math.IsInf(v, 0) {
+		return 0, ErrInvalidMicroFloat
+	}
+	scaled := math.Round(v * float64(MicroScale))
+	if scaled >= float64(math.MaxInt64) || scaled <= float64(math.MinInt64) {
+		return 0, ErrInvalidMicroFloat
+	}
+	return int64(scaled), nil
+}
+
+// FloatToMicrosOrZero converts a decimal value to int64 micro-units, returning 0
+// when the value is non-finite or out of range.
+func FloatToMicrosOrZero(v float64) int64 {
+	out, err := FloatToMicros(v)
+	if err != nil {
+		return 0
+	}
+	return out
+}
+
+// MaskAPIKey returns a short display prefix and a redacted mask for an API key.
+// It never returns the plaintext key regardless of input length.
+func MaskAPIKey(raw string) (prefix, mask string) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "", "****"
+	}
+	runes := []rune(trimmed)
+	n := len(runes)
+	if n <= 6 {
+		return "", "****"
+	}
+	if n <= 12 {
+		p := string(runes[:2])
+		return p, p + "****" + string(runes[n-2:])
+	}
+	prefixLen := 7
+	if strings.HasPrefix(trimmed, "sk-") && n >= 16 {
+		prefixLen = 8
+	}
+	if prefixLen >= n-4 {
+		prefixLen = n - 5
+	}
+	if prefixLen < 2 {
+		prefixLen = 2
+	}
+	p := string(runes[:prefixLen])
+	suffix := string(runes[n-4:])
+	return p, p + "..." + suffix
+}

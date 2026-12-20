@@ -62,5 +62,15 @@ func (OfficialUser) Fields() []ent.Field {
 		field.Int64("id"),
 		field.String("email").Default("").Immutable(),
 		field.String("username").Default("").Immutable(),
+		field.String("role").Default("user").Immutable(),
+		field.Float("balance").Default(0).Immutable(),
+		field.Float("frozen_balance").Default(0).Immutable(),
+		field.Float("total_recharged").Default(0).Immutable(),
+		field.Int("concurrency").Default(0).Immutable(),
+		field.Int("rpm_limit").Default(0).Immutable(),
+		field.String("status").Default("active").Immutable(),
+		field.Time("created_at").Optional().Immutable(),
+		field.Time("updated_at").Optional().Immutable(),
+		field.Time("deleted_at").Optional().Nillable().Immutable(),
 	}
 }

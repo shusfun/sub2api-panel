@@ -1,22 +1,45 @@
-import {Children, isValidElement, type ReactNode} from "react";
+import {Children, isValidElement, type CSSProperties, type ReactNode} from "react";
 import {RotateCcw, Search, X} from "lucide-react";
 import {cn} from "cn";
+
+/** 按字符宽度估算占位符所需 em 数，防止搜索框在 flex 布局下被压缩到截断 placeholder。 */
+export function estimatePlaceholderEm(text: string): number {
+  let total = 0;
+  for (const ch of text) {
+    if (/\s/.test(ch)) total += 0.35;
+    else if (/[\u2e80-\u9fff\uff00-\uffef]/.test(ch)) total += 1.02;
+    else if (/[A-ZMW]/.test(ch)) total += 0.72;
+    else total += 0.58;
+  }
+  return Math.ceil(total * 10) / 10;
+}
 
 export function FilterBar({
   sticky = false,
   className,
+  trailing,
   children,
 }: {
   sticky?: boolean;
   className?: string;
+  /** 固定在首行右侧的视图切换或主操作，筛选项换行时不会掉到第二行。 */
+  trailing?: ReactNode;
   children: ReactNode;
 }) {
   const hasExplicitRows = Children.toArray(children).some(
     child => isValidElement<{className?: string}>(child) && typeof child.props.className === "string" && child.props.className.includes("obs-filter-row"),
   );
+  if (hasExplicitRows) {
+    return (
+      <div className={cn("obs-filter-bar", sticky && "obs-filter-bar-sticky", className)}>
+        {children}
+      </div>
+    );
+  }
   return (
-    <div className={cn("obs-filter-bar", !hasExplicitRows && "obs-filter-bar-inline", sticky && "obs-filter-bar-sticky", className)}>
-      {children}
+    <div className={cn("obs-filter-bar obs-filter-bar-inline", sticky && "obs-filter-bar-sticky", className)}>
+      <div className="obs-filter-controls">{children}</div>
+      {trailing !== undefined && <div className="obs-filter-trailing">{trailing}</div>}
     </div>
   );
 }
@@ -39,8 +62,12 @@ export function SearchInput({
   ariaLabel?: string;
   className?: string;
 }) {
+  const placeholderEm = estimatePlaceholderEm(placeholder);
+  const style = placeholderEm > 0
+    ? ({"--obs-search-placeholder-width": `${placeholderEm}em`} as CSSProperties)
+    : undefined;
   return (
-    <div className={cn("obs-search-input", className)}>
+    <div className={cn("obs-search-input", className)} data-empty={!value || undefined} style={style}>
       <Search className="obs-search-icon" aria-hidden />
       <input
         type="search"

@@ -98,7 +98,7 @@ export function OverviewPage({
         id: "requests",
         label: "请求",
         value: formatCount(ov.requests),
-        hint: `错误率 ${formatPct(ov.error_rate_pct)} · ${ov.sites.total} 站在线 ${ov.sites.gate_online}`,
+        hint: `错误率 ${formatPct(ov.error_rate_pct)} · 在线 ${ov.sites.gate_online}/${ov.sites.total} 站`,
       },
     ];
   }, [includeSelfCost, ov, periodLabel]);

@@ -136,6 +136,7 @@ export function JobsPage({
     {
       id: "operation",
       title: "任务",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="fleet-cell-stack">
@@ -147,11 +148,13 @@ export function JobsPage({
     {
       id: "sites",
       title: "站点",
+      width: "short",
       render: row => <span className="weir-digits">{row.total} 个站点</span>,
     },
     {
       id: "result",
       title: "结果",
+      width: "status",
       render: row => {
         if (row.failed > 0) {
           return <Badge variant="soft" tone="warn">{row.succeeded} 成功 · {row.failed} 失败</Badge>;
@@ -171,6 +174,7 @@ export function JobsPage({
     {
       id: "time",
       title: "时间",
+      width: "time",
       align: "end",
       render: row => (
         <span className="muted">

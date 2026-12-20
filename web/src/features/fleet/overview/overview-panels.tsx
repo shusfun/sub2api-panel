@@ -35,6 +35,7 @@ export function RankingCard({
     {
       id: "site",
       title: "站点",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="fleet-cell-stack">
@@ -46,12 +47,14 @@ export function RankingCard({
     {
       id: "revenue",
       title: "收入 (7 天)",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatMicros(row.revenue_7d_micros, 0)}</span>,
     },
     {
       id: "profit",
       title: "毛利 (7 天)",
+      width: "number",
       align: "number",
       render: row => (
         <span className={row.profit_7d_micros < 0 ? "fleet-tone-bad weir-digits" : "fleet-tone-ok weir-digits"}>
@@ -62,6 +65,7 @@ export function RankingCard({
     {
       id: "margin",
       title: "毛利率",
+      width: "meter",
       hideWhenCompact: true,
       render: row => {
         const margin = calcMarginPct(row.profit_7d_micros, row.revenue_7d_micros);
@@ -79,6 +83,7 @@ export function RankingCard({
     {
       id: "trend",
       title: "趋势",
+      width: "meter",
       hideWhenNarrow: true,
       render: row => {
         const values = row.trend_7d.map(pt => pt.revenue_micros - pt.cost_micros);
@@ -89,6 +94,7 @@ export function RankingCard({
     {
       id: "error_rate",
       title: "错误率",
+      width: "number",
       align: "number",
       render: row => {
         if (row.error_rate_pct === null) return <span className="muted">未知</span>;

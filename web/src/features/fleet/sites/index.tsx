@@ -79,6 +79,7 @@ export function SitesPage({
     {
       id: "name",
       title: "站点",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="fleet-cell-stack">
@@ -91,6 +92,7 @@ export function SitesPage({
     {
       id: "meta",
       title: "域名",
+      width: "text",
       hideWhenCompact: true,
       hideWhenNarrow: true,
       render: row => <span className="muted">{row.domain || "—"}</span>,
@@ -99,6 +101,7 @@ export function SitesPage({
     {
       id: "health",
       title: "状态",
+      width: "status",
       render: row => {
         const meta = siteHealthMeta(row.health);
         return (
@@ -124,6 +127,7 @@ export function SitesPage({
     {
       id: "profit_7d",
       title: "7 天毛利",
+      width: "number",
       align: "number",
       render: row => (
         <span className={row.profit_7d_micros < 0 ? "fleet-tone-bad weir-digits" : "fleet-tone-ok weir-digits"}>
@@ -140,6 +144,7 @@ export function SitesPage({
     {
       id: "margin",
       title: "毛利率",
+      width: "number",
       align: "number",
       hideWhenNarrow: true,
       render: row => {
@@ -155,6 +160,7 @@ export function SitesPage({
     {
       id: "today_revenue",
       title: "今日收入",
+      width: "number",
       align: "number",
       render: row => (
         row.today_revenue_micros === null
@@ -170,6 +176,7 @@ export function SitesPage({
     {
       id: "requests_7d",
       title: "请求",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{formatCount(row.requests_7d)}</span>,
       card: {slot: "stat", label: "请求", render: row => formatCount(row.requests_7d)},
@@ -177,6 +184,7 @@ export function SitesPage({
     {
       id: "error_rate",
       title: "错误率",
+      width: "number",
       align: "number",
       render: row => (
         row.error_rate_pct === null
@@ -193,6 +201,7 @@ export function SitesPage({
     {
       id: "version",
       title: "版本",
+      width: "short",
       render: row => {
         if (!row.supported) return <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>;
         if (row.upgrade_available === true) return <Badge variant="soft" tone="info">{row.version} 可升级</Badge>;
@@ -203,6 +212,7 @@ export function SitesPage({
     {
       id: "drift",
       title: "配置",
+      width: "status",
       render: row => (
         row.drift_count > 0
           ? <Badge variant="soft" tone="warn">{row.drift_count} 项偏差</Badge>
@@ -212,6 +222,7 @@ export function SitesPage({
     {
       id: "gate",
       title: "Gate",
+      width: "time",
       render: row => (
         row.gate.online
           ? <span className="fleet-status-cell muted"><StatusDot tone="ok" />在线</span>
@@ -254,7 +265,7 @@ export function SitesPage({
         }
       />
 
-      <FilterBar>
+      <FilterBar trailing={<ViewToggle value={layout} onChange={setLayout} label="站点列表视图" />}>
         <Segmented label="筛选站点" value={filter} options={FILTER_OPTIONS} onChange={setFilter} />
         <SearchInput value={search} onChange={setSearch} placeholder="搜索站点、域名、标签" ariaLabel="搜索站点" />
         {regions.length > 0 && (
@@ -269,8 +280,6 @@ export function SitesPage({
             {deploys.map(deploy => <option key={deploy} value={deploy}>{deploy}</option>)}
           </Select>
         )}
-        <span className="fleet-spacer" />
-        <ViewToggle value={layout} onChange={setLayout} label="站点列表视图" />
       </FilterBar>
 
       <ErrorLine value={sitesRes?.error ?? ""} />

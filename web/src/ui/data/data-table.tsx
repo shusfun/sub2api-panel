@@ -27,10 +27,21 @@ export type ColumnCardConfig<Row> = {
   tone?: (row: Row) => "neutral" | "ok" | "warn" | "bad" | "accent" | "muted" | undefined;
 };
 
+export type ColumnWidth =
+  | "primary"
+  | "text"
+  | "short"
+  | "status"
+  | "number"
+  | "time"
+  | "meter"
+  | "action";
+
 export type Column<Row> = {
   id: string;
   title: string;
   align?: "number" | "end" | "center";
+  width?: ColumnWidth;
   grow?: boolean;
   sortable?: boolean;
   hideWhenNarrow?: boolean;
@@ -120,13 +131,16 @@ export function DataTable<Row, ID extends string | number = string | number>({
             {columns.map((column, index) => {
               const dir = sort?.id === column.id ? sort.dir : "none";
               const ariaSort = column.sortable && onSort ? (dir === "asc" ? "ascending" : dir === "desc" ? "descending" : "none") : undefined;
+              const align = column.align ?? (column.width === "number" ? "number" : column.width === "action" ? "end" : undefined);
+              const isGrow = column.grow || column.width === "primary" || undefined;
               return (
                 <TableHead
                   key={column.id}
                   scope="col"
                   aria-sort={ariaSort}
-                  data-align={column.align}
-                  data-grow={column.grow || undefined}
+                  data-align={align}
+                  data-width={column.width}
+                  data-grow={isGrow}
                   data-pinned={index === 0 ? "identity" : pinActions && index === columns.length - 1 ? "actions" : undefined}
                   data-hide-narrow={column.hideWhenNarrow || undefined}
                   data-hide-compact={column.hideWhenCompact || undefined}
@@ -135,7 +149,7 @@ export function DataTable<Row, ID extends string | number = string | number>({
                     <button
                       type="button"
                       className="weir-table-sort-btn"
-                      data-align={column.align}
+                      data-align={align}
                       onClick={() => cycleSort(column.id)}
                     >
                       <span>{column.title}</span>
@@ -173,11 +187,23 @@ export function DataTable<Row, ID extends string | number = string | number>({
                     <Checkbox checked={checked} onChange={next => toggleOne(id, next)} label={`选择 ${String(id)}`} />
                   </TableCell>
                 )}
-                {columns.map((column, index) => (
-                  <TableCell key={column.id} data-align={column.align} data-grow={column.grow || undefined} data-pinned={index === 0 ? "identity" : pinActions && index === columns.length - 1 ? "actions" : undefined} data-hide-narrow={column.hideWhenNarrow || undefined} data-hide-compact={column.hideWhenCompact || undefined}>
-                    {index === 0 ? <div className="table-identity-content">{column.render(row)}</div> : column.render(row)}
-                  </TableCell>
-                ))}
+                {columns.map((column, index) => {
+                  const align = column.align ?? (column.width === "number" ? "number" : column.width === "action" ? "end" : undefined);
+                  const isGrow = column.grow || column.width === "primary" || undefined;
+                  return (
+                    <TableCell
+                      key={column.id}
+                      data-align={align}
+                      data-width={column.width}
+                      data-grow={isGrow}
+                      data-pinned={index === 0 ? "identity" : pinActions && index === columns.length - 1 ? "actions" : undefined}
+                      data-hide-narrow={column.hideWhenNarrow || undefined}
+                      data-hide-compact={column.hideWhenCompact || undefined}
+                    >
+                      {index === 0 ? <div className="table-identity-content">{column.render(row)}</div> : column.render(row)}
+                    </TableCell>
+                  );
+                })}
               </TableRow>
             );
           })}

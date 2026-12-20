@@ -258,6 +258,12 @@
   --weir-table-identity-medium: 173px;
   --weir-table-identity: 237px;
   --weir-table-identity-wide: 281px;
+  --weir-table-col-short-min: 65px;
+  --weir-table-col-status-min: 73px;
+  --weir-table-col-number-min: 69px;
+  --weir-table-col-time-min: 97px;
+  --weir-table-col-meter-min: 95px;
+  --weir-table-col-action-min: 65px;
   --weir-filter-column: 137px;
   --weir-field-column: 151px;
   --weir-chart-primary-height: 275px;

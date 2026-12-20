@@ -20,11 +20,13 @@ export function AccountProbeTab({
     {
       id: "checked_at",
       title: "时间",
+      width: "time",
       render: row => <span className="code-mono">{row.checked_at}</span>,
     },
     {
       id: "status",
       title: "结果",
+      width: "status",
       render: row => (
         <Status
           value={row.status === "bad" ? "error" : row.status}
@@ -35,6 +37,7 @@ export function AccountProbeTab({
     {
       id: "latency_ms",
       title: "延迟",
+      width: "number",
       align: "number",
       render: row => <span className="weir-digits">{durationText(row.latency_ms)}</span>,
     },

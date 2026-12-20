@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import {mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {dirname, join, resolve} from "node:path";
+import test from "node:test";
+import {fileURLToPath, pathToFileURL} from "node:url";
+import ts from "typescript";
+
+const testDir = dirname(fileURLToPath(import.meta.url));
+const webDir = resolve(testDir, "..");
+
+const tmpRoot = mkdtempSync(join(tmpdir(), "sub2api-ui-layout-"));
+let filterBarMod;
+
+test.before(async () => {
+  mkdirSync(tmpRoot, {recursive: true});
+  const reactStub = join(tmpRoot, "react-stub.mjs");
+  writeFileSync(reactStub, "export const Children = { toArray: v => (v == null ? [] : Array.isArray(v) ? v : [v]) }; export const isValidElement = () => false;\n", "utf8");
+  const jsxStub = join(tmpRoot, "jsx-stub.mjs");
+  writeFileSync(jsxStub, "export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');\n", "utf8");
+  const lucideStub = join(tmpRoot, "lucide-stub.mjs");
+  writeFileSync(lucideStub, "export const RotateCcw = () => null; export const Search = () => null; export const X = () => null;\n", "utf8");
+  const cnStub = join(tmpRoot, "cn-stub.mjs");
+  writeFileSync(cnStub, "export function cn(...args) { return args.filter(Boolean).join(' '); }\n", "utf8");
+
+  const src = readFileSync(join(webDir, "src", "ui", "patterns", "filter-bar.tsx"), "utf8");
+  const out = ts.transpileModule(src, {
+    fileName: "filter-bar.tsx",
+    reportDiagnostics: true,
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022,
+      jsx: ts.JsxEmit.ReactJSX,
+      moduleResolution: ts.ModuleResolutionKind.Bundler,
+    },
+  });
+  if (out.diagnostics?.length) {
+    throw new Error(`Transpile failed for filter-bar.tsx: ${out.diagnostics.map(d => d.messageText).join("; ")}`);
+  }
+  const rewritten = out.outputText
+    .replaceAll('"react/jsx-runtime"', JSON.stringify(pathToFileURL(jsxStub).href))
+    .replaceAll('"react"', JSON.stringify(pathToFileURL(reactStub).href))
+    .replaceAll('"lucide-react"', JSON.stringify(pathToFileURL(lucideStub).href))
+    .replaceAll('"cn"', JSON.stringify(pathToFileURL(cnStub).href));
+  const outPath = join(tmpRoot, "filter-bar.mjs");
+  writeFileSync(outPath, rewritten, "utf8");
+  filterBarMod = await import(pathToFileURL(outPath).href);
+});
+
+test.after(() => {
+  try {
+    rmSync(tmpRoot, {recursive: true, force: true});
+  } catch {
+    // Cleanup errors must not mask test failures.
+  }
+});
+
+test("estimatePlaceholderEm handles boundaries and protects /users placeholder width", () => {
+  const {estimatePlaceholderEm} = filterBarMod;
+  assert.equal(estimatePlaceholderEm(""), 0);
+  assert.ok(estimatePlaceholderEm(" ") > 0);
+  assert.ok(estimatePlaceholderEm("abc") < estimatePlaceholderEm("搜索邮箱"));
+
+  // Measured at 13px desktop font: "搜索邮箱、用户名或 Key" is ~141px wide.
+  const usersEm = estimatePlaceholderEm("搜索邮箱、用户名或 Key");
+  assert.ok(usersEm * 13 >= 141, `expected ${usersEm * 13}px >= 141px`);
+  assert.ok(usersEm * 13 + 29 + 29 + 9 <= 241, `expected reserved width <= default search width 241px`);
+
+  // Sites placeholder should also fit cleanly inside default search width.
+  const sitesEm = estimatePlaceholderEm("搜索站点、域名、标签");
+  assert.ok(sitesEm * 13 >= 120);
+  assert.ok(sitesEm * 13 + 29 + 29 + 9 <= 241);
+});
+
+test("entities.css layers .feedback/.muted inside @layer components so Tailwind nowrap utilities win", () => {
+  const entitiesCss = readFileSync(join(webDir, "src", "ui", "styles", "entities.css"), "utf8");
+  assert.match(
+    entitiesCss,
+    /@layer\s+components\s*\{[\s\S]*?\.feedback,\s*\.muted\s*\{/,
+    ".feedback, .muted must stay inside @layer components",
+  );
+});
+
+test("controls.css defines table width rules for every non-primary ColumnWidth strategy", () => {
+  const controlsCss = readFileSync(join(webDir, "src", "ui", "styles", "controls.css"), "utf8");
+  for (const width of ["short", "status", "number", "time", "meter", "action", "text"]) {
+    assert.match(
+      controlsCss,
+      new RegExp(`\\[data-width="${width}"\\]`),
+      `controls.css missing [data-width="${width}"] rule`,
+    );
+  }
+  assert.match(controlsCss, /text-wrap-mode:\s*nowrap/);
+  assert.match(controlsCss, /overflow-wrap:\s*normal/);
+});

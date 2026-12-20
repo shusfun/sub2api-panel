@@ -212,7 +212,7 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
       {id: "profit", label: "毛利 · 近 7 天", value: "$8,412", tone: "ok", delta: {label: "↑ 12.4%", tone: "ok"}, hint: "毛利率 58.2% · 已扣自用成本", trend: [82, 95, 78, 108, 97, 104, 112], trendTone: "ok"},
       {id: "rev", label: "收入", value: "$14,450", hint: "用户 $10,820 · 下游 $3,630"},
       {id: "cost", label: "账号成本", value: "$6,038", delta: {label: "多算约 $362", tone: "warn"}, hint: "11 个倍率未同步"},
-      {id: "req", label: "请求", value: "16.4万", hint: "错误率 0.9% · 32 站在线 31"},
+      {id: "req", label: "请求", value: "16.4万", hint: "错误率 0.9% · 在线 31/32 站"},
     ];
   }, [demoState]);
 

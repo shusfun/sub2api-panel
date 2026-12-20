@@ -68,6 +68,7 @@ export function AccountsView({
     {
       id: "name",
       title: "上游账号",
+      width: "primary",
       grow: true,
       render: row => (
         <div className="min-w-0">
@@ -82,16 +83,19 @@ export function AccountsView({
     ...(singleSite ? [] : [{
       id: "site",
       title: "站点",
+      width: "text" as const,
       render: (row: FleetAccount) => <span className="truncate">{row.site_name}</span>,
     }]),
     {
       id: "group",
       title: "分组",
+      width: "text",
       render: row => row.group_name || <span className="muted">未分组</span>,
     },
     {
       id: "status",
       title: "状态",
+      width: "status",
       render: row => {
         const st = accountStatusDisplay(row);
         return <Status value={st.value} label={st.label} />;
@@ -100,6 +104,7 @@ export function AccountsView({
     {
       id: "rate",
       title: "账号倍率",
+      width: "number",
       align: "number",
       render: row => {
         const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
@@ -124,6 +129,7 @@ export function AccountsView({
     {
       id: "today_cost",
       title: "今日成本",
+      width: "number",
       align: "number",
       render: row => {
         const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
@@ -140,6 +146,7 @@ export function AccountsView({
     {
       id: "requests",
       title: "承载请求",
+      width: "number",
       align: "number",
       render: row => row.today_requests === null
         ? <span className="muted">未知</span>
@@ -148,17 +155,20 @@ export function AccountsView({
     {
       id: "remain",
       title: "剩余",
+      width: "meter",
       render: renderRemain,
     },
     {
       id: "priority",
       title: "优先级",
+      width: "short",
       align: "center",
       render: row => <Badge variant="tag" className="weir-digits">P{row.priority}</Badge>,
     },
     {
       id: "schedulable",
       title: "调度",
+      width: "action",
       align: "center",
       render: row => {
         const key = accountRowKey(row);

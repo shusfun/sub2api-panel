@@ -228,7 +228,7 @@ export function SupplyPage({
       />
 
       <WorkspaceStage>
-        <FilterBar>
+        <FilterBar trailing={<ViewToggle value={currentLayout} onChange={handleLayoutChange} label="货源视图布局" />}>
           <Segmented
             label="货源视图"
             value={activeView}
@@ -282,8 +282,6 @@ export function SupplyPage({
               )}
             </>
           )}
-          <div className="flex-1" />
-          <ViewToggle value={currentLayout} onChange={handleLayoutChange} label="货源视图布局" />
         </FilterBar>
 
         {activeView === "supplier" && (

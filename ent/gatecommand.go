@@ -4,7 +4,6 @@ package ent
 
 import (
 	"encoding/json"
-	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"sub2api-panel/ent/gatecommand"
@@ -31,7 +30,7 @@ type GateCommand struct {
 	// Version holds the value of the "version" field.
 	Version int `json:"version,omitempty"`
 	// Payload holds the value of the "payload" field.
-	Payload jsontext.Value `json:"payload,omitempty"`
+	Payload json.RawMessage `json:"payload,omitempty"`
 	// KeyID holds the value of the "key_id" field.
 	KeyID string `json:"key_id,omitempty"`
 	// Signature holds the value of the "signature" field.
@@ -49,7 +48,7 @@ type GateCommand struct {
 	// LeaseUntil holds the value of the "lease_until" field.
 	LeaseUntil int64 `json:"lease_until,omitempty"`
 	// Result holds the value of the "result" field.
-	Result jsontext.Value `json:"result,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
 	// ErrorCode holds the value of the "error_code" field.
 	ErrorCode string `json:"error_code,omitempty"`
 	// ErrorMessage holds the value of the "error_message" field.

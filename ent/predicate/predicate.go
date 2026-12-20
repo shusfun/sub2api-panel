@@ -6,6 +6,9 @@ import (
 	"entgo.io/ent/dialect/sql"
 )
 
+// AuditEvent is the predicate function for auditevent builders.
+type AuditEvent func(*sql.Selector)
+
 // GateCommand is the predicate function for gatecommand builders.
 type GateCommand func(*sql.Selector)
 
@@ -41,6 +44,15 @@ type LedgerSample func(*sql.Selector)
 
 // LedgerWallet is the predicate function for ledgerwallet builders.
 type LedgerWallet func(*sql.Selector)
+
+// Operator is the predicate function for operator builders.
+type Operator func(*sql.Selector)
+
+// OperatorRole is the predicate function for operatorrole builders.
+type OperatorRole func(*sql.Selector)
+
+// OperatorSiteGrant is the predicate function for operatorsitegrant builders.
+type OperatorSiteGrant func(*sql.Selector)
 
 // PanelSession is the predicate function for panelsession builders.
 type PanelSession func(*sql.Selector)

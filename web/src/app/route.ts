@@ -26,12 +26,7 @@ export type WorkspaceID =
   | "site-settings";
 
 export type PublicPageID =
-  | "login"
-  | "register"
-  | "email-verify"
-  | "forgot-password"
-  | "reset-password"
-  | "oauth-callback";
+  | "login";
 
 const adminPages: readonly WorkspaceID[] = [
   "ops", "patrol", "usage", "accounts", "groups", "proxies", "users", "codes",
@@ -42,11 +37,6 @@ const adminPages: readonly WorkspaceID[] = [
 
 const publicPaths: Record<PublicPageID, string> = {
   login: "/login",
-  register: "/register",
-  "email-verify": "/email-verify",
-  "forgot-password": "/forgot-password",
-  "reset-password": "/reset-password",
-  "oauth-callback": "/auth/callback",
 };
 
 const workspacePaths: Record<WorkspaceID, string> = {

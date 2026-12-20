@@ -9,7 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -29,19 +29,9 @@ const (
 	CookieRenewThreshold = 1 * time.Hour
 	sessionDBCheckWindow = 30 * time.Second
 	challengeTTL         = 5 * time.Minute
+	maxActiveSessions    = 8192
+	maxPendingChallenges = 4096
 )
-
-type Credentials struct {
-	Access  string `json:"access_token"`
-	Refresh string `json:"refresh_token"`
-}
-
-type Identity struct {
-	ID       int64  `json:"id"`
-	Role     string `json:"role"`
-	Email    string `json:"email,omitempty"`
-	Username string `json:"username,omitempty"`
-}
 
 type SessionMeta struct {
 	IP          string
@@ -62,17 +52,15 @@ type SessionDevice struct {
 	AbsoluteExpiresAt string `json:"absolute_expires_at"`
 }
 
-func CurrentUser(ctx context.Context, upstreamAPI ServiceClient, token string) (Identity, error) {
-	user, err := Upstream[Identity](ctx, upstreamAPI, "GET", "/auth/me", token, "", "", nil)
-	if err == nil && (user.ID < 1 || user.Role != "user" && user.Role != "admin") {
-		err = Fail(502, "invalid_upstream")
-	}
-	return user, err
+// ChallengePayload holds the encrypted single-use second-factor login state.
+type ChallengePayload struct {
+	OperatorID int64 `json:"op_id"`
+	Remember   bool  `json:"rem,omitempty"`
 }
 
 type loginChallenge struct {
 	expires time.Time
-	otp     string
+	payload ChallengePayload
 }
 
 type Session struct {
@@ -80,8 +68,8 @@ type Session struct {
 	dbID         int64
 	hash         [32]byte
 	hashHex      string
-	userID       int64
-	CSRF         string
+	operatorID   int64
+	csrf         string
 	deviceLabel  string
 	ip           string
 	userAgent    string
@@ -93,20 +81,53 @@ type Session struct {
 	absExpiresAt time.Time
 	lastSaved    time.Time
 	lastChecked  time.Time
-	encrypted    []byte
 	revoked      bool
 }
 
-func (s *Session) DBID() int64             { return s.dbID }
-func (s *Session) UserID() int64           { return s.userID }
-func (s *Session) Remember() bool          { return s.remember }
-func (s *Session) ExpiresAt() time.Time    { return s.expiresAt }
-func (s *Session) AbsExpiresAt() time.Time { return s.absExpiresAt }
+func (s *Session) DBID() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.dbID
+}
 
-func (s *Session) valid(now time.Time) bool {
+func (s *Session) OperatorID() int64 {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.operatorID
+}
+
+func (s *Session) CSRFToken() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.csrf
+}
+
+func (s *Session) Remember() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.remember
+}
+
+func (s *Session) ExpiresAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.expiresAt
+}
+
+func (s *Session) AbsExpiresAt() time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.absExpiresAt
+}
+
+func (s *Session) validLocked(now time.Time) bool {
 	return !s.revoked && now.Before(s.expiresAt) && now.Before(s.absExpiresAt)
 }
 
+// Sessions manages console operator sessions backed by PostgreSQL (Ent) as the
+// authoritative store and optional Redis KV for short-lived 2FA login challenges.
+// Lock hierarchy: s.mu may acquire active.mu; active.mu must never acquire s.mu.
+// Neither mutex is ever held during DB or network I/O.
 type Sessions struct {
 	mu         sync.Mutex
 	active     map[[32]byte]*Session
@@ -120,13 +141,10 @@ func NewSessions() *Sessions {
 	return NewSessionsWithStores(nil, nil, "")
 }
 
-// NewSessionsWithStores creates a Sessions manager backed by PostgreSQL (Ent) as
-// the authoritative persistent store and optional Redis KV for shared short-lived
-// 2FA login challenges. Upstream credentials are always encrypted with AES-256-GCM.
 func NewSessionsWithStores(db *ent.Client, kv KV, secret string) *Sessions {
 	var rawKey []byte
 	if secret != "" {
-		sum := sha256.Sum256([]byte("sub2api-panel:session-vault:v2:" + secret))
+		sum := sha256.Sum256([]byte("sub2api-panel:session-vault:v3:" + secret))
 		rawKey = sum[:]
 	} else {
 		rawKey = RandomBytes(32)
@@ -142,13 +160,16 @@ func NewSessionsWithStores(db *ent.Client, kv KV, secret string) *Sessions {
 	}
 }
 
-func (s *Sessions) Challenge(now time.Time, otp string) (string, error) {
+func (s *Sessions) Challenge(now time.Time, payload ChallengePayload) (string, error) {
+	if payload.OperatorID <= 0 {
+		return "", Fail(400, "invalid_input")
+	}
 	id := RandomToken()
 	if s.kv != nil {
 		rk := "chal:" + id
 		raw, err := json.Marshal(persistedChallenge{
 			Expires: now.Add(challengeTTL).UnixNano(),
-			OTP:     otp,
+			Payload: payload,
 		})
 		if err != nil {
 			return "", err
@@ -168,73 +189,61 @@ func (s *Sessions) Challenge(now time.Time, otp string) (string, error) {
 			delete(s.challenges, cid)
 		}
 	}
-	if len(s.challenges) >= 4096 {
+	if len(s.challenges) >= maxPendingChallenges {
 		return "", Fail(429, "rate_limited")
 	}
-	s.challenges[id] = loginChallenge{expires: now.Add(challengeTTL), otp: otp}
+	s.challenges[id] = loginChallenge{expires: now.Add(challengeTTL), payload: payload}
 	return id, nil
 }
 
-func (s *Sessions) TakeChallenge(id string, now time.Time) (string, error) {
-	if strings.TrimSpace(id) == "" {
-		return "", Fail(401, "login_expired")
+func (s *Sessions) TakeChallenge(id string, now time.Time) (ChallengePayload, error) {
+	trimmed := strings.TrimSpace(id)
+	if trimmed == "" || len(trimmed) > 128 {
+		return ChallengePayload{}, Fail(401, "login_expired")
 	}
 	if s.kv != nil {
-		rk := "chal:" + id
+		rk := "chal:" + trimmed
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
 		encoded, ok, err := s.kv.GetDel(ctx, rk)
 		if err != nil {
-			return "", Fail(503, "service_unavailable")
+			return ChallengePayload{}, Fail(503, "service_unavailable")
 		}
 		if !ok {
-			return "", Fail(401, "login_expired")
+			return ChallengePayload{}, Fail(401, "login_expired")
 		}
 		cipherBytes, err := base64.RawStdEncoding.DecodeString(encoded)
 		if err != nil {
-			return "", Fail(401, "login_expired")
+			return ChallengePayload{}, Fail(401, "login_expired")
 		}
 		plain, err := s.openAAD(rk, cipherBytes)
 		if err != nil {
-			return "", Fail(401, "login_expired")
+			return ChallengePayload{}, Fail(401, "login_expired")
 		}
 		var pending persistedChallenge
 		if err := json.Unmarshal(plain, &pending); err != nil {
-			return "", Fail(401, "login_expired")
+			return ChallengePayload{}, Fail(401, "login_expired")
 		}
-		if !time.Unix(0, pending.Expires).After(now) || pending.OTP == "" {
-			return "", Fail(401, "login_expired")
+		if !time.Unix(0, pending.Expires).After(now) || pending.Payload.OperatorID <= 0 {
+			return ChallengePayload{}, Fail(401, "login_expired")
 		}
-		return pending.OTP, nil
+		return pending.Payload, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	pending, ok := s.challenges[id]
-	if !ok || !pending.expires.After(now) || pending.otp == "" {
-		return "", Fail(401, "login_expired")
+	pending, ok := s.challenges[trimmed]
+	if !ok || !pending.expires.After(now) || pending.payload.OperatorID <= 0 {
+		delete(s.challenges, trimmed)
+		return ChallengePayload{}, Fail(401, "login_expired")
 	}
-	delete(s.challenges, id)
-	return pending.otp, nil
+	delete(s.challenges, trimmed)
+	return pending.payload, nil
 }
 
-func (s *Sessions) sealCreds(hashHex string, c Credentials) []byte {
-	data, _ := json.Marshal(c)
-	return s.sealAAD(sessionAAD(hashHex), data)
-}
-
-func (s *Sessions) openCreds(hashHex string, data []byte) (Credentials, error) {
-	var c Credentials
-	plain, err := s.openAAD(sessionAAD(hashHex), data)
-	if err != nil {
-		return c, Fail(401, "sign_in_required")
+func (s *Sessions) Create(ctx context.Context, now time.Time, operatorID int64, meta SessionMeta) (string, *Session, error) {
+	if operatorID <= 0 {
+		return "", nil, Fail(400, "invalid_input")
 	}
-	if err := json.Unmarshal(plain, &c); err != nil {
-		return c, Fail(401, "sign_in_required")
-	}
-	return c, nil
-}
-
-func (s *Sessions) Create(ctx context.Context, now time.Time, user Identity, c Credentials, meta SessionMeta) (string, *Session, error) {
 	id := RandomToken()
 	hash := sha256.Sum256([]byte(id))
 	hashHex := hex.EncodeToString(hash[:])
@@ -257,8 +266,8 @@ func (s *Sessions) Create(ctx context.Context, now time.Time, user Identity, c C
 	created := &Session{
 		hash:         hash,
 		hashHex:      hashHex,
-		userID:       user.ID,
-		CSRF:         RandomToken(),
+		operatorID:   operatorID,
+		csrf:         RandomToken(),
 		deviceLabel:  label,
 		ip:           ip,
 		userAgent:    ua,
@@ -270,57 +279,28 @@ func (s *Sessions) Create(ctx context.Context, now time.Time, user Identity, c C
 		absExpiresAt: now.Add(AbsoluteSessionTTL),
 		lastSaved:    now,
 		lastChecked:  now,
-		encrypted:    s.sealCreds(hashHex, c),
 	}
 	if err := s.insertSessionDB(ctx, created); err != nil {
 		return "", nil, err
 	}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	for sid, active := range s.active {
-		active.mu.Lock()
-		expired := !active.valid(now)
-		active.mu.Unlock()
-		if expired {
-			delete(s.active, sid)
-		}
-	}
-	if len(s.active) >= 8192 {
-		s.mu.Unlock()
-		_ = s.revokeSessionDB(ctx, hashHex, now)
-		s.mu.Lock()
-		return "", nil, Fail(429, "rate_limited")
-	}
-	s.active[hash] = created
+	s.cacheInsertLocked(created, now)
+	s.mu.Unlock()
 	return id, created, nil
 }
 
-func (s *Sessions) Revoke(ctx context.Context, active *Session) Credentials {
+func (s *Sessions) Revoke(ctx context.Context, active *Session) {
 	if active == nil {
-		return Credentials{}
+		return
 	}
 	active.mu.Lock()
-	tokens, _ := s.openCreds(active.hashHex, active.encrypted)
 	active.revoked = true
-	active.encrypted = nil
 	hash := active.hash
 	hashHex := active.hashHex
 	active.mu.Unlock()
 
-	s.mu.Lock()
-	delete(s.active, hash)
-	s.mu.Unlock()
-
+	s.evict(hash)
 	_ = s.revokeSessionDB(ctx, hashHex, time.Now())
-	return tokens
-}
-
-func (s *Sessions) CSRFFor(ctx context.Context, id string) string {
-	active, err := s.lookup(ctx, id, time.Now())
-	if err != nil || active == nil {
-		return ""
-	}
-	return active.CSRF
 }
 
 func (s *Sessions) Authenticate(w http.ResponseWriter, r *http.Request, origin string, now time.Time) (*Session, error) {
@@ -335,33 +315,60 @@ func (s *Sessions) Authenticate(w http.ResponseWriter, r *http.Request, origin s
 	if active == nil {
 		return nil, Fail(401, "sign_in_required")
 	}
-	active.mu.Lock()
-	defer active.mu.Unlock()
 
-	if s.db != nil && now.Sub(active.lastChecked) >= sessionDBCheckWindow {
-		ok, dbErr := s.syncSessionFromDBLocked(r.Context(), active, now)
+	// Snapshot fields under active.mu without performing any DB I/O while locked.
+	active.mu.Lock()
+	snapHash := active.hash
+	snapHashHex := active.hashHex
+	snapCSRF := active.csrf
+	snapValid := active.validLocked(now)
+	needDBCheck := s.db != nil && now.Sub(active.lastChecked) >= sessionDBCheckWindow
+	active.mu.Unlock()
+
+	if !snapValid {
+		s.evict(snapHash)
+		return nil, Fail(401, "sign_in_required")
+	}
+
+	if needDBCheck {
+		ok, dbExp, dbErr := s.fetchSessionStatusDB(r.Context(), snapHashHex)
 		if dbErr != nil {
 			return nil, Fail(503, "service_unavailable")
 		}
 		if !ok {
+			active.mu.Lock()
 			active.revoked = true
-			active.encrypted = nil
-			s.evict(active.hash)
+			active.mu.Unlock()
+			s.evict(snapHash)
 			return nil, Fail(401, "sign_in_required")
 		}
+		active.mu.Lock()
+		if active.revoked {
+			active.mu.Unlock()
+			s.evict(snapHash)
+			return nil, Fail(401, "sign_in_required")
+		}
+		active.lastChecked = now
+		if dbExp.After(active.expiresAt) {
+			active.expiresAt = dbExp
+		}
+		active.mu.Unlock()
 	}
 
-	if !active.valid(now) {
-		s.evict(active.hash)
-		return nil, Fail(401, "sign_in_required")
-	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions {
 		if r.Header.Get("Origin") != origin ||
-			subtle.ConstantTimeCompare([]byte(active.CSRF), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
+			subtle.ConstantTimeCompare([]byte(snapCSRF), []byte(r.Header.Get("X-CSRF-Token"))) != 1 {
 			return nil, Fail(403, "csrf_rejected")
 		}
 	}
 
+	// Compute sliding renewal and update in-memory state under active.mu, then unlock before DB write.
+	active.mu.Lock()
+	if !active.validLocked(now) {
+		active.mu.Unlock()
+		s.evict(snapHash)
+		return nil, Fail(401, "sign_in_required")
+	}
 	active.last = now
 	newExp := now.Add(active.ttl)
 	if newExp.After(active.absExpiresAt) {
@@ -376,17 +383,25 @@ func (s *Sessions) Authenticate(w http.ResponseWriter, r *http.Request, origin s
 	if shouldSlide {
 		active.expiresAt = newExp
 	}
-	if s.db != nil && (shouldSlide || now.Sub(active.lastSaved) >= SessionTouchInterval) {
-		if err := s.touchSessionDB(r.Context(), active, now); err == nil {
-			active.lastSaved = now
+	writeExp := active.expiresAt
+	needTouch := s.db != nil && (shouldSlide || now.Sub(active.lastSaved) >= SessionTouchInterval)
+	active.mu.Unlock()
+
+	if needTouch {
+		if err := s.touchSessionDB(r.Context(), snapHashHex, now, writeExp); err == nil {
+			active.mu.Lock()
+			if now.After(active.lastSaved) {
+				active.lastSaved = now
+			}
+			active.mu.Unlock()
 		}
 	}
 	if w != nil && shouldSlide {
-		remaining := int(active.expiresAt.Sub(now).Seconds())
+		remaining := int(writeExp.Sub(now).Seconds())
 		if remaining < 60 {
 			remaining = 60
 		}
-		SetSessionCookie(w, cookie.Value, active.expiresAt, remaining, strings.HasPrefix(origin, "https://"))
+		SetSessionCookie(w, cookie.Value, writeExp, remaining, strings.HasPrefix(origin, "https://"))
 	}
 	return active, nil
 }
@@ -395,80 +410,6 @@ func (s *Sessions) evict(hash [32]byte) {
 	s.mu.Lock()
 	delete(s.active, hash)
 	s.mu.Unlock()
-}
-
-func (s *Sessions) Principal(ctx context.Context, c ServiceClient, active *Session) (Identity, Credentials, error) {
-	active.mu.Lock()
-	defer active.mu.Unlock()
-	now := time.Now()
-	if !active.valid(now) {
-		return Identity{}, Credentials{}, Fail(401, "sign_in_required")
-	}
-	tokens, err := s.openCreds(active.hashHex, active.encrypted)
-	if err != nil {
-		return Identity{}, Credentials{}, err
-	}
-	user, err := CurrentUser(ctx, c, tokens.Access)
-	var status UpstreamStatus
-	if errors.As(err, &status) && status.Status == http.StatusUnauthorized && tokens.Refresh != "" {
-		refreshed, refreshErr := s.refreshLocked(ctx, c, active, tokens, now)
-		if refreshErr != nil {
-			return Identity{}, Credentials{}, refreshErr
-		}
-		tokens = refreshed
-		user, err = CurrentUser(ctx, c, tokens.Access)
-	}
-	if err != nil {
-		return Identity{}, Credentials{}, TranslateUpstream(err)
-	}
-	if user.ID != active.userID {
-		active.revoked = true
-		active.encrypted = nil
-		s.evict(active.hash)
-		_ = s.revokeSessionDB(ctx, active.hashHex, now)
-		return Identity{}, Credentials{}, Fail(401, "sign_in_required")
-	}
-	return user, tokens, nil
-}
-
-// RefreshUpstream performs singleflight upstream token refresh when a business
-// endpoint encounters a mid-flight 401 after Principal succeeded.
-func (s *Sessions) RefreshUpstream(ctx context.Context, c ServiceClient, active *Session, staleAccess string) (Credentials, error) {
-	active.mu.Lock()
-	defer active.mu.Unlock()
-	now := time.Now()
-	if !active.valid(now) {
-		return Credentials{}, Fail(401, "sign_in_required")
-	}
-	tokens, err := s.openCreds(active.hashHex, active.encrypted)
-	if err != nil {
-		return Credentials{}, err
-	}
-	if tokens.Access != "" && tokens.Access != staleAccess {
-		return tokens, nil
-	}
-	if tokens.Refresh == "" {
-		return Credentials{}, Fail(401, "sign_in_required")
-	}
-	return s.refreshLocked(ctx, c, active, tokens, now)
-}
-
-func (s *Sessions) refreshLocked(ctx context.Context, c ServiceClient, active *Session, current Credentials, now time.Time) (Credentials, error) {
-	refreshed, refreshErr := Upstream[Credentials](ctx, c, "POST", "/auth/refresh", "", "", "", struct {
-		Refresh string `json:"refresh_token"`
-	}{current.Refresh})
-	if refreshErr != nil {
-		return Credentials{}, TranslateUpstream(refreshErr)
-	}
-	if refreshed.Access == "" {
-		return Credentials{}, Fail(502, "invalid_upstream")
-	}
-	if refreshed.Refresh == "" {
-		refreshed.Refresh = current.Refresh
-	}
-	active.encrypted = s.sealCreds(active.hashHex, refreshed)
-	_ = s.updateCredsDB(ctx, active, now)
-	return refreshed, nil
 }
 
 func SetSessionCookie(w http.ResponseWriter, id string, expiresAt time.Time, maxAge int, secure bool) {
@@ -497,20 +438,91 @@ func ClearSessionCookie(w http.ResponseWriter, secure bool) {
 	})
 }
 
-func ClientIP(r *http.Request) string {
-	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
-		if first, _, _ := strings.Cut(xff, ","); strings.TrimSpace(first) != "" {
-			return strings.TrimSpace(first)
+// ParseTrustedProxies parses a comma-separated list of CIDR blocks or single IP addresses.
+func ParseTrustedProxies(raw string) ([]*net.IPNet, error) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return nil, nil
+	}
+	parts := strings.Split(trimmed, ",")
+	nets := make([]*net.IPNet, 0, len(parts))
+	for _, item := range parts {
+		entry := strings.TrimSpace(item)
+		if entry == "" {
+			continue
+		}
+		if strings.Contains(entry, "/") {
+			_, ipNet, err := net.ParseCIDR(entry)
+			if err != nil {
+				return nil, fmt.Errorf("invalid trusted proxy CIDR %q", entry)
+			}
+			nets = append(nets, ipNet)
+			continue
+		}
+		ip := net.ParseIP(entry)
+		if ip == nil {
+			return nil, fmt.Errorf("invalid trusted proxy IP %q", entry)
+		}
+		if v4 := ip.To4(); v4 != nil {
+			nets = append(nets, &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)})
+		} else {
+			nets = append(nets, &net.IPNet{IP: ip.To16(), Mask: net.CIDRMask(128, 128)})
 		}
 	}
-	if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
-		return xri
+	return nets, nil
+}
+
+func isTrustedIP(ip net.IP, trusted []*net.IPNet) bool {
+	if ip == nil {
+		return false
 	}
-	host, _, err := net.SplitHostPort(strings.TrimSpace(r.RemoteAddr))
-	if err == nil && host != "" {
+	for _, n := range trusted {
+		if n != nil && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
+// ClientIP returns the client IP address while honoring forwarding headers ONLY
+// when the direct peer IP belongs to trusted proxy CIDRs.
+func ClientIP(r *http.Request, trusted []*net.IPNet) string {
+	remote := strings.TrimSpace(r.RemoteAddr)
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	host = strings.Trim(strings.TrimSpace(host), "[]")
+	peer := net.ParseIP(host)
+	if peer == nil {
 		return host
 	}
-	return strings.TrimSpace(r.RemoteAddr)
+	if len(trusted) == 0 || !isTrustedIP(peer, trusted) {
+		return peer.String()
+	}
+	if xff := strings.TrimSpace(r.Header.Get("X-Forwarded-For")); xff != "" {
+		segments := strings.Split(xff, ",")
+		var leftmostValid net.IP
+		for i := len(segments) - 1; i >= 0; i-- {
+			cand := net.ParseIP(strings.Trim(strings.TrimSpace(segments[i]), "[]"))
+			if cand == nil {
+				continue
+			}
+			leftmostValid = cand
+			if !isTrustedIP(cand, trusted) {
+				return cand.String()
+			}
+		}
+		if leftmostValid != nil {
+			return leftmostValid.String()
+		}
+	}
+	if xri := strings.Trim(strings.TrimSpace(r.Header.Get("X-Real-IP")), "[]"); xri != "" {
+		if cand := net.ParseIP(xri); cand != nil {
+			return cand.String()
+		}
+	}
+	return peer.String()
 }
 
 func SummarizeDevice(ua string) string {

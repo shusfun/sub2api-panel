@@ -25,21 +25,15 @@ func (_c *PanelSessionCreate) SetTokenHash(v string) *PanelSessionCreate {
 	return _c
 }
 
-// SetUserID sets the "user_id" field.
-func (_c *PanelSessionCreate) SetUserID(v int64) *PanelSessionCreate {
-	_c.mutation.SetUserID(v)
+// SetOperatorID sets the "operator_id" field.
+func (_c *PanelSessionCreate) SetOperatorID(v int64) *PanelSessionCreate {
+	_c.mutation.SetOperatorID(v)
 	return _c
 }
 
 // SetCsrfToken sets the "csrf_token" field.
 func (_c *PanelSessionCreate) SetCsrfToken(v string) *PanelSessionCreate {
 	_c.mutation.SetCsrfToken(v)
-	return _c
-}
-
-// SetCredsEnc sets the "creds_enc" field.
-func (_c *PanelSessionCreate) SetCredsEnc(v string) *PanelSessionCreate {
-	_c.mutation.SetCredsEnc(v)
 	return _c
 }
 
@@ -210,12 +204,12 @@ func (_c *PanelSessionCreate) check() error {
 			return &ValidationError{Name: "token_hash", err: fmt.Errorf(`ent: validator failed for field "PanelSession.token_hash": %w`, err)}
 		}
 	}
-	if _, ok := _c.mutation.UserID(); !ok {
-		return &ValidationError{Name: "user_id", err: errors.New(`ent: missing required field "PanelSession.user_id"`)}
+	if _, ok := _c.mutation.OperatorID(); !ok {
+		return &ValidationError{Name: "operator_id", err: errors.New(`ent: missing required field "PanelSession.operator_id"`)}
 	}
-	if v, ok := _c.mutation.UserID(); ok {
-		if err := panelsession.UserIDValidator(v); err != nil {
-			return &ValidationError{Name: "user_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.user_id": %w`, err)}
+	if v, ok := _c.mutation.OperatorID(); ok {
+		if err := panelsession.OperatorIDValidator(v); err != nil {
+			return &ValidationError{Name: "operator_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.operator_id": %w`, err)}
 		}
 	}
 	if _, ok := _c.mutation.CsrfToken(); !ok {
@@ -224,14 +218,6 @@ func (_c *PanelSessionCreate) check() error {
 	if v, ok := _c.mutation.CsrfToken(); ok {
 		if err := panelsession.CsrfTokenValidator(v); err != nil {
 			return &ValidationError{Name: "csrf_token", err: fmt.Errorf(`ent: validator failed for field "PanelSession.csrf_token": %w`, err)}
-		}
-	}
-	if _, ok := _c.mutation.CredsEnc(); !ok {
-		return &ValidationError{Name: "creds_enc", err: errors.New(`ent: missing required field "PanelSession.creds_enc"`)}
-	}
-	if v, ok := _c.mutation.CredsEnc(); ok {
-		if err := panelsession.CredsEncValidator(v); err != nil {
-			return &ValidationError{Name: "creds_enc", err: fmt.Errorf(`ent: validator failed for field "PanelSession.creds_enc": %w`, err)}
 		}
 	}
 	if _, ok := _c.mutation.DeviceLabel(); !ok {
@@ -319,17 +305,13 @@ func (_c *PanelSessionCreate) createSpec() (*PanelSession, *sqlgraph.CreateSpec)
 		_spec.SetField(panelsession.FieldTokenHash, field.TypeString, value)
 		_node.TokenHash = value
 	}
-	if value, ok := _c.mutation.UserID(); ok {
-		_spec.SetField(panelsession.FieldUserID, field.TypeInt64, value)
-		_node.UserID = value
+	if value, ok := _c.mutation.OperatorID(); ok {
+		_spec.SetField(panelsession.FieldOperatorID, field.TypeInt64, value)
+		_node.OperatorID = value
 	}
 	if value, ok := _c.mutation.CsrfToken(); ok {
 		_spec.SetField(panelsession.FieldCsrfToken, field.TypeString, value)
 		_node.CsrfToken = value
-	}
-	if value, ok := _c.mutation.CredsEnc(); ok {
-		_spec.SetField(panelsession.FieldCredsEnc, field.TypeString, value)
-		_node.CredsEnc = value
 	}
 	if value, ok := _c.mutation.DeviceLabel(); ok {
 		_spec.SetField(panelsession.FieldDeviceLabel, field.TypeString, value)

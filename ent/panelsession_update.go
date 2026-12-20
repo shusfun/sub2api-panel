@@ -41,24 +41,24 @@ func (_u *PanelSessionUpdate) SetNillableTokenHash(v *string) *PanelSessionUpdat
 	return _u
 }
 
-// SetUserID sets the "user_id" field.
-func (_u *PanelSessionUpdate) SetUserID(v int64) *PanelSessionUpdate {
-	_u.mutation.ResetUserID()
-	_u.mutation.SetUserID(v)
+// SetOperatorID sets the "operator_id" field.
+func (_u *PanelSessionUpdate) SetOperatorID(v int64) *PanelSessionUpdate {
+	_u.mutation.ResetOperatorID()
+	_u.mutation.SetOperatorID(v)
 	return _u
 }
 
-// SetNillableUserID sets the "user_id" field if the given value is not nil.
-func (_u *PanelSessionUpdate) SetNillableUserID(v *int64) *PanelSessionUpdate {
+// SetNillableOperatorID sets the "operator_id" field if the given value is not nil.
+func (_u *PanelSessionUpdate) SetNillableOperatorID(v *int64) *PanelSessionUpdate {
 	if v != nil {
-		_u.SetUserID(*v)
+		_u.SetOperatorID(*v)
 	}
 	return _u
 }
 
-// AddUserID adds value to the "user_id" field.
-func (_u *PanelSessionUpdate) AddUserID(v int64) *PanelSessionUpdate {
-	_u.mutation.AddUserID(v)
+// AddOperatorID adds value to the "operator_id" field.
+func (_u *PanelSessionUpdate) AddOperatorID(v int64) *PanelSessionUpdate {
+	_u.mutation.AddOperatorID(v)
 	return _u
 }
 
@@ -72,20 +72,6 @@ func (_u *PanelSessionUpdate) SetCsrfToken(v string) *PanelSessionUpdate {
 func (_u *PanelSessionUpdate) SetNillableCsrfToken(v *string) *PanelSessionUpdate {
 	if v != nil {
 		_u.SetCsrfToken(*v)
-	}
-	return _u
-}
-
-// SetCredsEnc sets the "creds_enc" field.
-func (_u *PanelSessionUpdate) SetCredsEnc(v string) *PanelSessionUpdate {
-	_u.mutation.SetCredsEnc(v)
-	return _u
-}
-
-// SetNillableCredsEnc sets the "creds_enc" field if the given value is not nil.
-func (_u *PanelSessionUpdate) SetNillableCredsEnc(v *string) *PanelSessionUpdate {
-	if v != nil {
-		_u.SetCredsEnc(*v)
 	}
 	return _u
 }
@@ -311,19 +297,14 @@ func (_u *PanelSessionUpdate) check() error {
 			return &ValidationError{Name: "token_hash", err: fmt.Errorf(`ent: validator failed for field "PanelSession.token_hash": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.UserID(); ok {
-		if err := panelsession.UserIDValidator(v); err != nil {
-			return &ValidationError{Name: "user_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.user_id": %w`, err)}
+	if v, ok := _u.mutation.OperatorID(); ok {
+		if err := panelsession.OperatorIDValidator(v); err != nil {
+			return &ValidationError{Name: "operator_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.operator_id": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.CsrfToken(); ok {
 		if err := panelsession.CsrfTokenValidator(v); err != nil {
 			return &ValidationError{Name: "csrf_token", err: fmt.Errorf(`ent: validator failed for field "PanelSession.csrf_token": %w`, err)}
-		}
-	}
-	if v, ok := _u.mutation.CredsEnc(); ok {
-		if err := panelsession.CredsEncValidator(v); err != nil {
-			return &ValidationError{Name: "creds_enc", err: fmt.Errorf(`ent: validator failed for field "PanelSession.creds_enc": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.TTLSeconds(); ok {
@@ -369,17 +350,14 @@ func (_u *PanelSessionUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.TokenHash(); ok {
 		_spec.SetField(panelsession.FieldTokenHash, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.UserID(); ok {
-		_spec.SetField(panelsession.FieldUserID, field.TypeInt64, value)
+	if value, ok := _u.mutation.OperatorID(); ok {
+		_spec.SetField(panelsession.FieldOperatorID, field.TypeInt64, value)
 	}
-	if value, ok := _u.mutation.AddedUserID(); ok {
-		_spec.AddField(panelsession.FieldUserID, field.TypeInt64, value)
+	if value, ok := _u.mutation.AddedOperatorID(); ok {
+		_spec.AddField(panelsession.FieldOperatorID, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.CsrfToken(); ok {
 		_spec.SetField(panelsession.FieldCsrfToken, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.CredsEnc(); ok {
-		_spec.SetField(panelsession.FieldCredsEnc, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.DeviceLabel(); ok {
 		_spec.SetField(panelsession.FieldDeviceLabel, field.TypeString, value)
@@ -463,24 +441,24 @@ func (_u *PanelSessionUpdateOne) SetNillableTokenHash(v *string) *PanelSessionUp
 	return _u
 }
 
-// SetUserID sets the "user_id" field.
-func (_u *PanelSessionUpdateOne) SetUserID(v int64) *PanelSessionUpdateOne {
-	_u.mutation.ResetUserID()
-	_u.mutation.SetUserID(v)
+// SetOperatorID sets the "operator_id" field.
+func (_u *PanelSessionUpdateOne) SetOperatorID(v int64) *PanelSessionUpdateOne {
+	_u.mutation.ResetOperatorID()
+	_u.mutation.SetOperatorID(v)
 	return _u
 }
 
-// SetNillableUserID sets the "user_id" field if the given value is not nil.
-func (_u *PanelSessionUpdateOne) SetNillableUserID(v *int64) *PanelSessionUpdateOne {
+// SetNillableOperatorID sets the "operator_id" field if the given value is not nil.
+func (_u *PanelSessionUpdateOne) SetNillableOperatorID(v *int64) *PanelSessionUpdateOne {
 	if v != nil {
-		_u.SetUserID(*v)
+		_u.SetOperatorID(*v)
 	}
 	return _u
 }
 
-// AddUserID adds value to the "user_id" field.
-func (_u *PanelSessionUpdateOne) AddUserID(v int64) *PanelSessionUpdateOne {
-	_u.mutation.AddUserID(v)
+// AddOperatorID adds value to the "operator_id" field.
+func (_u *PanelSessionUpdateOne) AddOperatorID(v int64) *PanelSessionUpdateOne {
+	_u.mutation.AddOperatorID(v)
 	return _u
 }
 
@@ -494,20 +472,6 @@ func (_u *PanelSessionUpdateOne) SetCsrfToken(v string) *PanelSessionUpdateOne {
 func (_u *PanelSessionUpdateOne) SetNillableCsrfToken(v *string) *PanelSessionUpdateOne {
 	if v != nil {
 		_u.SetCsrfToken(*v)
-	}
-	return _u
-}
-
-// SetCredsEnc sets the "creds_enc" field.
-func (_u *PanelSessionUpdateOne) SetCredsEnc(v string) *PanelSessionUpdateOne {
-	_u.mutation.SetCredsEnc(v)
-	return _u
-}
-
-// SetNillableCredsEnc sets the "creds_enc" field if the given value is not nil.
-func (_u *PanelSessionUpdateOne) SetNillableCredsEnc(v *string) *PanelSessionUpdateOne {
-	if v != nil {
-		_u.SetCredsEnc(*v)
 	}
 	return _u
 }
@@ -746,19 +710,14 @@ func (_u *PanelSessionUpdateOne) check() error {
 			return &ValidationError{Name: "token_hash", err: fmt.Errorf(`ent: validator failed for field "PanelSession.token_hash": %w`, err)}
 		}
 	}
-	if v, ok := _u.mutation.UserID(); ok {
-		if err := panelsession.UserIDValidator(v); err != nil {
-			return &ValidationError{Name: "user_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.user_id": %w`, err)}
+	if v, ok := _u.mutation.OperatorID(); ok {
+		if err := panelsession.OperatorIDValidator(v); err != nil {
+			return &ValidationError{Name: "operator_id", err: fmt.Errorf(`ent: validator failed for field "PanelSession.operator_id": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.CsrfToken(); ok {
 		if err := panelsession.CsrfTokenValidator(v); err != nil {
 			return &ValidationError{Name: "csrf_token", err: fmt.Errorf(`ent: validator failed for field "PanelSession.csrf_token": %w`, err)}
-		}
-	}
-	if v, ok := _u.mutation.CredsEnc(); ok {
-		if err := panelsession.CredsEncValidator(v); err != nil {
-			return &ValidationError{Name: "creds_enc", err: fmt.Errorf(`ent: validator failed for field "PanelSession.creds_enc": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.TTLSeconds(); ok {
@@ -821,17 +780,14 @@ func (_u *PanelSessionUpdateOne) sqlSave(ctx context.Context) (_node *PanelSessi
 	if value, ok := _u.mutation.TokenHash(); ok {
 		_spec.SetField(panelsession.FieldTokenHash, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.UserID(); ok {
-		_spec.SetField(panelsession.FieldUserID, field.TypeInt64, value)
+	if value, ok := _u.mutation.OperatorID(); ok {
+		_spec.SetField(panelsession.FieldOperatorID, field.TypeInt64, value)
 	}
-	if value, ok := _u.mutation.AddedUserID(); ok {
-		_spec.AddField(panelsession.FieldUserID, field.TypeInt64, value)
+	if value, ok := _u.mutation.AddedOperatorID(); ok {
+		_spec.AddField(panelsession.FieldOperatorID, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.CsrfToken(); ok {
 		_spec.SetField(panelsession.FieldCsrfToken, field.TypeString, value)
-	}
-	if value, ok := _u.mutation.CredsEnc(); ok {
-		_spec.SetField(panelsession.FieldCredsEnc, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.DeviceLabel(); ok {
 		_spec.SetField(panelsession.FieldDeviceLabel, field.TypeString, value)

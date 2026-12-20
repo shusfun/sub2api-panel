@@ -2,12 +2,12 @@ package platform
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -83,10 +83,7 @@ func TestSessionsSlidingRenewalAbsoluteCapAndCSRF(t *testing.T) {
 	base := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
 
 	s := NewSessionsWithStores(nil, nil, secret)
-	cookieID, sess, err := s.Create(context.Background(), base, Identity{ID: 7, Role: "admin"}, Credentials{
-		Access:  "access-1",
-		Refresh: "refresh-1",
-	}, SessionMeta{
+	cookieID, sess, err := s.Create(context.Background(), base, 7, SessionMeta{
 		IP:        "127.0.0.1",
 		UserAgent: "Mozilla/5.0 Chrome/131.0 Windows",
 		Remember:  true,
@@ -94,16 +91,25 @@ func TestSessionsSlidingRenewalAbsoluteCapAndCSRF(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create failed: %v", err)
 	}
-	if !sess.Remember() || !sess.ExpiresAt().Equal(base.Add(RememberSessionTTL)) || !sess.AbsExpiresAt().Equal(base.Add(AbsoluteSessionTTL)) {
-		t.Fatalf("unexpected initial expiry: remember=%v exp=%v abs=%v", sess.Remember(), sess.ExpiresAt(), sess.AbsExpiresAt())
+	if sess.OperatorID() != 7 || !sess.Remember() || !sess.ExpiresAt().Equal(base.Add(RememberSessionTTL)) || !sess.AbsExpiresAt().Equal(base.Add(AbsoluteSessionTTL)) {
+		t.Fatalf("unexpected initial expiry: op=%d remember=%v exp=%v abs=%v", sess.OperatorID(), sess.Remember(), sess.ExpiresAt(), sess.AbsExpiresAt())
 	}
 
-	// Within 30 minutes (no idle timeout!) -> still valid, no cookie spam (< 1h).
+	// Default (remember=false) uses 7d sliding TTL.
+	_, shortSess, err := s.Create(context.Background(), base, 8, SessionMeta{Remember: false})
+	if err != nil {
+		t.Fatalf("Create short session failed: %v", err)
+	}
+	if !shortSess.ExpiresAt().Equal(base.Add(DefaultSessionTTL)) || !shortSess.AbsExpiresAt().Equal(base.Add(AbsoluteSessionTTL)) {
+		t.Fatalf("expected 7d/30d for non-remember session, got exp=%v abs=%v", shortSess.ExpiresAt(), shortSess.AbsExpiresAt())
+	}
+
+	// Within 45 minutes -> still valid, no cookie spam (< 1h).
 	reqIdle := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
 	reqIdle.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
 	recIdle := httptest.NewRecorder()
 	if _, err := s.Authenticate(recIdle, reqIdle, origin, base.Add(45*time.Minute)); err != nil {
-		t.Fatalf("expected session to survive >30m idle: %v", err)
+		t.Fatalf("expected session to survive 45m idle: %v", err)
 	}
 	if len(recIdle.Result().Cookies()) != 0 {
 		t.Fatalf("expected no Set-Cookie before 1h threshold, got %v", recIdle.Result().Cookies())
@@ -127,22 +133,28 @@ func TestSessionsSlidingRenewalAbsoluteCapAndCSRF(t *testing.T) {
 	}
 
 	// POST without CSRF or wrong Origin must be rejected with 403.
-	reqBadCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/admin/settings", nil)
+	reqBadCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/sites", nil)
 	reqBadCSRF.Header.Set("Origin", origin)
 	reqBadCSRF.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
 	if _, err := s.Authenticate(nil, reqBadCSRF, origin, day5.Add(time.Minute)); err == nil {
 		t.Fatal("expected missing CSRF token to fail")
 	}
-
-	reqGoodCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/admin/settings", nil)
+	reqBadOrigin := httptest.NewRequest(http.MethodPost, origin+"/api/sites", nil)
+	reqBadOrigin.Header.Set("Origin", "https://evil.example.test")
+	reqBadOrigin.Header.Set("X-CSRF-Token", active.CSRFToken())
+	reqBadOrigin.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
+	if _, err := s.Authenticate(nil, reqBadOrigin, origin, day5.Add(time.Minute)); err == nil {
+		t.Fatal("expected wrong Origin to fail")
+	}
+	reqGoodCSRF := httptest.NewRequest(http.MethodPost, origin+"/api/sites", nil)
 	reqGoodCSRF.Header.Set("Origin", origin)
-	reqGoodCSRF.Header.Set("X-CSRF-Token", active.CSRF)
+	reqGoodCSRF.Header.Set("X-CSRF-Token", active.CSRFToken())
 	reqGoodCSRF.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
 	if _, err := s.Authenticate(nil, reqGoodCSRF, origin, day5.Add(time.Minute)); err != nil {
 		t.Fatalf("expected valid CSRF to pass: %v", err)
 	}
 
-	// Slide near day 25 -> capped at 30d absolute expiry; day 31 -> rejected.
+	// Slide near day 18 -> capped at 30d absolute expiry; day 31 -> rejected.
 	day18 := base.Add(18 * 24 * time.Hour)
 	reqCap := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
 	reqCap.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
@@ -158,6 +170,121 @@ func TestSessionsSlidingRenewalAbsoluteCapAndCSRF(t *testing.T) {
 	reqExpired.AddCookie(&http.Cookie{Name: CookieName, Value: cookieID})
 	if _, err := s.Authenticate(nil, reqExpired, origin, base.Add(31*24*time.Hour)); err == nil {
 		t.Fatal("expected session past 30d absolute expiry to fail")
+	}
+}
+
+func TestSessionCacheBoundedEviction(t *testing.T) {
+	s := NewSessions()
+	base := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+
+	s.mu.Lock()
+	for i := 0; i < maxActiveSessions+25; i++ {
+		var hash [32]byte
+		copy(hash[:], fmt.Sprintf("%032d", i))
+		s.cacheInsertLocked(&Session{
+			hash:         hash,
+			operatorID:   int64(i + 1),
+			last:         base.Add(time.Duration(i) * time.Second),
+			expiresAt:    base.Add(24 * time.Hour),
+			absExpiresAt: base.Add(30 * 24 * time.Hour),
+		}, base)
+	}
+	got := len(s.active)
+	s.mu.Unlock()
+
+	if got != maxActiveSessions {
+		t.Fatalf("expected cache bounded to %d, got %d", maxActiveSessions, got)
+	}
+}
+
+func TestClientIPTrustedProxies(t *testing.T) {
+	trusted, err := ParseTrustedProxies("10.0.0.0/8, 127.0.0.1, ::1")
+	if err != nil {
+		t.Fatalf("ParseTrustedProxies failed: %v", err)
+	}
+	if _, err := ParseTrustedProxies("not-a-cidr/999"); err == nil {
+		t.Fatal("expected invalid CIDR to fail")
+	}
+
+	cases := []struct {
+		name    string
+		remote  string
+		xff     string
+		xri     string
+		trusted bool
+		want    string
+	}{
+		{
+			name:    "untrusted peer ignores spoofed XFF and XRI",
+			remote:  "203.0.113.50:44321",
+			xff:     "1.2.3.4, 5.6.7.8",
+			xri:     "9.9.9.9",
+			trusted: true,
+			want:    "203.0.113.50",
+		},
+		{
+			name:    "empty trusted list always returns peer",
+			remote:  "127.0.0.1:8080",
+			xff:     "1.2.3.4",
+			xri:     "5.6.7.8",
+			trusted: false,
+			want:    "127.0.0.1",
+		},
+		{
+			name:    "trusted single proxy returns rightmost untrusted XFF",
+			remote:  "10.1.2.3:9000",
+			xff:     "1.1.1.1, 198.51.100.20",
+			trusted: true,
+			want:    "198.51.100.20",
+		},
+		{
+			name:    "trusted multi-hop skips trusted internal hops",
+			remote:  "10.0.0.1:8080",
+			xff:     "1.1.1.1, 198.51.100.7, 10.2.3.4, 127.0.0.1",
+			trusted: true,
+			want:    "198.51.100.7",
+		},
+		{
+			name:    "trusted proxy falls back to valid X-Real-IP",
+			remote:  "127.0.0.1:1234",
+			xri:     "192.0.2.42",
+			trusted: true,
+			want:    "192.0.2.42",
+		},
+		{
+			name:    "trusted proxy ignores invalid X-Real-IP and returns peer",
+			remote:  "127.0.0.1:1234",
+			xri:     "spoofed",
+			trusted: true,
+			want:    "127.0.0.1",
+		},
+		{
+			name:    "IPv6 trusted loopback reads XFF",
+			remote:  "[::1]:54321",
+			xff:     "2001:db8::9",
+			trusted: true,
+			want:    "2001:db8::9",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "https://panel.example.test/api/session", nil)
+			req.RemoteAddr = tc.remote
+			if tc.xff != "" {
+				req.Header.Set("X-Forwarded-For", tc.xff)
+			}
+			if tc.xri != "" {
+				req.Header.Set("X-Real-IP", tc.xri)
+			}
+			var list = trusted
+			if !tc.trusted {
+				list = nil
+			}
+			if got := ClientIP(req, list); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }
 
@@ -181,17 +308,11 @@ func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
 	now := time.Now().Truncate(time.Second)
 
 	s1 := NewSessionsWithStores(db, nil, secret)
-	cookie1, sess1, err := s1.Create(ctx, now, Identity{ID: 9991, Role: "admin"}, Credentials{
-		Access:  "secret-access-token-xyz",
-		Refresh: "secret-refresh-token-xyz",
-	}, SessionMeta{IP: "127.0.0.1", UserAgent: "Chrome/131 Windows", Remember: false})
+	cookie1, sess1, err := s1.Create(ctx, now, 9991, SessionMeta{IP: "127.0.0.1", UserAgent: "Chrome/131 Windows", Remember: false})
 	if err != nil {
 		t.Fatalf("Create 1 failed: %v", err)
 	}
-	cookie2, sess2, err := s1.Create(ctx, now.Add(time.Second), Identity{ID: 9991, Role: "admin"}, Credentials{
-		Access:  "secret-access-token-2",
-		Refresh: "secret-refresh-token-2",
-	}, SessionMeta{IP: "127.0.0.2", UserAgent: "Safari/18 macOS", Remember: true})
+	cookie2, sess2, err := s1.Create(ctx, now.Add(time.Second), 9991, SessionMeta{IP: "127.0.0.2", UserAgent: "Safari/18 macOS", Remember: true})
 	if err != nil {
 		t.Fatalf("Create 2 failed: %v", err)
 	}
@@ -199,16 +320,6 @@ func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
 		_, _ = db.PanelSession.Delete().Exec(ctx)
 	}()
 
-	// Plaintext tokens must never be stored in PostgreSQL.
-	row, err := db.PanelSession.Get(ctx, int(sess1.DBID()))
-	if err != nil {
-		t.Fatalf("load row: %v", err)
-	}
-	if strings.Contains(row.CredsEnc, "secret-access-token-xyz") || strings.Contains(row.CredsEnc, "secret-refresh-token-xyz") {
-		t.Fatal("plaintext credentials leaked into panel_sessions")
-	}
-
-	// Simulate full process restart (no Redis needed!).
 	s2 := NewSessionsWithStores(db, nil, secret)
 	req := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
 	req.AddCookie(&http.Cookie{Name: CookieName, Value: cookie1})
@@ -216,20 +327,18 @@ func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Authenticate after restart failed: %v", err)
 	}
-	if loaded1.UserID() != 9991 || loaded1.DBID() != sess1.DBID() {
-		t.Fatalf("unexpected loaded session: %+v", loaded1)
+	if loaded1.OperatorID() != 9991 || loaded1.DBID() != sess1.DBID() {
+		t.Fatalf("unexpected loaded session: op=%d id=%d", loaded1.OperatorID(), loaded1.DBID())
 	}
 
-	// List devices returns both active sessions.
-	devices, err := s2.ListUserSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
+	devices, err := s2.ListOperatorSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
 	if err != nil || len(devices) < 2 {
-		t.Fatalf("ListUserSessions got len=%d err=%v", len(devices), err)
+		t.Fatalf("ListOperatorSessions got len=%d err=%v", len(devices), err)
 	}
 
-	// Revoke other sessions keeps sess1 and revokes sess2 even across restart.
-	n, err := s2.RevokeOtherUserSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
+	n, err := s2.RevokeOtherOperatorSessions(ctx, 9991, loaded1, now.Add(2*time.Hour))
 	if err != nil || n < 1 {
-		t.Fatalf("RevokeOtherUserSessions n=%d err=%v", n, err)
+		t.Fatalf("RevokeOtherOperatorSessions n=%d err=%v", n, err)
 	}
 	s3 := NewSessionsWithStores(db, nil, secret)
 	req2 := httptest.NewRequest(http.MethodGet, origin+"/api/session", nil)
@@ -239,59 +348,26 @@ func TestSessionsPersistInPostgresAcrossRestartAndDevices(t *testing.T) {
 	}
 }
 
-func TestRefreshUpstreamSingleflightAndKeepRefreshToken(t *testing.T) {
-	var refreshCalls atomic.Int32
-	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/auth/refresh" {
-			refreshCalls.Add(1)
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"code":0,"data":{"access_token":"fresh-access"}}`))
-			return
-		}
-		w.WriteHeader(404)
-	}))
-	defer up.Close()
-
-	s := NewSessions()
-	_, sess, err := s.Create(context.Background(), time.Now(), Identity{ID: 1, Role: "user"}, Credentials{
-		Access:  "stale-access",
-		Refresh: "keep-refresh",
-	}, SessionMeta{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := NewClient(up.URL)
-	creds1, err := s.RefreshUpstream(context.Background(), c, sess, "stale-access")
-	if err != nil || creds1.Access != "fresh-access" || creds1.Refresh != "keep-refresh" {
-		t.Fatalf("unexpected refreshed creds: %+v err=%v", creds1, err)
-	}
-	// Second concurrent caller with same stale access reuses fresh token without hitting upstream again.
-	creds2, err := s.RefreshUpstream(context.Background(), c, sess, "stale-access")
-	if err != nil || creds2.Access != "fresh-access" || refreshCalls.Load() != 1 {
-		t.Fatalf("expected singleflight refresh reuse, calls=%d creds=%+v err=%v", refreshCalls.Load(), creds2, err)
-	}
-}
-
 func TestChallengesSingleUseAcrossRestartAndEncrypted(t *testing.T) {
 	kv := newFakeKV()
 	secret := "0123456789abcdef0123456789abcdef-test-secret"
 	now := time.Now()
 
 	s1 := NewSessionsWithStores(nil, kv, secret)
-	cid, err := s1.Challenge(now, "temp-otp-secret-999")
+	cid, err := s1.Challenge(now, ChallengePayload{OperatorID: 42, Remember: true})
 	if err != nil {
 		t.Fatalf("Challenge failed: %v", err)
 	}
 	for k, e := range kv.data {
-		if strings.Contains(e.val, "temp-otp-secret-999") {
-			t.Fatalf("plaintext OTP leaked into KV key %s", k)
+		if strings.Contains(e.val, `"op_id":42`) {
+			t.Fatalf("plaintext challenge leaked into KV key %s", k)
 		}
 	}
 
 	s2 := NewSessionsWithStores(nil, kv, secret)
-	otp, err := s2.TakeChallenge(cid, now.Add(5*time.Second))
-	if err != nil || otp != "temp-otp-secret-999" {
-		t.Fatalf("TakeChallenge across restart failed: otp=%q err=%v", otp, err)
+	payload, err := s2.TakeChallenge(cid, now.Add(5*time.Second))
+	if err != nil || payload.OperatorID != 42 || !payload.Remember {
+		t.Fatalf("TakeChallenge across restart failed: payload=%+v err=%v", payload, err)
 	}
 	if _, err := s2.TakeChallenge(cid, now.Add(6*time.Second)); err == nil {
 		t.Fatal("expected second TakeChallenge to fail")

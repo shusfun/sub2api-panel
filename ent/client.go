@@ -11,6 +11,7 @@ import (
 
 	"sub2api-panel/ent/migrate"
 
+	"sub2api-panel/ent/auditevent"
 	"sub2api-panel/ent/gatecommand"
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
@@ -23,6 +24,9 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/operator"
+	"sub2api-panel/ent/operatorrole"
+	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
@@ -44,6 +48,8 @@ type Client struct {
 	config
 	// Schema is the client for creating, migrating and dropping schema.
 	Schema *migrate.Schema
+	// AuditEvent is the client for interacting with the AuditEvent builders.
+	AuditEvent *AuditEventClient
 	// GateCommand is the client for interacting with the GateCommand builders.
 	GateCommand *GateCommandClient
 	// GateDevice is the client for interacting with the GateDevice builders.
@@ -68,6 +74,12 @@ type Client struct {
 	LedgerSample *LedgerSampleClient
 	// LedgerWallet is the client for interacting with the LedgerWallet builders.
 	LedgerWallet *LedgerWalletClient
+	// Operator is the client for interacting with the Operator builders.
+	Operator *OperatorClient
+	// OperatorRole is the client for interacting with the OperatorRole builders.
+	OperatorRole *OperatorRoleClient
+	// OperatorSiteGrant is the client for interacting with the OperatorSiteGrant builders.
+	OperatorSiteGrant *OperatorSiteGrantClient
 	// PanelSession is the client for interacting with the PanelSession builders.
 	PanelSession *PanelSessionClient
 	// PatrolPolicy is the client for interacting with the PatrolPolicy builders.
@@ -99,6 +111,7 @@ func NewClient(opts ...Option) *Client {
 
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
+	c.AuditEvent = NewAuditEventClient(c.config)
 	c.GateCommand = NewGateCommandClient(c.config)
 	c.GateDevice = NewGateDeviceClient(c.config)
 	c.Grant = NewGrantClient(c.config)
@@ -111,6 +124,9 @@ func (c *Client) init() {
 	c.LedgerHour = NewLedgerHourClient(c.config)
 	c.LedgerSample = NewLedgerSampleClient(c.config)
 	c.LedgerWallet = NewLedgerWalletClient(c.config)
+	c.Operator = NewOperatorClient(c.config)
+	c.OperatorRole = NewOperatorRoleClient(c.config)
+	c.OperatorSiteGrant = NewOperatorSiteGrantClient(c.config)
 	c.PanelSession = NewPanelSessionClient(c.config)
 	c.PatrolPolicy = NewPatrolPolicyClient(c.config)
 	c.PatrolRun = NewPatrolRunClient(c.config)
@@ -211,30 +227,34 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 	cfg := c.config
 	cfg.driver = tx
 	return &Tx{
-		ctx:              ctx,
-		config:           cfg,
-		GateCommand:      NewGateCommandClient(cfg),
-		GateDevice:       NewGateDeviceClient(cfg),
-		Grant:            NewGrantClient(cfg),
-		GrantAudit:       NewGrantAuditClient(cfg),
-		Issue:            NewIssueClient(cfg),
-		LedgerAccount:    NewLedgerAccountClient(cfg),
-		LedgerAlert:      NewLedgerAlertClient(cfg),
-		LedgerDay:        NewLedgerDayClient(cfg),
-		LedgerEvent:      NewLedgerEventClient(cfg),
-		LedgerHour:       NewLedgerHourClient(cfg),
-		LedgerSample:     NewLedgerSampleClient(cfg),
-		LedgerWallet:     NewLedgerWalletClient(cfg),
-		PanelSession:     NewPanelSessionClient(cfg),
-		PatrolPolicy:     NewPatrolPolicyClient(cfg),
-		PatrolRun:        NewPatrolRunClient(cfg),
-		ProbeTemplate:    NewProbeTemplateClient(cfg),
-		RuntimeSetting:   NewRuntimeSettingClient(cfg),
-		Site:             NewSiteClient(cfg),
-		UsageCursor:      NewUsageCursorClient(cfg),
-		UsageObservation: NewUsageObservationClient(cfg),
-		UsageSnapshot:    NewUsageSnapshotClient(cfg),
-		UsageVersion:     NewUsageVersionClient(cfg),
+		ctx:               ctx,
+		config:            cfg,
+		AuditEvent:        NewAuditEventClient(cfg),
+		GateCommand:       NewGateCommandClient(cfg),
+		GateDevice:        NewGateDeviceClient(cfg),
+		Grant:             NewGrantClient(cfg),
+		GrantAudit:        NewGrantAuditClient(cfg),
+		Issue:             NewIssueClient(cfg),
+		LedgerAccount:     NewLedgerAccountClient(cfg),
+		LedgerAlert:       NewLedgerAlertClient(cfg),
+		LedgerDay:         NewLedgerDayClient(cfg),
+		LedgerEvent:       NewLedgerEventClient(cfg),
+		LedgerHour:        NewLedgerHourClient(cfg),
+		LedgerSample:      NewLedgerSampleClient(cfg),
+		LedgerWallet:      NewLedgerWalletClient(cfg),
+		Operator:          NewOperatorClient(cfg),
+		OperatorRole:      NewOperatorRoleClient(cfg),
+		OperatorSiteGrant: NewOperatorSiteGrantClient(cfg),
+		PanelSession:      NewPanelSessionClient(cfg),
+		PatrolPolicy:      NewPatrolPolicyClient(cfg),
+		PatrolRun:         NewPatrolRunClient(cfg),
+		ProbeTemplate:     NewProbeTemplateClient(cfg),
+		RuntimeSetting:    NewRuntimeSettingClient(cfg),
+		Site:              NewSiteClient(cfg),
+		UsageCursor:       NewUsageCursorClient(cfg),
+		UsageObservation:  NewUsageObservationClient(cfg),
+		UsageSnapshot:     NewUsageSnapshotClient(cfg),
+		UsageVersion:      NewUsageVersionClient(cfg),
 	}, nil
 }
 
@@ -252,37 +272,41 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 	cfg := c.config
 	cfg.driver = &txDriver{tx: tx, drv: c.driver}
 	return &Tx{
-		ctx:              ctx,
-		config:           cfg,
-		GateCommand:      NewGateCommandClient(cfg),
-		GateDevice:       NewGateDeviceClient(cfg),
-		Grant:            NewGrantClient(cfg),
-		GrantAudit:       NewGrantAuditClient(cfg),
-		Issue:            NewIssueClient(cfg),
-		LedgerAccount:    NewLedgerAccountClient(cfg),
-		LedgerAlert:      NewLedgerAlertClient(cfg),
-		LedgerDay:        NewLedgerDayClient(cfg),
-		LedgerEvent:      NewLedgerEventClient(cfg),
-		LedgerHour:       NewLedgerHourClient(cfg),
-		LedgerSample:     NewLedgerSampleClient(cfg),
-		LedgerWallet:     NewLedgerWalletClient(cfg),
-		PanelSession:     NewPanelSessionClient(cfg),
-		PatrolPolicy:     NewPatrolPolicyClient(cfg),
-		PatrolRun:        NewPatrolRunClient(cfg),
-		ProbeTemplate:    NewProbeTemplateClient(cfg),
-		RuntimeSetting:   NewRuntimeSettingClient(cfg),
-		Site:             NewSiteClient(cfg),
-		UsageCursor:      NewUsageCursorClient(cfg),
-		UsageObservation: NewUsageObservationClient(cfg),
-		UsageSnapshot:    NewUsageSnapshotClient(cfg),
-		UsageVersion:     NewUsageVersionClient(cfg),
+		ctx:               ctx,
+		config:            cfg,
+		AuditEvent:        NewAuditEventClient(cfg),
+		GateCommand:       NewGateCommandClient(cfg),
+		GateDevice:        NewGateDeviceClient(cfg),
+		Grant:             NewGrantClient(cfg),
+		GrantAudit:        NewGrantAuditClient(cfg),
+		Issue:             NewIssueClient(cfg),
+		LedgerAccount:     NewLedgerAccountClient(cfg),
+		LedgerAlert:       NewLedgerAlertClient(cfg),
+		LedgerDay:         NewLedgerDayClient(cfg),
+		LedgerEvent:       NewLedgerEventClient(cfg),
+		LedgerHour:        NewLedgerHourClient(cfg),
+		LedgerSample:      NewLedgerSampleClient(cfg),
+		LedgerWallet:      NewLedgerWalletClient(cfg),
+		Operator:          NewOperatorClient(cfg),
+		OperatorRole:      NewOperatorRoleClient(cfg),
+		OperatorSiteGrant: NewOperatorSiteGrantClient(cfg),
+		PanelSession:      NewPanelSessionClient(cfg),
+		PatrolPolicy:      NewPatrolPolicyClient(cfg),
+		PatrolRun:         NewPatrolRunClient(cfg),
+		ProbeTemplate:     NewProbeTemplateClient(cfg),
+		RuntimeSetting:    NewRuntimeSettingClient(cfg),
+		Site:              NewSiteClient(cfg),
+		UsageCursor:       NewUsageCursorClient(cfg),
+		UsageObservation:  NewUsageObservationClient(cfg),
+		UsageSnapshot:     NewUsageSnapshotClient(cfg),
+		UsageVersion:      NewUsageVersionClient(cfg),
 	}, nil
 }
 
 // Debug returns a new debug-client. It's used to get verbose logging on specific operations.
 //
 //	client.Debug().
-//		GateCommand.
+//		AuditEvent.
 //		Query().
 //		Count(ctx)
 func (c *Client) Debug() *Client {
@@ -305,11 +329,12 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount,
-		c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample,
-		c.LedgerWallet, c.PanelSession, c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate,
-		c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation, c.UsageSnapshot,
-		c.UsageVersion,
+		c.AuditEvent, c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue,
+		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
+		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
+		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
+		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation,
+		c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -319,11 +344,12 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.LedgerAccount,
-		c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample,
-		c.LedgerWallet, c.PanelSession, c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate,
-		c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation, c.UsageSnapshot,
-		c.UsageVersion,
+		c.AuditEvent, c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue,
+		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
+		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
+		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
+		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation,
+		c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -332,6 +358,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 // Mutate implements the ent.Mutator interface.
 func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
+	case *AuditEventMutation:
+		return c.AuditEvent.mutate(ctx, m)
 	case *GateCommandMutation:
 		return c.GateCommand.mutate(ctx, m)
 	case *GateDeviceMutation:
@@ -356,6 +384,12 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.LedgerSample.mutate(ctx, m)
 	case *LedgerWalletMutation:
 		return c.LedgerWallet.mutate(ctx, m)
+	case *OperatorMutation:
+		return c.Operator.mutate(ctx, m)
+	case *OperatorRoleMutation:
+		return c.OperatorRole.mutate(ctx, m)
+	case *OperatorSiteGrantMutation:
+		return c.OperatorSiteGrant.mutate(ctx, m)
 	case *PanelSessionMutation:
 		return c.PanelSession.mutate(ctx, m)
 	case *PatrolPolicyMutation:
@@ -378,6 +412,139 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.UsageVersion.mutate(ctx, m)
 	default:
 		return nil, fmt.Errorf("ent: unknown mutation type %T", m)
+	}
+}
+
+// AuditEventClient is a client for the AuditEvent schema.
+type AuditEventClient struct {
+	config
+}
+
+// NewAuditEventClient returns a client for the AuditEvent from the given config.
+func NewAuditEventClient(c config) *AuditEventClient {
+	return &AuditEventClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `auditevent.Hooks(f(g(h())))`.
+func (c *AuditEventClient) Use(hooks ...Hook) {
+	c.hooks.AuditEvent = append(c.hooks.AuditEvent, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `auditevent.Intercept(f(g(h())))`.
+func (c *AuditEventClient) Intercept(interceptors ...Interceptor) {
+	c.inters.AuditEvent = append(c.inters.AuditEvent, interceptors...)
+}
+
+// Create returns a builder for creating a AuditEvent entity.
+func (c *AuditEventClient) Create() *AuditEventCreate {
+	mutation := newAuditEventMutation(c.config, OpCreate)
+	return &AuditEventCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of AuditEvent entities.
+func (c *AuditEventClient) CreateBulk(builders ...*AuditEventCreate) *AuditEventCreateBulk {
+	return &AuditEventCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *AuditEventClient) MapCreateBulk(slice any, setFunc func(*AuditEventCreate, int)) *AuditEventCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &AuditEventCreateBulk{err: fmt.Errorf("calling to AuditEventClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*AuditEventCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &AuditEventCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for AuditEvent.
+func (c *AuditEventClient) Update() *AuditEventUpdate {
+	mutation := newAuditEventMutation(c.config, OpUpdate)
+	return &AuditEventUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *AuditEventClient) UpdateOne(_m *AuditEvent) *AuditEventUpdateOne {
+	mutation := newAuditEventMutation(c.config, OpUpdateOne, withAuditEvent(_m))
+	return &AuditEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *AuditEventClient) UpdateOneID(id int) *AuditEventUpdateOne {
+	mutation := newAuditEventMutation(c.config, OpUpdateOne, withAuditEventID(id))
+	return &AuditEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for AuditEvent.
+func (c *AuditEventClient) Delete() *AuditEventDelete {
+	mutation := newAuditEventMutation(c.config, OpDelete)
+	return &AuditEventDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *AuditEventClient) DeleteOne(_m *AuditEvent) *AuditEventDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *AuditEventClient) DeleteOneID(id int) *AuditEventDeleteOne {
+	builder := c.Delete().Where(auditevent.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &AuditEventDeleteOne{builder}
+}
+
+// Query returns a query builder for AuditEvent.
+func (c *AuditEventClient) Query() *AuditEventQuery {
+	return &AuditEventQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeAuditEvent},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a AuditEvent entity by its id.
+func (c *AuditEventClient) Get(ctx context.Context, id int) (*AuditEvent, error) {
+	return c.Query().Where(auditevent.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *AuditEventClient) GetX(ctx context.Context, id int) *AuditEvent {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *AuditEventClient) Hooks() []Hook {
+	return c.hooks.AuditEvent
+}
+
+// Interceptors returns the client interceptors.
+func (c *AuditEventClient) Interceptors() []Interceptor {
+	return c.inters.AuditEvent
+}
+
+func (c *AuditEventClient) mutate(ctx context.Context, m *AuditEventMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&AuditEventCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&AuditEventUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&AuditEventUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&AuditEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown AuditEvent mutation op: %q", m.Op())
 	}
 }
 
@@ -1977,6 +2144,405 @@ func (c *LedgerWalletClient) mutate(ctx context.Context, m *LedgerWalletMutation
 	}
 }
 
+// OperatorClient is a client for the Operator schema.
+type OperatorClient struct {
+	config
+}
+
+// NewOperatorClient returns a client for the Operator from the given config.
+func NewOperatorClient(c config) *OperatorClient {
+	return &OperatorClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operator.Hooks(f(g(h())))`.
+func (c *OperatorClient) Use(hooks ...Hook) {
+	c.hooks.Operator = append(c.hooks.Operator, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operator.Intercept(f(g(h())))`.
+func (c *OperatorClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Operator = append(c.inters.Operator, interceptors...)
+}
+
+// Create returns a builder for creating a Operator entity.
+func (c *OperatorClient) Create() *OperatorCreate {
+	mutation := newOperatorMutation(c.config, OpCreate)
+	return &OperatorCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Operator entities.
+func (c *OperatorClient) CreateBulk(builders ...*OperatorCreate) *OperatorCreateBulk {
+	return &OperatorCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperatorClient) MapCreateBulk(slice any, setFunc func(*OperatorCreate, int)) *OperatorCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperatorCreateBulk{err: fmt.Errorf("calling to OperatorClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperatorCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperatorCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Operator.
+func (c *OperatorClient) Update() *OperatorUpdate {
+	mutation := newOperatorMutation(c.config, OpUpdate)
+	return &OperatorUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperatorClient) UpdateOne(_m *Operator) *OperatorUpdateOne {
+	mutation := newOperatorMutation(c.config, OpUpdateOne, withOperator(_m))
+	return &OperatorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperatorClient) UpdateOneID(id int) *OperatorUpdateOne {
+	mutation := newOperatorMutation(c.config, OpUpdateOne, withOperatorID(id))
+	return &OperatorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Operator.
+func (c *OperatorClient) Delete() *OperatorDelete {
+	mutation := newOperatorMutation(c.config, OpDelete)
+	return &OperatorDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperatorClient) DeleteOne(_m *Operator) *OperatorDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperatorClient) DeleteOneID(id int) *OperatorDeleteOne {
+	builder := c.Delete().Where(operator.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperatorDeleteOne{builder}
+}
+
+// Query returns a query builder for Operator.
+func (c *OperatorClient) Query() *OperatorQuery {
+	return &OperatorQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperator},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Operator entity by its id.
+func (c *OperatorClient) Get(ctx context.Context, id int) (*Operator, error) {
+	return c.Query().Where(operator.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperatorClient) GetX(ctx context.Context, id int) *Operator {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *OperatorClient) Hooks() []Hook {
+	return c.hooks.Operator
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperatorClient) Interceptors() []Interceptor {
+	return c.inters.Operator
+}
+
+func (c *OperatorClient) mutate(ctx context.Context, m *OperatorMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperatorCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperatorUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperatorUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperatorDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Operator mutation op: %q", m.Op())
+	}
+}
+
+// OperatorRoleClient is a client for the OperatorRole schema.
+type OperatorRoleClient struct {
+	config
+}
+
+// NewOperatorRoleClient returns a client for the OperatorRole from the given config.
+func NewOperatorRoleClient(c config) *OperatorRoleClient {
+	return &OperatorRoleClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operatorrole.Hooks(f(g(h())))`.
+func (c *OperatorRoleClient) Use(hooks ...Hook) {
+	c.hooks.OperatorRole = append(c.hooks.OperatorRole, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operatorrole.Intercept(f(g(h())))`.
+func (c *OperatorRoleClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OperatorRole = append(c.inters.OperatorRole, interceptors...)
+}
+
+// Create returns a builder for creating a OperatorRole entity.
+func (c *OperatorRoleClient) Create() *OperatorRoleCreate {
+	mutation := newOperatorRoleMutation(c.config, OpCreate)
+	return &OperatorRoleCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OperatorRole entities.
+func (c *OperatorRoleClient) CreateBulk(builders ...*OperatorRoleCreate) *OperatorRoleCreateBulk {
+	return &OperatorRoleCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperatorRoleClient) MapCreateBulk(slice any, setFunc func(*OperatorRoleCreate, int)) *OperatorRoleCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperatorRoleCreateBulk{err: fmt.Errorf("calling to OperatorRoleClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperatorRoleCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperatorRoleCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OperatorRole.
+func (c *OperatorRoleClient) Update() *OperatorRoleUpdate {
+	mutation := newOperatorRoleMutation(c.config, OpUpdate)
+	return &OperatorRoleUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperatorRoleClient) UpdateOne(_m *OperatorRole) *OperatorRoleUpdateOne {
+	mutation := newOperatorRoleMutation(c.config, OpUpdateOne, withOperatorRole(_m))
+	return &OperatorRoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperatorRoleClient) UpdateOneID(id int) *OperatorRoleUpdateOne {
+	mutation := newOperatorRoleMutation(c.config, OpUpdateOne, withOperatorRoleID(id))
+	return &OperatorRoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OperatorRole.
+func (c *OperatorRoleClient) Delete() *OperatorRoleDelete {
+	mutation := newOperatorRoleMutation(c.config, OpDelete)
+	return &OperatorRoleDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperatorRoleClient) DeleteOne(_m *OperatorRole) *OperatorRoleDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperatorRoleClient) DeleteOneID(id int) *OperatorRoleDeleteOne {
+	builder := c.Delete().Where(operatorrole.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperatorRoleDeleteOne{builder}
+}
+
+// Query returns a query builder for OperatorRole.
+func (c *OperatorRoleClient) Query() *OperatorRoleQuery {
+	return &OperatorRoleQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperatorRole},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OperatorRole entity by its id.
+func (c *OperatorRoleClient) Get(ctx context.Context, id int) (*OperatorRole, error) {
+	return c.Query().Where(operatorrole.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperatorRoleClient) GetX(ctx context.Context, id int) *OperatorRole {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *OperatorRoleClient) Hooks() []Hook {
+	return c.hooks.OperatorRole
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperatorRoleClient) Interceptors() []Interceptor {
+	return c.inters.OperatorRole
+}
+
+func (c *OperatorRoleClient) mutate(ctx context.Context, m *OperatorRoleMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperatorRoleCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperatorRoleUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperatorRoleUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperatorRoleDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OperatorRole mutation op: %q", m.Op())
+	}
+}
+
+// OperatorSiteGrantClient is a client for the OperatorSiteGrant schema.
+type OperatorSiteGrantClient struct {
+	config
+}
+
+// NewOperatorSiteGrantClient returns a client for the OperatorSiteGrant from the given config.
+func NewOperatorSiteGrantClient(c config) *OperatorSiteGrantClient {
+	return &OperatorSiteGrantClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `operatorsitegrant.Hooks(f(g(h())))`.
+func (c *OperatorSiteGrantClient) Use(hooks ...Hook) {
+	c.hooks.OperatorSiteGrant = append(c.hooks.OperatorSiteGrant, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `operatorsitegrant.Intercept(f(g(h())))`.
+func (c *OperatorSiteGrantClient) Intercept(interceptors ...Interceptor) {
+	c.inters.OperatorSiteGrant = append(c.inters.OperatorSiteGrant, interceptors...)
+}
+
+// Create returns a builder for creating a OperatorSiteGrant entity.
+func (c *OperatorSiteGrantClient) Create() *OperatorSiteGrantCreate {
+	mutation := newOperatorSiteGrantMutation(c.config, OpCreate)
+	return &OperatorSiteGrantCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of OperatorSiteGrant entities.
+func (c *OperatorSiteGrantClient) CreateBulk(builders ...*OperatorSiteGrantCreate) *OperatorSiteGrantCreateBulk {
+	return &OperatorSiteGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *OperatorSiteGrantClient) MapCreateBulk(slice any, setFunc func(*OperatorSiteGrantCreate, int)) *OperatorSiteGrantCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &OperatorSiteGrantCreateBulk{err: fmt.Errorf("calling to OperatorSiteGrantClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*OperatorSiteGrantCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &OperatorSiteGrantCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for OperatorSiteGrant.
+func (c *OperatorSiteGrantClient) Update() *OperatorSiteGrantUpdate {
+	mutation := newOperatorSiteGrantMutation(c.config, OpUpdate)
+	return &OperatorSiteGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *OperatorSiteGrantClient) UpdateOne(_m *OperatorSiteGrant) *OperatorSiteGrantUpdateOne {
+	mutation := newOperatorSiteGrantMutation(c.config, OpUpdateOne, withOperatorSiteGrant(_m))
+	return &OperatorSiteGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *OperatorSiteGrantClient) UpdateOneID(id int) *OperatorSiteGrantUpdateOne {
+	mutation := newOperatorSiteGrantMutation(c.config, OpUpdateOne, withOperatorSiteGrantID(id))
+	return &OperatorSiteGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for OperatorSiteGrant.
+func (c *OperatorSiteGrantClient) Delete() *OperatorSiteGrantDelete {
+	mutation := newOperatorSiteGrantMutation(c.config, OpDelete)
+	return &OperatorSiteGrantDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *OperatorSiteGrantClient) DeleteOne(_m *OperatorSiteGrant) *OperatorSiteGrantDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *OperatorSiteGrantClient) DeleteOneID(id int) *OperatorSiteGrantDeleteOne {
+	builder := c.Delete().Where(operatorsitegrant.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &OperatorSiteGrantDeleteOne{builder}
+}
+
+// Query returns a query builder for OperatorSiteGrant.
+func (c *OperatorSiteGrantClient) Query() *OperatorSiteGrantQuery {
+	return &OperatorSiteGrantQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeOperatorSiteGrant},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a OperatorSiteGrant entity by its id.
+func (c *OperatorSiteGrantClient) Get(ctx context.Context, id int) (*OperatorSiteGrant, error) {
+	return c.Query().Where(operatorsitegrant.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *OperatorSiteGrantClient) GetX(ctx context.Context, id int) *OperatorSiteGrant {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *OperatorSiteGrantClient) Hooks() []Hook {
+	return c.hooks.OperatorSiteGrant
+}
+
+// Interceptors returns the client interceptors.
+func (c *OperatorSiteGrantClient) Interceptors() []Interceptor {
+	return c.inters.OperatorSiteGrant
+}
+
+func (c *OperatorSiteGrantClient) mutate(ctx context.Context, m *OperatorSiteGrantMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&OperatorSiteGrantCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&OperatorSiteGrantUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&OperatorSiteGrantUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&OperatorSiteGrantDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown OperatorSiteGrant mutation op: %q", m.Op())
+	}
+}
+
 // PanelSessionClient is a client for the PanelSession schema.
 type PanelSessionClient struct {
 	config
@@ -3310,15 +3876,17 @@ func (c *UsageVersionClient) mutate(ctx context.Context, m *UsageVersionMutation
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert,
-		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, PanelSession,
-		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor,
-		UsageObservation, UsageSnapshot, UsageVersion []ent.Hook
+		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount,
+		LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet,
+		Operator, OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy,
+		PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor, UsageObservation,
+		UsageSnapshot, UsageVersion []ent.Hook
 	}
 	inters struct {
-		GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount, LedgerAlert,
-		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, PanelSession,
-		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor,
-		UsageObservation, UsageSnapshot, UsageVersion []ent.Interceptor
+		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount,
+		LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet,
+		Operator, OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy,
+		PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor, UsageObservation,
+		UsageSnapshot, UsageVersion []ent.Interceptor
 	}
 )

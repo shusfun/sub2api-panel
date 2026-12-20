@@ -58,19 +58,14 @@ func TokenHash(v string) predicate.PanelSession {
 	return predicate.PanelSession(sql.FieldEQ(FieldTokenHash, v))
 }
 
-// UserID applies equality check predicate on the "user_id" field. It's identical to UserIDEQ.
-func UserID(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldEQ(FieldUserID, v))
+// OperatorID applies equality check predicate on the "operator_id" field. It's identical to OperatorIDEQ.
+func OperatorID(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldEQ(FieldOperatorID, v))
 }
 
 // CsrfToken applies equality check predicate on the "csrf_token" field. It's identical to CsrfTokenEQ.
 func CsrfToken(v string) predicate.PanelSession {
 	return predicate.PanelSession(sql.FieldEQ(FieldCsrfToken, v))
-}
-
-// CredsEnc applies equality check predicate on the "creds_enc" field. It's identical to CredsEncEQ.
-func CredsEnc(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldEQ(FieldCredsEnc, v))
 }
 
 // DeviceLabel applies equality check predicate on the "device_label" field. It's identical to DeviceLabelEQ.
@@ -188,44 +183,44 @@ func TokenHashContainsFold(v string) predicate.PanelSession {
 	return predicate.PanelSession(sql.FieldContainsFold(FieldTokenHash, v))
 }
 
-// UserIDEQ applies the EQ predicate on the "user_id" field.
-func UserIDEQ(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldEQ(FieldUserID, v))
+// OperatorIDEQ applies the EQ predicate on the "operator_id" field.
+func OperatorIDEQ(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldEQ(FieldOperatorID, v))
 }
 
-// UserIDNEQ applies the NEQ predicate on the "user_id" field.
-func UserIDNEQ(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldNEQ(FieldUserID, v))
+// OperatorIDNEQ applies the NEQ predicate on the "operator_id" field.
+func OperatorIDNEQ(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldNEQ(FieldOperatorID, v))
 }
 
-// UserIDIn applies the In predicate on the "user_id" field.
-func UserIDIn(vs ...int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldIn(FieldUserID, vs...))
+// OperatorIDIn applies the In predicate on the "operator_id" field.
+func OperatorIDIn(vs ...int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldIn(FieldOperatorID, vs...))
 }
 
-// UserIDNotIn applies the NotIn predicate on the "user_id" field.
-func UserIDNotIn(vs ...int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldNotIn(FieldUserID, vs...))
+// OperatorIDNotIn applies the NotIn predicate on the "operator_id" field.
+func OperatorIDNotIn(vs ...int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldNotIn(FieldOperatorID, vs...))
 }
 
-// UserIDGT applies the GT predicate on the "user_id" field.
-func UserIDGT(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldGT(FieldUserID, v))
+// OperatorIDGT applies the GT predicate on the "operator_id" field.
+func OperatorIDGT(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldGT(FieldOperatorID, v))
 }
 
-// UserIDGTE applies the GTE predicate on the "user_id" field.
-func UserIDGTE(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldGTE(FieldUserID, v))
+// OperatorIDGTE applies the GTE predicate on the "operator_id" field.
+func OperatorIDGTE(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldGTE(FieldOperatorID, v))
 }
 
-// UserIDLT applies the LT predicate on the "user_id" field.
-func UserIDLT(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldLT(FieldUserID, v))
+// OperatorIDLT applies the LT predicate on the "operator_id" field.
+func OperatorIDLT(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldLT(FieldOperatorID, v))
 }
 
-// UserIDLTE applies the LTE predicate on the "user_id" field.
-func UserIDLTE(v int64) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldLTE(FieldUserID, v))
+// OperatorIDLTE applies the LTE predicate on the "operator_id" field.
+func OperatorIDLTE(v int64) predicate.PanelSession {
+	return predicate.PanelSession(sql.FieldLTE(FieldOperatorID, v))
 }
 
 // CsrfTokenEQ applies the EQ predicate on the "csrf_token" field.
@@ -291,71 +286,6 @@ func CsrfTokenEqualFold(v string) predicate.PanelSession {
 // CsrfTokenContainsFold applies the ContainsFold predicate on the "csrf_token" field.
 func CsrfTokenContainsFold(v string) predicate.PanelSession {
 	return predicate.PanelSession(sql.FieldContainsFold(FieldCsrfToken, v))
-}
-
-// CredsEncEQ applies the EQ predicate on the "creds_enc" field.
-func CredsEncEQ(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldEQ(FieldCredsEnc, v))
-}
-
-// CredsEncNEQ applies the NEQ predicate on the "creds_enc" field.
-func CredsEncNEQ(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldNEQ(FieldCredsEnc, v))
-}
-
-// CredsEncIn applies the In predicate on the "creds_enc" field.
-func CredsEncIn(vs ...string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldIn(FieldCredsEnc, vs...))
-}
-
-// CredsEncNotIn applies the NotIn predicate on the "creds_enc" field.
-func CredsEncNotIn(vs ...string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldNotIn(FieldCredsEnc, vs...))
-}
-
-// CredsEncGT applies the GT predicate on the "creds_enc" field.
-func CredsEncGT(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldGT(FieldCredsEnc, v))
-}
-
-// CredsEncGTE applies the GTE predicate on the "creds_enc" field.
-func CredsEncGTE(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldGTE(FieldCredsEnc, v))
-}
-
-// CredsEncLT applies the LT predicate on the "creds_enc" field.
-func CredsEncLT(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldLT(FieldCredsEnc, v))
-}
-
-// CredsEncLTE applies the LTE predicate on the "creds_enc" field.
-func CredsEncLTE(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldLTE(FieldCredsEnc, v))
-}
-
-// CredsEncContains applies the Contains predicate on the "creds_enc" field.
-func CredsEncContains(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldContains(FieldCredsEnc, v))
-}
-
-// CredsEncHasPrefix applies the HasPrefix predicate on the "creds_enc" field.
-func CredsEncHasPrefix(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldHasPrefix(FieldCredsEnc, v))
-}
-
-// CredsEncHasSuffix applies the HasSuffix predicate on the "creds_enc" field.
-func CredsEncHasSuffix(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldHasSuffix(FieldCredsEnc, v))
-}
-
-// CredsEncEqualFold applies the EqualFold predicate on the "creds_enc" field.
-func CredsEncEqualFold(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldEqualFold(FieldCredsEnc, v))
-}
-
-// CredsEncContainsFold applies the ContainsFold predicate on the "creds_enc" field.
-func CredsEncContainsFold(v string) predicate.PanelSession {
-	return predicate.PanelSession(sql.FieldContainsFold(FieldCredsEnc, v))
 }
 
 // DeviceLabelEQ applies the EQ predicate on the "device_label" field.

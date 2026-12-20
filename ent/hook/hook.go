@@ -8,6 +8,18 @@ import (
 	"sub2api-panel/ent"
 )
 
+// The AuditEventFunc type is an adapter to allow the use of ordinary
+// function as AuditEvent mutator.
+type AuditEventFunc func(context.Context, *ent.AuditEventMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f AuditEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.AuditEventMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AuditEventMutation", m)
+}
+
 // The GateCommandFunc type is an adapter to allow the use of ordinary
 // function as GateCommand mutator.
 type GateCommandFunc func(context.Context, *ent.GateCommandMutation) (ent.Value, error)
@@ -150,6 +162,42 @@ func (f LedgerWalletFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.LedgerWalletMutation", m)
+}
+
+// The OperatorFunc type is an adapter to allow the use of ordinary
+// function as Operator mutator.
+type OperatorFunc func(context.Context, *ent.OperatorMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f OperatorFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.OperatorMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OperatorMutation", m)
+}
+
+// The OperatorRoleFunc type is an adapter to allow the use of ordinary
+// function as OperatorRole mutator.
+type OperatorRoleFunc func(context.Context, *ent.OperatorRoleMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f OperatorRoleFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.OperatorRoleMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OperatorRoleMutation", m)
+}
+
+// The OperatorSiteGrantFunc type is an adapter to allow the use of ordinary
+// function as OperatorSiteGrant mutator.
+type OperatorSiteGrantFunc func(context.Context, *ent.OperatorSiteGrantMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f OperatorSiteGrantFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.OperatorSiteGrantMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.OperatorSiteGrantMutation", m)
 }
 
 // The PanelSessionFunc type is an adapter to allow the use of ordinary

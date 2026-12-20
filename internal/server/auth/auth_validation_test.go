@@ -1,58 +1,163 @@
 package auth
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
 
-func TestLoginRejectsWhitespaceEmail(t *testing.T) {
-	h := &handler{s: &core.Server{}}
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPost, "/api/session/login", strings.NewReader(`{"email":"   ","password":"secret"}`))
-	req.Header.Set("Content-Type", "application/json")
-	err := h.login(rec, req)
-	var prob *platform.Problem
-	if err == nil || !errorAs(err, &prob) || prob.Status != http.StatusBadRequest {
-		t.Fatalf("expected 400 invalid_input for whitespace email, got %v", err)
-	}
-}
-
-func TestOAuthPendingValidation(t *testing.T) {
+func TestLoginRejectsInvalidInputs(t *testing.T) {
 	h := &handler{s: &core.Server{}}
 	cases := []struct {
 		name string
-		fn   func(http.ResponseWriter, *http.Request) error
 		body string
 	}{
-		{"create empty token", h.publicOAuthPendingCreate, `{"pending_auth_token":"   "}`},
-		{"create too long password", h.publicOAuthPendingCreate, `{"pending_auth_token":"tok","password":"` + strings.Repeat("a", 257) + `"}`},
-		{"bind empty token", h.publicOAuthPendingBind, `{"pending_auth_token":"","email":"user@example.test","password":"secret"}`},
-		{"bind invalid email", h.publicOAuthPendingBind, `{"pending_auth_token":"tok","email":"not-an-email","password":"secret"}`},
-		{"bind empty password", h.publicOAuthPendingBind, `{"pending_auth_token":"tok","email":"user@example.test","password":""}`},
+		{"whitespace email", `{"email":"   ","password":"secret-password"}`},
+		{"invalid email", `{"email":"not-an-email","password":"secret-password"}`},
+		{"empty password", `{"email":"admin@example.test","password":""}`},
+		{"too long password", `{"email":"admin@example.test","password":"` + strings.Repeat("a", 257) + `"}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			req := httptest.NewRequest(http.MethodPost, "/api/session/oauth/pending", strings.NewReader(tc.body))
+			req := httptest.NewRequest(http.MethodPost, "/api/session/login", strings.NewReader(tc.body))
 			req.Header.Set("Content-Type", "application/json")
-			err := tc.fn(rec, req)
-			var prob *platform.Problem
-			if err == nil || !errorAs(err, &prob) || prob.Status != http.StatusBadRequest {
-				t.Fatalf("%s: expected 400 invalid_input, got %v", tc.name, err)
-			}
+			err := h.login(rec, req)
+			assertProblemStatus(t, err, http.StatusBadRequest, "invalid_input")
 		})
 	}
 }
 
-func errorAs(err error, target **platform.Problem) bool {
-	if p, ok := err.(*platform.Problem); ok {
-		*target = p
-		return true
+func TestSetupInitRejectsWeakPasswordAndInvalidToken(t *testing.T) {
+	s := &core.Server{
+		Setup:      true,
+		InitTokens: platform.NewInitTokens(nil),
 	}
-	return false
+	h := &handler{
+		s:            s,
+		pendingSetup: make(map[string]pendingBootstrap),
+	}
+
+	// Weak password -> 400
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodPost, "/api/setup/init", strings.NewReader(`{"init_token":"valid-placeholder-token-1234","email":"owner@example.test","password":"short"}`))
+	req.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.setupInit(rec, req), http.StatusBadRequest, "invalid_input")
+
+	// Invalid init token -> 403
+	rec2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodPost, "/api/setup/init", strings.NewReader(`{"init_token":"invalid-token-value-123456","email":"owner@example.test","password":"very-strong-password-123"}`))
+	req2.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.setupInit(rec2, req2), http.StatusForbidden, "init_token_invalid")
+
+	// Valid init token succeeds once and consumes token
+	rawToken, _, err := s.InitTokens.Issue(req2.Context(), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec3 := httptest.NewRecorder()
+	req3 := httptest.NewRequest(http.MethodPost, "/api/setup/init", strings.NewReader(`{"init_token":"`+rawToken+`","email":"owner@example.test","password":"very-strong-password-123"}`))
+	req3.Header.Set("Content-Type", "application/json")
+	if err := h.setupInit(rec3, req3); err != nil {
+		t.Fatalf("expected first setupInit to succeed, got %v", err)
+	}
+	if !strings.Contains(rec3.Body.String(), `"totp_secret"`) || !strings.Contains(rec3.Body.String(), `"otpauth_uri"`) {
+		t.Fatalf("expected TOTP enrollment payload, got %s", rec3.Body.String())
+	}
+
+	// Reusing init token must fail with 403
+	rec4 := httptest.NewRecorder()
+	req4 := httptest.NewRequest(http.MethodPost, "/api/setup/init", strings.NewReader(`{"init_token":"`+rawToken+`","email":"owner@example.test","password":"very-strong-password-123"}`))
+	req4.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.setupInit(rec4, req4), http.StatusForbidden, "init_token_invalid")
+}
+
+func TestStepUpIsStrictlyFailClosed(t *testing.T) {
+	s := &core.Server{}
+	req := httptest.NewRequest(http.MethodPost, "/api/sites/1/danger", nil)
+	auth := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       1,
+			Email:    "owner@example.test",
+			RoleCode: platform.RoleOwner,
+			Status:   platform.OperatorStatusActive,
+		},
+	}
+	assertProblemStatus(t, s.RequireOptionalStepUp(req, auth, ""), http.StatusForbidden, "totp_required")
+	assertProblemStatus(t, s.RequireOptionalStepUp(req, auth, "123456"), http.StatusForbidden, "totp_required")
+	if !s.StepUpEnabled(req.Context(), 1) {
+		t.Fatal("expected StepUpEnabled to fail closed (true) when DB is unavailable")
+	}
+}
+
+func TestAuditEndpointEnforcesRoleAndSiteScope(t *testing.T) {
+	h := &handler{s: &core.Server{}}
+
+	// Issuer has no audit.read -> exact 403 not_allowed
+	issuerAuth := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       10,
+			RoleCode: platform.RoleIssuer,
+			Status:   platform.OperatorStatusActive,
+			Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: 1}},
+		},
+	}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/audit", nil)
+	assertProblemStatus(t, h.listAuditEvents(rec, req, issuerAuth), http.StatusForbidden, "not_allowed")
+
+	// Viewer granted site 1 requesting site 2 -> exact 403 not_allowed
+	viewerAuth := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       11,
+			RoleCode: platform.RoleViewer,
+			Status:   platform.OperatorStatusActive,
+			Grants:   []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}},
+		},
+	}
+	rec2 := httptest.NewRecorder()
+	req2 := httptest.NewRequest(http.MethodGet, "/api/audit?site_id=2", nil)
+	assertProblemStatus(t, h.listAuditEvents(rec2, req2, viewerAuth), http.StatusForbidden, "not_allowed")
+
+	// Viewer granted site 1 requesting global site_id=0 -> exact 403 not_allowed
+	rec3 := httptest.NewRecorder()
+	req3 := httptest.NewRequest(http.MethodGet, "/api/audit?site_id=0", nil)
+	assertProblemStatus(t, h.listAuditEvents(rec3, req3, viewerAuth), http.StatusForbidden, "not_allowed")
+}
+
+func TestCanEquivalenceWithWriteAccessCheck(t *testing.T) {
+	ops := []platform.OperatorPrincipal{
+		{ID: 1, RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive},
+		{ID: 2, RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive, Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: 1}}},
+		{ID: 3, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive, Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: 1}}},
+		{ID: 4, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive, Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: 2}}},
+	}
+	for _, op := range ops {
+		for _, action := range platform.AllActions {
+			for _, siteID := range []int64{0, 1, 2} {
+				allowed := platform.Can(op, action, siteID)
+				err := platform.CheckAccess(op, action, siteID)
+				if allowed && err != nil {
+					t.Errorf("op=%d/%s action=%s site=%d: Can=true but CheckAccess returned %v", op.ID, op.RoleCode, action, siteID, err)
+				}
+				if !allowed {
+					assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
+				}
+			}
+		}
+	}
+}
+
+func assertProblemStatus(t *testing.T, err error, status int, code string) {
+	t.Helper()
+	var prob *platform.Problem
+	if err == nil || !errors.As(err, &prob) || prob.Status != status || prob.Code != code {
+		t.Fatalf("expected %d %s, got %v", status, code, err)
+	}
 }

@@ -3,11 +3,12 @@ import {createRoot} from "react-dom/client";
 import {ApiError, api, clearSessionState, setSession} from "@/lib/http";
 import {syncPlatforms} from "@/lib/platforms";
 import {useResource} from "@/lib/requests";
-import {configSchema, empty, sessionProbeSchema, setupCandidatesSchema, setupSchema, type SessionInfo} from "@/schemas";
+import {configSchema, sessionProbeSchema, setupSchema, type SessionInfo} from "@/schemas";
 import {interceptWorkspaceLinks, navigatePath, navigateTo, resolvePublicRoute} from "@/app/route";
 import {Workspace} from "@/app/workspace";
-import {Button, EmptyState, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
+import {Button, EmptyState, ErrorLine, PageSkeleton, Resource, StageCard, ToastViewport, TooltipProvider, WorkspaceErrorBoundary, WorkspaceStage} from "@/ui";
 import {Login} from "@/features/public/login";
+import {OperatorSetup} from "@/features/public/login/setup";
 import "../styles.css";
 
 const UIGallery = lazy(() => import("@/features/dev/ui-gallery").then(module => ({default: module.UIGallery})));
@@ -149,7 +150,16 @@ function App() {
                 <NotFoundState />
               );
             }
-            if (setup?.value?.required) return <SetupWizard />;
+            if (setup?.value?.required) {
+              return (
+                <OperatorSetup
+                  onComplete={next => {
+                    setChanged(next);
+                    navigateTo("ops", undefined, true);
+                  }}
+                />
+              );
+            }
             if (current?.error && changed === undefined) {
               return (
                 <StageCard title="读不到登录状态">
@@ -164,8 +174,6 @@ function App() {
               return (
                 <Login
                   config={value}
-                  mode={pub.page === "workspace" ? "login" : pub.page}
-                  params={pub.params}
                   onLogin={next => {
                     setChanged(next);
                     if (pub.page !== "workspace" || location.pathname === "/") navigateTo("ops", undefined, true);
@@ -197,55 +205,6 @@ function NotFoundState() {
         />
       </div>
     </WorkspaceStage>
-  );
-}
-
-function SetupWizard() {
-  const [address, setAddress] = useState("");
-  const [candidates, setCandidates] = useState<{url: string; version: string}[]>([]);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  async function discover() {
-    setBusy(true);
-    setError("");
-    try {
-      const result = await api("/setup/discover", setupCandidatesSchema, "POST", {address}, false);
-      setCandidates(result.candidates);
-      if (result.candidates.length === 0) setError("没有找到可验证的本机 Sub2API，请输入地址后重试。");
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "发现失败");
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function confirm(url: string) {
-    setBusy(true);
-    setError("");
-    try {
-      await api("/setup/confirm", empty, "POST", {url}, false);
-      location.reload();
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : "连接失败");
-      setBusy(false);
-    }
-  }
-  return (
-    <StageCard title="连接 Sub2API" subtitle="只验证本机回环或你填写的地址">
-      <Form busy={busy} id="setup-discover" onSubmit={() => void discover()}>
-        <Field label="Sub2API 地址">
-          <Input name="address" value={address} onChange={event => setAddress(event.target.value)} placeholder="http://127.0.0.1:3000" />
-        </Field>
-      </Form>
-      {candidates.length > 0 && (
-        <InsetGroup title="找到的实例">
-          {candidates.map(candidate => (
-            <InsetRow key={candidate.url} label={candidate.url} hint={candidate.version || undefined} onClick={busy ? undefined : () => void confirm(candidate.url)} />
-          ))}
-        </InsetGroup>
-      )}
-      <ErrorLine value={error} />
-      <Button size="lg" type="submit" form="setup-discover" busy={busy}>查找并验证</Button>
-    </StageCard>
   );
 }
 

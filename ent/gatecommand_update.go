@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json/jsontext"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/gatecommand"
@@ -121,13 +121,13 @@ func (_u *GateCommandUpdate) AddVersion(v int) *GateCommandUpdate {
 }
 
 // SetPayload sets the "payload" field.
-func (_u *GateCommandUpdate) SetPayload(v jsontext.Value) *GateCommandUpdate {
+func (_u *GateCommandUpdate) SetPayload(v json.RawMessage) *GateCommandUpdate {
 	_u.mutation.SetPayload(v)
 	return _u
 }
 
 // AppendPayload appends value to the "payload" field.
-func (_u *GateCommandUpdate) AppendPayload(v jsontext.Value) *GateCommandUpdate {
+func (_u *GateCommandUpdate) AppendPayload(v json.RawMessage) *GateCommandUpdate {
 	_u.mutation.AppendPayload(v)
 	return _u
 }
@@ -279,13 +279,13 @@ func (_u *GateCommandUpdate) AddLeaseUntil(v int64) *GateCommandUpdate {
 }
 
 // SetResult sets the "result" field.
-func (_u *GateCommandUpdate) SetResult(v jsontext.Value) *GateCommandUpdate {
+func (_u *GateCommandUpdate) SetResult(v json.RawMessage) *GateCommandUpdate {
 	_u.mutation.SetResult(v)
 	return _u
 }
 
 // AppendResult appends value to the "result" field.
-func (_u *GateCommandUpdate) AppendResult(v jsontext.Value) *GateCommandUpdate {
+func (_u *GateCommandUpdate) AppendResult(v json.RawMessage) *GateCommandUpdate {
 	_u.mutation.AppendResult(v)
 	return _u
 }
@@ -711,13 +711,13 @@ func (_u *GateCommandUpdateOne) AddVersion(v int) *GateCommandUpdateOne {
 }
 
 // SetPayload sets the "payload" field.
-func (_u *GateCommandUpdateOne) SetPayload(v jsontext.Value) *GateCommandUpdateOne {
+func (_u *GateCommandUpdateOne) SetPayload(v json.RawMessage) *GateCommandUpdateOne {
 	_u.mutation.SetPayload(v)
 	return _u
 }
 
 // AppendPayload appends value to the "payload" field.
-func (_u *GateCommandUpdateOne) AppendPayload(v jsontext.Value) *GateCommandUpdateOne {
+func (_u *GateCommandUpdateOne) AppendPayload(v json.RawMessage) *GateCommandUpdateOne {
 	_u.mutation.AppendPayload(v)
 	return _u
 }
@@ -869,13 +869,13 @@ func (_u *GateCommandUpdateOne) AddLeaseUntil(v int64) *GateCommandUpdateOne {
 }
 
 // SetResult sets the "result" field.
-func (_u *GateCommandUpdateOne) SetResult(v jsontext.Value) *GateCommandUpdateOne {
+func (_u *GateCommandUpdateOne) SetResult(v json.RawMessage) *GateCommandUpdateOne {
 	_u.mutation.SetResult(v)
 	return _u
 }
 
 // AppendResult appends value to the "result" field.
-func (_u *GateCommandUpdateOne) AppendResult(v jsontext.Value) *GateCommandUpdateOne {
+func (_u *GateCommandUpdateOne) AppendResult(v json.RawMessage) *GateCommandUpdateOne {
 	_u.mutation.AppendResult(v)
 	return _u
 }

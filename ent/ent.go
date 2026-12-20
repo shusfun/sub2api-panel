@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"sub2api-panel/ent/auditevent"
 	"sub2api-panel/ent/gatecommand"
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
@@ -19,6 +20,9 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/operator"
+	"sub2api-panel/ent/operatorrole"
+	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
@@ -94,28 +98,32 @@ var (
 func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
-			gatecommand.Table:      gatecommand.ValidColumn,
-			gatedevice.Table:       gatedevice.ValidColumn,
-			grant.Table:            grant.ValidColumn,
-			grantaudit.Table:       grantaudit.ValidColumn,
-			issue.Table:            issue.ValidColumn,
-			ledgeraccount.Table:    ledgeraccount.ValidColumn,
-			ledgeralert.Table:      ledgeralert.ValidColumn,
-			ledgerday.Table:        ledgerday.ValidColumn,
-			ledgerevent.Table:      ledgerevent.ValidColumn,
-			ledgerhour.Table:       ledgerhour.ValidColumn,
-			ledgersample.Table:     ledgersample.ValidColumn,
-			ledgerwallet.Table:     ledgerwallet.ValidColumn,
-			panelsession.Table:     panelsession.ValidColumn,
-			patrolpolicy.Table:     patrolpolicy.ValidColumn,
-			patrolrun.Table:        patrolrun.ValidColumn,
-			probetemplate.Table:    probetemplate.ValidColumn,
-			runtimesetting.Table:   runtimesetting.ValidColumn,
-			site.Table:             site.ValidColumn,
-			usagecursor.Table:      usagecursor.ValidColumn,
-			usageobservation.Table: usageobservation.ValidColumn,
-			usagesnapshot.Table:    usagesnapshot.ValidColumn,
-			usageversion.Table:     usageversion.ValidColumn,
+			auditevent.Table:        auditevent.ValidColumn,
+			gatecommand.Table:       gatecommand.ValidColumn,
+			gatedevice.Table:        gatedevice.ValidColumn,
+			grant.Table:             grant.ValidColumn,
+			grantaudit.Table:        grantaudit.ValidColumn,
+			issue.Table:             issue.ValidColumn,
+			ledgeraccount.Table:     ledgeraccount.ValidColumn,
+			ledgeralert.Table:       ledgeralert.ValidColumn,
+			ledgerday.Table:         ledgerday.ValidColumn,
+			ledgerevent.Table:       ledgerevent.ValidColumn,
+			ledgerhour.Table:        ledgerhour.ValidColumn,
+			ledgersample.Table:      ledgersample.ValidColumn,
+			ledgerwallet.Table:      ledgerwallet.ValidColumn,
+			operator.Table:          operator.ValidColumn,
+			operatorrole.Table:      operatorrole.ValidColumn,
+			operatorsitegrant.Table: operatorsitegrant.ValidColumn,
+			panelsession.Table:      panelsession.ValidColumn,
+			patrolpolicy.Table:      patrolpolicy.ValidColumn,
+			patrolrun.Table:         patrolrun.ValidColumn,
+			probetemplate.Table:     probetemplate.ValidColumn,
+			runtimesetting.Table:    runtimesetting.ValidColumn,
+			site.Table:              site.ValidColumn,
+			usagecursor.Table:       usagecursor.ValidColumn,
+			usageobservation.Table:  usageobservation.ValidColumn,
+			usagesnapshot.Table:     usagesnapshot.ValidColumn,
+			usageversion.Table:      usageversion.ValidColumn,
 		})
 	})
 	return columnCheck(t, c)

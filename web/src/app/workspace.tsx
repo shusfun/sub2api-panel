@@ -139,8 +139,8 @@ export function Workspace({
 
   const accountItems: readonly NavItem[] = [settingsNav];
   const accountLinks: readonly AccountMenuLink[] = accountItems.map(item => ({id: item.id, label: item.label, href: buildHref(item.id), icon: item.icon}));
-  const accountName = session.email || session.username || (session.admin ? "管理员" : "操作员");
-  const badgeRaw = (session.username || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
+  const accountName = session.email || session.display_name || (session.admin ? "站长" : "操作者");
+  const badgeRaw = (session.display_name || session.email).replace(/[^a-zA-Z0-9\u4e00-\u9fa5]/g, "");
   const accountBadge = (/^[\u4e00-\u9fa5]/.test(badgeRaw) ? badgeRaw.slice(0, 1) : badgeRaw.slice(0, 2).toUpperCase()) || (session.admin ? "AD" : "OP");
 
   const allNav = [...ordered, ...accountItems, orderNav, settingsNav];

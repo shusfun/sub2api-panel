@@ -12,6 +12,8 @@ import (
 // Tx is a transactional client that is created by calling Client.Tx().
 type Tx struct {
 	config
+	// AuditEvent is the client for interacting with the AuditEvent builders.
+	AuditEvent *AuditEventClient
 	// GateCommand is the client for interacting with the GateCommand builders.
 	GateCommand *GateCommandClient
 	// GateDevice is the client for interacting with the GateDevice builders.
@@ -36,6 +38,12 @@ type Tx struct {
 	LedgerSample *LedgerSampleClient
 	// LedgerWallet is the client for interacting with the LedgerWallet builders.
 	LedgerWallet *LedgerWalletClient
+	// Operator is the client for interacting with the Operator builders.
+	Operator *OperatorClient
+	// OperatorRole is the client for interacting with the OperatorRole builders.
+	OperatorRole *OperatorRoleClient
+	// OperatorSiteGrant is the client for interacting with the OperatorSiteGrant builders.
+	OperatorSiteGrant *OperatorSiteGrantClient
 	// PanelSession is the client for interacting with the PanelSession builders.
 	PanelSession *PanelSessionClient
 	// PatrolPolicy is the client for interacting with the PatrolPolicy builders.
@@ -187,6 +195,7 @@ func (tx *Tx) Client() *Client {
 }
 
 func (tx *Tx) init() {
+	tx.AuditEvent = NewAuditEventClient(tx.config)
 	tx.GateCommand = NewGateCommandClient(tx.config)
 	tx.GateDevice = NewGateDeviceClient(tx.config)
 	tx.Grant = NewGrantClient(tx.config)
@@ -199,6 +208,9 @@ func (tx *Tx) init() {
 	tx.LedgerHour = NewLedgerHourClient(tx.config)
 	tx.LedgerSample = NewLedgerSampleClient(tx.config)
 	tx.LedgerWallet = NewLedgerWalletClient(tx.config)
+	tx.Operator = NewOperatorClient(tx.config)
+	tx.OperatorRole = NewOperatorRoleClient(tx.config)
+	tx.OperatorSiteGrant = NewOperatorSiteGrantClient(tx.config)
 	tx.PanelSession = NewPanelSessionClient(tx.config)
 	tx.PatrolPolicy = NewPatrolPolicyClient(tx.config)
 	tx.PatrolRun = NewPatrolRunClient(tx.config)
@@ -218,7 +230,7 @@ func (tx *Tx) init() {
 // of them in order to commit or rollback the transaction.
 //
 // If a closed transaction is embedded in one of the generated entities, and the entity
-// applies a query, for example: GateCommand.QueryXXX(), the query will be executed
+// applies a query, for example: AuditEvent.QueryXXX(), the query will be executed
 // through the driver which created this transaction.
 //
 // Note that txDriver is not goroutine safe.

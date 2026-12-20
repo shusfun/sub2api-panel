@@ -13,12 +13,10 @@ const (
 	FieldID = "id"
 	// FieldTokenHash holds the string denoting the token_hash field in the database.
 	FieldTokenHash = "token_hash"
-	// FieldUserID holds the string denoting the user_id field in the database.
-	FieldUserID = "user_id"
+	// FieldOperatorID holds the string denoting the operator_id field in the database.
+	FieldOperatorID = "operator_id"
 	// FieldCsrfToken holds the string denoting the csrf_token field in the database.
 	FieldCsrfToken = "csrf_token"
-	// FieldCredsEnc holds the string denoting the creds_enc field in the database.
-	FieldCredsEnc = "creds_enc"
 	// FieldDeviceLabel holds the string denoting the device_label field in the database.
 	FieldDeviceLabel = "device_label"
 	// FieldIP holds the string denoting the ip field in the database.
@@ -47,9 +45,8 @@ const (
 var Columns = []string{
 	FieldID,
 	FieldTokenHash,
-	FieldUserID,
+	FieldOperatorID,
 	FieldCsrfToken,
-	FieldCredsEnc,
 	FieldDeviceLabel,
 	FieldIP,
 	FieldUserAgent,
@@ -75,12 +72,10 @@ func ValidColumn(column string) bool {
 var (
 	// TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
 	TokenHashValidator func(string) error
-	// UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
-	UserIDValidator func(int64) error
+	// OperatorIDValidator is a validator for the "operator_id" field. It is called by the builders before save.
+	OperatorIDValidator func(int64) error
 	// CsrfTokenValidator is a validator for the "csrf_token" field. It is called by the builders before save.
 	CsrfTokenValidator func(string) error
-	// CredsEncValidator is a validator for the "creds_enc" field. It is called by the builders before save.
-	CredsEncValidator func(string) error
 	// DefaultDeviceLabel holds the default value on creation for the "device_label" field.
 	DefaultDeviceLabel string
 	// DefaultIP holds the default value on creation for the "ip" field.
@@ -116,19 +111,14 @@ func ByTokenHash(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldTokenHash, opts...).ToFunc()
 }
 
-// ByUserID orders the results by the user_id field.
-func ByUserID(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldUserID, opts...).ToFunc()
+// ByOperatorID orders the results by the operator_id field.
+func ByOperatorID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldOperatorID, opts...).ToFunc()
 }
 
 // ByCsrfToken orders the results by the csrf_token field.
 func ByCsrfToken(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCsrfToken, opts...).ToFunc()
-}
-
-// ByCredsEnc orders the results by the creds_enc field.
-func ByCredsEnc(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldCredsEnc, opts...).ToFunc()
 }
 
 // ByDeviceLabel orders the results by the device_label field.

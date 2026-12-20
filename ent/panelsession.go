@@ -18,12 +18,10 @@ type PanelSession struct {
 	ID int `json:"id,omitempty"`
 	// TokenHash holds the value of the "token_hash" field.
 	TokenHash string `json:"token_hash,omitempty"`
-	// UserID holds the value of the "user_id" field.
-	UserID int64 `json:"user_id,omitempty"`
+	// OperatorID holds the value of the "operator_id" field.
+	OperatorID int64 `json:"operator_id,omitempty"`
 	// CsrfToken holds the value of the "csrf_token" field.
 	CsrfToken string `json:"csrf_token,omitempty"`
-	// CredsEnc holds the value of the "creds_enc" field.
-	CredsEnc string `json:"creds_enc,omitempty"`
 	// DeviceLabel holds the value of the "device_label" field.
 	DeviceLabel string `json:"device_label,omitempty"`
 	// IP holds the value of the "ip" field.
@@ -54,9 +52,9 @@ func (*PanelSession) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case panelsession.FieldRemember:
 			values[i] = new(sql.NullBool)
-		case panelsession.FieldID, panelsession.FieldUserID, panelsession.FieldTTLSeconds, panelsession.FieldCreatedAt, panelsession.FieldLastSeenAt, panelsession.FieldExpiresAt, panelsession.FieldAbsoluteExpiresAt, panelsession.FieldRevokedAt:
+		case panelsession.FieldID, panelsession.FieldOperatorID, panelsession.FieldTTLSeconds, panelsession.FieldCreatedAt, panelsession.FieldLastSeenAt, panelsession.FieldExpiresAt, panelsession.FieldAbsoluteExpiresAt, panelsession.FieldRevokedAt:
 			values[i] = new(sql.NullInt64)
-		case panelsession.FieldTokenHash, panelsession.FieldCsrfToken, panelsession.FieldCredsEnc, panelsession.FieldDeviceLabel, panelsession.FieldIP, panelsession.FieldUserAgent:
+		case panelsession.FieldTokenHash, panelsession.FieldCsrfToken, panelsession.FieldDeviceLabel, panelsession.FieldIP, panelsession.FieldUserAgent:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -85,23 +83,17 @@ func (_m *PanelSession) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.TokenHash = value.String
 			}
-		case panelsession.FieldUserID:
+		case panelsession.FieldOperatorID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
-				return fmt.Errorf("unexpected type %T for field user_id", values[i])
+				return fmt.Errorf("unexpected type %T for field operator_id", values[i])
 			} else if value.Valid {
-				_m.UserID = value.Int64
+				_m.OperatorID = value.Int64
 			}
 		case panelsession.FieldCsrfToken:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field csrf_token", values[i])
 			} else if value.Valid {
 				_m.CsrfToken = value.String
-			}
-		case panelsession.FieldCredsEnc:
-			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field creds_enc", values[i])
-			} else if value.Valid {
-				_m.CredsEnc = value.String
 			}
 		case panelsession.FieldDeviceLabel:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -202,14 +194,11 @@ func (_m *PanelSession) String() string {
 	builder.WriteString("token_hash=")
 	builder.WriteString(_m.TokenHash)
 	builder.WriteString(", ")
-	builder.WriteString("user_id=")
-	builder.WriteString(fmt.Sprintf("%v", _m.UserID))
+	builder.WriteString("operator_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.OperatorID))
 	builder.WriteString(", ")
 	builder.WriteString("csrf_token=")
 	builder.WriteString(_m.CsrfToken)
-	builder.WriteString(", ")
-	builder.WriteString("creds_enc=")
-	builder.WriteString(_m.CredsEnc)
 	builder.WriteString(", ")
 	builder.WriteString("device_label=")
 	builder.WriteString(_m.DeviceLabel)

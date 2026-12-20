@@ -3,6 +3,7 @@
 package ent
 
 import (
+	"sub2api-panel/ent/auditevent"
 	"sub2api-panel/ent/gatecommand"
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/grant"
@@ -15,6 +16,9 @@ import (
 	"sub2api-panel/ent/ledgerhour"
 	"sub2api-panel/ent/ledgersample"
 	"sub2api-panel/ent/ledgerwallet"
+	"sub2api-panel/ent/operator"
+	"sub2api-panel/ent/operatorrole"
+	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
@@ -32,6 +36,68 @@ import (
 // (default values, validators, hooks and policies) and stitches it
 // to their package variables.
 func init() {
+	auditeventFields := schema.AuditEvent{}.Fields()
+	_ = auditeventFields
+	// auditeventDescOperatorID is the schema descriptor for operator_id field.
+	auditeventDescOperatorID := auditeventFields[0].Descriptor()
+	// auditevent.DefaultOperatorID holds the default value on creation for the operator_id field.
+	auditevent.DefaultOperatorID = auditeventDescOperatorID.Default.(int64)
+	// auditevent.OperatorIDValidator is a validator for the "operator_id" field. It is called by the builders before save.
+	auditevent.OperatorIDValidator = auditeventDescOperatorID.Validators[0].(func(int64) error)
+	// auditeventDescOperatorEmail is the schema descriptor for operator_email field.
+	auditeventDescOperatorEmail := auditeventFields[1].Descriptor()
+	// auditevent.DefaultOperatorEmail holds the default value on creation for the operator_email field.
+	auditevent.DefaultOperatorEmail = auditeventDescOperatorEmail.Default.(string)
+	// auditeventDescRoleCode is the schema descriptor for role_code field.
+	auditeventDescRoleCode := auditeventFields[2].Descriptor()
+	// auditevent.DefaultRoleCode holds the default value on creation for the role_code field.
+	auditevent.DefaultRoleCode = auditeventDescRoleCode.Default.(string)
+	// auditeventDescAction is the schema descriptor for action field.
+	auditeventDescAction := auditeventFields[3].Descriptor()
+	// auditevent.ActionValidator is a validator for the "action" field. It is called by the builders before save.
+	auditevent.ActionValidator = auditeventDescAction.Validators[0].(func(string) error)
+	// auditeventDescSiteID is the schema descriptor for site_id field.
+	auditeventDescSiteID := auditeventFields[4].Descriptor()
+	// auditevent.DefaultSiteID holds the default value on creation for the site_id field.
+	auditevent.DefaultSiteID = auditeventDescSiteID.Default.(int64)
+	// auditevent.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	auditevent.SiteIDValidator = auditeventDescSiteID.Validators[0].(func(int64) error)
+	// auditeventDescTargetType is the schema descriptor for target_type field.
+	auditeventDescTargetType := auditeventFields[5].Descriptor()
+	// auditevent.DefaultTargetType holds the default value on creation for the target_type field.
+	auditevent.DefaultTargetType = auditeventDescTargetType.Default.(string)
+	// auditeventDescTargetKey is the schema descriptor for target_key field.
+	auditeventDescTargetKey := auditeventFields[6].Descriptor()
+	// auditevent.DefaultTargetKey holds the default value on creation for the target_key field.
+	auditevent.DefaultTargetKey = auditeventDescTargetKey.Default.(string)
+	// auditeventDescStatusCode is the schema descriptor for status_code field.
+	auditeventDescStatusCode := auditeventFields[8].Descriptor()
+	// auditevent.DefaultStatusCode holds the default value on creation for the status_code field.
+	auditevent.DefaultStatusCode = auditeventDescStatusCode.Default.(int)
+	// auditeventDescRequestID is the schema descriptor for request_id field.
+	auditeventDescRequestID := auditeventFields[9].Descriptor()
+	// auditevent.DefaultRequestID holds the default value on creation for the request_id field.
+	auditevent.DefaultRequestID = auditeventDescRequestID.Default.(string)
+	// auditeventDescIP is the schema descriptor for ip field.
+	auditeventDescIP := auditeventFields[10].Descriptor()
+	// auditevent.DefaultIP holds the default value on creation for the ip field.
+	auditevent.DefaultIP = auditeventDescIP.Default.(string)
+	// auditeventDescMethod is the schema descriptor for method field.
+	auditeventDescMethod := auditeventFields[11].Descriptor()
+	// auditevent.DefaultMethod holds the default value on creation for the method field.
+	auditevent.DefaultMethod = auditeventDescMethod.Default.(string)
+	// auditeventDescPath is the schema descriptor for path field.
+	auditeventDescPath := auditeventFields[12].Descriptor()
+	// auditevent.DefaultPath holds the default value on creation for the path field.
+	auditevent.DefaultPath = auditeventDescPath.Default.(string)
+	// auditeventDescReason is the schema descriptor for reason field.
+	auditeventDescReason := auditeventFields[13].Descriptor()
+	// auditevent.DefaultReason holds the default value on creation for the reason field.
+	auditevent.DefaultReason = auditeventDescReason.Default.(string)
+	// auditeventDescCreatedAt is the schema descriptor for created_at field.
+	auditeventDescCreatedAt := auditeventFields[14].Descriptor()
+	// auditevent.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	auditevent.CreatedAtValidator = auditeventDescCreatedAt.Validators[0].(func(int64) error)
 	gatecommandFields := schema.GateCommand{}.Fields()
 	_ = gatecommandFields
 	// gatecommandDescCommandID is the schema descriptor for command_id field.
@@ -422,62 +488,142 @@ func init() {
 	ledgerwalletDescUpdated := ledgerwalletFields[7].Descriptor()
 	// ledgerwallet.UpdatedValidator is a validator for the "updated" field. It is called by the builders before save.
 	ledgerwallet.UpdatedValidator = ledgerwalletDescUpdated.Validators[0].(func(int64) error)
+	operatorFields := schema.Operator{}.Fields()
+	_ = operatorFields
+	// operatorDescEmail is the schema descriptor for email field.
+	operatorDescEmail := operatorFields[0].Descriptor()
+	// operator.EmailValidator is a validator for the "email" field. It is called by the builders before save.
+	operator.EmailValidator = operatorDescEmail.Validators[0].(func(string) error)
+	// operatorDescDisplayName is the schema descriptor for display_name field.
+	operatorDescDisplayName := operatorFields[1].Descriptor()
+	// operator.DefaultDisplayName holds the default value on creation for the display_name field.
+	operator.DefaultDisplayName = operatorDescDisplayName.Default.(string)
+	// operatorDescPasswordHash is the schema descriptor for password_hash field.
+	operatorDescPasswordHash := operatorFields[2].Descriptor()
+	// operator.PasswordHashValidator is a validator for the "password_hash" field. It is called by the builders before save.
+	operator.PasswordHashValidator = operatorDescPasswordHash.Validators[0].(func(string) error)
+	// operatorDescTotpSecretEnc is the schema descriptor for totp_secret_enc field.
+	operatorDescTotpSecretEnc := operatorFields[3].Descriptor()
+	// operator.DefaultTotpSecretEnc holds the default value on creation for the totp_secret_enc field.
+	operator.DefaultTotpSecretEnc = operatorDescTotpSecretEnc.Default.(string)
+	// operatorDescTotpEnabled is the schema descriptor for totp_enabled field.
+	operatorDescTotpEnabled := operatorFields[4].Descriptor()
+	// operator.DefaultTotpEnabled holds the default value on creation for the totp_enabled field.
+	operator.DefaultTotpEnabled = operatorDescTotpEnabled.Default.(bool)
+	// operatorDescTotpConfirmedAt is the schema descriptor for totp_confirmed_at field.
+	operatorDescTotpConfirmedAt := operatorFields[5].Descriptor()
+	// operator.DefaultTotpConfirmedAt holds the default value on creation for the totp_confirmed_at field.
+	operator.DefaultTotpConfirmedAt = operatorDescTotpConfirmedAt.Default.(int64)
+	// operatorDescTotpLastStep is the schema descriptor for totp_last_step field.
+	operatorDescTotpLastStep := operatorFields[6].Descriptor()
+	// operator.DefaultTotpLastStep holds the default value on creation for the totp_last_step field.
+	operator.DefaultTotpLastStep = operatorDescTotpLastStep.Default.(int64)
+	// operatorDescCreatedAt is the schema descriptor for created_at field.
+	operatorDescCreatedAt := operatorFields[10].Descriptor()
+	// operator.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	operator.CreatedAtValidator = operatorDescCreatedAt.Validators[0].(func(int64) error)
+	// operatorDescUpdatedAt is the schema descriptor for updated_at field.
+	operatorDescUpdatedAt := operatorFields[11].Descriptor()
+	// operator.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	operator.UpdatedAtValidator = operatorDescUpdatedAt.Validators[0].(func(int64) error)
+	// operatorDescLastLoginAt is the schema descriptor for last_login_at field.
+	operatorDescLastLoginAt := operatorFields[12].Descriptor()
+	// operator.DefaultLastLoginAt holds the default value on creation for the last_login_at field.
+	operator.DefaultLastLoginAt = operatorDescLastLoginAt.Default.(int64)
+	operatorroleFields := schema.OperatorRole{}.Fields()
+	_ = operatorroleFields
+	// operatorroleDescName is the schema descriptor for name field.
+	operatorroleDescName := operatorroleFields[1].Descriptor()
+	// operatorrole.NameValidator is a validator for the "name" field. It is called by the builders before save.
+	operatorrole.NameValidator = operatorroleDescName.Validators[0].(func(string) error)
+	// operatorroleDescDescription is the schema descriptor for description field.
+	operatorroleDescDescription := operatorroleFields[2].Descriptor()
+	// operatorrole.DefaultDescription holds the default value on creation for the description field.
+	operatorrole.DefaultDescription = operatorroleDescDescription.Default.(string)
+	// operatorroleDescAllSites is the schema descriptor for all_sites field.
+	operatorroleDescAllSites := operatorroleFields[3].Descriptor()
+	// operatorrole.DefaultAllSites holds the default value on creation for the all_sites field.
+	operatorrole.DefaultAllSites = operatorroleDescAllSites.Default.(bool)
+	// operatorroleDescCreatedAt is the schema descriptor for created_at field.
+	operatorroleDescCreatedAt := operatorroleFields[5].Descriptor()
+	// operatorrole.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	operatorrole.CreatedAtValidator = operatorroleDescCreatedAt.Validators[0].(func(int64) error)
+	// operatorroleDescUpdatedAt is the schema descriptor for updated_at field.
+	operatorroleDescUpdatedAt := operatorroleFields[6].Descriptor()
+	// operatorrole.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	operatorrole.UpdatedAtValidator = operatorroleDescUpdatedAt.Validators[0].(func(int64) error)
+	operatorsitegrantFields := schema.OperatorSiteGrant{}.Fields()
+	_ = operatorsitegrantFields
+	// operatorsitegrantDescOperatorID is the schema descriptor for operator_id field.
+	operatorsitegrantDescOperatorID := operatorsitegrantFields[0].Descriptor()
+	// operatorsitegrant.OperatorIDValidator is a validator for the "operator_id" field. It is called by the builders before save.
+	operatorsitegrant.OperatorIDValidator = operatorsitegrantDescOperatorID.Validators[0].(func(int64) error)
+	// operatorsitegrantDescSiteID is the schema descriptor for site_id field.
+	operatorsitegrantDescSiteID := operatorsitegrantFields[2].Descriptor()
+	// operatorsitegrant.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	operatorsitegrant.SiteIDValidator = operatorsitegrantDescSiteID.Validators[0].(func(int64) error)
+	// operatorsitegrantDescCreatedBy is the schema descriptor for created_by field.
+	operatorsitegrantDescCreatedBy := operatorsitegrantFields[3].Descriptor()
+	// operatorsitegrant.DefaultCreatedBy holds the default value on creation for the created_by field.
+	operatorsitegrant.DefaultCreatedBy = operatorsitegrantDescCreatedBy.Default.(int64)
+	// operatorsitegrant.CreatedByValidator is a validator for the "created_by" field. It is called by the builders before save.
+	operatorsitegrant.CreatedByValidator = operatorsitegrantDescCreatedBy.Validators[0].(func(int64) error)
+	// operatorsitegrantDescCreatedAt is the schema descriptor for created_at field.
+	operatorsitegrantDescCreatedAt := operatorsitegrantFields[4].Descriptor()
+	// operatorsitegrant.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	operatorsitegrant.CreatedAtValidator = operatorsitegrantDescCreatedAt.Validators[0].(func(int64) error)
 	panelsessionFields := schema.PanelSession{}.Fields()
 	_ = panelsessionFields
 	// panelsessionDescTokenHash is the schema descriptor for token_hash field.
 	panelsessionDescTokenHash := panelsessionFields[0].Descriptor()
 	// panelsession.TokenHashValidator is a validator for the "token_hash" field. It is called by the builders before save.
 	panelsession.TokenHashValidator = panelsessionDescTokenHash.Validators[0].(func(string) error)
-	// panelsessionDescUserID is the schema descriptor for user_id field.
-	panelsessionDescUserID := panelsessionFields[1].Descriptor()
-	// panelsession.UserIDValidator is a validator for the "user_id" field. It is called by the builders before save.
-	panelsession.UserIDValidator = panelsessionDescUserID.Validators[0].(func(int64) error)
+	// panelsessionDescOperatorID is the schema descriptor for operator_id field.
+	panelsessionDescOperatorID := panelsessionFields[1].Descriptor()
+	// panelsession.OperatorIDValidator is a validator for the "operator_id" field. It is called by the builders before save.
+	panelsession.OperatorIDValidator = panelsessionDescOperatorID.Validators[0].(func(int64) error)
 	// panelsessionDescCsrfToken is the schema descriptor for csrf_token field.
 	panelsessionDescCsrfToken := panelsessionFields[2].Descriptor()
 	// panelsession.CsrfTokenValidator is a validator for the "csrf_token" field. It is called by the builders before save.
 	panelsession.CsrfTokenValidator = panelsessionDescCsrfToken.Validators[0].(func(string) error)
-	// panelsessionDescCredsEnc is the schema descriptor for creds_enc field.
-	panelsessionDescCredsEnc := panelsessionFields[3].Descriptor()
-	// panelsession.CredsEncValidator is a validator for the "creds_enc" field. It is called by the builders before save.
-	panelsession.CredsEncValidator = panelsessionDescCredsEnc.Validators[0].(func(string) error)
 	// panelsessionDescDeviceLabel is the schema descriptor for device_label field.
-	panelsessionDescDeviceLabel := panelsessionFields[4].Descriptor()
+	panelsessionDescDeviceLabel := panelsessionFields[3].Descriptor()
 	// panelsession.DefaultDeviceLabel holds the default value on creation for the device_label field.
 	panelsession.DefaultDeviceLabel = panelsessionDescDeviceLabel.Default.(string)
 	// panelsessionDescIP is the schema descriptor for ip field.
-	panelsessionDescIP := panelsessionFields[5].Descriptor()
+	panelsessionDescIP := panelsessionFields[4].Descriptor()
 	// panelsession.DefaultIP holds the default value on creation for the ip field.
 	panelsession.DefaultIP = panelsessionDescIP.Default.(string)
 	// panelsessionDescUserAgent is the schema descriptor for user_agent field.
-	panelsessionDescUserAgent := panelsessionFields[6].Descriptor()
+	panelsessionDescUserAgent := panelsessionFields[5].Descriptor()
 	// panelsession.DefaultUserAgent holds the default value on creation for the user_agent field.
 	panelsession.DefaultUserAgent = panelsessionDescUserAgent.Default.(string)
 	// panelsessionDescRemember is the schema descriptor for remember field.
-	panelsessionDescRemember := panelsessionFields[7].Descriptor()
+	panelsessionDescRemember := panelsessionFields[6].Descriptor()
 	// panelsession.DefaultRemember holds the default value on creation for the remember field.
 	panelsession.DefaultRemember = panelsessionDescRemember.Default.(bool)
 	// panelsessionDescTTLSeconds is the schema descriptor for ttl_seconds field.
-	panelsessionDescTTLSeconds := panelsessionFields[8].Descriptor()
+	panelsessionDescTTLSeconds := panelsessionFields[7].Descriptor()
 	// panelsession.TTLSecondsValidator is a validator for the "ttl_seconds" field. It is called by the builders before save.
 	panelsession.TTLSecondsValidator = panelsessionDescTTLSeconds.Validators[0].(func(int) error)
 	// panelsessionDescCreatedAt is the schema descriptor for created_at field.
-	panelsessionDescCreatedAt := panelsessionFields[9].Descriptor()
+	panelsessionDescCreatedAt := panelsessionFields[8].Descriptor()
 	// panelsession.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	panelsession.CreatedAtValidator = panelsessionDescCreatedAt.Validators[0].(func(int64) error)
 	// panelsessionDescLastSeenAt is the schema descriptor for last_seen_at field.
-	panelsessionDescLastSeenAt := panelsessionFields[10].Descriptor()
+	panelsessionDescLastSeenAt := panelsessionFields[9].Descriptor()
 	// panelsession.LastSeenAtValidator is a validator for the "last_seen_at" field. It is called by the builders before save.
 	panelsession.LastSeenAtValidator = panelsessionDescLastSeenAt.Validators[0].(func(int64) error)
 	// panelsessionDescExpiresAt is the schema descriptor for expires_at field.
-	panelsessionDescExpiresAt := panelsessionFields[11].Descriptor()
+	panelsessionDescExpiresAt := panelsessionFields[10].Descriptor()
 	// panelsession.ExpiresAtValidator is a validator for the "expires_at" field. It is called by the builders before save.
 	panelsession.ExpiresAtValidator = panelsessionDescExpiresAt.Validators[0].(func(int64) error)
 	// panelsessionDescAbsoluteExpiresAt is the schema descriptor for absolute_expires_at field.
-	panelsessionDescAbsoluteExpiresAt := panelsessionFields[12].Descriptor()
+	panelsessionDescAbsoluteExpiresAt := panelsessionFields[11].Descriptor()
 	// panelsession.AbsoluteExpiresAtValidator is a validator for the "absolute_expires_at" field. It is called by the builders before save.
 	panelsession.AbsoluteExpiresAtValidator = panelsessionDescAbsoluteExpiresAt.Validators[0].(func(int64) error)
 	// panelsessionDescRevokedAt is the schema descriptor for revoked_at field.
-	panelsessionDescRevokedAt := panelsessionFields[13].Descriptor()
+	panelsessionDescRevokedAt := panelsessionFields[12].Descriptor()
 	// panelsession.DefaultRevokedAt holds the default value on creation for the revoked_at field.
 	panelsession.DefaultRevokedAt = panelsessionDescRevokedAt.Default.(int64)
 	patrolpolicyFields := schema.PatrolPolicy{}.Fields()

@@ -9,6 +9,58 @@ import (
 )
 
 var (
+	// AuditEventsColumns holds the columns for the "audit_events" table.
+	AuditEventsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "operator_id", Type: field.TypeInt64, Default: 0},
+		{Name: "operator_email", Type: field.TypeString, Default: ""},
+		{Name: "role_code", Type: field.TypeString, Default: ""},
+		{Name: "action", Type: field.TypeString},
+		{Name: "site_id", Type: field.TypeInt64, Default: 0},
+		{Name: "target_type", Type: field.TypeString, Default: ""},
+		{Name: "target_key", Type: field.TypeString, Default: ""},
+		{Name: "result", Type: field.TypeEnum, Enums: []string{"success", "denied", "error"}},
+		{Name: "status_code", Type: field.TypeInt, Default: 0},
+		{Name: "request_id", Type: field.TypeString, Default: ""},
+		{Name: "ip", Type: field.TypeString, Default: ""},
+		{Name: "method", Type: field.TypeString, Default: ""},
+		{Name: "path", Type: field.TypeString, Default: ""},
+		{Name: "reason", Type: field.TypeString, Default: ""},
+		{Name: "created_at", Type: field.TypeInt64},
+	}
+	// AuditEventsTable holds the schema information for the "audit_events" table.
+	AuditEventsTable = &schema.Table{
+		Name:       "audit_events",
+		Columns:    AuditEventsColumns,
+		PrimaryKey: []*schema.Column{AuditEventsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "auditevent_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEventsColumns[15]},
+			},
+			{
+				Name:    "auditevent_site_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEventsColumns[5], AuditEventsColumns[15]},
+			},
+			{
+				Name:    "auditevent_operator_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEventsColumns[1], AuditEventsColumns[15]},
+			},
+			{
+				Name:    "auditevent_action_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEventsColumns[4], AuditEventsColumns[15]},
+			},
+			{
+				Name:    "auditevent_request_id",
+				Unique:  false,
+				Columns: []*schema.Column{AuditEventsColumns[10]},
+			},
+		},
+	}
 	// GateCommandsColumns holds the columns for the "gate_commands" table.
 	GateCommandsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -348,13 +400,103 @@ var (
 		Columns:    LedgerWalletsColumns,
 		PrimaryKey: []*schema.Column{LedgerWalletsColumns[0]},
 	}
+	// OperatorsColumns holds the columns for the "operators" table.
+	OperatorsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "email", Type: field.TypeString, Unique: true},
+		{Name: "display_name", Type: field.TypeString, Default: ""},
+		{Name: "password_hash", Type: field.TypeString},
+		{Name: "totp_secret_enc", Type: field.TypeString, Default: ""},
+		{Name: "totp_enabled", Type: field.TypeBool, Default: false},
+		{Name: "totp_confirmed_at", Type: field.TypeInt64, Default: 0},
+		{Name: "totp_last_step", Type: field.TypeInt64, Default: 0},
+		{Name: "passkey_credentials", Type: field.TypeBytes, Nullable: true},
+		{Name: "status", Type: field.TypeEnum, Enums: []string{"active", "disabled"}, Default: "active"},
+		{Name: "role_code", Type: field.TypeEnum, Enums: []string{"owner", "operator", "viewer", "issuer"}, Default: "viewer"},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+		{Name: "last_login_at", Type: field.TypeInt64, Default: 0},
+	}
+	// OperatorsTable holds the schema information for the "operators" table.
+	OperatorsTable = &schema.Table{
+		Name:       "operators",
+		Columns:    OperatorsColumns,
+		PrimaryKey: []*schema.Column{OperatorsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "operator_status",
+				Unique:  false,
+				Columns: []*schema.Column{OperatorsColumns[9]},
+			},
+			{
+				Name:    "operator_role_code",
+				Unique:  false,
+				Columns: []*schema.Column{OperatorsColumns[10]},
+			},
+		},
+	}
+	// OperatorRolesColumns holds the columns for the "operator_roles" table.
+	OperatorRolesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "code", Type: field.TypeEnum, Enums: []string{"owner", "operator", "viewer", "issuer"}},
+		{Name: "name", Type: field.TypeString},
+		{Name: "description", Type: field.TypeString, Default: ""},
+		{Name: "all_sites", Type: field.TypeBool, Default: false},
+		{Name: "actions", Type: field.TypeJSON, Nullable: true},
+		{Name: "created_at", Type: field.TypeInt64},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// OperatorRolesTable holds the schema information for the "operator_roles" table.
+	OperatorRolesTable = &schema.Table{
+		Name:       "operator_roles",
+		Columns:    OperatorRolesColumns,
+		PrimaryKey: []*schema.Column{OperatorRolesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "operatorrole_code",
+				Unique:  true,
+				Columns: []*schema.Column{OperatorRolesColumns[1]},
+			},
+		},
+	}
+	// OperatorSiteGrantsColumns holds the columns for the "operator_site_grants" table.
+	OperatorSiteGrantsColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "operator_id", Type: field.TypeInt64},
+		{Name: "role_code", Type: field.TypeEnum, Enums: []string{"owner", "operator", "viewer", "issuer"}},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "created_by", Type: field.TypeInt64, Default: 0},
+		{Name: "created_at", Type: field.TypeInt64},
+	}
+	// OperatorSiteGrantsTable holds the schema information for the "operator_site_grants" table.
+	OperatorSiteGrantsTable = &schema.Table{
+		Name:       "operator_site_grants",
+		Columns:    OperatorSiteGrantsColumns,
+		PrimaryKey: []*schema.Column{OperatorSiteGrantsColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "operatorsitegrant_operator_id_site_id_role_code",
+				Unique:  true,
+				Columns: []*schema.Column{OperatorSiteGrantsColumns[1], OperatorSiteGrantsColumns[3], OperatorSiteGrantsColumns[2]},
+			},
+			{
+				Name:    "operatorsitegrant_operator_id",
+				Unique:  false,
+				Columns: []*schema.Column{OperatorSiteGrantsColumns[1]},
+			},
+			{
+				Name:    "operatorsitegrant_site_id",
+				Unique:  false,
+				Columns: []*schema.Column{OperatorSiteGrantsColumns[3]},
+			},
+		},
+	}
 	// PanelSessionsColumns holds the columns for the "panel_sessions" table.
 	PanelSessionsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "token_hash", Type: field.TypeString, Unique: true},
-		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "operator_id", Type: field.TypeInt64},
 		{Name: "csrf_token", Type: field.TypeString},
-		{Name: "creds_enc", Type: field.TypeString},
 		{Name: "device_label", Type: field.TypeString, Default: "Browser"},
 		{Name: "ip", Type: field.TypeString, Default: ""},
 		{Name: "user_agent", Type: field.TypeString, Default: ""},
@@ -373,14 +515,14 @@ var (
 		PrimaryKey: []*schema.Column{PanelSessionsColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "panelsession_user_id_revoked_at_expires_at",
+				Name:    "panelsession_operator_id_revoked_at_expires_at",
 				Unique:  false,
-				Columns: []*schema.Column{PanelSessionsColumns[2], PanelSessionsColumns[14], PanelSessionsColumns[12]},
+				Columns: []*schema.Column{PanelSessionsColumns[2], PanelSessionsColumns[13], PanelSessionsColumns[11]},
 			},
 			{
 				Name:    "panelsession_expires_at",
 				Unique:  false,
-				Columns: []*schema.Column{PanelSessionsColumns[12]},
+				Columns: []*schema.Column{PanelSessionsColumns[11]},
 			},
 		},
 	}
@@ -659,6 +801,7 @@ var (
 	}
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
+		AuditEventsTable,
 		GateCommandsTable,
 		GateDevicesTable,
 		GrantsTable,
@@ -671,6 +814,9 @@ var (
 		LedgerHoursTable,
 		LedgerSamplesTable,
 		LedgerWalletsTable,
+		OperatorsTable,
+		OperatorRolesTable,
+		OperatorSiteGrantsTable,
 		PanelSessionsTable,
 		PatrolPoliciesTable,
 		PatrolRunsTable,

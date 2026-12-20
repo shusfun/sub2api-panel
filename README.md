@@ -66,7 +66,13 @@ panel.example.com {
 
 ## 验证
 
-从仓库根目录运行 `go test ./...`。集成夹具使用 `PANEL_TEST_DATABASE_URL` 指定的临时 PostgreSQL，覆盖面板会话、权限、发码和账号管理。上线前以选定的官方版本复验登录、TOTP、发码、注册、兑换和测活。官方开启人机验证的部署还需使用目标域名验证其配置的服务商。
+从仓库根目录运行 `go test ./...`。集成夹具使用 `PANEL_TEST_DATABASE_URL` 指定的临时 PostgreSQL（未带 `search_path` 时会自动创建并清理随机临时 schema），覆盖面板会话、权限、Gate 站点调用与账号管理。**收口验收必须携带 `PANEL_REQUIRE_DB_TESTS=1`**：当缺少 `PANEL_TEST_DATABASE_URL` 时，`internal/testkit` 集成测试会直接失败而不是静默跳过：
+
+```sh
+GOMEMLIMIT=8GiB PANEL_REQUIRE_DB_TESTS=1 PANEL_TEST_DATABASE_URL='postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable' go test ./internal/testkit/... ./internal/platform/...
+```
+
+上线前以选定的官方版本复验登录、TOTP、发码、注册、兑换和测活。官方开启人机验证的部署还需使用目标域名验证其配置的服务商。
 
 可用一次性的官方测试实例运行 `go test -run '^TestOfficialCompatibility$' -v`。通过 `PANEL_TEST_OFFICIAL` 指定 API 源地址，通过 `PANEL_TEST_ADMIN_FILE` 指定仅供测试的 `{ "email": "…", "password": "…" }` 文件。使用尚未完成官方管理员确认、尚未启用 TOTP 的测试账号。此用例会提交官方确认、启用 TOTP、修改注册配置，并创建测试用户、管理密钥和账号。
 

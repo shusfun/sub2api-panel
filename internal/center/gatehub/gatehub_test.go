@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -109,6 +110,34 @@ func (m *memStore) GetActiveDeviceBySiteKey(_ context.Context, siteKey string) (
 		return nil, ErrNotFound
 	}
 	return best, nil
+}
+
+func (m *memStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]DeviceRecord, error) {
+	if siteKey == "" {
+		return nil, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []DeviceRecord
+	for _, d := range m.devices {
+		if d.SiteKey != siteKey || d.Status != "active" {
+			continue
+		}
+		out = append(out, d)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].LastSeenAt != out[j].LastSeenAt {
+			return out[i].LastSeenAt > out[j].LastSeenAt
+		}
+		if out[i].UpdatedAt != out[j].UpdatedAt {
+			return out[i].UpdatedAt > out[j].UpdatedAt
+		}
+		return out[i].DeviceID < out[j].DeviceID
+	})
+	if len(out) > MaxPresenceBatch {
+		out = out[:MaxPresenceBatch]
+	}
+	return out, nil
 }
 
 func (m *memStore) UpdateSiteSnapshot(_ context.Context, s SiteRecord) error {

@@ -61,6 +61,13 @@ type SiteResolver interface {
 	GetActiveDeviceBySiteKey(ctx context.Context, siteKey string) (*DeviceRecord, error)
 }
 
+// SiteDeviceLister returns a bounded slice of active Gate devices paired with
+// siteKey so IsSiteOnline and Call can batch-check presence across all active
+// devices and match fleetapi's "any online device counts as online" semantics.
+type SiteDeviceLister interface {
+	ListActiveDevicesBySiteKey(ctx context.Context, siteKey string) ([]DeviceRecord, error)
+}
+
 // ResultNotifier provides optional cross-instance wakeups (e.g. Redis Pub/Sub)
 // when a command reaches a terminal state. Single-instance deployments rely on
 // the bounded in-process wait set plus periodic result-table polling fallback.
@@ -114,25 +121,11 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 		return nil, errors.New("invalid op_id")
 	}
 
-	resolver, ok := h.store.(SiteResolver)
-	if !ok {
-		return nil, errors.New("gatehub store does not support site ID lookup")
-	}
-	siteRec, err := resolver.GetSiteByID(ctx, siteID)
+	dev, err := h.selectOnlineSiteDevice(ctx, siteID)
 	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, ErrSiteNotFound
-		}
 		return nil, err
 	}
-	dev, err := resolver.GetActiveDeviceBySiteKey(ctx, siteRec.SiteKey)
-	if err != nil {
-		if errors.Is(err, ErrNotFound) {
-			return nil, ErrGateOffline
-		}
-		return nil, err
-	}
-	if dev.Status != "active" || !h.isDeviceOnline(ctx, dev) {
+	if dev == nil {
 		return nil, ErrGateOffline
 	}
 
@@ -233,13 +226,6 @@ func (h *Hub) Call(ctx context.Context, siteID int64, kind fleetproto.CommandKin
 			}
 		}
 	}
-}
-
-func (h *Hub) isDeviceOnline(ctx context.Context, dev *DeviceRecord) bool {
-	if dev == nil || dev.DeviceID == "" {
-		return false
-	}
-	return h.Presence(ctx, []string{dev.DeviceID})[dev.DeviceID].Online
 }
 
 func (h *Hub) notifyCommandResult(ctx context.Context, commandID string) {

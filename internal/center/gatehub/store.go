@@ -221,6 +221,30 @@ func (s *entStore) GetActiveDeviceBySiteKey(ctx context.Context, siteKey string)
 	return toDeviceRecord(row), nil
 }
 
+// ListActiveDevicesBySiteKey returns up to MaxPresenceBatch active Gate devices
+// paired with siteKey, ordered most-recently-seen first.
+func (s *entStore) ListActiveDevicesBySiteKey(ctx context.Context, siteKey string) ([]DeviceRecord, error) {
+	if siteKey == "" {
+		return nil, nil
+	}
+	rows, err := s.db.GateDevice.Query().
+		Where(
+			gatedevice.SiteKeyEQ(siteKey),
+			gatedevice.StatusEQ(gatedevice.StatusActive),
+		).
+		Order(ent.Desc(gatedevice.FieldLastSeenAt), ent.Desc(gatedevice.FieldUpdatedAt)).
+		Limit(MaxPresenceBatch).
+		All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DeviceRecord, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, *toDeviceRecord(row))
+	}
+	return out, nil
+}
+
 func toSiteRecord(row *ent.Site) *SiteRecord {
 	return &SiteRecord{
 		ID:                  int64(row.ID),

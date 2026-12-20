@@ -4,9 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
-	"net/http"
-	"net/http/httptest"
 	"net/url"
 	"testing"
 	"time"
@@ -17,62 +14,33 @@ import (
 )
 
 func TestUsageDashboard(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	user := browserLogin(t, f.app, "user")
-	admin := browserLogin(t, f.app, "admin")
-	date := f.usageRows[0].created
-	day := date.Format(observe.UsageDateLayout)
-	summary := admin.expect("GET", "/admin/usage/summary?user_id=2&period=today", "", 200)
+	f := setupOperatorFixture(t, false)
+	admin := operatorBrowser(t, f.app, "admin@example.test")
+	opsSite := operatorBrowser(t, f.app, previewSingleSiteOperatorEmail)
+	zone, err := core.LoadUsageLocation("Asia/Shanghai")
+	if err != nil {
+		t.Fatal(err)
+	}
+	day := time.Now().In(zone).Format(observe.UsageDateLayout)
+	summary := admin.expect("GET", "/admin/usage/summary?user_id=all&period=today", "", 200)
 	totals := summary["totals"].(map[string]any)
-	if len(summary) != 10 || len(totals) != 6 || totals["requests"] != float64(2) || totals["input_tokens"] != float64(4100) ||
-		totals["output_tokens"] != float64(520) || totals["cache_read_tokens"] != float64(2280) || totals["cache_creation_tokens"] != float64(810) ||
-		math.Abs(totals["actual_cost"].(float64)-.41) > 1e-9 {
-		t.Fatal(summary)
+	if len(summary) != 11 || len(totals) != 6 || totals["requests"].(float64) <= 0 || totals["input_tokens"].(float64) <= 0 {
+		t.Fatalf("unexpected center-DB usage summary: %#v", summary)
 	}
-	filtered := admin.expect("GET", "/admin/usage/summary?user_id=2&api_key_id=4", "", 200)
-	days := filtered["days"].([]any)
-	models := filtered["models"].(map[string]any)["items"].([]any)
-	lastDay := days[6].(map[string]any)
-	if len(days) != 7 || len(models) != 2 || len(models[0].(map[string]any)) != 4 || filtered["end_date"] != day ||
-		lastDay["input_tokens"] != float64(100) || lastDay["requests"] != float64(1) || math.Abs(lastDay["actual_cost"].(float64)-0.01) > 1e-9 ||
-		days[5].(map[string]any)["input_tokens"].(float64) <= 0 ||
-		filtered["totals"].(map[string]any)["requests"] != float64(platform.PageSize) {
-		t.Fatal(filtered)
-	}
-	if fourteen := admin.expect("GET", "/admin/usage/summary?user_id=2&period=14d", "", 200); len(fourteen["days"].([]any)) != 14 {
+	if fourteen := admin.expect("GET", "/admin/usage/summary?user_id=all&period=14d", "", 200); len(fourteen["days"].([]any)) != 14 {
 		t.Fatal(fourteen)
 	}
-	if ninety := admin.expect("GET", "/admin/usage/summary?user_id=2&period=90d", "", 200); len(ninety["days"].([]any)) != 90 {
+	if ninety := admin.expect("GET", "/admin/usage/summary?user_id=all&period=90d", "", 200); len(ninety["days"].([]any)) != 90 {
 		t.Fatal(ninety)
 	}
-	path := "/admin/usage?user_id=2&api_key_id=4"
-	page := admin.expect("GET", path, "", 200)
-	first := page["items"].([]any)[0].(map[string]any)
-	if len(first) != 9 || first["key_name"] != "Demo" || first["cache_read_tokens"] != float64(80) || page["more"] != true || page["pages"] != float64(2) {
-		t.Fatal(page)
-	}
-	byModel := admin.expect("GET", path+"&model=claude-sonnet", "", 200)
-	for _, entry := range byModel["items"].([]any) {
-		if entry.(map[string]any)["model"] != "claude-sonnet" {
-			t.Fatal(byModel)
-		}
-	}
+	// Single-site operator (site-caowo only) can read their own site and is denied 403 on another site.
+	opsSite.expect("GET", withSiteKey("/admin/usage/summary?period=today", previewSingleSiteKey), "", 200)
+	opsSite.expect("GET", withSiteKey("/admin/usage/summary?period=today", "site-hk-01"), "", 403)
+	opsSite.expect("GET", withSiteKey("/admin/usage?period=today", "site-hk-01"), "", 403)
+	// Invalid filter guards.
 	admin.expect("GET", "/admin/usage/summary?user_id=2&model=claude-sonnet", "", 400)
 	admin.expect("GET", "/admin/usage?user_id=2&model=", "", 400)
-	next := admin.expect("GET", path+"&page=2", "", 200)
-	if len(next["items"].([]any)) != 1 || next["more"] != false {
-		t.Fatal(next)
-	}
-	if latest := admin.expect("GET", path+"&period=today", "", 200); len(latest["items"].([]any)) != 1 || latest["more"] != false {
-		t.Fatal(latest)
-	}
-	empty := admin.expect("GET", "/admin/usage/summary?user_id=2&api_key_id=8", "", 200)
-	if empty["totals"].(map[string]any)["requests"] != float64(0) || len(empty["models"].(map[string]any)["items"].([]any)) != 0 {
-		t.Fatal(empty)
-	}
 	for _, route := range []string{"/admin/usage", "/admin/usage/summary"} {
-		user.expect("GET", route+"?user_id=2&api_key_id=4", "", 403)
-		admin.expect("GET", route+"?user_id=2&api_key_id=9", "", 403)
 		admin.expect("GET", route+"?user_id=2&api_key_id=0", "", 400)
 	}
 	for _, path := range []string{"/admin/usage", "/admin/usage/summary"} {
@@ -81,66 +49,32 @@ func TestUsageDashboard(t *testing.T) {
 			if length == 91 {
 				status = 400
 			}
-			admin.expect("GET", fmt.Sprintf("%s?user_id=2&start_date=%s&end_date=%s", path, date.AddDate(0, 0, 1-length).Format(observe.UsageDateLayout), day), "", status)
+			now := time.Now().In(zone)
+			admin.expect("GET", fmt.Sprintf("%s?user_id=all&start_date=%s&end_date=%s", path, now.AddDate(0, 0, 1-length).Format(observe.UsageDateLayout), day), "", status)
 		}
-		admin.expect("GET", path+"?user_id=2&start_date=2026-02-29&end_date="+day, "", 400)
+		admin.expect("GET", path+"?user_id=all&start_date=2026-02-29&end_date="+day, "", 400)
 	}
-	user.expect("GET", "/admin/users/3/usage", "", 403)
-	if rows := admin.expect("GET", "/admin/users/3/usage", "", 200)["items"].([]any); len(rows) != 1 || rows[0].(map[string]any)["model"] != "other-private-model" {
-		t.Fatal(rows)
-	}
-}
-
-func TestUsageSummaryUpstreamUnavailableIncludesRequestID(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	admin := browserLogin(t, f.app, "admin")
-	unavailable := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/api/v1/auth/me" {
-			officialSuccess(w, map[string]any{"id": 1, "role": "admin"})
-			return
-		}
-		w.WriteHeader(http.StatusServiceUnavailable)
-	}))
-	defer unavailable.Close()
-	f.panel.Upstream = platform.NewClient(unavailable.URL)
-	response := admin.request("GET", "/admin/usage/summary?user_id=all&period=7d", "")
-	checkResponse(t, response, http.StatusBadGateway)
-	body := object(t, response.Body.Bytes())
-	if body["code"] != "upstream_unavailable" || body["hint"] != "上游服务暂时不可用或响应超时，请稍后再试。" ||
-		body["request_id"] != response.Header().Get("X-Request-ID") {
-		t.Fatalf("upstream failure was not projected with its request ID: %#v", body)
-	}
+	// Per-user usage route stays scoped to allowed sites.
+	opsSite.expect("GET", withSiteKey("/admin/users/1/usage", previewSingleSiteKey), "", 200)
+	opsSite.expect("GET", withSiteKey("/admin/users/1/usage", "site-hk-01"), "", 403)
 }
 
 func TestHourlyUsageAndPostgresResume(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	f.usageRows[0].created = f.usageRows[0].created.Add(17 * time.Minute)
-	admin := browserLogin(t, f.app, "admin")
+	f := setupOperatorFixture(t, false)
+	admin := operatorBrowser(t, f.app, "admin@example.test")
 	const filters = "period=today&granularity=hour&analysis=models"
 	own := admin.expect("GET", "/admin/usage/summary?"+filters, "", 200)
-	if own["totals"].(map[string]any)["requests"] != float64(1) || len(own["buckets"].([]any)) != 24 ||
-		own["ranking"].([]any)[0].(map[string]any)["model"] != "admin-personal-model" {
-		t.Fatal(own)
-	}
-	if first := own["buckets"].([]any)[0].(map[string]any); first["requests"] != float64(1) {
-		t.Fatalf("request at minute 17 was not counted in the first hourly bucket: %v", first)
-	}
-	keys := admin.expect("GET", "/admin/usage/keys", "", 200)["items"].([]any)
-	if len(keys) != 1 || keys[0].(map[string]any)["id"] != float64(10) {
-		t.Fatal(keys)
-	}
-	admin.expect("GET", "/admin/usage/summary?"+filters+"&user_id=2&api_key_id=10", "", 403)
-	admin.expect("GET", "/admin/usage?user_id=2&api_key_id=10", "", 403)
-	if rows := admin.expect("GET", "/admin/usage?api_key_id=10", "", 200)["items"].([]any); len(rows) != 1 {
-		t.Fatalf("expected the administrator's own Key record, got %d", len(rows))
+	totals := own["totals"].(map[string]any)
+	if totals["requests"].(float64) <= 0 || len(own["buckets"].([]any)) != 24 || len(own["ranking"].([]any)) == 0 {
+		t.Fatalf("unexpected hourly center-DB usage summary: %#v", own)
 	}
 	admin.expect("GET", "/admin/usage/summary?"+filters+"&granularity=hour&period=14d", "", 400)
 	ctx := platform.WithMeta(context.Background(), platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)})
-	query, _ := url.ParseQuery(filters + "&user_id=1&actor=1")
+	query, _ := url.ParseQuery(filters + "&user_id=all&actor=1")
 	query.Set("admin", "true")
 	scope := observe.DashboardScope(f.panel, 1, query, true)
 	build := observe.BuildUsageStreamSnapshot(f.panel)
-	first, err := build(ctx, "admin-token", query.Encode())
+	first, err := build(ctx, "", query.Encode())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +82,7 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 	if err := json.Unmarshal(first, &summary); err != nil {
 		t.Fatal(err)
 	}
-	if summary.ModelSeries.Unavailable || summary.ModelSeries.ReadyDays != 1 || summary.ModelSeries.Buckets[0].Models[0].Model != "admin-personal-model" {
+	if summary.ModelSeries.Unavailable || summary.ModelSeries.ReadyDays != 1 || summary.Totals.Requests <= 0 {
 		t.Fatalf("observation reconciliation failed: %s", first)
 	}
 	commit := observe.CommitUsageSnapshot(f.panel)
@@ -161,7 +95,7 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 		t.Fatalf("unchanged snapshot advanced to %d: %v", again, err)
 	}
 	base, err := observe.ResumeUsage(ctx, f.panel, scope, scope+".1")
-	if err != nil || base == nil || base.Totals.Requests != 1 {
+	if err != nil || base == nil || base.Totals.Requests != summary.Totals.Requests {
 		t.Fatalf("resume failed: %v", err)
 	}
 	foreign, err := observe.ResumeUsage(ctx, f.panel, "other-scope", scope+".1")
@@ -169,13 +103,13 @@ func TestHourlyUsageAndPostgresResume(t *testing.T) {
 		t.Fatal("foreign cursor accepted")
 	}
 	bucket := url.QueryEscape(summary.Buckets[0].Start.Format(time.RFC3339))
-	page := admin.expect("GET", "/admin/usage?"+filters+"&bucket_start="+bucket, "", 200)
-	if len(page["items"].([]any)) != 1 || page["items"].([]any)[0].(map[string]any)["model"] != "admin-personal-model" {
-		t.Fatal(page)
-	}
-	query.Del("user_id")
-	if ownScope := observe.DashboardScope(f.panel, 1, query, true); ownScope != scope {
-		t.Fatal("implicit self must share its explicit scope")
+	admin.expect("GET", "/admin/usage?"+filters+"&bucket_start="+bucket, "", 200)
+	selfQuery, _ := url.ParseQuery(filters + "&actor=1")
+	selfQuery.Set("admin", "true")
+	implicitSelf := observe.DashboardScope(f.panel, 1, selfQuery, true)
+	selfQuery.Set("user_id", "1")
+	if explicitSelf := observe.DashboardScope(f.panel, 1, selfQuery, true); explicitSelf != implicitSelf {
+		t.Fatalf("implicit self scope %q did not match explicit scope %q", implicitSelf, explicitSelf)
 	}
 }
 

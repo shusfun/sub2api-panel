@@ -8,8 +8,8 @@ import (
 // 账本记录在首次采样时才建立；未接入的账号必须返回空视图（tracked=false），
 // 否则前端拿不到 connection，无法显示接入引导。
 func TestLedgerSeriesUntrackedAccount(t *testing.T) {
-	f := setupFixture(t, http.NotFoundHandler())
-	admin := browserLogin(t, f.app, "admin")
+	f := setupOperatorFixture(t, false)
+	admin := operatorBrowser(t, f.app, "admin@example.test")
 
 	view := admin.expect("GET", "/admin/ledger/accounts/1", "", http.StatusOK)
 	if view["tracked"] != false {

@@ -258,3 +258,151 @@ func TestPresenceLifecycleMemKVAndRedisPrefix(t *testing.T) {
 		}
 	})
 }
+
+func TestMultiDevicePresenceAndCallSelection(t *testing.T) {
+	hub, store, clock, srv := newPresenceTestHub(t, nil)
+	ctx := context.Background()
+
+	// Pair the primary (older DB last_seen_at) device and capture its live token.
+	prOld, tokOld, fullOld := pairAndHeartbeat(t, hub, srv.URL, clock, "multi-site")
+	siteRec, err := store.GetSite(ctx, prOld.SiteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Register a second active device on the same site with a newer DB last_seen_at
+	// and updated_at, plus a revoked device that must always be ignored.
+	pubNew, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	devNewID := "dev-new-uncheckpointed"
+	store.mu.Lock()
+	oldRec := store.devices[prOld.DeviceID]
+	oldRec.LastSeenAt = clock.Now().Add(-2 * time.Hour).Unix()
+	oldRec.UpdatedAt = clock.Now().Add(-2 * time.Hour).Unix()
+	store.devices[prOld.DeviceID] = oldRec
+	store.devices[devNewID] = DeviceRecord{
+		DeviceID:   devNewID,
+		SiteKey:    prOld.SiteKey,
+		Name:       "new-gate",
+		PublicKey:  base64.StdEncoding.EncodeToString(pubNew),
+		Status:     "active",
+		LastSeenAt: clock.Now().Add(-1 * time.Minute).Unix(),
+		UpdatedAt:  clock.Now().Add(-1 * time.Minute).Unix(),
+	}
+	store.devices["dev-revoked"] = DeviceRecord{
+		DeviceID:   "dev-revoked",
+		SiteKey:    prOld.SiteKey,
+		Name:       "revoked-gate",
+		Status:     "revoked",
+		LastSeenAt: clock.Now().Unix(),
+		UpdatedAt:  clock.Now().Unix(),
+	}
+	store.mu.Unlock()
+
+	// Case 1: two active devices (new has newer DB timestamp but is offline; old is online).
+	// IsSiteOnline must report online and Call must dispatch to the online (old) device.
+	online, err := hub.IsSiteOnline(ctx, siteRec.ID)
+	if err != nil || !online {
+		t.Fatalf("expected site online when only older device is live, got online=%v err=%v", online, err)
+	}
+	selected, err := hub.selectOnlineSiteDevice(ctx, siteRec.ID)
+	if err != nil || selected == nil || selected.DeviceID != prOld.DeviceID {
+		t.Fatalf("expected older online device %s selected, got %+v err=%v", prOld.DeviceID, selected, err)
+	}
+
+	callCtx := WithCallOpID(ctx, "op_multi_old_online_01")
+	callErrCh := make(chan error, 1)
+	go func() {
+		_, err := hub.Call(callCtx, siteRec.ID, fleetproto.CommandSiteQuery, fleetproto.SiteCallParams{
+			EndpointID: "settings.get",
+		}, 150*time.Millisecond)
+		callErrCh <- err
+	}()
+	// Wait briefly until command is enqueued, then verify target device ID.
+	deadline := time.Now().Add(2 * time.Second)
+	var enqueued *CommandRecord
+	for time.Now().Before(deadline) {
+		store.mu.Lock()
+		if cmdID, ok := store.opIndex["op_multi_old_online_01"]; ok {
+			rec := store.commands[cmdID]
+			enqueued = &rec
+		}
+		store.mu.Unlock()
+		if enqueued != nil {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if enqueued == nil {
+		t.Fatal("expected Call to enqueue command to online device")
+	}
+	if enqueued.DeviceID != prOld.DeviceID {
+		t.Fatalf("expected Call to target online device %s, got %s", prOld.DeviceID, enqueued.DeviceID)
+	}
+	if err := <-callErrCh; !errors.Is(err, ErrGateTimeout) {
+		t.Fatalf("expected ErrGateTimeout when command is unanswered, got %v", err)
+	}
+
+	// Case 2: both active devices online; select the one with the newest live heartbeat.
+	clock.Advance(15 * time.Second)
+	if err := hub.writeObservation(ctx, devNewID, cachedObservation{SeenAt: clock.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	selected, err = hub.selectOnlineSiteDevice(ctx, siteRec.ID)
+	if err != nil || selected == nil || selected.DeviceID != devNewID {
+		t.Fatalf("expected newer-heartbeat device %s selected, got %+v err=%v", devNewID, selected, err)
+	}
+
+	// Refresh old device later; now old has the newer live heartbeat and must win despite stale DB LastSeenAt.
+	clock.Advance(15 * time.Second)
+	delta := fleetproto.Heartbeat{Protocol: fleetproto.HeartbeatProtocol, Digest: fullOld.Digest}
+	resp := postJSON(t, srv.URL+"/api/v1/gate/heartbeat", tokOld, delta)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("old device delta heartbeat failed: %d", resp.StatusCode)
+	}
+	selected, err = hub.selectOnlineSiteDevice(ctx, siteRec.ID)
+	if err != nil || selected == nil || selected.DeviceID != prOld.DeviceID {
+		t.Fatalf("expected old device %s with freshest heartbeat selected, got %+v err=%v", prOld.DeviceID, selected, err)
+	}
+
+	// Case 3: both active devices offline (even with fresh DB last_seen_at and a live revoked device).
+	clock.Advance(fleetproto.OfflineAfter + time.Second)
+	if err := hub.writeObservation(ctx, "dev-revoked", cachedObservation{SeenAt: clock.Now().Unix()}); err != nil {
+		t.Fatal(err)
+	}
+	store.mu.Lock()
+	for _, id := range []string{prOld.DeviceID, devNewID} {
+		rec := store.devices[id]
+		rec.LastSeenAt = clock.Now().Unix()
+		store.devices[id] = rec
+	}
+	store.mu.Unlock()
+
+	online, err = hub.IsSiteOnline(ctx, siteRec.ID)
+	if err != nil || online {
+		t.Fatalf("expected site offline when all active devices timed out, got online=%v err=%v", online, err)
+	}
+	if _, err := hub.Call(WithCallOpID(ctx, "op_multi_all_offline_01"), siteRec.ID, fleetproto.CommandSiteQuery, fleetproto.SiteCallParams{
+		EndpointID: "settings.get",
+	}, 150*time.Millisecond); !errors.Is(err, ErrGateOffline) {
+		t.Fatalf("expected ErrGateOffline when all active devices are offline, got %v", err)
+	}
+
+	// ListActiveDevicesBySiteKey must ignore revoked devices.
+	active, err := store.ListActiveDevicesBySiteKey(ctx, prOld.SiteKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(active) != 2 {
+		t.Fatalf("expected 2 active devices (revoked excluded), got %d: %+v", len(active), active)
+	}
+
+	// Empty siteKey returns nil without error.
+	empty, err := store.ListActiveDevicesBySiteKey(ctx, "")
+	if err != nil || len(empty) != 0 {
+		t.Fatalf("expected empty result for blank siteKey, got %+v err=%v", empty, err)
+	}
+}

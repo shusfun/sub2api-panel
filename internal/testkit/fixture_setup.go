@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strconv"
 	"strings"
 	"testing"
@@ -27,10 +26,7 @@ func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture 
 
 func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origin ...string) *fixture {
 	t.Helper()
-	databaseURL := os.Getenv("PANEL_TEST_DATABASE_URL")
-	if databaseURL == "" {
-		t.Skip("configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
-	}
+	databaseURL := requireTestDatabaseURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")
 	f := new(fixture)
 	f.previewUserGroups = make(map[int64][]int64)
 	f.previewRebates = map[int64]float64{2: 3.25}

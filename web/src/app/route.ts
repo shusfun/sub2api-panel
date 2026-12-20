@@ -3,42 +3,19 @@ import {entityHref, navigatePath, withQuery, type EntityKind, type RouteParams} 
 import {fleetSegmentID} from "@/schemas/fleet-id";
 import type {FleetPeriod} from "@/schemas/fleet-overview";
 import type {SiteScope} from "@/ui";
+import {
+  CENTER_PUBLIC_PATHS,
+  CENTER_WORKSPACE_PATHS,
+  LEGACY_ENTITY_ID,
+  customSlugFromPath,
+  type FleetPageID,
+  type LegacyWorkspaceID,
+  type PublicPageID,
+  type WorkspaceID,
+} from "./route-tables";
 
 export {entityHref, navigatePath, type EntityKind};
-
-export type FleetPageID =
-  | "overview"
-  | "sites"
-  | "users"
-  | "supply"
-  | "account"
-  | "jobs"
-  | "upgrade"
-  | "system";
-
-export type LegacyWorkspaceID =
-  | "patrol"
-  | "usage"
-  | "accounts"
-  | "groups"
-  | "proxies"
-  | "codes"
-  | "plugins"
-  | "settings"
-  | "manage-announcements"
-  | "audit-logs"
-  | "risk-control"
-  | "backups"
-  | "payment-orders"
-  | "subscriptions"
-  | "channels"
-  | "upstream-rules"
-  | "affiliates"
-  | "site-settings";
-
-export type WorkspaceID = FleetPageID | LegacyWorkspaceID;
-
-export type PublicPageID = "login";
+export * from "./route-tables";
 
 const FLEET_PAGES: readonly FleetPageID[] = [
   "overview", "sites", "users", "supply", "account", "jobs", "upgrade", "system",
@@ -53,41 +30,7 @@ const LEGACY_PAGES: readonly LegacyWorkspaceID[] = [
 
 const ALL_PAGES: readonly WorkspaceID[] = [...FLEET_PAGES, ...LEGACY_PAGES];
 
-const publicPaths: Record<PublicPageID, string> = {
-  login: "/login",
-};
-
-const workspacePaths: Record<WorkspaceID, string> = {
-  overview: "/",
-  sites: "/sites",
-  users: "/users",
-  supply: "/supply",
-  account: "/supply/accounts",
-  jobs: "/jobs",
-  upgrade: "/upgrade",
-  system: "/system",
-  patrol: "/channels/status",
-  usage: "/usage",
-  accounts: "/admin/accounts",
-  groups: "/admin/groups",
-  proxies: "/admin/proxies",
-  codes: "/admin/redeem",
-  plugins: "/admin/plugins",
-  settings: "/settings",
-  "manage-announcements": "/admin/announcements",
-  "audit-logs": "/admin/audit-logs",
-  "risk-control": "/admin/risk-control",
-  backups: "/admin/backups",
-  "payment-orders": "/admin/orders",
-  subscriptions: "/admin/subscriptions",
-  channels: "/admin/channels",
-  "upstream-rules": "/admin/upstream-rules",
-  affiliates: "/admin/affiliates",
-  "site-settings": "/admin/settings",
-};
-
 const legacyEntityRoutes = new Set<WorkspaceID>(["accounts", "groups", "proxies"]);
-const legacyEntityID = /^[1-9][0-9]{0,15}$/;
 
 function safeDecode(raw: string): string | undefined {
   try {
@@ -99,7 +42,7 @@ function safeDecode(raw: string): string | undefined {
 }
 
 export function customPageSlug(path = location.pathname) {
-  return /^\/custom\/([a-zA-Z0-9][a-zA-Z0-9_-]{0,79})$/.exec(path)?.[1];
+  return customSlugFromPath(path);
 }
 
 export function resolvePublicRoute(): {
@@ -107,7 +50,7 @@ export function resolvePublicRoute(): {
   params: URLSearchParams;
 } {
   if (location.pathname === "/_ui") return {page: "ui-gallery", params: new URLSearchParams(location.search)};
-  const page = (Object.keys(publicPaths) as PublicPageID[]).find(id => publicPaths[id] === location.pathname);
+  const page = (Object.keys(CENTER_PUBLIC_PATHS) as PublicPageID[]).find(id => CENTER_PUBLIC_PATHS[id] === location.pathname);
   return {
     page: page ?? ((matchWorkspace(location.pathname) || customPageSlug()) ? "workspace" : "missing"),
     params: new URLSearchParams(location.search),
@@ -115,7 +58,7 @@ export function resolvePublicRoute(): {
 }
 
 export function navigatePublic(page: PublicPageID, params?: RouteParams) {
-  navigatePath(withQuery(publicPaths[page], params));
+  navigatePath(withQuery(CENTER_PUBLIC_PATHS[page], params));
 }
 
 export type MatchedRoute = {
@@ -150,11 +93,11 @@ function matchWorkspace(path: string): MatchedRoute | undefined {
 
   for (const page of ALL_PAGES) {
     if (page === "overview" || page === "sites" || page === "account") continue;
-    const base = workspacePaths[page];
+    const base = CENTER_WORKSPACE_PATHS[page];
     if (path === base) return {page};
     if (!legacyEntityRoutes.has(page) || !path.startsWith(base + "/")) continue;
     const id = path.slice(base.length + 1);
-    if (legacyEntityID.test(id) && Number.isSafeInteger(Number(id))) return {page, legacyId: id};
+    if (LEGACY_ENTITY_ID.test(id) && Number.isSafeInteger(Number(id))) return {page, legacyId: id};
   }
   return undefined;
 }
@@ -208,8 +151,8 @@ export function buildHref(
   }
   const entityParam = page === "accounts" ? "detail" : "inspect";
   const id = String(query[entityParam] ?? "");
-  let path = workspacePaths[page];
-  if (legacyEntityRoutes.has(page) && legacyEntityID.test(id) && Number.isSafeInteger(Number(id))) {
+  let path = CENTER_WORKSPACE_PATHS[page];
+  if (legacyEntityRoutes.has(page) && LEGACY_ENTITY_ID.test(id) && Number.isSafeInteger(Number(id))) {
     path += "/" + id;
     delete query[entityParam];
   }
@@ -249,7 +192,18 @@ export function interceptWorkspaceLinks(event: MouseEvent) {
   const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
   if (!(anchor instanceof HTMLAnchorElement) || anchor.target || anchor.hasAttribute("download")) return;
   const url = new URL(anchor.href);
-  if (url.origin !== location.origin || url.hash || (!matchWorkspace(url.pathname) && !customPageSlug(url.pathname))) return;
+  if (url.origin !== location.origin || url.hash) return;
+  if (!matchWorkspace(url.pathname) && !customPageSlug(url.pathname) && url.pathname !== CENTER_PUBLIC_PATHS.login) return;
+  event.preventDefault();
+  navigatePath(url.pathname + url.search);
+}
+
+export function interceptStandaloneLinks(event: MouseEvent) {
+  if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const anchor = event.target instanceof Element ? event.target.closest("a[href]") : null;
+  if (!(anchor instanceof HTMLAnchorElement) || anchor.target || anchor.hasAttribute("download")) return;
+  const url = new URL(anchor.href);
+  if (url.origin !== location.origin || url.hash) return;
   event.preventDefault();
   navigatePath(url.pathname + url.search);
 }

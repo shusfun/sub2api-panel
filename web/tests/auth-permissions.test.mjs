@@ -60,6 +60,7 @@ test.after(() => {
 
 function buildSession(op) {
   return {
+    mode: "center",
     authenticated: true,
     setup_required: false,
     operator_id: op.id,

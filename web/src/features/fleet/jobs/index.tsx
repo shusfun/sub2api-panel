@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetJobDetailSchema, fleetJobExecuteResponseSchema, fleetJobPlanResponseSchema,
@@ -26,7 +26,7 @@ export function JobsPage({
   scope,
   params,
 }: {
-  session: SessionInfo;
+  session: CenterSessionInfo;
   scope: SiteScope;
   params: URLSearchParams;
 }) {

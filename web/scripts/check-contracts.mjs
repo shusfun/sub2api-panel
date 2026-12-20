@@ -58,8 +58,8 @@ try {
   const {mkdirSync, readdirSync} = await import("node:fs");
   mkdirSync(compiledDir, {recursive: true});
   const schemaNames = [
-    "common",
     "fleet-id",
+    "common",
     "auth",
     "fleet-overview",
     "fleet-sites",
@@ -164,12 +164,51 @@ try {
   }
 
   const failures = [];
+  const staticFixturesDir = join(scriptDir, "fixtures");
+  const pendingCenterModeFiles = new Set([
+    "session_owner.json",
+    "session_operator_site.json",
+    "session_operator_global.json",
+  ]);
   for (const [file, schema] of cases) {
     const raw = readFileSync(join(fixturesDir, file), "utf8");
     const parsed = JSON.parse(raw);
+    if (pendingCenterModeFiles.has(file) && parsed.mode === undefined) {
+      if (schema.safeParse(parsed).success) {
+        failures.push(`${file}: strict discriminatedUnion schema unexpectedly accepted missing mode`);
+      }
+      const res = schema.safeParse({mode: "center", ...parsed});
+      if (!res.success) {
+        failures.push(`${file}: ${JSON.stringify(res.error.issues, null, 2)}`);
+      }
+      continue;
+    }
     const res = schema.safeParse(parsed);
     if (!res.success) {
       failures.push(`${file}: ${JSON.stringify(res.error.issues, null, 2)}`);
+    }
+  }
+
+  // Validate hand-authored standalone & center config/session sample fixtures (until S-B2 generates real ones).
+  const staticCases = [
+    ["center_config.json", mods["common"].configSchema],
+    ["center_config.json", mods["common"].centerConfigSchema],
+    ["standalone_config.json", mods["common"].configSchema],
+    ["standalone_config.json", mods["common"].standaloneConfigSchema],
+    ["standalone_session_admin.json", mods["auth"].sessionSchema],
+    ["standalone_session_admin.json", mods["auth"].standaloneSessionSchema],
+    ["standalone_session_admin.json", mods["auth"].sessionProbeSchema],
+    ["standalone_session_user.json", mods["auth"].sessionSchema],
+    ["standalone_session_user.json", mods["auth"].standaloneSessionSchema],
+    ["standalone_session_user.json", mods["auth"].sessionProbeSchema],
+    ["standalone_session_unauthenticated.json", mods["auth"].sessionProbeSchema],
+    ["standalone_session_unauthenticated.json", mods["auth"].standaloneSessionUnauthSchema],
+  ];
+  for (const [file, schema] of staticCases) {
+    const parsed = JSON.parse(readFileSync(join(staticFixturesDir, file), "utf8"));
+    const res = schema.safeParse(parsed);
+    if (!res.success) {
+      failures.push(`fixtures/${file}: ${JSON.stringify(res.error.issues, null, 2)}`);
     }
   }
 
@@ -394,11 +433,42 @@ try {
     negativeCases++;
   }
 
+  // Strict rejection checks for mode-discriminated config/session schemas and token leakage.
+  const centerCfg = JSON.parse(readFileSync(join(staticFixturesDir, "center_config.json"), "utf8"));
+  const standaloneCfg = JSON.parse(readFileSync(join(staticFixturesDir, "standalone_config.json"), "utf8"));
+  const standaloneAdmin = JSON.parse(readFileSync(join(staticFixturesDir, "standalone_session_admin.json"), "utf8"));
+  const standaloneUser = JSON.parse(readFileSync(join(staticFixturesDir, "standalone_session_user.json"), "utf8"));
+  const standaloneUnauth = JSON.parse(readFileSync(join(staticFixturesDir, "standalone_session_unauthenticated.json"), "utf8"));
+
+  const {mode: _droppedMode, ...standaloneCfgNoMode} = standaloneCfg;
+  const modeRejectChecks = [
+    ["standalone_config missing mode", mods["common"].configSchema, standaloneCfgNoMode],
+    ["standalone_config unknown field", mods["common"].configSchema, {...standaloneCfg, extra: true}],
+    ["standalone_config with center dev_accounts", mods["common"].configSchema, {...standaloneCfg, dev_accounts: []}],
+    ["standalone_config with center setup_required", mods["common"].configSchema, {...standaloneCfg, setup_required: false}],
+    ["center_config with standalone site_key", mods["common"].configSchema, {...centerCfg, site_key: "site-alpha"}],
+    ["center_config with standalone features", mods["common"].configSchema, {...centerCfg, features: standaloneCfg.features}],
+    ["standalone_session_admin with operator_id", mods["auth"].sessionSchema, {...standaloneAdmin, operator_id: 1}],
+    ["standalone_session_admin with role_code", mods["auth"].sessionSchema, {...standaloneAdmin, role_code: "owner"}],
+    ["standalone_session_admin with access_token leak", mods["auth"].sessionSchema, {...standaloneAdmin, access_token: "secret"}],
+    ["standalone_session_admin with refresh_token leak", mods["auth"].sessionSchema, {...standaloneAdmin, refresh_token: "secret"}],
+    ["standalone_session_user invalid official_role", mods["auth"].sessionSchema, {...standaloneUser, official_role: "owner"}],
+    ["standalone_session_user float balance_micros", mods["auth"].sessionSchema, {...standaloneUser, balance_micros: 1.5}],
+    ["standalone_session_user numeric user_id", mods["auth"].sessionSchema, {...standaloneUser, user_id: 101}],
+    ["standalone_session_unauthenticated with user_id", mods["auth"].sessionProbeSchema, {...standaloneUnauth, user_id: "101"}],
+  ];
+  for (const [label, schema, sample] of modeRejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
+    }
+    negativeCases++;
+  }
+
   if (failures.length > 0) {
     console.error("Contract verification FAILED:\n" + failures.join("\n"));
     process.exitCode = 1;
   } else {
-    console.log(`前后端契约测试通过：已严格校验 ${cases.length} 个真实后端 JSON 响应及 ${negativeCases} 个反向拒绝用例。`);
+    console.log(`前后端契约测试通过：已严格校验 ${cases.length} 个真实后端 JSON 响应、${staticCases.length} 个单站/中控样例契约及 ${negativeCases} 个反向拒绝用例（注：center session_* 尚待 S-B1/S-B2 输出 mode="center"）。`);
   }
 } finally {
   try {

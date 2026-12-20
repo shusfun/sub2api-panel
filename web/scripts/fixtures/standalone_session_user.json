@@ -1,0 +1,21 @@
+{
+  "mode": "standalone",
+  "authenticated": true,
+  "official_role": "user",
+  "site_key": "site-alpha",
+  "user_id": "101",
+  "email": "user@example.com",
+  "username": "alice",
+  "display_name": "Alice",
+  "balance_micros": 38200000,
+  "csrf": "csrf-standalone-user",
+  "totp_enabled": false,
+  "step_up_enabled": false,
+  "permissions": {
+    "all_actions": ["site.read"],
+    "role_rules": {},
+    "effective": []
+  },
+  "expires_at": "2026-12-22T00:00:00Z",
+  "absolute_expires_at": "2027-01-20T00:00:00Z"
+}

@@ -70,6 +70,7 @@ export {
 export {PluginSandboxFrame} from "./patterns/plugin-sandbox";
 export {PublicLayout, StageCard} from "./patterns/public-layout";
 export {QrCode} from "./patterns/qr-code";
+export {RailNav, filterVisibleNavSections, type RailNavItem, type RailNavSection} from "./patterns/rail-nav";
 export {
   SaveBar,
   createDirtyTracker,

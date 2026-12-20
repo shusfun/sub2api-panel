@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, empty, type Config, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, empty, type CenterConfig, type CenterSessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {FleetCommandPalette} from "./fleet-palette";
@@ -109,8 +109,8 @@ export function Workspace({
   session,
   logout,
 }: {
-  config: Config;
-  session: SessionInfo;
+  config: CenterConfig;
+  session: CenterSessionInfo;
   logout: () => void;
 }) {
   const route = useRoute();

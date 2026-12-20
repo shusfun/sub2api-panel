@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
-import type {SessionInfo} from "@/schemas";
+import type {CenterSessionInfo} from "@/schemas";
 import {
   fleetOverviewSchema, fleetTodosResponseSchema,
   type FleetPeriod, type FleetTodoItem,
@@ -29,7 +29,7 @@ export function OverviewPage({
   period,
   params,
 }: {
-  session: SessionInfo;
+  session: CenterSessionInfo;
   scope: SiteScope;
   period: FleetPeriod;
   params: URLSearchParams;

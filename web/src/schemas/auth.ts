@@ -1,8 +1,10 @@
 import {z} from "zod";
 import {page} from "./common";
-import {fleetSegmentID, siteKeySchema} from "./fleet-id";
+import {fleetObjectIdSchema, fleetSegmentID, siteKeySchema} from "./fleet-id";
 
+export const deployModeSchema = z.enum(["center", "standalone"]);
 export const operatorRoleSchema = z.enum(["owner", "operator", "viewer", "issuer"]);
+export const officialRoleSchema = z.enum(["admin", "user"]);
 
 /**
  * site_key === "" represents global/all-sites scope (matching backend OperatorGrant.SiteID == 0);
@@ -22,7 +24,8 @@ export const permissionSnapshotSchema = z.object({
   effective: z.array(permissionRuleSchema),
 }).strict();
 
-export const sessionSchema = z.object({
+export const centerSessionSchema = z.object({
+  mode: z.literal("center"),
   authenticated: z.literal(true).optional().default(true),
   setup_required: z.boolean().optional().default(false),
   operator_id: z.number().int().positive(),
@@ -38,14 +41,47 @@ export const sessionSchema = z.object({
   remember: z.boolean().optional().default(false),
   expires_at: z.string().optional().default(""),
   absolute_expires_at: z.string().optional().default(""),
-});
+}).strict();
+
+export const standaloneSessionSchema = z.object({
+  mode: z.literal("standalone"),
+  authenticated: z.literal(true),
+  official_role: officialRoleSchema,
+  site_key: siteKeySchema,
+  user_id: fleetObjectIdSchema,
+  email: z.string(),
+  username: z.string(),
+  display_name: z.string(),
+  balance_micros: z.number().int().safe(),
+  csrf: z.string(),
+  totp_enabled: z.boolean(),
+  step_up_enabled: z.boolean(),
+  permissions: permissionSnapshotSchema,
+  expires_at: z.string(),
+  absolute_expires_at: z.string(),
+}).strict();
+
+export const sessionSchema = z.discriminatedUnion("mode", [
+  centerSessionSchema,
+  standaloneSessionSchema,
+]);
+
+export const centerSessionUnauthSchema = z.object({
+  authenticated: z.literal(false),
+  mode: z.literal("center"),
+  setup_required: z.boolean().optional().default(false),
+}).strict();
+
+export const standaloneSessionUnauthSchema = z.object({
+  authenticated: z.literal(false),
+  mode: z.literal("standalone"),
+}).strict();
 
 export const sessionProbeSchema = z.union([
-  z.object({
-    authenticated: z.literal(false),
-    setup_required: z.boolean().optional().default(false),
-  }),
-  sessionSchema.extend({authenticated: z.literal(true)}),
+  centerSessionUnauthSchema,
+  standaloneSessionUnauthSchema,
+  centerSessionSchema.extend({authenticated: z.literal(true)}).strict(),
+  standaloneSessionSchema,
 ]);
 
 export const sessionDeviceSchema = z.object({
@@ -85,9 +121,14 @@ export const auditEventSchema = z.object({
 
 export const auditPageSchema = page(auditEventSchema);
 
+export type DeployMode = z.infer<typeof deployModeSchema>;
 export type OperatorRole = z.infer<typeof operatorRoleSchema>;
+export type OfficialRole = z.infer<typeof officialRoleSchema>;
 export type PermissionSnapshot = z.infer<typeof permissionSnapshotSchema>;
+export type CenterSessionInfo = z.infer<typeof centerSessionSchema>;
+export type StandaloneSessionInfo = z.infer<typeof standaloneSessionSchema>;
 export type SessionInfo = z.infer<typeof sessionSchema>;
+export type SessionProbe = z.infer<typeof sessionProbeSchema>;
 export type SessionDevice = z.infer<typeof sessionDeviceSchema>;
 export type AuditEvent = z.infer<typeof auditEventSchema>;
 

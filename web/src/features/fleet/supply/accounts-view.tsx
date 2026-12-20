@@ -1,7 +1,7 @@
 import {Badge, BatchBar, Button, Checkbox, DataCard, DataCardGrid, DataTable, EmptyState, InlineStack, MeterBar, MiniBars, Resource, Status, Switch, type Column, type ListLayout} from "@/ui";
 import {formatMicros, formatRateMicros} from "@/lib/money";
 import type {ResourceState} from "@/lib/requests";
-import {canOperatorAt, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, type CenterSessionInfo} from "@/schemas/auth";
 import type {FleetAccount} from "@/schemas/fleet-supply";
 import {formatCount, formatPct, hasOfficialRateDeviation, hasRateMismatch, healthLabel, healthToStatusValue} from "./supply-helpers";
 
@@ -48,7 +48,7 @@ export function AccountsView({
   state?: ResourceState<{items: FleetAccount[]}>;
   layout: ListLayout;
   singleSite: boolean;
-  session?: SessionInfo | null;
+  session?: CenterSessionInfo | null;
   selectedKeys: string[];
   onSelectedKeysChange: (keys: string[]) => void;
   onOpenAccount: (account: FleetAccount) => void;

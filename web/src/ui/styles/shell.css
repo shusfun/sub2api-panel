@@ -59,11 +59,41 @@
   .rail nav a { color: var(--weir-ink-3); }
   .rail nav a[aria-current="page"] { color: var(--weir-nav-active-ink); }
   .rail-icon { width: var(--weir-icon-sm); height: var(--weir-icon-sm); }
+  .rail-nav { display: grid; gap: var(--weir-space-3); }
+  .rail-nav-section { display: grid; gap: var(--weir-gap-1); }
+  .rail-nav-heading {
+    padding: var(--weir-gap-3) var(--weir-gap-13) var(--weir-gap-1);
+    color: var(--weir-ink-3);
+    font-size: var(--weir-text-fine);
+    font-weight: var(--weir-weight-medium);
+    letter-spacing: var(--weir-track-heading);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rail-site-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--weir-gap-5);
+    min-height: var(--weir-tap-sm);
+    padding-inline: var(--weir-gap-9);
+    border-radius: var(--weir-radius);
+    corner-shape: squircle;
+    background: var(--weir-fill-3);
+    color: var(--weir-ink);
+    font-size: var(--weir-text-body);
+    font-weight: var(--weir-weight-medium);
+    max-width: 241px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
   @media (min-width: 768px) {
     .workspace[data-collapsed] { grid-template-columns: 57px minmax(0, 1fr); }
     .workspace[data-collapsed] .rail { padding-inline: var(--weir-gap-7); }
     .workspace[data-collapsed] .rail .brand-name,
     .workspace[data-collapsed] .rail-update-pill,
+    .workspace[data-collapsed] .rail-nav-heading,
     .workspace[data-collapsed] .rail-label,
     .workspace[data-collapsed] .rail-badge { display: none; }
     .workspace[data-collapsed] .rail nav a { justify-content: center; padding-inline: 0; }

@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {formatMicros} from "@/lib/money";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, type CenterSessionInfo} from "@/schemas";
 import {
   fleetSitesResponseSchema,
   type FleetSiteFilter, type FleetSiteItem,
@@ -41,7 +41,7 @@ export function SitesPage({
   params,
   detailSiteKey,
 }: {
-  session: SessionInfo;
+  session: CenterSessionInfo;
   scope: SiteScope;
   params: URLSearchParams;
   detailSiteKey?: string;

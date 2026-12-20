@@ -30,7 +30,7 @@ import {api} from "@/lib/http";
 import {formatMicros, fromMicros} from "@/lib/money";
 import {withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperator, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {
   fleetUsersResponseSchema,
   type FleetKeyPurpose,
@@ -110,7 +110,10 @@ export function UsersPage({
     return [...map.entries()];
   }, [usersState?.value?.items]);
 
-  const canWriteUser = (_row: FleetUser): boolean => canOperator(session, "user.write");
+  const canWriteUser = (row: FleetUser): boolean =>
+    row.site_key !== null && canOperatorAt(session, "user.write", row.site_key);
+  const canWriteKeyPurpose = (row: FleetUser): boolean =>
+    row.site_key !== null && canOperatorAt(session, "pool.write", row.site_key);
 
   const columns: Column<FleetUser>[] = [
     {
@@ -185,7 +188,7 @@ export function UsersPage({
           <Button
             size="sm"
             variant="ghost"
-            disabled={!canWriteUser(row)}
+            disabled={!canWriteKeyPurpose(row)}
             onClick={() => setPurposeDialog({
               title: `设置 Key 用途 · ${row.email}`,
               defaultPurpose: row.purpose,
@@ -291,6 +294,7 @@ export function UsersPage({
             const selectedSet = new Set(selectedKeys);
             const selectedUsers = data.items.filter(item => selectedSet.has(userRowKey(item)));
             const canWriteSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteUser);
+            const canWritePurposeSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteKeyPurpose);
 
             const batchBar = (
               <BatchBar count={selectedUsers.length} onClear={() => setSelectedKeys([])}>
@@ -306,7 +310,7 @@ export function UsersPage({
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={!canWriteSelected}
+                  disabled={!canWritePurposeSelected}
                   onClick={() => setPurposeDialog({
                     title: `标记为下游 · 已选 ${selectedUsers.length} 位`,
                     defaultPurpose: "downstream",
@@ -314,7 +318,7 @@ export function UsersPage({
                 >
                   标记为下游
                 </Button>
-                {!canWriteSelected && selectedUsers.length > 0 && (
+                {(!canWriteSelected || !canWritePurposeSelected) && selectedUsers.length > 0 && (
                   <span className="muted text-xs">所选包含无操作权限的站点</span>
                 )}
               </BatchBar>
@@ -376,7 +380,7 @@ export function UsersPage({
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={!canWriteUser(row)}
+                              disabled={!canWriteKeyPurpose(row)}
                               onClick={() => setPurposeDialog({
                                 title: `设置 Key 用途 · ${row.email}`,
                                 defaultPurpose: row.purpose,

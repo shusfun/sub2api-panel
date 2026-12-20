@@ -16,7 +16,7 @@ import {
 import {api, describeError} from "@/lib/http";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperator, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canOperatorAny, canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {
   fleetAccountsResponseSchema,
   fleetCommandDispatchSchema,
@@ -157,13 +157,24 @@ export function SupplyPage({
     }
   };
 
-  const canBatchGlobal = canOperator(session, "batch.execute");
+  const mismatchedAccounts = useMemo(
+    () => (accounts?.value?.items ?? []).filter(a => hasRateMismatch(a.rate_micros, a.upstream_rate_micros, a.official)),
+    [accounts?.value?.items],
+  );
+  const canBatchAny = canOperatorAny(session, "batch.execute");
+  const canBatchMismatched = mismatchedAccounts.length === 0
+    ? canBatchAny
+    : mismatchedAccounts.every(a => canOperatorAt(session, "batch.execute", a.site_key));
 
   const handleSyncSupplierRate = (supplier: FleetSupplier) => {
-    const matched = (accounts?.value?.items ?? []).filter(
-      item => hasRateMismatch(item.rate_micros, item.upstream_rate_micros, item.official) && item.name.includes(supplier.host),
-    );
+    const matched = mismatchedAccounts.filter(item => item.name.includes(supplier.host));
     if (matched.length > 0) {
+      if (!matched.every(item => canOperatorAt(session, "batch.execute", item.site_key))) {
+        handleViewChange("accounts");
+        setQuery(supplier.host);
+        toast("所选供应商包含无批量执行权限的站点，请筛选后勾选已授权站点账号", "error");
+        return;
+      }
       setBatchOp({op: "account_sync_rate", accounts: matched});
       return;
     }
@@ -197,18 +208,16 @@ export function SupplyPage({
         actions={
           <>
             <RefreshButton busy={refreshing} onClick={() => setRevision(v => v + 1)} />
-            {canBatchGlobal && activeView === "accounts" && (
+            {canBatchAny && activeView === "accounts" && (
               <Button
                 size="sm"
+                disabled={mismatchedAccounts.length > 0 && !canBatchMismatched}
                 onClick={() => {
-                  const mismatched = (accounts?.value?.items ?? []).filter(a =>
-                    hasRateMismatch(a.rate_micros, a.upstream_rate_micros, a.official),
-                  );
-                  if (!mismatched.length) {
+                  if (!mismatchedAccounts.length) {
                     toast("当前列表没有倍率不一致的账号");
                     return;
                   }
-                  setBatchOp({op: "account_sync_rate", accounts: mismatched});
+                  setBatchOp({op: "account_sync_rate", accounts: mismatchedAccounts});
                 }}
               >
                 同步倍率
@@ -281,7 +290,7 @@ export function SupplyPage({
           <SuppliersView
             state={suppliers}
             layout={supplierLayout}
-            canSyncRate={canBatchGlobal}
+            canSyncRate={canBatchAny}
             onSyncRate={handleSyncSupplierRate}
           />
         )}

@@ -33,7 +33,7 @@ function transpileSchema(name) {
   }
   const rewritten = outputText
     .replaceAll('"zod"', JSON.stringify(zodUrl))
-    .replace(/from\s+"\.\/(fleet-[\w-]+)"/g, 'from "./$1.mjs"');
+    .replace(/from\s+"\.\/([\w-]+)"/g, 'from "./$1.mjs"');
   const outPath = join(compiledDir, `${name}.mjs`);
   writeFileSync(outPath, rewritten, "utf8");
   return outPath;
@@ -58,7 +58,9 @@ try {
   const {mkdirSync} = await import("node:fs");
   mkdirSync(compiledDir, {recursive: true});
   const schemaNames = [
+    "common",
     "fleet-id",
+    "auth",
     "fleet-overview",
     "fleet-sites",
     "fleet-jobs",
@@ -73,6 +75,10 @@ try {
   }
 
   const cases = [
+    ["session_owner.json", mods["auth"].sessionSchema],
+    ["session_owner.json", mods["auth"].sessionProbeSchema],
+    ["session_operator_site.json", mods["auth"].sessionSchema],
+    ["session_operator_global.json", mods["auth"].sessionSchema],
     ["overview.json", mods["fleet-overview"].fleetOverviewSchema],
     ["todos.json", mods["fleet-overview"].fleetTodosResponseSchema],
     ["sites.json", mods["fleet-sites"].fleetSitesResponseSchema],
@@ -123,12 +129,30 @@ try {
   if (mods["fleet-jobs"].fleetTemplateSchema.safeParse(mutatedTpl).success) {
     failures.push("templates.json: strict schema unexpectedly accepted numeric template id");
   }
+  const sessionSiteFixture = JSON.parse(readFileSync(join(fixturesDir, "session_operator_site.json"), "utf8"));
+  let negativeCases = 4;
+  if (mods["auth"].permissionRuleSchema.safeParse({...sessionSiteFixture.permissions.effective[0], site_id: 1}).success) {
+    failures.push("session_operator_site.json: permissionRuleSchema unexpectedly accepted legacy site_id");
+  }
+  negativeCases++;
+  if (mods["auth"].permissionRuleSchema.safeParse({...sessionSiteFixture.permissions.effective[0], site_key: 1}).success) {
+    failures.push("session_operator_site.json: permissionRuleSchema unexpectedly accepted numeric site_key");
+  }
+  negativeCases++;
+  if (mods["auth"].permissionRuleSchema.safeParse({...sessionSiteFixture.permissions.effective[0], site_key: "bad key!"}).success) {
+    failures.push("session_operator_site.json: permissionRuleSchema unexpectedly accepted invalid site_key");
+  }
+  negativeCases++;
+  if (mods["auth"].permissionSnapshotSchema.safeParse({...sessionSiteFixture.permissions, extra: true}).success) {
+    failures.push("session_operator_site.json: permissionSnapshotSchema unexpectedly accepted unknown field");
+  }
+  negativeCases++;
 
   if (failures.length > 0) {
     console.error("Contract verification FAILED:\n" + failures.join("\n"));
     process.exitCode = 1;
   } else {
-    console.log(`前后端契约测试通过：已严格校验 ${cases.length} 个真实后端 JSON 响应及 4 个反向拒绝用例。`);
+    console.log(`前后端契约测试通过：已严格校验 ${cases.length} 个真实后端 JSON 响应及 ${negativeCases} 个反向拒绝用例。`);
   }
 } finally {
   try {

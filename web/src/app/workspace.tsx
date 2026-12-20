@@ -5,7 +5,7 @@ import {
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
 import {clearResourceCache, useAction, useResource} from "@/lib/requests";
-import {canOperator, empty, type Config, type SessionInfo} from "@/schemas";
+import {canOperatorAny, canOperatorAt, empty, type Config, type SessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema, type FleetSiteItem} from "@/schemas/fleet-sites";
 import {fleetReleasesResponseSchema} from "@/schemas/fleet-upgrade";
 import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
@@ -183,8 +183,8 @@ export function Workspace({
       }));
   }, [allSites]);
 
-  const canBatch = canOperator(session, "batch.execute");
-  const canUpgrade = canOperator(session, "upgrade.execute");
+  const canBatch = canOperatorAny(session, "batch.execute");
+  const canUpgrade = canOperatorAt(session, "upgrade.execute", "");
 
   const accountLinks: readonly AccountMenuLink[] = [
     {id: "settings", label: "账户设置", href: buildHref("settings"), icon: Settings},

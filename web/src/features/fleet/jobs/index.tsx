@@ -1,7 +1,7 @@
 import {useEffect, useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
-import {canOperator, type SessionInfo} from "@/schemas";
+import {canOperatorAt, type SessionInfo} from "@/schemas";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
   fleetJobDetailSchema, fleetJobExecuteResponseSchema, fleetJobPlanResponseSchema,
@@ -49,7 +49,15 @@ export function JobsPage({
   const execAction = useAction();
   const retryAction = useAction();
 
-  const canExecute = canOperator(session, "batch.execute");
+  const canPlanSelected = selectedSites.length > 0 && selectedSites.every(sk =>
+    canOperatorAt(session, "batch.execute", sk),
+  );
+  const canExecutePlan = Boolean(
+    plan && plan.items.length > 0 && plan.items.every(item =>
+      canOperatorAt(session, "batch.execute", item.site_key),
+    ),
+  );
+  const canRetrySite = (siteKey: string) => canOperatorAt(session, "batch.execute", siteKey);
 
   const sitesPath = useMemo(
     () => buildFleetApiUrl("/fleet/sites", {filter: "all", ...scopeQueryEntries(scope)}),
@@ -212,6 +220,7 @@ export function JobsPage({
           selectedIds={selectedSites}
           loading={Boolean(sitesRes?.loading)}
           planning={planAction.busy}
+          canPlan={canPlanSelected}
           onChangeSelected={setSelectedSites}
           onBack={() => setStep(0)}
           onPlan={generatePlan}
@@ -221,7 +230,7 @@ export function JobsPage({
       {step === 2 && plan && (
         <PreviewStep
           plan={plan}
-          canExecute={canExecute}
+          canExecute={canExecutePlan}
           onBack={() => setStep(1)}
           onExecute={() => { execAction.clearError(); setStepUpOpen(true); }}
         />
@@ -232,7 +241,7 @@ export function JobsPage({
           detail={jobDetail}
           loading={Boolean(jobDetailRes?.loading && !jobDetail)}
           retryingSiteId={retryingSiteId}
-          canExecute={canExecute}
+          canRetrySite={canRetrySite}
           onRetry={retrySite}
           onNewJob={resetWizard}
         />

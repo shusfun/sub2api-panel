@@ -9,6 +9,7 @@ import (
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/operator"
 	"sub2api-panel/ent/operatorsitegrant"
+	"sub2api-panel/ent/site"
 )
 
 // OperatorTOTPAAD returns the domain-separated associated data used to bind
@@ -70,6 +71,49 @@ func LoadOperatorPrincipal(ctx context.Context, db *ent.Client, operatorID int64
 		TOTPEnabled: op.TotpEnabled,
 		Grants:      grants,
 	}, nil
+}
+
+// ResolveGrantSiteKeys resolves positive site IDs in grants to their unique non-empty
+// site_key values via Ent. Global (SiteID == 0) and negative entries are skipped.
+// Missing or invalid site_key records are omitted so BuildPermissionSnapshot fails closed.
+func ResolveGrantSiteKeys(ctx context.Context, db *ent.Client, grants []OperatorGrant) (map[int64]string, error) {
+	seen := make(map[int64]struct{})
+	ids := make([]int, 0, len(grants))
+	for _, g := range grants {
+		if g.SiteID <= 0 {
+			continue
+		}
+		if int64(int(g.SiteID)) != g.SiteID {
+			continue
+		}
+		if _, ok := seen[g.SiteID]; ok {
+			continue
+		}
+		seen[g.SiteID] = struct{}{}
+		ids = append(ids, int(g.SiteID))
+	}
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if db == nil {
+		return nil, Fail(503, "service_unavailable")
+	}
+	dbCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	rows, err := db.Site.Query().
+		Where(site.IDIn(ids...)).
+		Select(site.FieldID, site.FieldSiteKey).
+		All(dbCtx)
+	if err != nil {
+		return nil, Fail(503, "service_unavailable")
+	}
+	out := make(map[int64]string, len(rows))
+	for _, row := range rows {
+		if IsFleetSegmentID(row.SiteKey) {
+			out[int64(row.ID)] = row.SiteKey
+		}
+	}
+	return out, nil
 }
 
 // VerifyOperatorTOTP performs strict fail-closed TOTP verification against the

@@ -355,13 +355,21 @@ func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string, string
 		if err != nil {
 			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		actor, err := strconv.ParseInt(query.Get("actor"), 10, 64)
-		if err != nil || actor < 1 {
-			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-		}
-		op, err := platform.LoadOperatorPrincipal(ctx, s.Database, actor)
-		if err != nil {
-			return nil, err
+		var op platform.OperatorPrincipal
+		if ref, ok := core.PrincipalRefFromContext(ctx); ok {
+			op, err = s.ResolvePrincipal(ctx, ref)
+			if err != nil {
+				return nil, err
+			}
+		} else {
+			actor, pErr := strconv.ParseInt(query.Get("actor"), 10, 64)
+			if pErr != nil || actor < 1 {
+				return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			op, err = s.ResolvePrincipalFromContext(ctx, actor)
+			if err != nil {
+				return nil, err
+			}
 		}
 		if !platform.CanAny(op, platform.ActionSiteRead) {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
@@ -400,8 +408,14 @@ func opsStream(s *core.Server) core.Task {
 		if _, _, err := resolveObserveSiteScope(r.Context(), s, a.Operator, params); err != nil {
 			return err
 		}
-		params.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
-		scope := core.UsageScope(a.Operator.ID, "ops|center|"+params.Encode())
+		ref := s.PrincipalRefFromAuth(a)
+		if ref.Standalone {
+			params.Del("actor")
+		} else {
+			params.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
+		}
+		scope := core.PrincipalScope(ref, "ops|"+params.Encode())
+		r = r.WithContext(core.WithPrincipalRef(r.Context(), ref))
 		return core.ServeSnapshotStream(w, r, s.OpsHub, scope, "", params.Encode())
 	}
 }

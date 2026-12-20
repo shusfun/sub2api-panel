@@ -142,7 +142,7 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	op, err := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, active.OperatorID())
+	op, err := h.s.ResolvePrincipal(r.Context(), core.CenterPrincipalRef(active.OperatorID()))
 	if err != nil {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && (prob.Status == http.StatusUnauthorized || prob.Status == http.StatusForbidden) {
@@ -271,7 +271,7 @@ func (h *handler) verifyLogin(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	opPrincipal, loadErr := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, payload.OperatorID)
+	opPrincipal, loadErr := h.s.ResolvePrincipal(r.Context(), core.CenterPrincipalRef(payload.OperatorID))
 	auditTarget := core.AuditTarget{Action: "session.login", TargetType: "operator", TargetKey: platform.FormatOperatorID(payload.OperatorID)}
 	if loadErr != nil {
 		h.s.AuditRequest(r, platform.OperatorPrincipal{ID: payload.OperatorID}, auditTarget, loadErr)
@@ -365,7 +365,7 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	op, _ := platform.LoadOperatorPrincipal(r.Context(), h.s.Database, active.OperatorID())
+	op, _ := h.s.ResolvePrincipal(r.Context(), core.CenterPrincipalRef(active.OperatorID()))
 	h.s.Sessions.Revoke(r.Context(), active)
 	platform.ClearSessionCookie(w, secure)
 	h.s.AuditRequest(r, op, core.AuditTarget{

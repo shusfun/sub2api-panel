@@ -171,7 +171,8 @@ func (s *Server) handleAuthorized(
 		}
 		return err
 	}
-	op, err := platform.LoadOperatorPrincipal(r.Context(), s.Database, active.OperatorID())
+	ref := CenterPrincipalRef(active.OperatorID())
+	op, err := s.ResolvePrincipal(r.Context(), ref)
 	if err != nil {
 		if isMutatingMethod(r.Method) {
 			s.AuditRequest(r, platform.OperatorPrincipal{ID: active.OperatorID()}, s.inferAuditTarget(r, pattern, action, siteIDFn), err)
@@ -194,6 +195,7 @@ func (s *Server) handleAuthorized(
 			return deny
 		}
 	}
+	r = r.WithContext(WithPrincipalRef(r.Context(), ref))
 	err = run(w, r, SessionAuth{Operator: op, Local: active})
 	if isMutatingMethod(r.Method) {
 		s.AuditRequest(r, op, target, err)
@@ -364,7 +366,7 @@ func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
 	if s.Database == nil || operatorID <= 0 {
 		return true
 	}
-	op, err := platform.LoadOperatorPrincipal(ctx, s.Database, operatorID)
+	op, err := s.ResolvePrincipal(ctx, CenterPrincipalRef(operatorID))
 	if err != nil {
 		return true
 	}

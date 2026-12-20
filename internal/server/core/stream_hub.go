@@ -27,10 +27,20 @@ type UsageStreamEvent struct {
 	ServerTime string                     `json:"server_time"`
 }
 
+const defaultStreamInterval = 5 * time.Second
+
+func streamInterval(d time.Duration) time.Duration {
+	if d > 0 {
+		return d
+	}
+	return defaultStreamInterval
+}
+
 type usageStreamSubscriber struct {
 	ctx          context.Context
 	cancel       context.CancelFunc
 	token, query string
+	principal    PrincipalRef
 	trace        platform.CallMeta
 	channels     map[chan []byte]platform.CallMeta
 	latest       []byte
@@ -39,10 +49,11 @@ type usageStreamSubscriber struct {
 }
 
 type UsageStreamHub struct {
-	mu      sync.Mutex
-	entries map[string]*usageStreamSubscriber
-	Build   func(context.Context, string, string) ([]byte, error)
-	Commit  func(context.Context, string, []byte) (int64, error)
+	mu       sync.Mutex
+	entries  map[string]*usageStreamSubscriber
+	Build    func(context.Context, string, string) ([]byte, error)
+	Commit   func(context.Context, string, []byte) (int64, error)
+	Interval time.Duration
 }
 
 func NewUsageStreamHub(build func(context.Context, string, string) ([]byte, error)) *UsageStreamHub {
@@ -50,15 +61,25 @@ func NewUsageStreamHub(build func(context.Context, string, string) ([]byte, erro
 }
 
 func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, token, query string, _ int64, trace platform.CallMeta) (<-chan []byte, func()) {
+	ref, _ := PrincipalRefFromContext(ctx)
 	h.mu.Lock()
 	entry := h.entries[scope]
 	if entry == nil {
 		worker, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		entry = &usageStreamSubscriber{ctx: worker, cancel: cancel, query: query, trace: trace, channels: make(map[chan []byte]platform.CallMeta)}
+		entry = &usageStreamSubscriber{
+			ctx:       worker,
+			cancel:    cancel,
+			token:     token,
+			query:     query,
+			principal: ref,
+			trace:     trace,
+			channels:  make(map[chan []byte]platform.CallMeta),
+		}
 		h.entries[scope] = entry
 		go h.sample(scope, entry)
+	} else if !entry.principal.Valid() || !ref.Valid() || entry.principal.ScopeKey() == ref.ScopeKey() {
+		entry.token = token
 	}
-	entry.token = token
 	ch := make(chan []byte, 1)
 	entry.channels[ch] = trace
 	if entry.latestEvent != nil {
@@ -86,17 +107,20 @@ func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, token, query stri
 }
 
 func (h *UsageStreamHub) sample(scope string, entry *usageStreamSubscriber) {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(streamInterval(h.Interval))
 	defer ticker.Stop()
 	failed := false
 	for {
 		h.mu.Lock()
-		token, trace := entry.token, entry.trace
+		token, trace, principal := entry.token, entry.trace, entry.principal
 		h.mu.Unlock()
 		if trace.Trace == "" {
 			trace = platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)}
 		}
 		ctx := platform.WithMeta(entry.ctx, trace)
+		if principal.Valid() {
+			ctx = WithPrincipalRef(ctx, principal)
+		}
 		payload, err := h.Build(ctx, token, entry.query)
 		if ctx.Err() != nil {
 			return
@@ -176,6 +200,7 @@ type opsStreamSubscriber struct {
 	cancel      context.CancelFunc
 	token       string
 	query       string
+	principal   PrincipalRef
 	trace       platform.CallMeta
 	channels    map[chan []byte]platform.CallMeta
 	latest      []byte
@@ -183,9 +208,10 @@ type opsStreamSubscriber struct {
 }
 
 type OpsStreamHub struct {
-	mu      sync.Mutex
-	entries map[string]*opsStreamSubscriber
-	Build   func(context.Context, string, string) ([]byte, error)
+	mu       sync.Mutex
+	entries  map[string]*opsStreamSubscriber
+	Build    func(context.Context, string, string) ([]byte, error)
+	Interval time.Duration
 }
 
 func NewOpsStreamHub(build func(context.Context, string, string) ([]byte, error)) *OpsStreamHub {
@@ -193,15 +219,25 @@ func NewOpsStreamHub(build func(context.Context, string, string) ([]byte, error)
 }
 
 func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, token, query string, trace platform.CallMeta) (<-chan []byte, func()) {
+	ref, _ := PrincipalRefFromContext(ctx)
 	h.mu.Lock()
 	entry := h.entries[scope]
 	if entry == nil {
 		worker, cancel := context.WithCancel(context.WithoutCancel(ctx))
-		entry = &opsStreamSubscriber{ctx: worker, cancel: cancel, query: query, trace: trace, channels: make(map[chan []byte]platform.CallMeta)}
+		entry = &opsStreamSubscriber{
+			ctx:       worker,
+			cancel:    cancel,
+			token:     token,
+			query:     query,
+			principal: ref,
+			trace:     trace,
+			channels:  make(map[chan []byte]platform.CallMeta),
+		}
 		h.entries[scope] = entry
 		go h.sample(scope, entry)
+	} else if !entry.principal.Valid() || !ref.Valid() || entry.principal.ScopeKey() == ref.ScopeKey() {
+		entry.token = token
 	}
-	entry.token = token
 	ch := make(chan []byte, 1)
 	entry.channels[ch] = trace
 	if entry.latestEvent != nil {
@@ -229,14 +265,17 @@ func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, token, query string
 }
 
 func (h *OpsStreamHub) sample(_ string, entry *opsStreamSubscriber) {
-	ticker := time.NewTicker(5 * time.Second)
+	ticker := time.NewTicker(streamInterval(h.Interval))
 	defer ticker.Stop()
 	failed := false
 	for {
 		h.mu.Lock()
-		token, trace := entry.token, entry.trace
+		token, trace, principal := entry.token, entry.trace, entry.principal
 		h.mu.Unlock()
 		ctx := platform.WithMeta(entry.ctx, trace)
+		if principal.Valid() {
+			ctx = WithPrincipalRef(ctx, principal)
+		}
 		payload, err := h.Build(ctx, token, entry.query)
 		if ctx.Err() != nil {
 			return

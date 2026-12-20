@@ -312,6 +312,7 @@ func (h *Hub) HandleCommandResult(w http.ResponseWriter, r *http.Request) {
 		platform.WriteError(w, r, platform.Fail(http.StatusInternalServerError, "result_save_failed"))
 		return
 	}
+	h.notifyCommandResult(r.Context(), commandID)
 	platform.WriteJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 

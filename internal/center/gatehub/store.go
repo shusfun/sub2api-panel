@@ -23,6 +23,7 @@ var (
 
 // SiteRecord is gatehub's internal persistence view of a managed Sub2API site.
 type SiteRecord struct {
+	ID                  int64
 	SiteKey             string
 	Name                string
 	Domain              string
@@ -180,7 +181,45 @@ func (s *entStore) GetSite(ctx context.Context, siteKey string) (*SiteRecord, er
 		}
 		return nil, err
 	}
+	return toSiteRecord(row), nil
+}
+
+// GetSiteByID looks up a site by its numeric primary key.
+func (s *entStore) GetSiteByID(ctx context.Context, siteID int64) (*SiteRecord, error) {
+	if siteID <= 0 {
+		return nil, ErrNotFound
+	}
+	row, err := s.db.Site.Query().Where(site.IDEQ(int(siteID))).Only(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return toSiteRecord(row), nil
+}
+
+// GetActiveDeviceBySiteKey returns the active Gate device paired with siteKey.
+func (s *entStore) GetActiveDeviceBySiteKey(ctx context.Context, siteKey string) (*DeviceRecord, error) {
+	row, err := s.db.GateDevice.Query().
+		Where(
+			gatedevice.SiteKeyEQ(siteKey),
+			gatedevice.StatusEQ(gatedevice.StatusActive),
+		).
+		Order(ent.Desc(gatedevice.FieldLastSeenAt), ent.Desc(gatedevice.FieldUpdatedAt)).
+		First(ctx)
+	if err != nil {
+		if ent.IsNotFound(err) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return toDeviceRecord(row), nil
+}
+
+func toSiteRecord(row *ent.Site) *SiteRecord {
 	return &SiteRecord{
+		ID:                  int64(row.ID),
 		SiteKey:             row.SiteKey,
 		Name:                row.Name,
 		Domain:              row.Domain,
@@ -196,7 +235,7 @@ func (s *entStore) GetSite(ctx context.Context, siteKey string) (*SiteRecord, er
 		ConfigDriftCount:    row.ConfigDriftCount,
 		CreatedAt:           row.CreatedAt,
 		UpdatedAt:           row.UpdatedAt,
-	}, nil
+	}
 }
 
 func (s *entStore) UpdateSiteSnapshot(ctx context.Context, sr SiteRecord) error {

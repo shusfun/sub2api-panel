@@ -21,6 +21,8 @@ const (
 	CommandSiteConfigCheck  CommandKind = "site.config_check"
 	CommandSiteUpgrade      CommandKind = "site.upgrade"
 	CommandSiteRollback     CommandKind = "site.rollback"
+	CommandSiteQuery        CommandKind = "site.query"
+	CommandSiteMutate       CommandKind = "site.mutate"
 	CommandRedeemIssue      CommandKind = "redeem.issue"
 	CommandUserAction       CommandKind = "user.action"
 	CommandAccountAction    CommandKind = "account.action"
@@ -37,6 +39,8 @@ var validCommandKinds = map[CommandKind]bool{
 	CommandSiteConfigCheck:  true,
 	CommandSiteUpgrade:      true,
 	CommandSiteRollback:     true,
+	CommandSiteQuery:        true,
+	CommandSiteMutate:       true,
 	CommandRedeemIssue:      true,
 	CommandUserAction:       true,
 	CommandAccountAction:    true,

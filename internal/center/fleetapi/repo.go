@@ -1,0 +1,117 @@
+package fleetapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"time"
+
+	"sub2api-panel/internal/center/fleetstore"
+	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/fleetproto"
+)
+
+// ErrNotFound indicates a requested center record does not exist.
+var ErrNotFound = errors.New("fleetapi: not found")
+
+// SiteRow is the internal center projection of a managed site.
+type SiteRow struct {
+	ID                  int64
+	SiteKey             string
+	Name                string
+	Domain              string
+	Region              string
+	Tags                []string
+	DeployMode          string
+	Sub2APIVersion      string
+	HealthStatus        string
+	HealthError         string
+	LastHealthAt        int64
+	GatewayErrorRatePPM int64
+	GatewayLatencyMS    int64
+	ConfigDriftCount    int
+	UpdatedAt           int64
+}
+
+// GateDeviceRow is the internal center projection of a paired Gate device.
+type GateDeviceRow struct {
+	DeviceID   string
+	SiteKey    string
+	Status     string
+	Version    string
+	LastSeenAt int64
+}
+
+// CommandRow is the internal center projection of a Gate command row.
+type CommandRow struct {
+	CommandID    string
+	DeviceID     string
+	SiteKey      string
+	Kind         string
+	Status       string
+	Result       json.RawMessage
+	ErrorCode    string
+	ErrorMessage string
+	UpdatedAt    int64
+}
+
+// SiteMetaPatch updates operator-owned site metadata in the center database.
+type SiteMetaPatch struct {
+	Name   *string
+	Region *string
+	Tags   *[]string
+}
+
+// Repository defines center-side DB access for fleetapi.
+// Center reads only center tables and writes only operator-owned metadata
+// (sites name/region/tags and key_purposes). Site mutations go through CommandHub.
+type Repository interface {
+	ListSites(ctx context.Context) ([]SiteRow, error)
+	GetSite(ctx context.Context, siteID int64) (*SiteRow, error)
+	GetSiteByKey(ctx context.Context, siteKey string) (*SiteRow, error)
+	UpdateSiteMeta(ctx context.Context, siteID int64, patch SiteMetaPatch, nowUnix int64) (*SiteRow, error)
+
+	ListGateDevices(ctx context.Context, siteKeys []string) ([]GateDeviceRow, error)
+	GetCommand(ctx context.Context, commandID string) (*CommandRow, error)
+
+	ListAccounts(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error)
+	GetAccount(ctx context.Context, siteID, accountID int64) (*fleetstore.SiteAccountRecord, error)
+	ListGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteGroupRecord, error)
+	ListAccountGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountGroupRecord, error)
+	ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error)
+	ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error)
+	ListKeyPurposeRecords(ctx context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error)
+	UpsertKeyPurpose(ctx context.Context, rec fleetstore.KeyPurposeRecord, nowUnix int64) error
+	ListSuppliers(ctx context.Context) ([]fleetstore.SupplierRecord, error)
+
+	ListUsageDays(ctx context.Context, siteIDs []int64, startDay, endDay, dimension string) ([]fleetstore.UsageDayRecord, error)
+	ListUsageHours(ctx context.Context, siteIDs []int64, startHour, endHour int64) ([]fleetstore.UsageHourRecord, error)
+	ListUsageKeyHours(ctx context.Context, siteIDs []int64, startHour, endHour int64) ([]fleetstore.UsageKeyHourRecord, error)
+}
+
+// CommandHub abstracts Gate pairing token creation and signed command enqueueing.
+type CommandHub interface {
+	CreatePairToken(ctx context.Context, siteName, domain, region string, tags []string) (string, error)
+	EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error)
+}
+
+// GateHubAdapter adapts *gatehub.Hub to CommandHub without modifying gatehub.
+type GateHubAdapter struct {
+	hub *gatehub.Hub
+}
+
+// NewGateHubAdapter wraps a gatehub.Hub for fleetapi command dispatch.
+func NewGateHubAdapter(hub *gatehub.Hub) *GateHubAdapter {
+	if hub == nil {
+		return nil
+	}
+	return &GateHubAdapter{hub: hub}
+}
+
+func (a *GateHubAdapter) CreatePairToken(ctx context.Context, siteName, domain, region string, tags []string) (string, error) {
+	return a.hub.CreatePairToken(ctx, siteName, domain, region, tags)
+}
+
+func (a *GateHubAdapter) EnqueueCommand(ctx context.Context, deviceID, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error) {
+	return a.hub.EnqueueCommand(ctx, deviceID, opID, kind, payload, ttl)
+}

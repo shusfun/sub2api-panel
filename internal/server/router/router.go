@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 
+	"sub2api-panel/internal/center/fleetapi"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/auth"
@@ -46,6 +47,13 @@ func NewHandlerWithGateHub(s *core.Server, static http.Handler, hub *gatehub.Hub
 	})
 
 	gatehub.RegisterRoutes(mux, hub)
+	if s != nil {
+		fleetapi.RegisterRoutes(mux, fleetapi.Config{
+			Server:   s,
+			Repo:     fleetapi.NewEntRepo(s.Database),
+			Commands: fleetapi.NewGateHubAdapter(hub),
+		})
+	}
 	auth.RegisterRoutes(mux, s)
 	pool.RegisterRoutes(mux, s)
 	users.RegisterRoutes(mux, s)

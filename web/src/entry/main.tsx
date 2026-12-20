@@ -63,7 +63,7 @@ function useOnDemandScrollbars() {
     const onScroll = (event: Event) => {
       const target = event.target === document ? document.scrollingElement : event.target;
       if (!(target instanceof Element)) return;
-      target.setAttribute("data-scrolling", "");
+      target.setAttribute("data-scrolling", "1");
       const prev = timers.get(target);
       if (prev !== undefined) window.clearTimeout(prev);
       timers.set(
@@ -101,23 +101,6 @@ function App() {
     syncPlatforms(platforms);
   }, [platforms]);
 
-  useEffect(() => {
-    const timers = new WeakMap<Element, number>();
-    const onScroll = (event: Event) => {
-      const raw = event.target;
-      const el = raw instanceof Document ? raw.documentElement : raw instanceof Element ? raw : null;
-      if (!el) return;
-      el.setAttribute("data-scrolling", "1");
-      const prev = timers.get(el);
-      if (prev !== undefined) window.clearTimeout(prev);
-      timers.set(el, window.setTimeout(() => {
-        el.removeAttribute("data-scrolling");
-        timers.delete(el);
-      }, 850));
-    };
-    window.addEventListener("scroll", onScroll, {capture: true, passive: true});
-    return () => window.removeEventListener("scroll", onScroll, {capture: true});
-  }, []);
   const setup = useResource(
     () => api("/setup", setupSchema, "GET", undefined, false),
     "setup",

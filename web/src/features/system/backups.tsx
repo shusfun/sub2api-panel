@@ -7,6 +7,7 @@ import {
 } from "@/schemas";
 import {date, formatBytes} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {navigateTo} from "@/app/route";
 import {
   Button, Checkbox, ConfirmDialog, CronField, DataTable, EllipsisText, EmptyState, Field, Form, FormGrid, InlineStack, Input,
@@ -48,6 +49,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
   const action = useAction();
   const refresh = () => revise(v => v + 1);
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("backups", siteKey).can("write");
   const basePath = withSiteKey(base, siteKey);
   const storagePath = withSiteKey(base + "/s3-config", siteKey);
   const schedulePath = withSiteKey(base + "/schedule", siteKey);
@@ -92,10 +94,10 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
     {id: "operations", title: "操作", width: "action", align: "end", render: row => <RowActions>
       {row.status === "completed" && <>
         <Button size="icon-xs" variant="ghost" title="下载备份" aria-label={`下载 ${row.file_name || row.id}`} onClick={() => open({kind: "download", row})}><Download /></Button>
-        <Button size="icon-xs" variant="ghost" title="覆盖恢复" aria-label={`恢复 ${row.file_name || row.id}`} disabled={row.restore_status === "running"} onClick={() => open({kind: "restore", row})}><RotateCcw /></Button>
+        {canWrite && <Button size="icon-xs" variant="ghost" title="覆盖恢复" aria-label={`恢复 ${row.file_name || row.id}`} disabled={row.restore_status === "running"} onClick={() => open({kind: "restore", row})}><RotateCcw /></Button>}
       </>}
-      <Button size="icon-xs" variant="ghost" title="删除备份" aria-label={`删除 ${row.file_name || row.id}`} disabled={row.status === "pending" || row.status === "running" || row.restore_status === "running"}
-        onClick={() => open({kind: "delete", row})}><Trash2 /></Button>
+      {canWrite && <Button size="icon-xs" variant="ghost" title="删除备份" aria-label={`删除 ${row.file_name || row.id}`} disabled={row.status === "pending" || row.status === "running" || row.restore_status === "running"}
+        onClick={() => open({kind: "delete", row})}><Trash2 /></Button>}
     </RowActions>},
   ];
 
@@ -110,7 +112,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
             actions={
               <InlineStack>
                 <RefreshButton size="sm" busy={list?.loading} onClick={refresh} />
-                <Button size="sm" onClick={() => open({kind: "create"})}>创建备份</Button>
+                {canWrite && <Button size="sm" onClick={() => open({kind: "create"})}>创建备份</Button>}
               </InlineStack>
             }
           >
@@ -210,6 +212,7 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
 
 function BackupDownload({row, close}: {row: Row; close: () => void}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("backups", siteKey).can("write");
   const path = withSiteKey(base + "/" + row.id + "/download-url", siteKey);
   const [links, setLinks] = useState<z.infer<typeof downloadSchema>>();
   const action = useAction();
@@ -253,6 +256,7 @@ const storageFields = [
 
 function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>; stepUp: boolean}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("backups", siteKey).can("write");
   const formID = useId();
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState(() => ({...initial, secret_access_key: ""}));
@@ -381,6 +385,7 @@ const defaultCron = "0 2 * * *";
 
 function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("backups", siteKey).can("write");
   const [saved, setSaved] = useState(initial);
   const [enabled, setEnabled] = useState(initial.enabled);
   const [cronExpr, setCronExpr] = useState(initial.cron_expr || defaultCron);

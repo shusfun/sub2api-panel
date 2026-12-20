@@ -2,6 +2,7 @@ import {useState} from "react";
 import {api} from "@/lib/http";
 import {adminGroupRow} from "@/schemas";
 import {useAction} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {
   Button,
@@ -46,6 +47,7 @@ export function GroupCoreForm({
   onRequestDelete: () => void;
 }) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("groups", siteKey).can("write");
   const save = useAction();
   const initialFallback = grp.fallback_group_id ? String(grp.fallback_group_id) : "";
   const initialInvalidFallback = grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "";
@@ -210,10 +212,10 @@ export function GroupCoreForm({
             onChange={setSubType}
           />
         </Field>
-        <InsetGroup>
-          <InsetRow label="启用分组调度"><Switch label="启用分组" checked={active} onChange={setActive} /></InsetRow>
-          <InsetRow label="专属分组（仅授权用户可见）"><Switch label="专属分组" checked={exclusive} onChange={setExclusive} /></InsetRow>
-        </InsetGroup>
+      <InsetGroup>
+        <InsetRow label="启用分组调度"><Switch label="启用分组" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <InsetRow label="专属分组（仅授权用户可见）"><Switch label="专属分组" disabled={!canWrite} checked={exclusive} onChange={setExclusive} /></InsetRow>
+      </InsetGroup>
       </FormSection>
 
       <CollapsibleSection title="路由兜底与模型映射" summary={allowlistOn ? `白名单 ${models.length} 个模型` : fallbackID || defaultMappedModel ? "已配置" : "默认"}>
@@ -229,12 +231,12 @@ export function GroupCoreForm({
         </FormGrid>
         <InsetGroup>
           <InsetRow label="启用模型白名单过滤">
-            <Switch label="启用模型白名单" checked={allowlistOn} onChange={setAllowlistOn} />
+            <Switch label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
           </InsetRow>
         </InsetGroup>
         {allowlistOn && (
           <Field label="允许调用的模型列表">
-            <MultiModelSelect label="模型白名单" placeholder="添加模型" value={models} catalog={candidates} onChange={setModels} allowCustom />
+            <MultiModelSelect label="模型白名单" placeholder="添加模型" value={models} catalog={candidates} onChange={canWrite ? setModels : () => {}} allowCustom />
           </Field>
         )}
       </CollapsibleSection>
@@ -244,50 +246,54 @@ export function GroupCoreForm({
         summary={[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length ? `已开 ${[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length} 项` : "默认"}
       >
         <InsetGroup>
-          <InsetRow label="仅允许 Claude Code 客户端"><Switch label="仅 Claude Code" checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
-          <InsetRow label="仅调度 OAuth 账号"><Switch label="仅 OAuth" checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
-          <InsetRow label="允许 /v1/messages 协议分发"><Switch label="允许 Messages 分发" checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
-          <InsetRow label="允许批量图像生成"><Switch label="允许批量生图" checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
-          <InsetRow label="启用长上下文阶梯计费"><Switch label="长上下文计费" checked={longContext} onChange={setLongContext} /></InsetRow>
+          <InsetRow label="仅允许 Claude Code 客户端"><Switch label="仅 Claude Code" disabled={!canWrite} checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
+          <InsetRow label="仅调度 OAuth 账号"><Switch label="仅 OAuth" disabled={!canWrite} checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
+          <InsetRow label="允许 /v1/messages 协议分发"><Switch label="允许 Messages 分发" disabled={!canWrite} checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
+          <InsetRow label="允许批量图像生成"><Switch label="允许批量生图" disabled={!canWrite} checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
+          <InsetRow label="启用长上下文阶梯计费"><Switch label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} /></InsetRow>
         </InsetGroup>
       </CollapsibleSection>
 
       <CollapsibleSection title="订阅额度、RPM 与错峰倍率" summary={subType === "subscription" ? "订阅限额生效中" : peakOn ? "错峰倍率已开" : "默认"}>
         <FormGrid>
-          <Field label="组级 RPM 限制"><Input type="number" min="0" value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
+          <Field label="组级 RPM 限制"><Input type="number" min="0" disabled={!canWrite} value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
           {subType === "subscription" && <>
-            <Field label="日限额 ($)"><Input type="number" min="0" step="0.01" value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="周限额 ($)"><Input type="number" min="0" step="0.01" value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="月限额 ($)"><Input type="number" min="0" step="0.01" value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="日限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="周限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="月限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
           </>}
         </FormGrid>
         <InlineStack justify="between" wrap>
           <span className="text-meta">启用高峰时段动态倍率</span>
-          <Switch label="启用高峰时段倍率" checked={peakOn} onChange={setPeakOn} />
+          <Switch label="启用高峰时段倍率" disabled={!canWrite} checked={peakOn} onChange={setPeakOn} />
         </InlineStack>
         {peakOn && (
           <FormGrid cols={3}>
-            <Field label="开始 (HH:MM)"><Input value={peakStart} onChange={e => setPeakStart(e.target.value)} /></Field>
-            <Field label="结束 (HH:MM)"><Input value={peakEnd} onChange={e => setPeakEnd(e.target.value)} /></Field>
-            <Field label="高峰倍率"><Input type="number" min="0" step="0.01" value={peakRate} onChange={e => setPeakRate(e.target.value)} /></Field>
+            <Field label="开始 (HH:MM)"><Input disabled={!canWrite} value={peakStart} onChange={e => setPeakStart(e.target.value)} /></Field>
+            <Field label="结束 (HH:MM)"><Input disabled={!canWrite} value={peakEnd} onChange={e => setPeakEnd(e.target.value)} /></Field>
+            <Field label="高峰倍率"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={peakRate} onChange={e => setPeakRate(e.target.value)} /></Field>
           </FormGrid>
         )}
-        <Field label="分组说明"><Input value={desc} onChange={e => setDesc(e.target.value)} /></Field>
+        <Field label="分组说明"><Input disabled={!canWrite} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </CollapsibleSection>
 
-      <InsetGroup title="危险操作">
-        <InsetRow label="删除该调度分组" hint="删除前请确认没有线上密钥依赖此分组">
-          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除分组</Button>
-        </InsetRow>
-      </InsetGroup>
+      {canWrite && (
+        <InsetGroup title="危险操作">
+          <InsetRow label="删除该调度分组" hint="删除前请确认没有线上密钥依赖此分组">
+            <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除分组</Button>
+          </InsetRow>
+        </InsetGroup>
+      )}
 
-      <SaveBar
-        dirty={isDirty}
-        busy={save.busy}
-        error={save.error}
-        submitLabel="保存分组"
-        onReset={resetForm}
-      />
+      {canWrite && (
+        <SaveBar
+          dirty={isDirty}
+          busy={save.busy}
+          error={save.error}
+          submitLabel="保存分组"
+          onReset={resetForm}
+        />
+      )}
     </Form>
   );
 }

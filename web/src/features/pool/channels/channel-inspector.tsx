@@ -2,10 +2,11 @@ import {useRef, useState} from "react";
 import {Pencil, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {enumLabel} from "@/lib/format";
+import {enumLabel, money} from "@/lib/format";
 import {channelRowSchema, empty} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
+import {usePageAccess} from "@/app/page-access";
 import {
   Button,
   CollapsibleSection,
@@ -127,6 +128,7 @@ function ChannelEditForm({
   onRequestDelete: () => void;
 }) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("channels", siteKey).can("write");
   const save = useAction();
   const initialMappings = flattenMapping(ch.model_mapping);
   const [name, setName] = useState(ch.name);
@@ -335,19 +337,19 @@ function ChannelEditForm({
       })}
     >
       <FormSection title="调价模板范围与策略">
-        <InsetRow label="启用模板"><Switch label="启用调价模板" checked={active} onChange={setActive} /></InsetRow>
-        <Field label="模板名称"><Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></Field>
+        <InsetRow label="启用模板"><Switch label="启用调价模板" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <Field label="模板名称"><Input required maxLength={100} disabled={!canWrite} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="计费模型名称基准">
-          <Select value={billingSource} onChange={e => setBillingSource(e.target.value)}>
+          <Select value={billingSource} disabled={!canWrite} onChange={e => setBillingSource(e.target.value)}>
             <option value="requested">请求模型名</option>
             <option value="upstream">上游模型名</option>
             <option value="response_model">响应模型名</option>
           </Select>
         </Field>
-        <InsetRow label="限制仅允许已定价模型"><Switch label="限制模型" checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
-        <InsetRow label="将调价同步至账号统计成本"><Switch label="应用到账号统计" checked={applyToStats} onChange={setApplyToStats} /></InsetRow>
-        <Field label="作用分组"><MultiGroupSelect value={groupIDs} revision={revision} onChange={setGroupIDs} /></Field>
-        <Field label="说明"><Input maxLength={200} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
+        <InsetRow label="限制仅允许已定价模型"><Switch label="限制模型" disabled={!canWrite} checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
+        <InsetRow label="将调价同步至账号统计成本"><Switch label="应用到账号统计" disabled={!canWrite} checked={applyToStats} onChange={setApplyToStats} /></InsetRow>
+        <Field label="作用分组"><MultiGroupSelect value={groupIDs} revision={revision} onChange={canWrite ? setGroupIDs : () => {}} /></Field>
+        <Field label="说明"><Input maxLength={200} disabled={!canWrite} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </FormSection>
 
       <FormSection title="模型价目规则 ($ / 1M Token)">
@@ -355,15 +357,18 @@ function ChannelEditForm({
           <InsetRow
             key={idx}
             label={`${enumLabel(rule.platform, platformLabel(rule.platform))}: ${rule.models.join(", ")}`}
-            hint={`入 $${((rule.input_price ?? 0) * 1_000_000).toFixed(2)}/M · 出 $${((rule.output_price ?? 0) * 1_000_000).toFixed(2)}/M${rule.per_request_price ? ` · 按次 $${rule.per_request_price}` : ""}`}
+            hint={`入 ${money((rule.input_price ?? 0) * 1_000_000)}/M · 出 ${money((rule.output_price ?? 0) * 1_000_000)}/M${rule.per_request_price ? ` · 按次 ${money(rule.per_request_price)}` : ""}`}
           >
-            <InlineStack density="compact">
-              <Button type="button" size="icon-xs" variant="ghost" aria-label="编辑价目" onClick={() => loadRuleIntoDraft(idx)}><Pencil /></Button>
-              <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}><Trash2 /></Button>
-            </InlineStack>
+            {canWrite && (
+              <InlineStack density="compact">
+                <Button type="button" size="icon-xs" variant="ghost" aria-label="编辑价目" onClick={() => loadRuleIntoDraft(idx)}><Pencil /></Button>
+                <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}><Trash2 /></Button>
+              </InlineStack>
+            )}
           </InsetRow>
         ))}
 
+        {canWrite && (
         <FormSection title={editIdx !== null ? "编辑模型价目规则" : "新增模型价目规则"}>
           <Stack>
             <FormGrid cols={2}>
@@ -422,39 +427,46 @@ function ChannelEditForm({
             </Button>
           </Stack>
         </FormSection>
+        )}
       </FormSection>
 
       <CollapsibleSection title="渠道级模型映射" summary={`${mappingRows.length} 条`}>
         <Stack>
           {mappingRows.map((row, idx) => (
             <FormGrid key={idx} cols={2}>
-              <Input value={row.platform} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, platform: e.target.value} : r))} placeholder="平台" />
-              <Input value={row.from} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, from: e.target.value} : r))} placeholder="请求模型" />
+              <Input disabled={!canWrite} value={row.platform} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, platform: e.target.value} : r))} placeholder="平台" />
+              <Input disabled={!canWrite} value={row.from} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, from: e.target.value} : r))} placeholder="请求模型" />
               <div className="field-action-row">
-                <Input value={row.to} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, to: e.target.value} : r))} placeholder="目标模型" />
-                <Button type="button" size="icon-xs" variant="ghost" aria-label="删除映射" onClick={() => setMappingRows(mappingRows.filter((_, i) => i !== idx))}><Trash2 /></Button>
+                <Input disabled={!canWrite} value={row.to} onChange={e => setMappingRows(mappingRows.map((r, i) => i === idx ? {...r, to: e.target.value} : r))} placeholder="目标模型" />
+                {canWrite && <Button type="button" size="icon-xs" variant="ghost" aria-label="删除映射" onClick={() => setMappingRows(mappingRows.filter((_, i) => i !== idx))}><Trash2 /></Button>}
               </div>
             </FormGrid>
           ))}
-          <Button type="button" size="xs" variant="outline" onClick={() => setMappingRows([...mappingRows, {platform: "openai", from: "", to: ""}])}>
-            <Plus aria-hidden />新增映射
-          </Button>
+          {canWrite && (
+            <Button type="button" size="xs" variant="outline" onClick={() => setMappingRows([...mappingRows, {platform: "openai", from: "", to: ""}])}>
+              <Plus aria-hidden />新增映射
+            </Button>
+          )}
         </Stack>
       </CollapsibleSection>
 
-      <InsetGroup title="危险操作">
-        <InsetRow label="删除该调价模板">
-          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除模板</Button>
-        </InsetRow>
-      </InsetGroup>
+      {canWrite && (
+        <InsetGroup title="危险操作">
+          <InsetRow label="删除该调价模板">
+            <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除模板</Button>
+          </InsetRow>
+        </InsetGroup>
+      )}
 
-      <SaveBar
-        dirty={isDirty}
-        busy={save.busy}
-        error={save.error}
-        submitLabel="保存调价模板"
-        onReset={resetForm}
-      />
+      {canWrite && (
+        <SaveBar
+          dirty={isDirty}
+          busy={save.busy}
+          error={save.error}
+          submitLabel="保存调价模板"
+          onReset={resetForm}
+        />
+      )}
     </Form>
   );
 }

@@ -1,0 +1,363 @@
+{
+  "pages": {
+    "patrol": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/patrol/policies",
+            "PUT /api/admin/patrol/policies/{id}",
+            "DELETE /api/admin/patrol/policies/{id}",
+            "POST /api/admin/patrol/policies/{id}/mint-key",
+            "POST /api/admin/patrol/policies/{id}/run",
+            "POST /api/admin/patrol/templates",
+            "PUT /api/admin/patrol/templates/{id}",
+            "DELETE /api/admin/patrol/templates/{id}"
+          ]
+        }
+      }
+    },
+    "usage": {
+      "write_actions": {
+        "cleanup": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/usage/cleanup-tasks",
+            "POST /api/admin/usage/cleanup-tasks/{id}/cancel"
+          ]
+        },
+        "backfill": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/dashboard/aggregation/backfill"
+          ]
+        }
+      }
+    },
+    "accounts": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/accounts",
+            "PUT /api/admin/accounts/{id}",
+            "DELETE /api/admin/accounts/{id}",
+            "POST /api/admin/accounts/{id}/duplicate",
+            "PUT /api/admin/accounts/{id}/scheduling",
+            "POST /api/admin/accounts/{id}/recover",
+            "POST /api/admin/accounts/{id}/clear-error",
+            "POST /api/admin/accounts/{id}/clear-rate-limit",
+            "POST /api/admin/accounts/{id}/reset-quota",
+            "POST /api/admin/accounts/{id}/refresh",
+            "POST /api/admin/accounts/{id}/test",
+            "POST /api/admin/accounts/{id}/models/sync",
+            "POST /api/admin/accounts/{id}/balance",
+            "PUT /api/admin/accounts/{id}/balance-settings",
+            "POST /api/admin/accounts/{id}/balance-settings",
+            "POST /api/admin/accounts/{id}/revert-proxy-fallback",
+            "DELETE /api/admin/accounts/{id}/temp-unschedulable",
+            "POST /api/admin/accounts/{id}/cooldown-rules",
+            "POST /api/admin/accounts/{id}/scheduled-tests",
+            "PUT /api/admin/accounts/{id}/scheduled-tests/{plan}",
+            "DELETE /api/admin/accounts/{id}/scheduled-tests/{plan}",
+            "POST /api/admin/accounts/{id}/probe",
+            "POST /api/admin/accounts/{id}/probe-pass",
+            "POST /api/admin/accounts/batch",
+            "POST /api/admin/accounts/bulk-update",
+            "POST /api/admin/accounts/batch-delete",
+            "POST /api/admin/accounts/batch-clear-error",
+            "POST /api/admin/accounts/batch-refresh",
+            "POST /api/admin/accounts/import",
+            "POST /api/admin/accounts/data/import",
+            "POST /api/admin/accounts/sync/crs"
+          ]
+        },
+        "ledger_write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/ledger/accounts/{id}/events",
+            "PATCH /api/admin/ledger/accounts/{id}/events/{event}",
+            "DELETE /api/admin/ledger/accounts/{id}/events/{event}",
+            "POST /api/admin/ledger/probe",
+            "POST /api/admin/ledger/alerts/read-all",
+            "POST /api/admin/ledger/alerts/{id}/read",
+            "POST /api/admin/ledger/alerts/{id}/dismiss"
+          ]
+        },
+        "ledger_settings": {
+          "action": "system.settings",
+          "scope": "global",
+          "routes": [
+            "PUT /api/admin/ledger/settings"
+          ]
+        }
+      }
+    },
+    "groups": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/groups",
+            "PUT /api/admin/groups/{id}",
+            "DELETE /api/admin/groups/{id}",
+            "PUT /api/admin/groups/sort-order",
+            "POST /api/admin/groups/{id}/duplicate",
+            "PUT /api/admin/groups/{id}/rate-multipliers",
+            "DELETE /api/admin/groups/{id}/rate-multipliers",
+            "PUT /api/admin/groups/{id}/rpm-overrides",
+            "DELETE /api/admin/groups/{id}/rpm-overrides",
+            "POST /api/admin/groups/{id}/composite-routes",
+            "PUT /api/admin/groups/{id}/composite-routes/{route}",
+            "DELETE /api/admin/groups/{id}/composite-routes/{route}",
+            "POST /api/admin/groups/{id}/probe",
+            "POST /api/admin/groups/{id}/probe-pass"
+          ]
+        }
+      }
+    },
+    "proxies": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/proxies",
+            "PUT /api/admin/proxies/{id}",
+            "DELETE /api/admin/proxies/{id}",
+            "POST /api/admin/proxies/{id}/test",
+            "POST /api/admin/proxies/{id}/quality-check",
+            "POST /api/admin/proxies/batch",
+            "POST /api/admin/proxies/batch-delete",
+            "POST /api/admin/proxies/import"
+          ]
+        }
+      }
+    },
+    "codes": {
+      "write_actions": {
+        "admin_write": {
+          "action": "grant.manage",
+          "scope": "global",
+          "routes": [
+            "POST /api/admin/redeem-codes/generate",
+            "POST /api/admin/redeem-codes/create-and-redeem",
+            "POST /api/admin/redeem-codes/{id}/expire",
+            "DELETE /api/admin/redeem-codes/{id}",
+            "POST /api/admin/redeem-codes/batch-delete",
+            "POST /api/admin/redeem-codes/batch-update"
+          ]
+        },
+        "issue": {
+          "action": "code.issue",
+          "scope": "site",
+          "routes": [
+            "POST /api/issues"
+          ]
+        },
+        "promo_write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/promo-codes",
+            "PUT /api/admin/promo-codes/{id}",
+            "DELETE /api/admin/promo-codes/{id}"
+          ]
+        }
+      }
+    },
+    "plugins": {
+      "write_actions": {
+        "write": {
+          "action": "system.settings",
+          "scope": "global",
+          "routes": [
+            "PUT /api/admin/plugins/builtin/{id}"
+          ]
+        }
+      }
+    },
+    "manage-announcements": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/announcements",
+            "PUT /api/admin/announcements/{id}",
+            "DELETE /api/admin/announcements/{id}"
+          ]
+        }
+      }
+    },
+    "audit-logs": {
+      "write_actions": {}
+    },
+    "backups": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/backups",
+            "PUT /api/admin/backups/s3-config",
+            "POST /api/admin/backups/s3-config/test",
+            "PUT /api/admin/backups/schedule",
+            "DELETE /api/admin/backups/{id}",
+            "POST /api/admin/backups/{id}/restore"
+          ]
+        }
+      }
+    },
+    "payment-orders": {
+      "write_actions": {
+        "write": {
+          "action": "user.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/payment/orders/{id}/{action}",
+            "POST /api/admin/payment/orders/{id}/refund/query",
+            "PUT /api/admin/payment/config",
+            "POST /api/admin/payment/plans",
+            "PUT /api/admin/payment/plans/{id}",
+            "DELETE /api/admin/payment/plans/{id}",
+            "POST /api/admin/payment/providers",
+            "PUT /api/admin/payment/providers/{id}",
+            "DELETE /api/admin/payment/providers/{id}"
+          ]
+        }
+      }
+    },
+    "risk-control": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "PUT /api/admin/risk-control/config",
+            "POST /api/admin/risk-control/users/{id}/unban",
+            "POST /api/admin/risk-control/api-keys/test",
+            "DELETE /api/admin/risk-control/hashes",
+            "DELETE /api/admin/risk-control/hashes/all"
+          ]
+        }
+      }
+    },
+    "subscriptions": {
+      "write_actions": {
+        "write": {
+          "action": "user.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/subscriptions/assign",
+            "POST /api/admin/subscriptions/bulk-assign",
+            "POST /api/admin/subscriptions/bulk-action",
+            "POST /api/admin/subscriptions/{id}/extend",
+            "POST /api/admin/subscriptions/{id}/reset-quota",
+            "POST /api/admin/subscriptions/{id}/revoke",
+            "POST /api/admin/subscriptions/{id}/restore",
+            "DELETE /api/admin/subscriptions/{id}"
+          ]
+        }
+      }
+    },
+    "channels": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/channels",
+            "PUT /api/admin/channels/{id}",
+            "DELETE /api/admin/channels/{id}",
+            "POST /api/admin/channel-monitors",
+            "PUT /api/admin/channel-monitors/{id}",
+            "DELETE /api/admin/channel-monitors/{id}"
+          ]
+        }
+      }
+    },
+    "upstream-rules": {
+      "write_actions": {
+        "write": {
+          "action": "pool.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/error-passthrough-rules",
+            "PUT /api/admin/error-passthrough-rules/{id}",
+            "DELETE /api/admin/error-passthrough-rules/{id}",
+            "POST /api/admin/tls-fingerprint-profiles",
+            "PUT /api/admin/tls-fingerprint-profiles/{id}",
+            "DELETE /api/admin/tls-fingerprint-profiles/{id}",
+            "POST /api/admin/accounts/{id}/set-privacy",
+            "POST /api/admin/accounts/{id}/shadow"
+          ]
+        }
+      }
+    },
+    "affiliates": {
+      "write_actions": {
+        "write": {
+          "action": "user.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/affiliates/users/batch-rate",
+            "POST /api/admin/affiliates/users/{user}/withdraw",
+            "PUT /api/admin/affiliates/users/{user}",
+            "DELETE /api/admin/affiliates/users/{user}"
+          ]
+        }
+      }
+    },
+    "site-settings": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "PUT /api/admin/settings/{section}",
+            "POST /api/admin/settings-tools/mail/test-connection",
+            "POST /api/admin/settings-tools/mail/send-test",
+            "PUT /api/admin/settings-tools/mail/templates/{event}/{locale}",
+            "POST /api/admin/settings-tools/mail/templates/{event}/{locale}/restore",
+            "POST /api/admin/settings-tools/system/{action}",
+            "POST /api/admin/settings-tools/admin-key/rotate",
+            "DELETE /api/admin/settings-tools/admin-key",
+            "POST /api/admin/settings-tools/access-keys",
+            "PUT /api/admin/settings-tools/access-keys/{id}",
+            "DELETE /api/admin/settings-tools/access-keys/{id}",
+            "PUT /api/admin/backups/image-storage",
+            "POST /api/admin/backups/image-storage/test",
+            "PUT /api/admin/prompt-audit/config",
+            "DELETE /api/admin/prompt-audit/events/{id}",
+            "POST /api/admin/prompt-audit/events/batch-delete",
+            "POST /api/admin/prompt-audit/events/delete-by-filter"
+          ]
+        },
+        "panel_update": {
+          "action": "system.settings",
+          "scope": "global",
+          "routes": [
+            "POST /api/admin/settings-tools/panel-update"
+          ]
+        },
+        "ledger_settings": {
+          "action": "system.settings",
+          "scope": "global",
+          "routes": [
+            "PUT /api/admin/ledger/settings"
+          ]
+        }
+      }
+    },
+    "settings": {
+      "write_actions": {}
+    }
+  }
+}

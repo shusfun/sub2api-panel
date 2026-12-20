@@ -1,6 +1,6 @@
 import {useId, useState} from "react";
 import {api} from "@/lib/http";
-import {count, smartMoney} from "@/lib/format";
+import {count, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {dashboardBackfillResultSchema, dashboardUserBreakdownSchema} from "@/schemas";
 import {
@@ -41,8 +41,8 @@ const breakdownCols: Column<BreakdownRow>[] = [
   {id: "requests", title: "请求数", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.requests)}</span>},
   {id: "tokens", title: "总 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.total_tokens)}</span>},
   {id: "cache", title: "缓存 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.cache_tokens)}</span>},
-  {id: "actual_cost", title: "用户实扣", width: "number", align: "number", render: row => <span className="weir-digits">{smartMoney(row.actual_cost)}</span>},
-  {id: "account_cost", title: "账号成本", width: "number", align: "number", render: row => <span className="weir-digits">{smartMoney(row.account_cost)}</span>},
+  {id: "actual_cost", title: "用户实扣", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.actual_cost)}</span>},
+  {id: "account_cost", title: "账号成本", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.account_cost)}</span>},
 ];
 
 export function DashboardOpsPanel({start, end}: {start: string; end: string}) {

@@ -5,6 +5,7 @@ import {api} from "@/lib/http";
 import {adminAnnouncementSummarySchema, empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   AudienceRuleBuilder, Badge, Button, ConfirmDialog, DatePicker, EllipsisText, EmptyState, EntityLink, ErrorLine, Feedback, Field, FilterBar, Form, FormGrid,
   InlineStack, Input, InsetGroup, InsetRow, Inspector, KpiStrip, Overlay, RefreshButton, Resource, RowActions, SearchInput, Segmented, Select, Stack, StatsSkeleton, Status,
@@ -32,6 +33,7 @@ const readColumns: Column<z.infer<typeof readStatus>>[] = [
 
 export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("manage-announcements", siteKey).can("write");
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -102,8 +104,12 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
       render: row => (
         <RowActions>
           <Button size="icon-xs" variant="ghost" title="阅读情况" aria-label={`查看 ${row.title} 阅读情况`} onClick={() => read(row)}><Eye /></Button>
-          <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label={`编辑 ${row.title}`} onClick={() => edit(row.id)}><Pencil /></Button>
-          <Button size="icon-xs" variant="ghost" title="删除公告" aria-label={`删除 ${row.title}`} onClick={() => { removal.clearError(); remove(row); }}><Trash2 /></Button>
+          {canWrite && (
+            <>
+              <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label={`编辑 ${row.title}`} onClick={() => edit(row.id)}><Pencil /></Button>
+              <Button size="icon-xs" variant="ghost" title="删除公告" aria-label={`删除 ${row.title}`} onClick={() => { removal.clearError(); remove(row); }}><Trash2 /></Button>
+            </>
+          )}
         </RowActions>
       ),
     },
@@ -119,6 +125,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
       <AnnouncementInspector
         item={previewing}
         revision={revision}
+        canWrite={canWrite}
         onClose={closePreview}
         onRead={() => read(previewing)}
         onEdit={() => edit(previewing.id)}
@@ -137,7 +144,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
         <SearchInput value={search} onChange={setSearch} placeholder="搜索公告标题" />
         <div className="obs-filter-spacer">
           <RefreshButton iconOnly size="default" variant="ghost" label="刷新公告" onClick={() => revise(v => v + 1)} />
-          <Button onClick={() => edit(0)}>新建公告</Button>
+          {canWrite && <Button onClick={() => edit(0)}>新建公告</Button>}
         </div>
       </div>
     </FilterBar>
@@ -169,7 +176,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
         pinActions
         label="公告管理"
         revision={revision}
-        empty={<EmptyState title="暂无公告" action={<Button size="sm" variant="outline" onClick={() => edit(0)}>新建公告</Button>} />}
+        empty={<EmptyState title="暂无公告" action={canWrite ? <Button size="sm" variant="outline" onClick={() => edit(0)}>新建公告</Button> : undefined} />}
       />
     </div>
     {editing !== null && <AnnouncementEditor key={editing} id={editing} onClose={() => edit(null)} onSaved={() => { edit(null); saved("公告已保存"); }} />}
@@ -189,6 +196,7 @@ export function ManageAnnouncements({onChanged}: {onChanged: () => void}) {
 function AnnouncementInspector({
   item,
   revision,
+  canWrite,
   onClose,
   onRead,
   onEdit,
@@ -196,6 +204,7 @@ function AnnouncementInspector({
 }: {
   item: Announcement;
   revision: number;
+  canWrite: boolean;
   onClose: () => void;
   onRead: () => void;
   onEdit: () => void;
@@ -218,8 +227,12 @@ function AnnouncementInspector({
       actions={
         <InlineStack density="compact">
           <Button size="icon-xs" variant="ghost" title="阅读情况" aria-label="阅读情况" onClick={onRead}><Eye /></Button>
-          <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label="编辑公告" onClick={onEdit}><Pencil /></Button>
-          <Button size="icon-xs" variant="ghost" title="删除公告" aria-label="删除公告" onClick={onDelete}><Trash2 /></Button>
+          {canWrite && (
+            <>
+              <Button size="icon-xs" variant="ghost" title="编辑公告" aria-label="编辑公告" onClick={onEdit}><Pencil /></Button>
+              <Button size="icon-xs" variant="ghost" title="删除公告" aria-label="删除公告" onClick={onDelete}><Trash2 /></Button>
+            </>
+          )}
         </InlineStack>
       }
     >

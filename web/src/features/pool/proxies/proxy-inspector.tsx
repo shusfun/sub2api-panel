@@ -3,6 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty, proxyRow} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {count, dateInputValue, enumLabel} from "@/lib/format";
 import {
   Button,
@@ -133,6 +134,7 @@ function ProxyEditForm({
   onRequestDelete: () => void;
 }) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("proxies", siteKey).can("write");
   const save = useAction();
   const initialExpires = dateInputValue(px.expires_at);
   const initialBackup = px.backup_proxy_id ? String(px.backup_proxy_id) : "";
@@ -231,11 +233,11 @@ function ProxyEditForm({
       })}
     >
       <FormSection title="连接与协议设置">
-        <InsetRow label="启用代理"><Switch label="启用代理" checked={active} onChange={setActive} /></InsetRow>
-        <Field label="名称"><Input required maxLength={100} value={name} onChange={e => setName(e.target.value)} /></Field>
+        <InsetRow label="启用代理"><Switch label="启用代理" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <Field label="名称"><Input required maxLength={100} disabled={!canWrite} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="协议">
           <div className="row-field">
-            <Select value={protocol} onChange={e => setProtocol(e.target.value as ProxyRow["protocol"])}>
+            <Select value={protocol} disabled={!canWrite} onChange={e => setProtocol(e.target.value as ProxyRow["protocol"])}>
               <option value="http">HTTP</option>
               <option value="https">HTTPS</option>
               <option value="socks5">SOCKS5</option>
@@ -244,15 +246,15 @@ function ProxyEditForm({
           </div>
         </Field>
         <FormGrid cols={2}>
-          <Field label="主机地址"><Input required maxLength={255} value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field>
-          <Field label="端口"><Input required type="number" min="1" max="65535" value={port} onChange={e => setPort(e.target.value)} /></Field>
+          <Field label="主机地址"><Input required maxLength={255} disabled={!canWrite} value={host} onChange={e => setHost(e.target.value)} placeholder="127.0.0.1" /></Field>
+          <Field label="端口"><Input required type="number" min="1" max="65535" disabled={!canWrite} value={port} onChange={e => setPort(e.target.value)} /></Field>
         </FormGrid>
       </FormSection>
 
       <FormSection title="故障回退与认证更新">
         <Field label="故障回退策略">
           <div className="row-field">
-            <Select value={fallbackMode} onChange={e => setFallbackMode(e.target.value)}>
+            <Select value={fallbackMode} disabled={!canWrite} onChange={e => setFallbackMode(e.target.value)}>
               <option value="none">不回退</option>
               <option value="direct">回退直连</option>
               <option value="proxy">切换备用代理</option>
@@ -264,27 +266,29 @@ function ProxyEditForm({
             <ProxySelect value={backupID} excludeID={px.id} placeholder="选择备用代理节点" revision={revision} onChange={setBackupID} />
           </Field>
         )}
-        <FormGrid>
-          <Field label="新用户名">
-            <Input
-              disabled={clearAuth}
-              value={clearAuth ? "" : username}
-              onChange={e => setUsername(e.target.value)}
-              placeholder={px.has_auth ? "留空保留原认证" : "选填"}
-            />
-          </Field>
-          <Field label="新密码">
-            <PasswordInput
-              disabled={clearAuth}
-              toggleLabel="代理密码"
-              autoComplete="new-password"
-              value={clearAuth ? "" : password}
-              onChange={e => setPassword(e.target.value)}
-              placeholder={px.has_auth ? "留空保留原认证" : "选填"}
-            />
-          </Field>
-        </FormGrid>
-        {px.has_auth && (
+        {canWrite && (
+          <FormGrid>
+            <Field label="新用户名">
+              <Input
+                disabled={clearAuth}
+                value={clearAuth ? "" : username}
+                onChange={e => setUsername(e.target.value)}
+                placeholder={px.has_auth ? "留空保留原认证" : "选填"}
+              />
+            </Field>
+            <Field label="新密码">
+              <PasswordInput
+                disabled={clearAuth}
+                toggleLabel="代理密码"
+                autoComplete="new-password"
+                value={clearAuth ? "" : password}
+                onChange={e => setPassword(e.target.value)}
+                placeholder={px.has_auth ? "留空保留原认证" : "选填"}
+              />
+            </Field>
+          </FormGrid>
+        )}
+        {canWrite && px.has_auth && (
           <InsetRow label="清除已有代理认证">
             <Switch
               label="清除代理认证"
@@ -300,24 +304,28 @@ function ProxyEditForm({
 
       <FormSection title="有效期与到期提醒">
         <FormGrid>
-          <Field label="到期日期（可选）"><DatePicker value={expiresDate} placeholder="永不过期" presets={expiryDatePresets} onChange={setExpiresDate} /></Field>
-          <Field label="提前预警天数"><Input type="number" min="0" value={expiryWarnDays} onChange={e => setExpiryWarnDays(e.target.value)} /></Field>
+          <Field label="到期日期（可选）"><DatePicker value={expiresDate} placeholder="永不过期" presets={expiryDatePresets} onChange={canWrite ? setExpiresDate : () => {}} /></Field>
+          <Field label="提前预警天数"><Input type="number" min="0" disabled={!canWrite} value={expiryWarnDays} onChange={e => setExpiryWarnDays(e.target.value)} /></Field>
         </FormGrid>
       </FormSection>
 
-      <InsetGroup title="危险操作">
-        <InsetRow label="删除该代理节点" hint="仍被账号挂载的代理会被服务端拒绝删除">
-          <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除代理</Button>
-        </InsetRow>
-      </InsetGroup>
+      {canWrite && (
+        <InsetGroup title="危险操作">
+          <InsetRow label="删除该代理节点" hint="仍被账号挂载的代理会被服务端拒绝删除">
+            <Button type="button" variant="destructive" size="sm" onClick={onRequestDelete}>删除代理</Button>
+          </InsetRow>
+        </InsetGroup>
+      )}
 
-      <SaveBar
-        dirty={isDirty}
-        busy={save.busy}
-        error={save.error}
-        submitLabel="保存代理"
-        onReset={resetForm}
-      />
+      {canWrite && (
+        <SaveBar
+          dirty={isDirty}
+          busy={save.busy}
+          error={save.error}
+          submitLabel="保存代理"
+          onReset={resetForm}
+        />
+      )}
     </Form>
   );
 }

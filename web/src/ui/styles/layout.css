@@ -204,6 +204,7 @@
 .inline-stack[data-density="compact"] { gap: var(--weir-space-1); }
 .inline-stack[data-justify="between"] { justify-content: space-between; }
 .inline-stack[data-justify="center"] { justify-content: center; }
+.inline-stack[data-justify="end"] { justify-content: flex-end; }
 .workspace-content-grid[data-divided] { height: auto; overflow: visible; border-block-start: 1px solid var(--weir-line-soft); }
 .preserve-lines { white-space: pre-wrap; overflow-wrap: anywhere; }
 .stack { display: grid; gap: var(--weir-space-2); min-width: 0; }

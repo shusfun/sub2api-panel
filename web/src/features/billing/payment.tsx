@@ -2,8 +2,9 @@ import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminPaymentOrderSchema, empty} from "@/schemas";
-import {currencyMoney, date, enumLabel} from "@/lib/format";
+import {date, enumLabel, money} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Button, Checkbox, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form,
   Input, InsetGroup, InsetRow, Overlay, RefreshButton, Resource, SearchInput, Select, Status,
@@ -65,7 +66,7 @@ export function PaymentOrders() {
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
-    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => currencyMoney(row.pay_amount, row.currency || "USD")},
+    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => money(row.pay_amount)},
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {id: "created", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {id: "actions", title: "操作", width: "action", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
@@ -126,6 +127,7 @@ function OrderUser({row}: {row: AdminOrder}) {
 
 function AdminOrderDetail({id, revision, close, update}: {id: number; revision: number; close: () => void; update: (value: string) => void}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("payment-orders", siteKey).can("write");
   const path = adminBase + "/" + id;
   const scopedPath = withSiteKey(path, siteKey);
   const data = useResource(() => api(scopedPath, adminOrder), scopedPath, true, revision);
@@ -152,7 +154,7 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
       const available: OrderAction | undefined = row.status === "PENDING" ? "cancel" : row.status === "FAILED" ? "retry" :
         row.status === "REFUND_PENDING" ? "refund/query" :
         ["REFUND_REQUESTED", "COMPLETED", "REFUND_FAILED"].includes(row.status) ? "refund" : undefined;
-      const amount = currencyMoney(row.pay_amount, row.currency || "USD");
+      const amount = money(row.pay_amount);
       return <>
         <InsetGroup>
           <InsetRow label="用户"><OrderUser row={row} /></InsetRow>
@@ -161,9 +163,9 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
           <InsetRow label="已付金额" hint={amount} />
           <InsetRow label="状态"><Status value={row.status} /></InsetRow>
           <InsetRow label="创建时间" hint={date(row.created_at)} />
-          {row.refund_amount > 0 && <InsetRow label="退款金额" hint={currencyMoney(row.refund_amount, row.currency || "USD")} />}
+          {row.refund_amount > 0 && <InsetRow label="退款金额" hint={money(row.refund_amount)} />}
         </InsetGroup>
-        {!operation && available && <Button variant="outline" onClick={() => reset(available)}>{orderActions[available]}</Button>}
+        {canWrite && !operation && available && <Button variant="outline" onClick={() => reset(available)}>{orderActions[available]}</Button>}
         {operation && <Form id={formID} busy={action.busy} errors={action.fieldErrors} onSubmit={event => {
           const fields = new FormData(event.currentTarget);
           void action.run(async () => {

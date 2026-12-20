@@ -1,5 +1,5 @@
 import {lazy, Suspense, type ReactNode} from "react";
-import {canOperatorAt, type SessionInfo} from "@/schemas";
+import type {SessionInfo} from "@/schemas";
 import type {FleetPeriod} from "@/schemas/fleet-overview";
 import {
   DashboardSkeleton,
@@ -19,7 +19,8 @@ import {
   type AdminComponentID,
   type StandaloneAdminAffiliateView,
 } from "./admin-page-map";
-import {canAccessPage, pageNoPermissionDescription} from "./page-permissions";
+import {PageAccessProvider} from "./page-access";
+import {canAccessPage, canActionAt, pageNoPermissionDescription} from "./page-permissions";
 import type {LegacyWorkspaceID, StandaloneAdminPageID} from "./route-tables";
 
 const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
@@ -68,8 +69,7 @@ export type AdminRenderContext = {
 };
 
 function canWriteSite(session: SessionInfo, action: string, siteKey: string): boolean {
-  if (session.mode === "standalone") return session.official_role === "admin";
-  return canOperatorAt(session, action, siteKey);
+  return canActionAt(session, action, siteKey);
 }
 
 function legacyAccountDetailID(params: URLSearchParams): number | undefined {
@@ -236,8 +236,13 @@ export function renderCenterAdminPage({
     selectedSiteKey,
     onSectionChange,
   });
+  const renderWithAccess = (siteKey: string) => (
+    <PageAccessProvider session={session} siteKey={siteKey}>
+      {render(makeContext(siteKey))}
+    </PageAccessProvider>
+  );
   if (!entry.requiresSiteScope) {
-    return render(makeContext(selectedSiteKey));
+    return renderWithAccess(selectedSiteKey);
   }
   return (
     <SiteScopeGate
@@ -248,7 +253,7 @@ export function renderCenterAdminPage({
       feature={entry.feature}
       wrapEmpty
     >
-      {siteKey => render(makeContext(siteKey))}
+      {siteKey => renderWithAccess(siteKey)}
     </SiteScopeGate>
   );
 }
@@ -291,23 +296,25 @@ export function renderStandaloneAdminPage({
   const fixedScope: SiteScope = {kind: "site", id: fixedSiteKey};
   const render = ADMIN_COMPONENT_RENDERERS[entry.component];
   const content = (siteKey: string) => (
-    <Suspense fallback={adminPageSkeleton(entry.component, params)}>
-      {render({
-        session,
-        siteKey,
-        fixedSiteKey: siteKey,
-        scope: fixedScope,
-        period,
-        params,
-        queryString,
-        selectedSiteKey: siteKey,
-        onSectionChange,
-        defaultAffiliateView: entry.defaultAffiliateView,
-        showUpstreamRules: false,
-        showCodeIssues: false,
-        showSettingsToggle: false,
-      })}
-    </Suspense>
+    <PageAccessProvider session={session} siteKey={siteKey}>
+      <Suspense fallback={adminPageSkeleton(entry.component, params)}>
+        {render({
+          session,
+          siteKey,
+          fixedSiteKey: siteKey,
+          scope: fixedScope,
+          period,
+          params,
+          queryString,
+          selectedSiteKey: siteKey,
+          onSectionChange,
+          defaultAffiliateView: entry.defaultAffiliateView,
+          showUpstreamRules: false,
+          showCodeIssues: false,
+          showSettingsToggle: false,
+        })}
+      </Suspense>
+    </PageAccessProvider>
   );
   if (!entry.requiresSiteScope) {
     return content(fixedSiteKey);

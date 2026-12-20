@@ -30,7 +30,8 @@ import {api} from "@/lib/http";
 import {formatMicros, fromMicros} from "@/lib/money";
 import {withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAt, sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {sessionSchema, type SessionInfo} from "@/schemas/auth";
+import {canActionAt} from "@/app/page-permissions";
 import {
   fleetUsersResponseSchema,
   type FleetKeyPurpose,
@@ -111,9 +112,9 @@ export function UsersPage({
   }, [usersState?.value?.items]);
 
   const canWriteUser = (row: FleetUser): boolean =>
-    row.site_key !== null && canOperatorAt(session, "user.write", row.site_key);
+    row.site_key !== null && canActionAt(session, "user.write", row.site_key);
   const canWriteKeyPurpose = (row: FleetUser): boolean =>
-    row.site_key !== null && row.user_id !== null && canOperatorAt(session, "pool.write", row.site_key);
+    row.site_key !== null && row.user_id !== null && canActionAt(session, "pool.write", row.site_key);
   const openPurposeDialog = (row: FleetUser, title: string, defaultPurpose: FleetKeyPurpose) => {
     if (row.site_key === null || row.user_id === null) return;
     setPurposeDialog({

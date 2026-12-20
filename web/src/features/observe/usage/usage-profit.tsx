@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
-import {count, smartMoney} from "@/lib/format";
+import {count, money} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty} from "@/schemas";
 import {
@@ -107,9 +107,9 @@ export function UsageProfitView({
       render: row => <span className="weir-digits">{row.effective_multiplier != null ? `${row.effective_multiplier}×` : "—"}</span>,
     },
     {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
-    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => smartMoney(row.std_cost_usd)},
-    {id: "rev", title: revenueLabel, width: "number", align: "number", render: row => smartMoney(row.external_revenue_usd)},
-    {id: "cost", title: "进货成本", width: "number", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => money(row.std_cost_usd)},
+    {id: "rev", title: revenueLabel, width: "number", align: "number", render: row => money(row.external_revenue_usd)},
+    {id: "cost", title: "进货成本", width: "number", align: "number", render: row => money(row.upstream_cost_usd)},
     {
       id: "profit",
       title: "净毛利",
@@ -117,7 +117,7 @@ export function UsageProfitView({
       align: "number",
       render: row => (
         <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
-          <span className="weir-digits">{smartMoney(row.net_profit_usd)}</span>
+          <span className="weir-digits">{money(row.net_profit_usd)}</span>
         </Badge>
       ),
     },
@@ -126,7 +126,7 @@ export function UsageProfitView({
       title: "当前余额",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{row.balance_usd != null ? smartMoney(row.balance_usd) : "—"}</span>,
+      render: row => <span className="weir-digits">{row.balance_usd != null ? money(row.balance_usd) : "—"}</span>,
     },
     {
       id: "runway",
@@ -157,9 +157,9 @@ export function UsageProfitView({
       ),
     },
     {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
-    {id: "rev", title: "实际扣费", width: "number", align: "number", render: row => smartMoney(row.revenue_usd)},
-    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => smartMoney(row.std_cost_usd)},
-    {id: "cost", title: "分摊成本", width: "number", align: "number", render: row => smartMoney(row.upstream_cost_usd)},
+    {id: "rev", title: "实际扣费", width: "number", align: "number", render: row => money(row.revenue_usd)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => money(row.std_cost_usd)},
+    {id: "cost", title: "分摊成本", width: "number", align: "number", render: row => money(row.upstream_cost_usd)},
     {
       id: "profit",
       title: "净毛利",
@@ -167,7 +167,7 @@ export function UsageProfitView({
       align: "number",
       render: row => (
         <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
-          <span className="weir-digits">{smartMoney(row.net_profit_usd)}</span>
+          <span className="weir-digits">{money(row.net_profit_usd)}</span>
         </Badge>
       ),
     },
@@ -232,36 +232,36 @@ export function UsageProfitView({
                 {
                   id: "revenue",
                   label: revenueLabel,
-                  value: smartMoney(data.external_revenue_usd),
+                  value: money(data.external_revenue_usd),
                   delta: discountPct ? `相当于官方标准价 ${discountPct}%` : undefined,
                   tone: "accent",
                 },
                 {
                   id: "std",
                   label: "官方标准价",
-                  value: smartMoney(data.external_std_cost_usd),
+                  value: money(data.external_std_cost_usd),
                   delta: "按官方目录单价折算",
                   tone: "neutral",
                 },
                 {
                   id: "upstream",
                   label: "上游进货成本",
-                  value: smartMoney(data.upstream_cost_usd),
+                  value: money(data.upstream_cost_usd),
                   delta: `来源：${sourceLabel}`,
                   tone: "cyan",
                 },
                 {
                   id: "profit",
                   label: "净毛利",
-                  value: smartMoney(data.net_profit_usd),
+                  value: money(data.net_profit_usd),
                   delta: data.profit_margin_pct != null ? `毛利率 ${data.profit_margin_pct.toFixed(1)}%` : "毛利率 —",
                   tone: data.net_profit_usd >= 0 ? "ok" : "bad",
                 },
                 {
                   id: "self-redeem",
                   label: "自用成本 / 卡密实充",
-                  value: smartMoney(data.self_upstream_cost_usd),
-                  delta: `自用折合 ${smartMoney(data.self_revenue_usd)} · 卡密实充 ${smartMoney(data.redeem_topup_usd)}`,
+                  value: money(data.self_upstream_cost_usd),
+                  delta: `自用折合 ${money(data.self_revenue_usd)} · 卡密实充 ${money(data.redeem_topup_usd)}`,
                   tone: "neutral",
                 },
               ]}

@@ -3,6 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {date, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   BatchBar, Badge, Button, ConfirmDialog, EllipsisText, EmptyState, EntityLink, ErrorLine, FilterBar, FilterSlot, InsetGroup,
   RefreshButton, RemoteTable, SearchInput, Select, toast, useSiteKey, withSiteKey, type Column,
@@ -32,6 +33,7 @@ const decisionLabels: Record<string, string> = {pass: "放行", flagged: "命中
 
 export function PromptAudit() {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("risk-control", siteKey).can("write");
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [decision, setDecision] = useState("");
@@ -82,15 +84,17 @@ export function PromptAudit() {
               </Select>
             </FilterSlot>
             <div className="obs-filter-spacer">
-              <Button size="sm" variant="outline" busy={action.busy} onClick={startFilterDelete}>按筛选清理</Button>
+              {canWrite && <Button size="sm" variant="outline" busy={action.busy} onClick={startFilterDelete}>按筛选清理</Button>}
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新审计事件" onClick={refresh} />
             </div>
           </div>
           {!confirm && <ErrorLine value={action.error} />}
         </FilterBar>
-        <BatchBar count={selected.length} onClear={() => setSelected([])}>
-          <Button size="xs" variant="destructive" onClick={() => setConfirm("batch")}>删除所选事件</Button>
-        </BatchBar>
+        {canWrite && (
+          <BatchBar count={selected.length} onClear={() => setSelected([])}>
+            <Button size="xs" variant="destructive" onClick={() => setConfirm("batch")}>删除所选事件</Button>
+          </BatchBar>
+        )}
         <RemoteTable
           key={path}
           path={path}
@@ -99,7 +103,7 @@ export function PromptAudit() {
           rowID={row => row.id}
           label="提示词审计事件"
           revision={revision}
-          selection={{selected, onChange: setSelected}}
+          selection={canWrite ? {selected, onChange: setSelected} : undefined}
           empty={<EmptyState title="暂无提示词审计事件" />}
         />
       </InsetGroup>

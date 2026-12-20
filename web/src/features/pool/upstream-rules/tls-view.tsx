@@ -4,6 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty, tlsProfileSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
   RefreshButton, RemoteTable, RowActions, Switch, TagInput, Textarea, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
@@ -14,6 +15,7 @@ type Profile = z.infer<typeof tlsProfileSchema>;
 
 export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("upstream-rules", siteKey).can("write");
   const [revision, revise] = useState(0);
   const [editing, setEditing] = useState<Profile | "new">();
   const [deleting, setDeleting] = useState<Profile>();
@@ -37,18 +39,18 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
     {id: "ext", title: "扩展", width: "number", align: "number", hideWhenNarrow: true, render: row => row.extensions.length},
     {id: "alpn", title: "ALPN", width: "text", hideWhenCompact: true, render: row => row.alpn_protocols.join(", ") || "—"},
     {id: "grease", title: "GREASE", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="soft" tone={row.enable_grease ? "ok" : "neutral"}>{row.enable_grease ? "开启" : "关闭"}</Badge>},
-    {
+    ...(canWrite ? [{
       id: "actions",
       title: "操作",
-      width: "action",
-      align: "end",
-      render: row => (
+      width: "action" as const,
+      align: "end" as const,
+      render: (row: Profile) => (
         <RowActions>
           <Button size="xs" variant="outline" onClick={() => setEditing(row)}>编辑</Button>
           <Button size="xs" variant="destructive" onClick={() => { del.clearError(); setDeleting(row); }}>删除</Button>
         </RowActions>
       ),
-    },
+    }] : []),
   ];
 
   return (
@@ -59,7 +61,7 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
             {switcher}
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新档案" onClick={refresh} />
-              <Button onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button>
+              {canWrite && <Button onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button>}
             </div>
           </div>
         </FilterBar>
@@ -71,8 +73,8 @@ export function TlsProfilesView({switcher}: {switcher: ReactNode}) {
             rowID={row => row.id}
             label="TLS 指纹档案"
             revision={revision}
-            onRowClick={row => setEditing(row)}
-            empty={<EmptyState title="没有 TLS 指纹档案" description="账号的防封控设置里可以选择这里创建的档案。" action={<Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button>} />}
+            onRowClick={canWrite ? row => setEditing(row) : undefined}
+            empty={<EmptyState title="没有 TLS 指纹档案" description="账号的防封控设置里可以选择这里创建的档案。" action={canWrite ? <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus aria-hidden />新建档案</Button> : undefined} />}
           />
         </div>
       </WorkspaceStage>

@@ -16,7 +16,7 @@ export function WorkspaceContent({className, divided, ...props}: ComponentProps<
 export function InlineStack({className, wrap, density, justify, ...props}: ComponentProps<"div"> & {
   wrap?: boolean;
   density?: "compact";
-  justify?: "between" | "center";
+  justify?: "between" | "center" | "end";
 }) {
   return <div className={cn("inline-stack", className)} data-wrap={wrap || undefined} data-density={density} data-justify={justify} {...props} />;
 }

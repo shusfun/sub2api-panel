@@ -15,6 +15,8 @@ const zodUrl = pathToFileURL(require.resolve("zod")).href;
 
 const truthTablePath = join(repoDir, "internal", "platform", "testdata", "permission_truth_table.json");
 const truthTable = JSON.parse(readFileSync(truthTablePath, "utf8"));
+const pageWriteActionsPath = join(repoDir, "internal", "platform", "testdata", "page_write_actions.json");
+const pageWriteActions = JSON.parse(readFileSync(pageWriteActionsPath, "utf8"));
 
 const tmpRoot = mkdtempSync(join(tmpdir(), "sub2api-page-perms-"));
 let permMod;
@@ -247,6 +249,96 @@ test("canAccessPage treats standalone admin as owner and denies standalone user 
       assert.equal(canAccessPage(standaloneUser, pageId, siteKey), false, `standalone user must be denied ${pageId}`);
       assert.equal(canAccessPage(null, pageId, siteKey), false);
       assert.equal(canAccessPage(undefined, pageId, siteKey), false);
+    }
+  }
+});
+
+test("PAGE_PERMISSIONS writeActions match backend fixture and 4-role x site scope matrix", () => {
+  const {PAGE_PERMISSIONS, getPageAccess, canActionAt, canActionAny} = permMod;
+  const declaredPages = Object.keys(PAGE_PERMISSIONS).sort();
+  const fixturePages = Object.keys(pageWriteActions.pages).sort();
+  assert.deepEqual(declaredPages, fixturePages, "PAGE_PERMISSIONS keys must match page_write_actions.json");
+
+  for (const pageId of fixturePages) {
+    const got = PAGE_PERMISSIONS[pageId].writeActions;
+    const want = Object.fromEntries(
+      Object.entries(pageWriteActions.pages[pageId].write_actions).map(([key, spec]) => [
+        key,
+        {action: spec.action, scope: spec.scope},
+      ]),
+    );
+    assert.deepEqual(got, want, `writeActions mismatch for page ${pageId}`);
+  }
+
+  const roles = ["owner", "op_all", "op_site_alpha", "viewer_site_alpha", "issuer_site_beta", "disabled_operator", "no_grant_op"];
+  const siteKeys = ["", "site-alpha", "site-beta"];
+  const matchAt = (op, action, targetSiteKey) => {
+    if (!op || op.status !== "active" || op.id <= 0) return false;
+    return op.expected_effective.some(eff => {
+      const allowed = truthTable.role_rules[eff.role_code];
+      if (!allowed || !allowed.includes(action)) return false;
+      if (eff.site_key === "") return true;
+      return targetSiteKey !== "" && eff.site_key === targetSiteKey;
+    });
+  };
+
+  for (const opKey of roles) {
+    const op = truthTable.operators[opKey];
+    const session = buildSession(op);
+    for (const pageId of fixturePages) {
+      const writeActions = PAGE_PERMISSIONS[pageId].writeActions;
+      for (const siteKey of siteKeys) {
+        const access = getPageAccess(session, pageId, siteKey);
+        assert.equal(access.can("unknown_write_key"), false);
+        for (const [writeKey, spec] of Object.entries(writeActions)) {
+          const want = spec.scope === "global"
+            ? matchAt(op, spec.action, "")
+            : (siteKey !== "" && matchAt(op, spec.action, siteKey));
+          assert.equal(
+            access.can(writeKey),
+            want,
+            `getPageAccess(${opKey}, ${pageId}, ${JSON.stringify(siteKey)}).can(${writeKey}) = ${access.can(writeKey)}, want ${want}`,
+          );
+        }
+      }
+    }
+    assert.equal(canActionAt(session, "pool.write", "site-alpha"), matchAt(op, "pool.write", "site-alpha"));
+    assert.equal(canActionAny(session, "batch.execute"), op.expected_effective.some(eff => truthTable.role_rules[eff.role_code]?.includes("batch.execute")));
+  }
+
+  // Explicit V6 N1 viewer regression assertions across all 9 legacy write pages.
+  const viewer = buildSession(truthTable.operators.viewer_site_alpha);
+  for (const pageId of ["accounts", "groups", "proxies", "codes", "manage-announcements", "risk-control", "subscriptions", "channels", "upstream-rules"]) {
+    const access = getPageAccess(viewer, pageId, "site-alpha");
+    assert.equal(access.canRead, true, `viewer should still read ${pageId} at authorized site`);
+    for (const writeKey of Object.keys(PAGE_PERMISSIONS[pageId].writeActions)) {
+      assert.equal(access.can(writeKey), false, `viewer must NOT be allowed ${pageId}.${writeKey}`);
+    }
+  }
+
+  // Standalone admin acts as owner for every write action; standalone user is denied all.
+  const standaloneAdmin = {
+    mode: "standalone",
+    authenticated: true,
+    official_role: "admin",
+    site_key: "site-alpha",
+    user_id: "1",
+    email: "admin@site.test",
+    username: "admin",
+    display_name: "Admin",
+    balance_micros: 0,
+    csrf: "csrf-test",
+    totp_enabled: false,
+    step_up_enabled: false,
+    permissions: {all_actions: [], role_rules: {}, effective: []},
+    expires_at: "2026-12-21T00:00:00Z",
+    absolute_expires_at: "2026-12-27T00:00:00Z",
+  };
+  const standaloneUser = {...standaloneAdmin, official_role: "user"};
+  for (const pageId of fixturePages) {
+    for (const writeKey of Object.keys(PAGE_PERMISSIONS[pageId].writeActions)) {
+      assert.equal(getPageAccess(standaloneAdmin, pageId, "site-alpha").can(writeKey), true);
+      assert.equal(getPageAccess(standaloneUser, pageId, "site-alpha").can(writeKey), false);
     }
   }
 });

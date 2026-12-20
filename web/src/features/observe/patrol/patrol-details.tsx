@@ -1,5 +1,6 @@
 import {api} from "@/lib/http";
 import {count, date} from "@/lib/format";
+import {formatMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {patrolRunDetailSchema} from "@/schemas";
 import {
@@ -38,7 +39,7 @@ export function PatrolRunDetailDialog({
           {run => {
             const totalSec = run.duration_ms / 1000;
             const tps = totalSec > 0 && run.output_tokens > 0 ? (run.output_tokens / totalSec).toFixed(1) : "未知";
-            const usd = (run.estimated_micros / 1_000_000).toFixed(5);
+            const usd = formatMicros(run.estimated_micros);
             return (
               <Stack>
                 <div className="auth-inline-row">
@@ -58,7 +59,7 @@ export function PatrolRunDetailDialog({
                   <div className="patrol-metric-cell"><span>输出 / 推理 Token</span><strong>{count.format(run.output_tokens)} / {count.format(run.reasoning_tokens)}</strong></div>
                   <div className="patrol-metric-cell"><span>缓存输入 Token</span><strong>{count.format(run.cached_tokens)}</strong></div>
                   <div className="patrol-metric-cell"><span>平均 TPS</span><strong>{tps}</strong></div>
-                  <div className="patrol-metric-cell"><span>预估费用</span><strong>${usd}</strong></div>
+                  <div className="patrol-metric-cell"><span>预估费用</span><strong>{usd}</strong></div>
                   <div className="patrol-metric-cell"><span>窗口活跃用户</span><strong>{count.format(run.active_users)} 人（{count.format(run.window_requests)} 次请求）</strong></div>
                 </div>
 

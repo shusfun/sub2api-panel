@@ -77,6 +77,11 @@
       --weir-table-cell-padding: var(--weir-space-4);
     }
   }
+  @container weir-table (max-width: 78rem) {
+    [data-slot="table"]:not([data-compact]) {
+      --weir-table-cell-padding: var(--weir-space-2);
+    }
+  }
   @container weir-table (max-width: 72rem) {
     [data-slot="table"] {
       --weir-table-identity: var(--weir-table-identity-medium);

@@ -5,10 +5,11 @@ import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue, money} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
+import {usePageAccess} from "@/app/page-access";
 import {
   Button, ConfirmDialog, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
   Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
-  Select, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, withSiteKey, type Column,
+  Select, Status, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
 const base = "/admin/promo-codes";
@@ -28,6 +29,7 @@ const usageColumns: Column<z.infer<typeof usage>>[] = [
 
 export function PromoCodes() {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("codes", siteKey).can("promo_write");
   const [revision, revise] = useState(0);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -51,7 +53,7 @@ export function PromoCodes() {
       title: "启用",
       width: "status",
       align: "center",
-      render: row => (
+      render: row => canWrite ? (
         <Switch
           checked={row.status === "active"}
           disabled={removal.busy}
@@ -68,6 +70,8 @@ export function PromoCodes() {
             toast(checked ? "优惠码已启用" : "优惠码已停用");
           })}
         />
+      ) : (
+        <Status value={row.status === "active" ? "active" : "disabled"} />
       ),
     },
     {id: "amount", title: "赠送余额", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.bonus_amount)}</span>},
@@ -81,8 +85,12 @@ export function PromoCodes() {
       render: row => (
         <div className="row-actions">
           <Button variant="ghost" size="icon-sm" title="使用记录" aria-label="使用记录" onClick={() => setUsage(row)}><History aria-hidden /></Button>
-          <Button variant="ghost" size="icon-sm" title="编辑优惠码" aria-label="编辑优惠码" onClick={() => edit({row})}><Pencil aria-hidden /></Button>
-          <Button variant="ghost" size="icon-sm" title="删除优惠码" aria-label="删除优惠码" onClick={() => { removal.clearError(); remove(row); }}><Trash2 aria-hidden /></Button>
+          {canWrite && (
+            <>
+              <Button variant="ghost" size="icon-sm" title="编辑优惠码" aria-label="编辑优惠码" onClick={() => edit({row})}><Pencil aria-hidden /></Button>
+              <Button variant="ghost" size="icon-sm" title="删除优惠码" aria-label="删除优惠码" onClick={() => { removal.clearError(); remove(row); }}><Trash2 aria-hidden /></Button>
+            </>
+          )}
         </div>
       ),
     },
@@ -99,7 +107,7 @@ export function PromoCodes() {
         </FilterSlot>
         <div className="obs-filter-spacer">
           <RefreshButton iconOnly size="default" variant="ghost" label="刷新优惠码" onClick={() => revise(v => v + 1)} />
-          <Button onClick={() => edit({})}>创建优惠码</Button>
+          {canWrite && <Button onClick={() => edit({})}>创建优惠码</Button>}
         </div>
       </div>
     </FilterBar>
@@ -112,7 +120,7 @@ export function PromoCodes() {
         pinActions
         label="优惠码"
         revision={revision}
-        empty={<EmptyState title="暂无优惠码" action={<Button size="sm" variant="outline" onClick={() => edit({})}>创建优惠码</Button>} />}
+        empty={<EmptyState title="暂无优惠码" action={canWrite ? <Button size="sm" variant="outline" onClick={() => edit({})}>创建优惠码</Button> : undefined} />}
       />
     </div>
     {editing && <PromoEditor row={editing.row} onClose={() => edit(undefined)} onSaved={code => {

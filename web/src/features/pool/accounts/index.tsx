@@ -5,6 +5,7 @@ import {api, describeError, testAccount, type UsageStreamStatus} from "@/lib/htt
 import {account, adminOverview, empty, named} from "@/schemas";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Button,
   ConfirmDialog,
@@ -42,6 +43,8 @@ export {AccountDetailWorkspace} from "./account-detail";
 
 export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
   const siteKey = useSiteKey();
+  const access = usePageAccess("accounts", siteKey);
+  const canWrite = access.can("write");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [groupFilter, setGroupFilter] = useState(() => initial.get("group") ?? "");
   const [proxyFilter, setProxyFilter] = useState(() => initial.get("proxy") ?? "");
@@ -174,6 +177,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
 
   const {scheduleSwitch, accountRecovery, syncMultiplier, rowActions, rowMore} = createAccountRowControls({
     siteKey,
+    canWrite,
     busyID,
     deletionTrigger,
     setRowMenuOpen,
@@ -189,6 +193,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
   });
 
   const columns = buildAccountColumns({
+    canWrite,
     results,
     quotaMap,
     balanceMap,
@@ -207,7 +212,9 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
       action={
         filtered
           ? <Button size="sm" variant="outline" onClick={resetFilters}>清除筛选</Button>
-          : <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}><Plus aria-hidden />添加账号</Button>
+          : canWrite
+            ? <Button size="sm" variant="outline" onClick={() => setAddOpen(true)}><Plus aria-hidden />添加账号</Button>
+            : undefined
       }
     />
   );
@@ -216,6 +223,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
     <>
       <WorkspaceStage flush>
         <AccountWorkspaceHeader
+          canWrite={canWrite}
           totals={totals}
           ledgerTotals={ledgerHeader?.totals}
           showProfit={ledgerHeader?.showProfit}
@@ -284,7 +292,7 @@ export function AccountsWorkspace({queryString = ""}: {queryString?: string}) {
                     columns={columns}
                     rowID={row => row.id}
                     onRowClick={row => openAccount(row.id)}
-                    selection={{selected, onChange: setSelected}}
+                    selection={canWrite ? {selected, onChange: setSelected} : undefined}
                     stale={stale}
                     motion
                     pinActions

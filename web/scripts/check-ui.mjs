@@ -55,6 +55,8 @@ function report(file, line, message) {
 }
 
 const rawHtmlControls = new Set(["button", "details", "fieldset", "dialog", "table", "select", "textarea"]);
+const deprecatedMoneyHelpers = new Set(["smartMoney", "currencyMoney", "preciseMoney", "usdSubDollar", "usdSubCent"]);
+const directPermissionHelpers = new Set(["canOperatorAt", "canOperatorAny"]);
 const MAX_FEATURE_LINES = 600;
 const VALID_COLUMN_WIDTHS = new Set(["primary", "text", "short", "status", "number", "time", "meter", "action"]);
 
@@ -264,11 +266,39 @@ for (const {file, text} of sources) {
       fail(node, "禁止使用 session[\"admin\"] 判断权限，请改用 page-permissions.ts / canOperatorAt / canOperatorAny");
     }
     if (ts.isIdentifier(node)) {
+      if (deprecatedMoneyHelpers.has(node.text)) {
+        fail(node, `禁止使用已废弃的金额格式函数 ${node.text}，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)`);
+      }
+      if (file.startsWith("src/features/") && directPermissionHelpers.has(node.text)) {
+        fail(node, `业务页面禁止直接调用 ${node.text}，请统一经 page-permissions.ts / page-access.tsx (usePageAccess / canActionAt / canActionAny)`);
+      }
       if (node.text === "AuthParallaxShell") {
         fail(node, "禁止引入 AuthParallaxShell（认证页禁止保留全屏持续重绘 Canvas/WebGL 动画）");
       } else if (isLoginFile && /auth[-_]?parallax/i.test(node.text)) {
         fail(node, `认证页禁止引用 ${node.text}（禁止回退 auth-parallax 动画壳）`);
       }
+    }
+    if (
+      file !== "src/lib/format.ts" &&
+      ts.isNewExpression(node) &&
+      ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.expression.getText(ast) === "Intl" &&
+      node.expression.name.text === "NumberFormat" &&
+      node.arguments?.[1] &&
+      ts.isObjectLiteralExpression(node.arguments[1]) &&
+      node.arguments[1].properties.some(
+        p => ts.isPropertyAssignment(p) && p.name.getText(ast) === "style" && ts.isStringLiteralLike(p.initializer) && p.initializer.text === "currency",
+      )
+    ) {
+      fail(node, "禁止在业务代码自定义货币 Intl.NumberFormat，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)");
+    }
+    if (
+      file.startsWith("src/features/") &&
+      file !== "src/features/standalone/user/logic.ts" &&
+      (ts.isTemplateHead(node) || ts.isTemplateMiddle(node)) &&
+      node.text.endsWith("$")
+    ) {
+      fail(node, "禁止在页面中手工拼接 $ 金额格式，请统一使用 money (@/lib/format) 或 formatMicros (@/lib/money)");
     }
     if (isLoginFile && ts.isCallExpression(node)) {
       const expr = node.expression;

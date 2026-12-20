@@ -16,7 +16,8 @@ import {
 import {api, describeError} from "@/lib/http";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
-import {canOperatorAny, canOperatorAt, centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
+import {centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
+import {canActionAny, canActionAt} from "@/app/page-permissions";
 import {
   fleetAccountsResponseSchema,
   fleetCommandDispatchSchema,
@@ -161,15 +162,15 @@ export function SupplyPage({
     () => (accounts?.value?.items ?? []).filter(a => hasRateMismatch(a.rate_micros, a.upstream_rate_micros, a.official)),
     [accounts?.value?.items],
   );
-  const canBatchAny = canOperatorAny(session, "batch.execute");
+  const canBatchAny = canActionAny(session, "batch.execute");
   const canBatchMismatched = mismatchedAccounts.length === 0
     ? canBatchAny
-    : mismatchedAccounts.every(a => canOperatorAt(session, "batch.execute", a.site_key));
+    : mismatchedAccounts.every(a => canActionAt(session, "batch.execute", a.site_key));
 
   const handleSyncSupplierRate = (supplier: FleetSupplier) => {
     const matched = mismatchedAccounts.filter(item => item.name.includes(supplier.host));
     if (matched.length > 0) {
-      if (!matched.every(item => canOperatorAt(session, "batch.execute", item.site_key))) {
+      if (!matched.every(item => canActionAt(session, "batch.execute", item.site_key))) {
         handleViewChange("accounts");
         setQuery(supplier.host);
         toast("所选供应商包含无批量执行权限的站点，请筛选后勾选已授权站点账号", "error");

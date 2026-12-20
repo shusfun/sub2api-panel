@@ -3,7 +3,7 @@ import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {type LedgerEvent} from "@/schemas/ledger";
 import {useAction} from "@/lib/requests";
-import {date, smartMoney} from "@/lib/format";
+import {date, money} from "@/lib/format";
 import {Badge, Button, ConfirmDialog, DatePicker, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow, Select, pastDateTimePresets, toast} from "@/ui";
 
 export const eventKindLabels: Record<string, string> = {
@@ -83,7 +83,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
               </span>
             ) : (
               <InlineStack>
-                <span className="weir-digits">{smartMoney(event.amount_usd)}</span>
+                <span className="weir-digits">{money(event.amount_usd)}</span>
                 {event.status !== "confirmed" && <Badge variant="soft" tone={event.status === "pending" ? "warn" : "neutral"}>{event.status === "pending" ? "待确认" : "已作废"}</Badge>}
                 {event.status === "pending" && event.kind === "recharge_inferred" && (
                   <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
@@ -130,7 +130,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
         open={!!voiding}
         critical
         title="作废账本事件"
-        description={voiding ? `确定作废「${eventKindLabels[voiding.kind] ?? voiding.kind}」${smartMoney(voiding.amount_usd)} 吗？作废后不再计入对账。` : ""}
+        description={voiding ? `确定作废「${eventKindLabels[voiding.kind] ?? voiding.kind}」${money(voiding.amount_usd)} 吗？作废后不再计入对账。` : ""}
         confirm="作废"
         busy={voidAction.busy}
         error={voidAction.error}

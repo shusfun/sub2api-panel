@@ -6,6 +6,7 @@ import {enumLabel} from "@/lib/format";
 import {channelRowSchema} from "@/schemas";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge, Button, EmptyState, EntityLink, FilterBar, InlineStack, Inspector, RefreshButton,
   RemoteTable, SearchInput, Status, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column,
@@ -28,6 +29,7 @@ function parsePositiveID(raw: string | null): number | undefined {
 
 export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("channels", siteKey).can("write");
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [search, setSearch] = useState(() => initial.get("search") ?? "");
   const [revision, revise] = useState(0);
@@ -144,7 +146,7 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
             <SearchInput value={search} onChange={setSearch} placeholder="搜索名称" ariaLabel="搜索调价模板" />
             <div className="obs-filter-spacer">
               <RefreshButton iconOnly size="default" variant="ghost" label="刷新" onClick={refresh} />
-              <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button>
+              {canWrite && <Button onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button>}
             </div>
           </div>
         </FilterBar>
@@ -165,7 +167,7 @@ export function ChannelsWorkspace({queryString = ""}: {queryString?: string}) {
               <EmptyState
                 title="没有调价模板"
                 description="未配置时按分组倍率和官方单价计费。"
-                action={<Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button>}
+                action={canWrite ? <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}><Plus aria-hidden />新建调价模板</Button> : undefined}
               />
             }
           />

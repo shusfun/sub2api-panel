@@ -3,10 +3,11 @@ import {Copy as DuplicateIcon, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
-import {count, smartMoney, statusLabel} from "@/lib/format";
+import {count, money, statusLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge,
   Button,
@@ -89,6 +90,7 @@ export function GroupDetailWorkspace({
   onDeleted: () => void;
 }) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("groups", siteKey).can("write");
   const params = useMemo(() => Object.fromEntries(new URLSearchParams(queryString)), [queryString]);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [hint, setHint] = useState("");
@@ -141,7 +143,7 @@ export function GroupDetailWorkspace({
                     {grp.is_exclusive && <Badge variant="tag">私有</Badge>}
                   </InlineStack>
                 }
-                actions={
+                actions={canWrite ? (
                   <Button
                     size="sm"
                     variant="outline"
@@ -154,7 +156,7 @@ export function GroupDetailWorkspace({
                   >
                     <DuplicateIcon aria-hidden />复制分组
                   </Button>
-                }
+                ) : undefined}
               />
 
               <MetricStrip
@@ -166,8 +168,8 @@ export function GroupDetailWorkspace({
                     value: stats?.value ? `${count.format(stats.value.active_api_keys)} / ${count.format(stats.value.total_api_keys)}` : null,
                   },
                   {id: "reqs", label: "累计请求", value: stats?.value ? count.format(stats.value.total_requests) : null},
-                  {id: "today", label: "今日消耗", value: smartMoney(grp.today_cost)},
-                  {id: "total", label: "累计消耗", value: smartMoney(stats?.value ? stats.value.total_cost : grp.total_cost)},
+                  {id: "today", label: "今日消耗", value: money(grp.today_cost)},
+                  {id: "total", label: "累计消耗", value: money(stats?.value ? stats.value.total_cost : grp.total_cost)},
                 ]}
               />
 
@@ -237,6 +239,7 @@ export function GroupDetailWorkspace({
 
 function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revision: number; onSaved: () => void}) {
   const siteKey = useSiteKey();
+  const canWrite = usePageAccess("groups", siteKey).can("write");
   const save = useAction();
   const [allowlistOn, setAllowlistOn] = useState(grp.model_allowlist.enabled);
   const [models, setModels] = useState<string[]>(grp.model_allowlist.models);
@@ -280,72 +283,80 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
     >
       <FormSection title="模型访问白名单">
         <InsetRow label="启用模型白名单过滤">
-          <Switch label="启用模型白名单" checked={allowlistOn} onChange={setAllowlistOn} />
+          <Switch label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
         </InsetRow>
         {allowlistOn && (
           <Field label="允许调用的模型列表">
-            <MultiModelSelect label="模型白名单" placeholder="添加模型" value={models} catalog={candidates} onChange={setModels} allowCustom />
+            <MultiModelSelect label="模型白名单" placeholder="添加模型" value={models} catalog={candidates} onChange={canWrite ? setModels : () => {}} allowCustom />
           </Field>
         )}
       </FormSection>
 
       <FormSection title="组级模型定价覆写 ($ / 1M)">
         <InsetRow label="启用长上下文阶梯计费">
-          <Switch label="长上下文计费" checked={longContext} onChange={setLongContext} />
+          <Switch label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} />
         </InsetRow>
         {pricing.map((rule, idx) => (
           <InsetRow
             key={idx}
             label={rule.models.join(", ")}
-            hint={`入 $${((rule.input_price ?? 0) * 1_000_000).toFixed(2)}/M · 出 $${((rule.output_price ?? 0) * 1_000_000).toFixed(2)}/M`}
+            hint={`入 ${money((rule.input_price ?? 0) * 1_000_000)}/M · 出 ${money((rule.output_price ?? 0) * 1_000_000)}/M`}
           >
-            <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}>
-              <Trash2 />
-            </Button>
+            {canWrite && (
+              <Button type="button" size="icon-xs" variant="ghost" aria-label="移除价目" onClick={() => setPricing(pricing.filter((_, i) => i !== idx))}>
+                <Trash2 />
+              </Button>
+            )}
           </InsetRow>
         ))}
-        <FormGrid cols={3}>
-          <Field label="模型"><ModelSelect label="定价模型" value={draftModel} onChange={next => { setDraftModel(next); setDraftError(""); }} catalog={candidates} allowCustom placeholder="选择或输入模型" /></Field>
-          <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => { setDraftIn(e.target.value); setDraftError(""); }} /></Field>
-          <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => { setDraftOut(e.target.value); setDraftError(""); }} /></Field>
-        </FormGrid>
-        <ErrorLine value={draftError} />
-        <Button
-          type="button"
-          size="xs"
-          variant="outline"
-          disabled={!draftModel.trim()}
-          onClick={() => {
-            const inVal = draftIn.trim() === "" ? 0 : Number(draftIn.trim());
-            const outVal = draftOut.trim() === "" ? 0 : Number(draftOut.trim());
-            if (!Number.isFinite(inVal) || inVal < 0 || !Number.isFinite(outVal) || outVal < 0) {
-              setDraftError("输入与输出单价需为大于等于 0 的数字");
-              return;
-            }
-            setPricing([...pricing, {
-              platform: grp.platform,
-              models: [draftModel.trim()],
-              billing_mode: "token",
-              input_price: inVal / 1_000_000,
-              output_price: outVal / 1_000_000,
-            }]);
-            setDraftModel("");
-            setDraftIn("");
-            setDraftOut("");
-            setDraftError("");
-          }}
-        >
-          添加组级模型定价
-        </Button>
+        {canWrite && (
+          <>
+            <FormGrid cols={3}>
+              <Field label="模型"><ModelSelect label="定价模型" value={draftModel} onChange={next => { setDraftModel(next); setDraftError(""); }} catalog={candidates} allowCustom placeholder="选择或输入模型" /></Field>
+              <Field label="输入 $/1M"><Input type="number" min="0" step="0.01" value={draftIn} onChange={e => { setDraftIn(e.target.value); setDraftError(""); }} /></Field>
+              <Field label="输出 $/1M"><Input type="number" min="0" step="0.01" value={draftOut} onChange={e => { setDraftOut(e.target.value); setDraftError(""); }} /></Field>
+            </FormGrid>
+            <ErrorLine value={draftError} />
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              disabled={!draftModel.trim()}
+              onClick={() => {
+                const inVal = draftIn.trim() === "" ? 0 : Number(draftIn.trim());
+                const outVal = draftOut.trim() === "" ? 0 : Number(draftOut.trim());
+                if (!Number.isFinite(inVal) || inVal < 0 || !Number.isFinite(outVal) || outVal < 0) {
+                  setDraftError("输入与输出单价需为大于等于 0 的数字");
+                  return;
+                }
+                setPricing([...pricing, {
+                  platform: grp.platform,
+                  models: [draftModel.trim()],
+                  billing_mode: "token",
+                  input_price: inVal / 1_000_000,
+                  output_price: outVal / 1_000_000,
+                }]);
+                setDraftModel("");
+                setDraftIn("");
+                setDraftOut("");
+                setDraftError("");
+              }}
+            >
+              添加组级模型定价
+            </Button>
+          </>
+        )}
       </FormSection>
 
-      <SaveBar
-        dirty={isDirty}
-        busy={save.busy}
-        error={save.error}
-        submitLabel="保存白名单与定价"
-        onReset={resetForm}
-      />
+      {canWrite && (
+        <SaveBar
+          dirty={isDirty}
+          busy={save.busy}
+          error={save.error}
+          submitLabel="保存白名单与定价"
+          onReset={resetForm}
+        />
+      )}
     </Form>
   );
 }
@@ -362,7 +373,7 @@ function GroupStatsKeysTab({
   const keyCols: Column<GroupKeyRow>[] = [
     {id: "name", title: "密钥名称", width: "primary", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
     {id: "user", title: "归属用户", width: "text", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
-    {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${smartMoney(r.quota_used)} / ${r.quota > 0 ? smartMoney(r.quota) : "不限"}`},
+    {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${money(r.quota_used)} / ${r.quota > 0 ? money(r.quota) : "不限"}`},
     {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
   ];
 
@@ -374,7 +385,7 @@ function GroupStatsKeysTab({
             {id: "keys", label: "组内密钥数", value: count.format(stats.total_api_keys)},
             {id: "active-keys", label: "活跃密钥", value: count.format(stats.active_api_keys), tone: "ok"},
             {id: "reqs", label: "累计请求", value: count.format(stats.total_requests)},
-            {id: "cost", label: "累计消耗", value: smartMoney(stats.total_cost)},
+            {id: "cost", label: "累计消耗", value: money(stats.total_cost)},
           ]}
         />
       )}

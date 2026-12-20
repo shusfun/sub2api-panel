@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"sub2api-panel/internal/server/router"
+	"sub2api-panel/internal/standalone/userproxy"
 	"sub2api-panel/internal/testkit"
 )
 
@@ -107,6 +108,22 @@ func TestArchGuard(t *testing.T) {
 		}
 
 		inStandalonePkg := strings.HasPrefix(rel, "internal/standalone/")
+		inUserProxyPkg := strings.HasPrefix(rel, "internal/standalone/userproxy/")
+		officialUserPrefixes := []string{
+			"/api/v1/user/profile",
+			"/api/v1/user/password",
+			"/api/v1/keys",
+			"/api/v1/usage",
+			"/api/v1/redeem",
+			"/api/v1/subscriptions",
+			"/api/v1/groups/available",
+			"/api/v1/announcements",
+			"/api/v1/user/totp/setup",
+			"/api/v1/user/totp/enable",
+			"/api/v1/user/totp/disable",
+			"/api/v1/channels/available",
+			"/api/v1/model-plaza",
+		}
 		namedStructs := map[*ast.StructType]string{}
 		ast.Inspect(fileAST, func(n ast.Node) bool {
 			if ts, ok := n.(*ast.TypeSpec); ok {
@@ -118,6 +135,24 @@ func TestArchGuard(t *testing.T) {
 		})
 
 		ast.Inspect(fileAST, func(n ast.Node) bool {
+			// 守卫 userproxy 路由表不含 /admin/；守卫 userproxy/official 包外不得拼接官方用户接口路径
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if val, uErr := strconv.Unquote(lit.Value); uErr == nil {
+					if rel == "internal/standalone/userproxy/routes.go" && strings.Contains(strings.ToLower(val), "/admin/") && val != "/admin/" {
+						pos := fset.Position(lit.Pos())
+						t.Errorf("%s:%d userproxy route table must not reference /admin/ path %q", rel, pos.Line, val)
+					}
+					if !inUserProxyPkg && rel != "internal/standalone/official/client.go" && rel != "internal/standalone/session.go" && rel != "internal/server/core/server.go" {
+						for _, p := range officialUserPrefixes {
+							if strings.HasPrefix(val, p) {
+								pos := fset.Position(lit.Pos())
+								t.Errorf("%s:%d official user API path %q must live only in internal/standalone/userproxy", rel, pos.Line, val)
+							}
+						}
+					}
+				}
+			}
+
 			// 禁止业务代码绕过统一入口直接调用 .StepUp(...) 或 VerifyOperatorTOTP(...)
 			if call, ok := n.(*ast.CallExpr); ok {
 				switch fn := call.Fun.(type) {
@@ -346,6 +381,14 @@ func TestArchGuard(t *testing.T) {
 	} {
 		if router.IsStandaloneDocumentRoute(standaloneRemoved) {
 			t.Errorf("multi-site route %q must not be served by router.IsStandaloneDocumentRoute", standaloneRemoved)
+		}
+	}
+
+	// 5. 校验 userproxy 显式路由表绝不包含 /admin/ 或 /api/v1/admin 路径
+	for _, spec := range userproxy.BuildRouteTable() {
+		lower := strings.ToLower(spec.OfficialPath)
+		if strings.Contains(lower, "/admin/") || strings.HasPrefix(lower, "/api/v1/admin") || strings.HasSuffix(lower, "/admin") {
+			t.Errorf("userproxy route %s %s targets forbidden admin path %q", spec.Method, spec.PanelPath, spec.OfficialPath)
 		}
 	}
 }

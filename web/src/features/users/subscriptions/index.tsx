@@ -3,13 +3,14 @@ import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, date, relativeUntil, smartMoney, statusLabel} from "@/lib/format";
-import {useAction, useDebouncedValue} from "@/lib/requests";
-import {adminSubscriptionRow, empty} from "@/schemas";
+import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
+import {adminSubscriptionRow, empty, subscriptionProgressSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   BatchBar, Button, EmptyState, EntityLink, ErrorLine, FilterBar, FilterChips, FilterSlot,
-  GroupSelect, MetricStrip, PlanIdentity, QuickPills, RefreshButton, RemoteTable, SearchInput,
-  Status, WorkspaceStage, toast, useGroups, useSiteKey, withSiteKey, type Column, type FilterChip,
+  GroupSelect, InsetGroup, InsetRow, MeterBar, MetricStrip, Overlay, PlanIdentity, QuickPills,
+  RefreshButton, RemoteTable, Resource, SearchInput, Stack, Status, StepUpDialog, WorkspaceStage,
+  toast, useGroups, useSiteKey, withSiteKey, type Column, type FilterChip,
 } from "@/ui";
 import {AssignSubscriptionDialog, ExtendSubscription} from "../users/user-dialogs";
 
@@ -28,6 +29,8 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
   const [subTotal, setSubTotal] = useState<number>();
   const [assignOpen, setAssignOpen] = useState(false);
   const [renewing, setRenewing] = useState<SubRow>();
+  const [progressTarget, setProgressTarget] = useState<SubRow>();
+  const [deleting, setDeleting] = useState<SubRow>();
 
   const groupCatalog = useGroups({subscriptionOnly: true}, true);
   const debouncedSearch = useDebouncedValue(search.trim(), 240);
@@ -97,6 +100,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       align: "end",
       render: row => (
         <div className="row-actions">
+          <Button size="xs" variant="ghost" onClick={() => setProgressTarget(row)}>进度</Button>
           {row.status === "active" ? (
             <>
               <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
@@ -106,6 +110,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
           ) : (
             <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
           )}
+          <Button size="xs" variant="danger-outline" onClick={() => { action.clearError(); setDeleting(row); }}>删除</Button>
         </div>
       ),
     },
@@ -189,6 +194,81 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
           onSaved={() => { setRenewing(undefined); toast("订阅已续期"); refresh(); }}
         />
       )}
+      {progressTarget && (
+        <SubscriptionProgressOverlay
+          sub={progressTarget}
+          siteKey={siteKey}
+          onClose={() => setProgressTarget(undefined)}
+        />
+      )}
+      {deleting && (
+        <StepUpDialog
+          title="删除订阅"
+          critical
+          labels={[deleting.user_email || `用户 #${deleting.user_id}`, deleting.group || `分组 #${deleting.group_id}`]}
+          actionLabel="删除"
+          busy={action.busy}
+          error={action.error}
+          fieldErrors={action.fieldErrors}
+          onClose={() => { action.clearError(); setDeleting(undefined); }}
+          onConfirm={({totp}) => void action.run(async () => {
+            await api(withSiteKey(`/admin/subscriptions/${deleting.id}`, siteKey), empty, "DELETE", totp ? {totp} : undefined);
+            setDeleting(undefined);
+            toast("已删除该订阅");
+            refresh();
+          })}
+        />
+      )}
     </>
+  );
+}
+
+function SubscriptionProgressOverlay({
+  sub,
+  siteKey,
+  onClose,
+}: {
+  sub: SubRow;
+  siteKey: string;
+  onClose: () => void;
+}) {
+  const path = withSiteKey(`/admin/subscriptions/${sub.id}/progress`, siteKey);
+  const state = useResource(() => api(path, subscriptionProgressSchema), path, true, 0);
+  const windows = [
+    ["daily", "日配额窗口"],
+    ["weekly", "周配额窗口"],
+    ["monthly", "月配额窗口"],
+  ] as const;
+  return (
+    <Overlay open title={`订阅进度 · #${sub.id}`} onClose={onClose}>
+      <Resource state={state}>
+        {prog => (
+          <Stack>
+            <InsetGroup title="订阅信息">
+              <InsetRow label="订阅分组" hint={prog.group_name} />
+              <InsetRow label="到期时间" hint={`${date(prog.expires_at)}（剩余 ${prog.expires_in_days} 天）`} />
+            </InsetGroup>
+            {windows.map(([key, label]) => {
+              const win = prog[key];
+              if (!win) return null;
+              const pct = Math.max(0, Math.min(100, win.percentage));
+              return (
+                <InsetGroup key={key} title={label}>
+                  <InsetRow
+                    label={`${smartMoney(win.used_usd)} / ${smartMoney(win.limit_usd)}`}
+                    hint={`剩余 ${smartMoney(win.remaining_usd)} · 重置于 ${date(win.resets_at)}`}
+                  >
+                    <span className="code-mono text-fine weir-digits">{pct.toFixed(1)}%</span>
+                  </InsetRow>
+                  <div className="px-3 pb-3">
+                    <MeterBar value={pct} label={`${label}使用率`} />
+                  </div>
+                </InsetGroup>
+              );
+            })}
+          </Stack>
+        )}
+      </Resource>
+    </Overlay>
   );
 }

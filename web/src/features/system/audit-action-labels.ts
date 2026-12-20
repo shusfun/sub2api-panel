@@ -49,6 +49,18 @@ export const exactActionLabels: Record<string, string> = {
   "upgrade.pause": "暂停升级计划",
   "upgrade.resume": "继续升级计划",
   "upgrade.auto_pause": "健康闸门自动暂停升级",
+  "subscriptions.delete": "删除订阅",
+  "pool.group.rpm_overrides.set": "设置分组 RPM 覆写",
+  "pool.group.rpm_overrides.clear": "清空分组 RPM 覆写",
+  "users.auth_identities.bind": "绑定用户认证身份",
+  "observe.dashboard.aggregation.backfill": "触发经营看板汇总回填",
+  "payment.config.update": "更新支付全局配置",
+  "payment.plans.create": "创建订阅套餐",
+  "payment.plans.update": "更新订阅套餐",
+  "payment.plans.delete": "删除订阅套餐",
+  "payment.providers.create": "创建支付实例",
+  "payment.providers.update": "更新支付实例",
+  "payment.providers.delete": "删除支付实例",
 };
 
 /**
@@ -292,6 +304,20 @@ export const routeActionLabels: Record<string, string> = {
   "POST /api/admin/prompt-audit/events/batch-delete": "批量删除提示词审计记录",
   "POST /api/admin/prompt-audit/events/delete-preview": "预览按条件删除审计记录",
   "POST /api/admin/prompt-audit/events/delete-by-filter": "按条件删除提示词审计记录",
+
+  // 订阅、分组、用户、经营看板与支付配置扩展
+  "DELETE /api/admin/subscriptions/{id}": "删除订阅",
+  "PUT /api/admin/groups/{id}/rpm-overrides": "设置分组 RPM 覆写",
+  "DELETE /api/admin/groups/{id}/rpm-overrides": "清空分组 RPM 覆写",
+  "POST /api/admin/users/{user}/auth-identities": "绑定用户认证身份",
+  "POST /api/admin/dashboard/aggregation/backfill": "触发经营看板汇总回填",
+  "PUT /api/admin/payment/config": "更新支付全局配置",
+  "POST /api/admin/payment/plans": "创建订阅套餐",
+  "PUT /api/admin/payment/plans/{id}": "更新订阅套餐",
+  "DELETE /api/admin/payment/plans/{id}": "删除订阅套餐",
+  "POST /api/admin/payment/providers": "创建支付实例",
+  "PUT /api/admin/payment/providers/{id}": "更新支付实例",
+  "DELETE /api/admin/payment/providers/{id}": "删除支付实例",
 };
 
 const resourceLabels: Record<string, string> = {

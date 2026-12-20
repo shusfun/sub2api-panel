@@ -8,6 +8,7 @@ import {
   InsetGroup, InsetRow, Inspector, KeySelect, QuickPills, Segmented, UserSelect, WorkspaceContent,
   WorkspaceStage, useSiteKey, withSiteKey, type FilterChip,
 } from "@/ui";
+import {DashboardOpsPanel} from "./dashboard-ops-panel";
 import {UsageCleanupPanel} from "./usage-cleanup";
 import {UsageProfitView} from "./usage-profit";
 import {UsageResults} from "./usage-results";
@@ -55,9 +56,13 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
   const siteKey = useSiteKey();
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const initialUser = initial.get("user") ?? "";
-  const [viewMode, setViewMode] = useState<"usage" | "profit">(() => (
-    admin && (initial.get("tab") === "profit" || initial.get("view") === "profit") ? "profit" : "usage"
-  ));
+  const [viewMode, setViewMode] = useState<"usage" | "profit" | "breakdown">(() => {
+    if (!admin) return "usage";
+    const tab = initial.get("tab") ?? initial.get("view");
+    if (tab === "profit") return "profit";
+    if (tab === "breakdown") return "breakdown";
+    return "usage";
+  });
   const [excludeSelf, setExcludeSelf] = useState(true);
   const [user, setUser] = useState(() => {
     if (!admin) return "self";
@@ -94,7 +99,10 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
     }
     if (admin && params.has("group")) setGroupID(params.get("group") ?? "");
     if (admin && params.has("account")) setAccountID(params.get("account") ?? "");
-    if (admin) setViewMode(params.get("tab") === "profit" || params.get("view") === "profit" ? "profit" : "usage");
+    if (admin) {
+      const tab = params.get("tab") ?? params.get("view");
+      setViewMode(tab === "profit" ? "profit" : tab === "breakdown" ? "breakdown" : "usage");
+    }
   }, [admin, queryString]);
 
   const root = admin ? "/admin/usage" : "/usage";
@@ -161,15 +169,17 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
 
   const idx = inspected ? pageRows.findIndex(r => r.id === inspected.id) : -1;
   const isProfit = admin && viewMode === "profit";
+  const isBreakdown = admin && viewMode === "breakdown";
+  const isAltView = isProfit || isBreakdown;
   const profitRange = useMemo(() => resolveProfitRange(period, range), [period, range]);
 
   return (
     <WorkspaceStage
       flush
-      inspectorOpen={!isProfit && !!inspected}
+      inspectorOpen={!isAltView && !!inspected}
       inspector={
         <Inspector
-          open={!isProfit && !!inspected}
+          open={!isAltView && !!inspected}
           title={inspected?.model ?? "调用详情"}
           subtitle={inspected ? date(inspected.created_at) : undefined}
           badge={inspected?.stream ? <Badge variant="soft" tone="info">流式</Badge> : undefined}
@@ -208,14 +218,14 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
           {admin && (
             <Segmented
               label="分析视图"
-              options={[["usage", "用量统计"], ["profit", "经营净毛利"]] as const}
+              options={[["usage", "用量统计"], ["profit", "经营净毛利"], ["breakdown", "用户明细与回填"]] as const}
               value={viewMode}
               onChange={next => {
                 setViewMode(next);
                 setInspected(undefined);
                 const nextParams = Object.fromEntries(new URLSearchParams(queryString));
-                if (next === "profit") {
-                  nextParams.tab = "profit";
+                if (next === "profit" || next === "breakdown") {
+                  nextParams.tab = next;
                   delete nextParams.view;
                 } else {
                   delete nextParams.tab;
@@ -225,7 +235,7 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
               }}
             />
           )}
-          {!isProfit && admin && (
+          {!isAltView && admin && (
             <div className="w-60 max-w-full min-w-0">
               <UserSelect
                 value={user}
@@ -244,11 +254,11 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
               />
             </div>
           )}
-          {!isProfit && admin && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
-          {!isProfit && admin && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
-          {!isProfit && (!admin || user !== "all") && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && admin && <FilterSlot><GroupSelect value={groupID} placeholder="全部分组" onChange={next => { setGroupID(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && admin && <FilterSlot><AccountSelect value={accountID} placeholder="全部上游账号" onChange={next => { setAccountID(next); clearDrill(); }} /></FilterSlot>}
+          {!isAltView && (!admin || user !== "all") && <FilterSlot><KeySelect key={keyRoute} path={keyRoute} value={key} onChange={next => { setKey(next); clearDrill(); }} /></FilterSlot>}
           <QuickPills label="日期范围" options={periodOptions.map(([value, label]) => ({value, label}))} value={customOpen ? "custom" : period} onChange={selectPeriod} />
-          {!isProfit ? (
+          {!isAltView ? (
             <Segmented
               label="时间粒度"
               options={grains}
@@ -261,11 +271,11 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
                 clearDrill();
               }}
             />
-          ) : (
+          ) : isProfit ? (
             <Checkbox inline checked={excludeSelf} onChange={setExcludeSelf} label="排除站主自用">
               排除站主自用
             </Checkbox>
-          )}
+          ) : null}
         </div>
         {customOpen && (
           <DateRange
@@ -279,12 +289,14 @@ export function UsageDashboard({keyID, queryString = "", admin = false}: {keyID:
             }}
           />
         )}
-        {!isProfit && <FilterChips chips={chips} onReset={resetAll} />}
+        {!isAltView && <FilterChips chips={chips} onReset={resetAll} />}
       </FilterBar>
 
       <WorkspaceContent>
         {isProfit ? (
           <UsageProfitView start={profitRange.start} end={profitRange.end} excludeSelf={excludeSelf} />
+        ) : isBreakdown ? (
+          <DashboardOpsPanel start={profitRange.start} end={profitRange.end} />
         ) : (
           <>
             <UsageResults

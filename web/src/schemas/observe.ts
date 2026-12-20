@@ -72,6 +72,29 @@ export const usageSummary = z.object({
   models: page(usageModel),
 });
 
+export const dashboardUserBreakdownItemSchema = z.object({
+  user_id: z.number().int().nonnegative(),
+  email: z.string(),
+  requests: tokenCount,
+  input_tokens: tokenCount,
+  output_tokens: tokenCount,
+  cache_tokens: tokenCount,
+  total_tokens: tokenCount,
+  cost: z.number().finite(),
+  actual_cost: z.number().finite(),
+  account_cost: z.number().finite(),
+}).strict();
+
+export const dashboardUserBreakdownSchema = z.object({
+  users: z.array(dashboardUserBreakdownItemSchema),
+  start_date: z.string(),
+  end_date: z.string(),
+}).strict();
+
+export const dashboardBackfillResultSchema = z.object({
+  status: z.string(),
+}).strict();
+
 export const usageStreamEvent = z.object({
   type: z.enum(["snapshot", "delta", "heartbeat", "unavailable"]),
   cursor: z.string().optional(),

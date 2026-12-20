@@ -116,6 +116,11 @@ export const accountModelDriftSchema = z.object({
 });
 export type AccountModelDrift = z.infer<typeof accountModelDriftSchema>;
 
+export const groupLiveCapabilitySchema = z.object({
+  supported: z.boolean(),
+  reason: z.string().optional(),
+}).strict();
+
 export const channelPricingIntervalSchema = z.object({
   id: z.number().optional(),
   min_tokens: z.number(),

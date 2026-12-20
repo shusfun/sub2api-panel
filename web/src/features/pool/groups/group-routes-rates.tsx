@@ -25,6 +25,7 @@ import {
   Resource,
   Select,
   Stack,
+  StepUpDialog,
   Switch,
   UserSelect,
   platformLabel,
@@ -249,8 +250,13 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
   const [targetUser, setTargetUser] = useState("");
   const [rateVal, setRateVal] = useState("1");
   const [rpmVal, setRpmVal] = useState("");
+  const [rpmOnlyUser, setRpmOnlyUser] = useState("");
+  const [rpmOnlyVal, setRpmOnlyVal] = useState("");
+  const [pendingRpmBody, setPendingRpmBody] = useState<{user_id: number; rpm_override: number | null}>();
+  const [confirmClearRpm, setConfirmClearRpm] = useState(false);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const ratesPath = withSiteKey(`/admin/groups/${groupID}/rate-multipliers`, siteKey);
+  const rpmPath = withSiteKey(`/admin/groups/${groupID}/rpm-overrides`, siteKey);
   const rows = useResource(() => api(ratesPath, z.array(groupRateRowSchema)), ratesPath, true, revision + localRev);
   const op = useAction();
 
@@ -360,6 +366,83 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
         )}
       </Resource>
       <ErrorLine value={op.error} />
+      <FormSection title="仅调整分组 RPM 覆写（不修改倍率）">
+        <Stack>
+          <Field label="目标用户"><UserSelect value={rpmOnlyUser} placeholder="选择用户" onChange={v => setRpmOnlyUser(v)} /></Field>
+          <InlineStack wrap>
+            <Field label="RPM 上限（留空则清除该用户覆写）"><Input type="number" min="0" value={rpmOnlyVal} onChange={e => setRpmOnlyVal(e.target.value)} aria-label="独立 RPM 覆写" /></Field>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!rpmOnlyUser || op.busy}
+              onClick={() => {
+                op.clearError();
+                const uid = Number(rpmOnlyUser);
+                const trimmed = rpmOnlyVal.trim();
+                let nextRpm: number | null = null;
+                if (trimmed !== "") {
+                  const n = Number(trimmed);
+                  if (!Number.isInteger(n) || n < 0 || n > 1_000_000) {
+                    toast("RPM 覆写需为 0 到 1000000 的整数", "error");
+                    return;
+                  }
+                  nextRpm = n;
+                }
+                setPendingRpmBody({user_id: uid, rpm_override: nextRpm});
+              }}
+            >
+              更新 RPM 覆写
+            </Button>
+            <Button
+              size="sm"
+              variant="danger-outline"
+              disabled={op.busy}
+              onClick={() => { op.clearError(); setConfirmClearRpm(true); }}
+            >
+              清空全部 RPM 覆写
+            </Button>
+          </InlineStack>
+        </Stack>
+      </FormSection>
+      {pendingRpmBody && (
+        <StepUpDialog
+          title="更新分组 RPM 覆写"
+          labels={[`用户 #${pendingRpmBody.user_id}`, pendingRpmBody.rpm_override === null ? "清除该用户 RPM 覆写" : `设为 ${pendingRpmBody.rpm_override} RPM`]}
+          actionLabel="应用"
+          busy={op.busy}
+          error={op.error}
+          fieldErrors={op.fieldErrors}
+          onClose={() => { op.clearError(); setPendingRpmBody(undefined); }}
+          onConfirm={({totp}) => void op.run(async () => {
+            await api(rpmPath, empty, "PUT", {entries: [pendingRpmBody], ...(totp ? {totp} : {})});
+            setPendingRpmBody(undefined);
+            setRpmOnlyUser("");
+            setRpmOnlyVal("");
+            toast("已更新用户 RPM 覆写");
+            setLocalRev(v => v + 1);
+            onChanged();
+          })}
+        />
+      )}
+      {confirmClearRpm && (
+        <StepUpDialog
+          title="清空全部 RPM 覆写"
+          critical
+          description="确定清空当前分组下所有用户的独立 RPM 覆写吗？"
+          actionLabel="清空"
+          busy={op.busy}
+          error={op.error}
+          fieldErrors={op.fieldErrors}
+          onClose={() => { op.clearError(); setConfirmClearRpm(false); }}
+          onConfirm={({totp}) => void op.run(async () => {
+            await api(rpmPath, empty, "DELETE", totp ? {totp} : undefined);
+            setConfirmClearRpm(false);
+            toast("已清空分组 RPM 覆写");
+            setLocalRev(v => v + 1);
+            onChanged();
+          })}
+        />
+      )}
       <ConfirmDialog
         open={confirmClearAll}
         critical

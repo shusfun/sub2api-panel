@@ -83,3 +83,55 @@ export const userAttributeDefinition = named.extend({
   sort_order: z.number().optional().default(0),
   options: z.array(userAttributeOption).nullable().optional(),
 });
+
+export const subscriptionWindowProgressSchema = z.object({
+  limit_usd: z.number(),
+  used_usd: z.number(),
+  remaining_usd: z.number(),
+  percentage: z.number(),
+  window_start: z.string(),
+  resets_at: z.string(),
+  resets_in_seconds: z.number(),
+}).strict();
+
+export const subscriptionProgressSchema = z.object({
+  id,
+  group_name: z.string(),
+  expires_at: z.string(),
+  expires_in_days: z.number(),
+  daily: subscriptionWindowProgressSchema.optional(),
+  weekly: subscriptionWindowProgressSchema.optional(),
+  monthly: subscriptionWindowProgressSchema.optional(),
+}).strict();
+
+export const userGroupRpmStatusSchema = z.object({
+  group_id: id,
+  group_name: z.string(),
+  used: z.number(),
+  limit: z.number(),
+  source: z.string(),
+}).strict();
+
+export const userRpmStatusSchema = z.object({
+  user_rpm_used: z.number(),
+  user_rpm_limit: z.number(),
+  per_group: z.array(userGroupRpmStatusSchema),
+}).strict();
+
+export const boundAuthIdentitySchema = z.object({
+  user_id: id,
+  provider_type: z.string(),
+  provider_key: z.string(),
+  provider_subject: z.string(),
+  verified_at: z.string().optional(),
+  issuer: z.string().optional(),
+  created_at: z.string(),
+  updated_at: z.string(),
+  channel: z.object({
+    channel: z.string(),
+    channel_app_id: z.string(),
+    channel_subject: z.string(),
+    created_at: z.string(),
+    updated_at: z.string(),
+  }).strict().optional(),
+}).strict();

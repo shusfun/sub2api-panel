@@ -21,8 +21,7 @@ import (
 // 预览模式的账本历史样本。采样要求 https 公网地址，夹具上游提供不了，
 // 所以这里直接用 Ent 往七张账本表灌一份确定的历史。只由 TestBrowserFixture 在预览启动时调用，正式启动路径不碰。
 //
-// 账号从夹具实际返回的账号里挑：有目录文件时取 f.previewAccounts() 里 type == "apikey" 的账号，
-// 没有目录文件时夹具只有账号 5 且没有 type，不是 apikey，整体跳过。名称与平台取夹具的值。
+// 账号取中心库 site_accounts 里 type == "apikey" 的站点账号（由 seedFleetPreview 先写入），名称与平台取站点目录的值。
 //
 // 可重复运行：钱包 identity 统一用 previewLedgerPrefix 前缀。每次先删掉该前缀钱包及其账号、样本、事件、告警、小时与日汇总，
 // 再按当前夹具重新写入，所以换目录文件后不会留下旧账号的数据。
@@ -100,96 +99,58 @@ func previewLedgerScenarios() []previewLedgerScenario {
 	}
 }
 
-func previewLedgerInt64(v any) (int64, bool) {
-	switch n := v.(type) {
-	case int64:
-		return n, true
-	case int:
-		return int64(n), true
-	case float64:
-		return int64(n), true
-	}
-	return 0, false
-}
-
-// previewLedgerCandidates 优先从中心库的 site_accounts 取真实 apikey 账号（在线站点轮询覆盖，
-// 确保每个在线站至少有一条账本账号且与 site_accounts 对得上）；无站点目录时回退到夹具账号。
+// previewLedgerCandidates 从中心库 site_accounts 取 apikey 账号作为账本账号（站点目录由 seedFleetPreview
+// 先写入，是唯一来源）。按站点轮询、在线站优先，保证每个在线站至少一条账本账号且与 site_accounts 对得上。
 func previewLedgerCandidates(ctx context.Context, t *testing.T, f *fixture) []previewLedgerCandidate {
 	t.Helper()
-	if f != nil && f.panel != nil && f.panel.Database != nil {
-		db := f.panel.Database
-		saRows, err := db.SiteAccount.Query().
-			Where(siteaccount.AccountTypeEQ("apikey")).
-			Order(ent.Asc(siteaccount.FieldSiteID), ent.Asc(siteaccount.FieldAccountID)).
-			All(ctx)
-		if err == nil && len(saRows) > 0 {
-			onlineByKey := make(map[string]bool)
-			for _, spec := range previewSiteSpecs() {
-				onlineByKey[spec.siteKey] = spec.online
-			}
-			sites, sErr := db.Site.Query().Order(ent.Asc(site.FieldID)).All(ctx)
-			if sErr == nil && len(sites) > 0 {
-				var onlineOrder, otherOrder []int64
-				for _, s := range sites {
-					sid := int64(s.ID)
-					if onlineByKey[s.SiteKey] {
-						onlineOrder = append(onlineOrder, sid)
-					} else {
-						otherOrder = append(otherOrder, sid)
-					}
-				}
-				siteOrder := append(onlineOrder, otherOrder...)
-				bySite := make(map[int64][]previewLedgerCandidate)
-				for _, sa := range saRows {
-					if sa.AccountID < 1 {
-						continue
-					}
-					bySite[sa.SiteID] = append(bySite[sa.SiteID], previewLedgerCandidate{
-						id:       sa.AccountID,
-						name:     sa.Name,
-						platform: sa.Platform,
-					})
-				}
-				// Round-robin across sites (online sites first) so every online site
-				// receives ledger coverage before a second account is assigned to one site.
-				out := make([]previewLedgerCandidate, 0, len(saRows))
-				for round := 0; ; round++ {
-					added := false
-					for _, sid := range siteOrder {
-						list := bySite[sid]
-						if round < len(list) {
-							out = append(out, list[round])
-							added = true
-						}
-					}
-					if !added {
-						break
-					}
-				}
-				if len(out) > 0 {
-					return out
-				}
-			}
+	db := f.panel.Database
+	saRows, err := db.SiteAccount.Query().
+		Where(siteaccount.AccountTypeEQ("apikey")).
+		Order(ent.Asc(siteaccount.FieldSiteID), ent.Asc(siteaccount.FieldAccountID)).
+		All(ctx)
+	if err != nil {
+		t.Fatalf("preview ledger: list site accounts: %v", err)
+	}
+	sites, err := db.Site.Query().Order(ent.Asc(site.FieldID)).All(ctx)
+	if err != nil {
+		t.Fatalf("preview ledger: list sites: %v", err)
+	}
+	if len(saRows) == 0 || len(sites) == 0 {
+		t.Fatalf("preview ledger: site catalog is empty; seedFleetPreview must run first")
+	}
+	onlineByKey := make(map[string]bool)
+	for _, spec := range previewSiteSpecs() {
+		onlineByKey[spec.siteKey] = spec.online
+	}
+	var onlineOrder, otherOrder []int64
+	for _, s := range sites {
+		if onlineByKey[s.SiteKey] {
+			onlineOrder = append(onlineOrder, int64(s.ID))
+		} else {
+			otherOrder = append(otherOrder, int64(s.ID))
 		}
 	}
-	if f.preview == nil {
-		t.Logf("preview ledger: no catalog file; the default fixture only has account 5 and it is not type=apikey, skipping the ledger seed")
-		return nil
-	}
-	var out []previewLedgerCandidate
-	for _, row := range f.previewAccounts() {
-		if kind, _ := row["type"].(string); kind != "apikey" {
+	siteOrder := append(onlineOrder, otherOrder...)
+	bySite := make(map[int64][]previewLedgerCandidate)
+	for _, sa := range saRows {
+		if sa.AccountID < 1 {
 			continue
 		}
-		id, ok := previewLedgerInt64(row["id"])
-		if !ok || id < 1 {
-			continue
-		}
-		name, _ := row["name"].(string)
-		plat, _ := row["platform"].(string)
-		out = append(out, previewLedgerCandidate{id: id, name: name, platform: plat})
+		bySite[sa.SiteID] = append(bySite[sa.SiteID], previewLedgerCandidate{id: sa.AccountID, name: sa.Name, platform: sa.Platform})
 	}
-	return out
+	out := make([]previewLedgerCandidate, 0, len(saRows))
+	for round := 0; ; round++ {
+		added := false
+		for _, sid := range siteOrder {
+			if list := bySite[sid]; round < len(list) {
+				out = append(out, list[round])
+				added = true
+			}
+		}
+		if !added {
+			return out
+		}
+	}
 }
 
 // clearPreviewLedger 只删除 previewLedgerPrefix 钱包名下的数据，不碰真实采样产生的钱包。

@@ -19,7 +19,7 @@ import (
 	"sub2api-panel/internal/server/router"
 )
 
-func previewVite(static http.Handler, mode string) (http.Handler, error) {
+func previewVite(static http.Handler, mode string, isDocRoute func(string) bool) (http.Handler, error) {
 	host := "127.0.0.1"
 	switch mode {
 	case "":
@@ -31,10 +31,14 @@ func previewVite(static http.Handler, mode string) (http.Handler, error) {
 		return nil, fmt.Errorf("PANEL_TEST_BROWSER_VITE must be local or docker")
 	}
 	target := url.URL{Scheme: "http", Host: net.JoinHostPort(host, "28742")}
-	return previewViteForTarget(static, &target), nil
+	return previewViteForTarget(static, &target, isDocRoute), nil
 }
 
-func previewViteForTarget(static http.Handler, target *url.URL) http.Handler {
+func previewViteForTarget(static http.Handler, target *url.URL, isDocRoute ...func(string) bool) http.Handler {
+	matchDoc := router.IsPanelDocumentRoute
+	if len(isDocRoute) > 0 && isDocRoute[0] != nil {
+		matchDoc = isDocRoute[0]
+	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.Proxy = nil
 	transport.DialContext = (&net.Dialer{Timeout: time.Second, KeepAlive: 30 * time.Second}).DialContext
@@ -54,7 +58,7 @@ func previewViteForTarget(static http.Handler, target *url.URL) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
-		document := router.IsPanelDocumentRoute(path)
+		document := matchDoc(path)
 		development := path == "/__vite_hmr" || strings.HasPrefix(path, "/src/") || strings.HasPrefix(path, "/@vite/") ||
 			strings.HasPrefix(path, "/@id/") || strings.HasPrefix(path, "/@fs/") || strings.HasPrefix(path, "/node_modules/") || path == "/@react-refresh"
 		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || !document && !development {
@@ -106,14 +110,28 @@ func RunBrowserFixture(t *testing.T) {
 			t.Fatal("build the web bundle first")
 		}
 	}
+	previewMode := strings.ToLower(strings.TrimSpace(os.Getenv("PANEL_PREVIEW_MODE")))
+	if previewMode == "" {
+		previewMode = "center"
+	}
+	if previewMode != "center" && previewMode != "standalone" {
+		t.Fatalf("PANEL_PREVIEW_MODE must be center or standalone, got %q", previewMode)
+	}
+	standaloneMode := previewMode == "standalone"
+
 	files := router.SPAFileServer(os.DirFS(distDir))
+	isDocRoute := router.IsPanelDocumentRoute
+	if standaloneMode {
+		files = router.SPAFileServerForStandalone(os.DirFS(distDir))
+		isDocRoute = router.IsStandaloneDocumentRoute
+	}
 	previewFiles := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if router.IsPanelDocumentRoute(r.URL.Path) || strings.HasSuffix(r.URL.Path, ".html") {
+		if isDocRoute(r.URL.Path) || strings.HasSuffix(r.URL.Path, ".html") {
 			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})
-	frontend, err := previewVite(previewFiles, os.Getenv("PANEL_TEST_BROWSER_VITE"))
+	frontend, err := previewVite(previewFiles, os.Getenv("PANEL_TEST_BROWSER_VITE"), isDocRoute)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -134,13 +152,7 @@ func RunBrowserFixture(t *testing.T) {
 	f.panel.Secret = devSecret
 	f.panel.SecretBox = nil
 	f.panel.Sessions = platform.NewSessionsWithStores(f.panel.Database, previewKV, devSecret)
-	t.Logf("preview sessions and gatehub initialized (redis=%v prefix=%s)", previewKV != nil, platform.RedisPrefix)
-	if f.panel != nil && f.panel.Database != nil {
-		if err := seedFleetPreview(context.Background(), f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
-			t.Fatalf("seed fleet preview: %v", err)
-		}
-		t.Logf("seeded multi-site fleet preview data")
-	}
+	t.Logf("preview mode=%s sessions and gatehub initialized (redis=%v prefix=%s)", previewMode, previewKV != nil, platform.RedisPrefix)
 	if os.Getenv("PANEL_TEST_BROWSER_UPDATE") == "1" {
 		setupUpdateFixture(t, f)
 	}
@@ -161,19 +173,44 @@ func RunBrowserFixture(t *testing.T) {
 		f.applyDefaultPreviewSeed(os.Getenv("PANEL_TEST_BROWSER_USAGE_FILE") == "")
 		t.Logf("loaded default preview catalog")
 	}
-	f.panel.DevAccounts = previewOperatorDevAccounts()
+	var standaloneMock *standaloneOfficialMock
+	if standaloneMode {
+		standaloneMock, err = configureStandalonePreview(t, f, frontend, previewKV, "http://"+listener.Addr().String(), devSecret)
+		if err != nil {
+			t.Fatalf("configure standalone preview: %v", err)
+		}
+		t.Logf("configured standalone preview official mock at %s (site=%s)", f.panel.Official, previewSingleSiteKey)
+	} else if f.panel != nil && f.panel.Database != nil {
+		if err := seedFleetPreview(context.Background(), f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
+			t.Fatalf("seed fleet preview: %v", err)
+		}
+		t.Logf("seeded multi-site fleet preview data")
+		f.panel.DevAccounts = previewOperatorDevAccounts()
+	}
 	seedPreviewPatrol(t, f.panel)
 	seedPreviewLedger(t, f)
-	onlineCount, offlineCount, err := f.startPreviewGates(t, context.Background())
+	var (
+		onlineCount  int
+		offlineCount int
+	)
+	if standaloneMode {
+		onlineCount, offlineCount, err = f.startPreviewGateSpecs(t, context.Background(), previewSiteSpecs()[:1])
+	} else {
+		onlineCount, offlineCount, err = f.startPreviewGates(t, context.Background())
+	}
 	if err != nil {
 		t.Fatalf("start preview gates: %v", err)
 	}
 	t.Logf("started %d in-process preview gate agents (%d intentionally offline: %s)", onlineCount, offlineCount, previewOfflineSiteKey)
 	previewMux := http.NewServeMux()
 	previewMux.Handle("/", f.app)
-	previewMux.HandleFunc("GET /v1/usage", f.previewPublicKeyUsage)
+	if standaloneMock != nil {
+		previewMux.HandleFunc("GET /v1/usage", standaloneMock.servePublicKeyUsage)
+	} else {
+		previewMux.HandleFunc("GET /v1/usage", f.previewPublicKeyUsage)
+	}
 	server := &http.Server{Handler: previewMux, ReadHeaderTimeout: 5 * time.Second}
-	t.Logf("browser fixture ready at http://%s", listener.Addr())
+	t.Logf("browser fixture ready at http://%s (mode=%s)", listener.Addr(), previewMode)
 	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 		t.Fatal(err)
 	}

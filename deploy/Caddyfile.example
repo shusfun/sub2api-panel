@@ -1,4 +1,9 @@
-panel.example.com {
+# 单站接管部署（standalone）反向代理示例
+# 站点公开域名指向面板；官方 Sub2API 仅监听本机回环（示例 127.0.0.1:8080）。
+# 网关请求直达本机官方，不经过面板；页面与 /api/* 转发到面板（示例 127.0.0.1:8741）。
+# 网关路径清单依据 Wei-Shaw/sub2api backend/internal/server/routes/gateway.go 核实。
+
+site.example.com {
     @internal path /internal /internal/*
     respond @internal 404
 
@@ -7,6 +12,33 @@ panel.example.com {
         try_files /active
     }
     respond @maintenance "面板更新维护中，请稍后刷新页面并重新登录。" 503
+
+    @gateway path \
+        /v1 /v1/* \
+        /v1beta /v1beta/* \
+        /antigravity/v1 /antigravity/v1/* \
+        /antigravity/v1beta /antigravity/v1beta/* \
+        /antigravity/models \
+        /backend-api/codex /backend-api/codex/* \
+        /responses /responses/* \
+        /alpha/search \
+        /models /models/* \
+        /messages/count_tokens \
+        /chat/completions \
+        /embeddings \
+        /images/generations /images/generations/async \
+        /images/edits /images/edits/async \
+        /images/tasks/* \
+        /videos /videos/* \
+        /tts /stt \
+        /custom-voices /custom-voices/* \
+        /realtime \
+        /web_search /x_search \
+        /api/event_logging/batch \
+        /setup/status
+    reverse_proxy @gateway 127.0.0.1:8080 {
+        flush_interval -1
+    }
 
     reverse_proxy 127.0.0.1:8741 {
         flush_interval -1

@@ -855,3 +855,212 @@ func TestOAuthCompleteEmailAndAliyunCaptcha(t *testing.T) {
 	}
 	assertNoSecretLeak(t, rr2FA.Body.String(), env.logBuf.String(), "at-bind-2fa-secret", "rt-bind-2fa-secret")
 }
+
+func TestOAuthSendVerifyCode(t *testing.T) {
+	var seenPath string
+	var seenCookies []string
+	var seenBody map[string]any
+	mode := "ok"
+	env := newTestEnv(t, "https://site.example.test", func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v1/settings/public":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"site_name":              "Alpha",
+					"dingtalk_oauth_enabled": true,
+					"email_verify_enabled":   true,
+				},
+			})
+		case "/api/v1/auth/oauth/pending/exchange":
+			http.SetCookie(w, &http.Cookie{Name: "oauth_pending_session", Value: "pend-sess-1"})
+			http.SetCookie(w, &http.Cookie{Name: "oauth_pending_browser_session", Value: "pend-browser-1"})
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"requires_email_completion": true}})
+		case pathOAuthPendingSendCode:
+			seenPath = r.URL.Path
+			seenCookies = nil
+			for _, ck := range r.Cookies() {
+				seenCookies = append(seenCookies, ck.Name+"="+ck.Value)
+			}
+			seenBody = map[string]any{}
+			_ = json.NewDecoder(r.Body).Decode(&seenBody)
+			switch mode {
+			case "ok":
+				http.SetCookie(w, &http.Cookie{Name: "oauth_pending_session", Value: "pend-sess-refreshed"})
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"message": "sent", "countdown": 60}})
+			case "negative_countdown":
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"countdown": -5}})
+			case "existing":
+				http.SetCookie(w, &http.Cookie{Name: "oauth_pending_session", Value: "pend-sess-choice"})
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"code": 0,
+					"data": map[string]any{"auth_result": "pending_session", "step": "choose_account_action_required"},
+				})
+			case "upstream_err":
+				w.WriteHeader(http.StatusTooManyRequests)
+				_ = json.NewEncoder(w).Encode(map[string]any{"code": 429, "reason": "VERIFY_CODE_TOO_FREQUENT", "message": "raw secret"})
+			}
+		case pathOAuthPendingCreate:
+			seenPath = r.URL.Path
+			seenCookies = nil
+			for _, ck := range r.Cookies() {
+				seenCookies = append(seenCookies, ck.Name+"="+ck.Value)
+			}
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"code": 0,
+				"data": map[string]any{
+					"access_token":  "at-after-send",
+					"refresh_token": "rt-after-send",
+					"expires_in":    3600,
+					"user":          map[string]any{"id": 9, "email": "new@example.com", "username": "neo", "role": "user", "balance": 1.0},
+				},
+			})
+		case "/api/v1/user/totp/status":
+			_ = json.NewEncoder(w).Encode(map[string]any{"code": 0, "data": map[string]any{"enabled": false, "feature_enabled": true}})
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	})
+
+	startPending := func() string {
+		rr := env.doJSON(http.MethodPost, "/api/session/oauth/complete", map[string]any{
+			"provider": "dingtalk",
+			"payload":  map[string]any{"pending_oauth_token": "p-tok"},
+		}, &http.Cookie{Name: standalone.CookieName, Value: "panel-secret-must-not-forward"}, "")
+		if rr.Code != http.StatusOK {
+			t.Fatalf("oauth/complete failed: %d %s", rr.Code, rr.Body.String())
+		}
+		var out ChallengeEmailResponse
+		if err := json.Unmarshal(rr.Body.Bytes(), &out); err != nil || !out.RequiresEmail || out.ChallengeID == "" {
+			t.Fatalf("unexpected oauth/complete response: %s", rr.Body.String())
+		}
+		return out.ChallengeID
+	}
+
+	// 1. Validation rejects invalid email and unknown body field.
+	rrBadEmail := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": "any", "email": "not-an-email",
+	}, nil, "")
+	if rrBadEmail.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid email, got %d (%s)", rrBadEmail.Code, rrBadEmail.Body.String())
+	}
+	rrUnknown := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": "any", "email": "a@example.com", "extra": true,
+	}, nil, "")
+	if rrUnknown.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for unknown field, got %d (%s)", rrUnknown.Code, rrUnknown.Body.String())
+	}
+
+	// 2. Missing/invalid challenge returns 401 challenge_expired.
+	rrMiss := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": "missing-challenge", "email": "a@example.com",
+	}, nil, "")
+	if rrMiss.Code != http.StatusUnauthorized || !strings.Contains(rrMiss.Body.String(), `"challenge_expired"`) {
+		t.Fatalf("expected 401 challenge_expired, got %d (%s)", rrMiss.Code, rrMiss.Body.String())
+	}
+
+	// 3. Valid request forwards sealed pending cookies, excludes panel cookie, preserves challenge ID, and updates refreshed cookie.
+	cid := startPending()
+	rrOK := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id":    cid,
+		"email":           "new@example.com",
+		"turnstile_token": "cap-tok",
+	}, &http.Cookie{Name: standalone.CookieName, Value: "panel-secret-must-not-forward"}, "")
+	if rrOK.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d (%s)", rrOK.Code, rrOK.Body.String())
+	}
+	if seenPath != pathOAuthPendingSendCode {
+		t.Fatalf("expected path %s, got %s", pathOAuthPendingSendCode, seenPath)
+	}
+	if seenBody["email"] != "new@example.com" || seenBody["turnstile_token"] != "cap-tok" {
+		t.Fatalf("unexpected forwarded body: %#v", seenBody)
+	}
+	joined := strings.Join(seenCookies, ",")
+	if !strings.Contains(joined, "oauth_pending_session=pend-sess-1") || !strings.Contains(joined, "oauth_pending_browser_session=pend-browser-1") {
+		t.Fatalf("expected sealed pending cookies forwarded, got %v", seenCookies)
+	}
+	if strings.Contains(joined, standalone.CookieName) {
+		t.Fatalf("panel cookie leaked to official backend: %v", seenCookies)
+	}
+	var sendResp SendCodeResponse
+	if err := json.Unmarshal(rrOK.Body.Bytes(), &sendResp); err != nil || !sendResp.OK || sendResp.CooldownSeconds != 60 {
+		t.Fatalf("unexpected response: %s", rrOK.Body.String())
+	}
+
+	// Subsequent complete-email reuses the same challenge ID and receives the refreshed cookie.
+	rrCreate := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": cid, "email": "new@example.com", "password": "password1", "verify_code": "123456",
+	}, nil, "")
+	if rrCreate.Code != http.StatusOK {
+		t.Fatalf("complete-email after send-verify-code expected 200, got %d (%s)", rrCreate.Code, rrCreate.Body.String())
+	}
+	if seenPath != pathOAuthPendingCreate {
+		t.Fatalf("expected %s, got %s", pathOAuthPendingCreate, seenPath)
+	}
+	if !strings.Contains(strings.Join(seenCookies, ","), "oauth_pending_session=pend-sess-refreshed") {
+		t.Fatalf("expected refreshed pending cookie persisted on challenge, got %v", seenCookies)
+	}
+	assertNoSecretLeak(t, rrCreate.Body.String(), env.logBuf.String(), "at-after-send", "rt-after-send", "panel-secret-must-not-forward")
+
+	// 4. Negative countdown clamps to 0.
+	mode = "negative_countdown"
+	cidNeg := startPending()
+	rrNeg := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": cidNeg, "email": "neg@example.com",
+	}, nil, "")
+	if rrNeg.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d (%s)", rrNeg.Code, rrNeg.Body.String())
+	}
+	var negResp SendCodeResponse
+	if err := json.Unmarshal(rrNeg.Body.Bytes(), &negResp); err != nil || negResp.CooldownSeconds != 0 {
+		t.Fatalf("expected clamped cooldown 0, got %s", rrNeg.Body.String())
+	}
+
+	// 5. Existing account choice state returns 409 email_taken while keeping challenge usable with updated cookie.
+	mode = "existing"
+	cidExist := startPending()
+	rrExist := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": cidExist, "email": "exist@example.com",
+	}, nil, "")
+	if rrExist.Code != http.StatusConflict || !strings.Contains(rrExist.Body.String(), `"email_taken"`) {
+		t.Fatalf("expected 409 email_taken, got %d (%s)", rrExist.Code, rrExist.Body.String())
+	}
+	rrFollow := env.doJSON(http.MethodPost, "/api/session/oauth/complete-email", map[string]any{
+		"challenge_id": cidExist, "email": "exist@example.com", "password": "password1",
+	}, nil, "")
+	if rrFollow.Code != http.StatusOK {
+		t.Fatalf("expected complete-email to reuse preserved challenge after 409 email_taken, got %d (%s)", rrFollow.Code, rrFollow.Body.String())
+	}
+	if !strings.Contains(strings.Join(seenCookies, ","), "oauth_pending_session=pend-sess-choice") {
+		t.Fatalf("expected choice cookie persisted on challenge, got %v", seenCookies)
+	}
+
+	// 6. Upstream error maps cleanly without leaking raw message.
+	mode = "upstream_err"
+	cidErr := startPending()
+	rrUpErr := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": cidErr, "email": "err@example.com",
+	}, nil, "")
+	if rrUpErr.Code != http.StatusTooManyRequests || !strings.Contains(rrUpErr.Body.String(), `"rate_limited"`) {
+		t.Fatalf("expected 429 rate_limited, got %d (%s)", rrUpErr.Code, rrUpErr.Body.String())
+	}
+	assertNoSecretLeak(t, rrUpErr.Body.String(), env.logBuf.String(), "raw secret")
+
+	// 7. Rate limiting (rlSendCodeMail = 3/min) triggers 429 rate_limited.
+	mode = "ok"
+	cidRL := startPending()
+	for i := 0; i < 3; i++ {
+		rr := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+			"challenge_id": cidRL, "email": "rl@example.com",
+		}, nil, "")
+		if rr.Code != http.StatusOK {
+			t.Fatalf("attempt %d expected 200, got %d (%s)", i+1, rr.Code, rr.Body.String())
+		}
+	}
+	rrRL := env.doJSON(http.MethodPost, "/api/session/oauth/send-verify-code", map[string]any{
+		"challenge_id": cidRL, "email": "rl@example.com",
+	}, nil, "")
+	if rrRL.Code != http.StatusTooManyRequests || !strings.Contains(rrRL.Body.String(), `"rate_limited"`) {
+		t.Fatalf("expected 429 rate_limited, got %d (%s)", rrRL.Code, rrRL.Body.String())
+	}
+}

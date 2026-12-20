@@ -5,6 +5,7 @@ import type {StandaloneConfig, StandaloneSessionInfo} from "@/schemas";
 import {
   standaloneOAuthCompleteEmailResponseSchema,
   standaloneOAuthCompleteResponseSchema,
+  standaloneSendCodeResponseSchema,
   standaloneSessionSchema,
   type StandaloneOAuthProvider,
 } from "@/schemas/auth";
@@ -12,6 +13,7 @@ import {navigatePath} from "@/app/route";
 import {
   Button,
   CaptchaFrame,
+  CountdownButton,
   EmptyState,
   ErrorLine,
   Feedback,
@@ -252,14 +254,22 @@ export function StandaloneDingTalkEmailCompletionPage({
   const [verifyCode, setVerifyCode] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [notice, setNotice] = useState("");
+  const [countdown, setCountdown] = useState(0);
   const [proof, setProof] = useState({token: "", randstr: ""});
   const [captchaRevision, setCaptchaRevision] = useState(0);
   const [twoFactor, dispatchTwoFactor] = useReducer(reduceTwoFactorState, {step: "idle"});
+  const sendAction = useAction();
   const action = useAction();
 
   useEffect(() => {
     document.title = `补全邮箱 · ${siteName}`;
   }, [siteName]);
+
+  useEffect(() => {
+    if (countdown <= 0) return;
+    const timer = window.setInterval(() => setCountdown(v => Math.max(0, v - 1)), 1000);
+    return () => window.clearInterval(timer);
+  }, [countdown > 0]);
 
   useEffect(() => {
     if (pending?.challengeId) {
@@ -276,10 +286,69 @@ export function StandaloneDingTalkEmailCompletionPage({
     setCaptchaRevision(v => v + 1);
   }, []);
 
+  async function handleSendVerifyCode(): Promise<number | false> {
+    if (!pending || !challengeId) return false;
+    const trimmedEmail = email.trim();
+    if (!trimmedEmail) {
+      await sendAction.run(async () => {
+        throw new Error("请先填写邮箱地址。");
+      });
+      return false;
+    }
+    const captchaFields = buildCaptchaPayload(switches.supportedCaptcha, proof);
+    if (switches.supportedCaptcha && Object.keys(captchaFields).length === 0) {
+      await sendAction.run(async () => {
+        throw new Error("请先完成人机验证。");
+      });
+      return false;
+    }
+    let nextCooldown: number | false = false;
+    setNotice("");
+    await sendAction.run(async () => {
+      try {
+        const res = await api(
+          "/session/oauth/send-verify-code",
+          standaloneSendCodeResponseSchema,
+          "POST",
+          {
+            challenge_id: challengeId,
+            email: trimmedEmail,
+            ...captchaFields,
+          },
+          false,
+        );
+        const seconds = res.cooldown_seconds > 0 ? res.cooldown_seconds : 60;
+        setCountdown(seconds);
+        setNotice("验证码已发送，请查收邮箱。");
+        if (switches.supportedCaptcha) {
+          resetCaptcha();
+        }
+        nextCooldown = seconds;
+      } catch (err) {
+        resetCaptcha();
+        if (err instanceof ApiError && err.code === "email_taken") {
+          setMode("bind");
+          setNotice("该邮箱已存在账号，请使用原账号密码完成绑定。");
+          return;
+        }
+        if (err instanceof ApiError && err.code === "challenge_expired") {
+          onClearPending();
+          throw new ApiError(err.status, err.code, err.requestId, formatStandaloneAuthError(err.code, err.message), err.fields);
+        }
+        if (err instanceof ApiError) {
+          throw new ApiError(err.status, err.code, err.requestId, formatStandaloneAuthError(err.code, err.message), err.fields);
+        }
+        throw err;
+      }
+    });
+    return nextCooldown;
+  }
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!pending || !challengeId) return;
     setNotice("");
+    sendAction.clearError();
     void action.run(async () => {
       const trimmedEmail = email.trim();
       if (!trimmedEmail) {
@@ -290,6 +359,9 @@ export function StandaloneDingTalkEmailCompletionPage({
       }
       if (!password) {
         throw new Error("请输入密码。");
+      }
+      if (mode === "create" && switches.showEmailVerify && !verifyCode.trim()) {
+        throw new Error("请输入邮箱验证码。");
       }
       const captchaFields = mode === "create" ? buildCaptchaPayload(switches.supportedCaptcha, proof) : {};
       if (mode === "create" && switches.supportedCaptcha && Object.keys(captchaFields).length === 0) {
@@ -466,6 +538,7 @@ export function StandaloneDingTalkEmailCompletionPage({
             onClick={() => {
               setMode("create");
               setNotice("");
+              sendAction.clearError();
               action.clearError();
             }}
           >
@@ -478,6 +551,7 @@ export function StandaloneDingTalkEmailCompletionPage({
             onClick={() => {
               setMode("bind");
               setNotice("");
+              sendAction.clearError();
               action.clearError();
             }}
           >
@@ -507,12 +581,23 @@ export function StandaloneDingTalkEmailCompletionPage({
             />
           </Field>
           {mode === "create" && switches.showEmailVerify && (
-            <Field label="邮箱验证码（如已获取）">
-              <OtpInput
-                name="verify_code"
-                value={verifyCode}
-                onChange={event => setVerifyCode(event.currentTarget.value)}
-              />
+            <Field label="邮箱验证码">
+              <div className="auth-inline-row">
+                <OtpInput
+                  name="verify_code"
+                  value={verifyCode}
+                  onChange={event => setVerifyCode(event.currentTarget.value)}
+                  required
+                />
+                <CountdownButton
+                  size="sm"
+                  variant="outline"
+                  countdown={countdown}
+                  busy={sendAction.busy}
+                  disabled={action.busy}
+                  onTrigger={handleSendVerifyCode}
+                />
+              </div>
             </Field>
           )}
         </FormSection>
@@ -520,7 +605,7 @@ export function StandaloneDingTalkEmailCompletionPage({
           <CaptchaFrame key={captchaRevision} config={switches.supportedCaptcha} onProof={handleProof} />
         )}
         {notice && <Feedback tone="neutral">{notice}</Feedback>}
-        <ErrorLine value={action.error} />
+        <ErrorLine value={sendAction.error || action.error} />
         <Button type="submit" size="lg" busy={action.busy}>
           {mode === "bind" ? "验证并绑定" : "提交并继续"}
         </Button>

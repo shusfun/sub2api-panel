@@ -1,6 +1,6 @@
 # Sub2API v0.2.23 兼容性调查
 
-源码基线为正式版 `v0.2.23`，对应提交 `5af9afb588c4b014b3df9db7d4073af1f8ae01b6`。面板可和官方实例同机运行，使用独立域名、会话和发码数据库。官方实例继续负责用户身份、账户余额、订阅、Key、计费记录和上游调度。 [官方版本](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.23)
+源码基线为正式版 `v0.2.23`，对应提交 `5af9afb588c4b014b3df9db7d4073af1f8ae01b6`。多站模式（`center`）通过独立中控台与各站点本机 `gate` 管理多台实例；单站模式（`standalone`）由面板在同一域名整体接管官方面板，官方实例仅监听本机回环并继续负责用户身份、账户余额、订阅、Key、计费记录和上游调度。 [官方版本](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.23)
 
 ## 面板依赖的官方接口
 
@@ -9,15 +9,15 @@
 | 操作 | 官方接口与边界 |
 |---|---|
 | 登录与认证 | 认证模块负责中控台会话；开通和补充发码额度使用 `/user/totp/step-up`。面板后端密封官方令牌，浏览器不存明文凭据。 |
-| 管理员代管密钥 | 管理员查看用户名下密钥时显示掩码，可经官方接口改绑分组。终端用户个人 Key 管理页面与接口已从面板移除。 |
-| 公告、优惠码与返利管理 | 管理员通过 `/admin/announcements` 管理公告、通过 `/admin/promo-codes` 管理注册优惠码（列表仅展示掩码，创建后提供一次复制）、通过 `/admin/affiliates` 管理推广返利。终端用户阅读公告、自助兑换与个人返利页面已移除。 |
-| 渠道监控 | 管理员通过 `/channels/status` 查看智能巡检与渠道监控，并通过 `/admin/channel-monitors` 新增、编辑、删除主动监控规则。公开巡检看板、访客自检与模型广场已移除。 |
+| 管理员代管密钥 | 管理员查看用户名下密钥时显示掩码，可经官方接口改绑分组。`center` 不提供终端用户个人 Key 管理；`standalone` 通过同源白名单代理 `/api/user/keys*` 接管。 |
+| 公告、优惠码与返利管理 | 管理员通过 `/admin/announcements` 管理公告、通过 `/admin/promo-codes` 管理注册优惠码（列表仅展示掩码，创建后提供一次复制）、通过 `/admin/affiliates` 管理推广返利。`center` 不提供终端用户公告/兑换/返利页面；`standalone` 通过用户白名单接口按官方开关接管。 |
+| 渠道监控 | 管理员通过 `/channels/status` 查看智能巡检与渠道监控，并通过 `/admin/channel-monitors` 新增、编辑、删除主动监控规则。`standalone` 按官方开关提供模型广场与可用渠道页面。 |
 | 操作审计和风控 | `/admin/audit-logs` 提供筛选、摘要详情和 TOTP 清空。`/admin/risk-control` 提供审核引擎和模式、拦截反馈、记录保留、分页记录及解封。面板响应剥离请求体、原始提示词和原始错误。 |
 | 账号配置与计费探测 | `/admin/accounts/data` 用于账号配置导入和导出。面板剥离导出凭据及可能包含代理认证的标识。CRS 同步调用 `/admin/accounts/sync/crs` 的预览和确认接口。兼容 Sub2API 的余额查询使用 `/v1/usage`，Token 计费倍率使用 `/v1/sub2api/billing`。 |
-| 支付订单管理 | 管理员在 `/admin/orders` 筛选和查看订单。取消、重试入账、发起退款和查询退款状态走官方 `/admin/payment/orders`。官方校验订单状态及支付实例的退款能力。终端用户购买页与 `/payment/result` 已移除。 |
+| 支付订单管理 | 管理员在 `/admin/orders` 筛选和查看订单。取消、重试入账、发起退款和查询退款状态走官方 `/admin/payment/orders`。官方校验订单状态及支付实例的退款能力。`center` 不提供终端用户购买页。 |
 | 备份与恢复 | 管理员在 `/admin/backups` 管理官方数据库备份。启用官方敏感操作二次验证时，创建、下载、恢复及保存对象存储沿用官方二次验证，恢复还校验管理员密码。备份文件下载使用官方按需生成的短期链接。 |
-| 官方网关插件 | 管理员使用 `/admin/plugins` 管理编译期内置模块与官方网关插件（外部插件市场与本地目录挂载已移除）。上传支持至 128 MiB 的 `.s2plugin`，安装和敏感写入遵循官方二次验证。面板对插件配置中的敏感字段做掩码投影并在保存时由服务端合并未改动的密钥，非敏感字段直接按类型回显编辑。 |
-| 发码与官方卡密池 | 子管理员单张签发经 `issuer` 调用 `POST /admin/redeem-codes/generate`（带 `Idempotency-Key`）；管理员通过 `/admin/redeem-codes` 管理卡密池、批量制卡和一步直充（历史卡密在面板侧强制掩码，明文仅创建响应展示一次）。 |
+| 内置模块与官方网关插件 | 面板只保留编译期内置模块（`internal/pluginrt`，配置保存在 `PANEL_DATA_DIR/managed/*.toml`），不提供外部插件市场。官方网关开启插件管理时，管理员通过 `/admin/plugins` 管理官方插件状态与脱敏配置（保存时服务端合并未改动的密钥）。 |
+| 发码与官方卡密池 | 所有站点写操作均由目标站点本机 `gate` 使用站点管理密钥调用官方 `/admin/redeem-codes/generate`（带 `Idempotency-Key`）与 `/admin/redeem-codes`（历史卡密在面板侧强制掩码，明文仅创建响应展示一次）。中控台仅维护发码额度账本，不保存站点管理密钥明文。 |
 | 实时运维与排障 (Ops) | 管理员通过 `/admin/ops/*` 与 `/admin/dashboard/*` 读取实时并发、账号可用性、吞吐/错误趋势、请求追踪、分层错误诊断（剥离原始错误载荷）以及告警规则、静默和通知阈值设置；实时并发经面板 5 秒共享采样签名 SSE 下发。 |
 | 渠道、分组与上游号池 | 管理员通过 `/admin/groups`（含 `/capacity-summary`、`/composite-routes`、`/rate-multipliers`）、`/admin/channels`、`/admin/accounts` 和 `/admin/proxies` 协同管理分组调价、复合路由、上游账号与代理节点。各平台 OAuth 授权码交换与凭据落库在 `serve` 进程内闭环完成，上游令牌不经手浏览器。 |
 | 用户、订阅与全站用量 | 管理员通过 `/admin/users`（含余额调整与流水、名下 Key 改绑）、`/admin/subscriptions`（单人/批量分配、续期、重置、撤销）与 `/admin/usage`（支持全站汇总及按用户、分组、账号、Key、模型组合下钻）完成运营管理。 |
@@ -26,13 +26,13 @@
 
 ## 发码密钥
 
-`v0.2.23` 支持细粒度管理密钥，但权限目录还没有 `POST /admin/redeem-codes/generate`。发码进程 `issuer` 因此需要单独签发的全权管理密钥。面板仅由该进程持有密钥，代码只用它请求发码端点。官方权限目录将来加入发码后，可复验只发码密钥并替换。 [权限目录](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/pkg/adminaccess/catalog.go) · [管理密钥校验](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/middleware/admin_auth.go#L258)
+`v0.2.23` 支持细粒度管理密钥，但权限目录还没有 `POST /admin/redeem-codes/generate`。站点本机 `gate` 需在本地配置具备发码权限的管理密钥，中控台不持有、不转发该密钥明文。官方权限目录将来加入发码后，可复验只发码密钥并替换。 [权限目录](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/pkg/adminaccess/catalog.go) · [管理密钥校验](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/middleware/admin_auth.go#L258)
 
-此版本的旧版全局密钥仅能重新生成或删除已有记录。新全权密钥通过「管理访问密钥」创建并勾选全部管理权限。轮换发码进程专用密钥时，先签发新密钥，再更新 `issuer` 的环境变量并重启该进程。验证发码成功后再吊销旧密钥。 [官方旧版密钥处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/admin/setting_handler_runtime.go)
+此版本的旧版全局密钥仅能重新生成或删除已有记录。新全权密钥通过「管理访问密钥」创建并勾选全部管理权限。轮换某站点的本机管理密钥时，先签发新密钥，再更新该站点主机 `gate` 配置并重启 `gate`，验证发码与查询成功后再吊销旧密钥。 [官方旧版密钥处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/admin/setting_handler_runtime.go)
 
 ## Key 用量与历史范围
 
-- 持有有效网关 Key 时，可在新版公开入口 `/key-usage` 查询用量摘要、每日趋势和模型汇总。浏览器用该 Key 直连官方网关的 `GET /v1/usage`，官方仍按浏览器来源校验 IP。跨域部署应允许面板来源。用量统计部分失败时仍可能返回余额或配额。逐笔记录由用户接口提供。 [网关用量](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/gateway_handler.go#L1594)
+- 持有有效网关 Key 时，可在单站公开入口 `/key-usage` 查询用量摘要、每日趋势和模型汇总。面板经同源 `GET /api/public/key-usage`（按 IP 限流并转换微单位）转发到本机官方网关 `GET /v1/usage`；API Key 仅通过请求头传递，不回显或写日志。用量统计部分失败时仍可能返回余额或配额。逐笔记录由用户接口提供。 [网关用量](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/gateway_handler.go#L1594)
 - 用户登录后，`GET /api/v1/usage` 提供分页明细，`GET /api/v1/usage/dashboard/snapshot-v2` 提供每日趋势和按请求模型汇总。两者都可接受数字 `api_key_id`，官方按当前会话校验归属。面板统一传入统计时区，用 `actual_cost` 显示实际扣费，并单列缓存读写 Token。 [用户用量处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/usage_handler.go)
 - 官方配置 `dashboard_aggregation.retention.usage_logs_days` 默认 `90`。实际可查范围取决于实例配置及已执行的清理。面板的汇总查询最多 90 天，逐笔记录可分页查全部仍保留的记录。 [官方配置](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/deploy/config.example.yaml#L824)
 

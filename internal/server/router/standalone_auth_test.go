@@ -257,6 +257,7 @@ func TestRouterCenterRegression(t *testing.T) {
 		{http.MethodPost, "/api/session/passkey/finish"},
 		{http.MethodGet, "/api/session/oauth/github/start"},
 		{http.MethodPost, "/api/session/oauth/complete"},
+		{http.MethodPost, "/api/session/oauth/send-verify-code"},
 		{http.MethodPost, "/api/session/oauth/complete-email"},
 		{http.MethodGet, "/api/public/key-usage"},
 		{http.MethodGet, "/api/public/model-plaza"},

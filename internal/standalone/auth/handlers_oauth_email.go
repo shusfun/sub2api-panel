@@ -3,6 +3,7 @@ package auth
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 
 	"sub2api-panel/internal/platform"
@@ -10,9 +11,16 @@ import (
 )
 
 const (
+	pathOAuthPendingSendCode  = "/api/v1/auth/oauth/pending/send-verify-code"
 	pathOAuthPendingCreate    = "/api/v1/auth/oauth/pending/create-account"
 	pathOAuthPendingBindLogin = "/api/v1/auth/oauth/pending/bind-login"
 )
+
+type oauthSendVerifyCodeRequest struct {
+	ChallengeID string `json:"challenge_id"`
+	Email       string `json:"email"`
+	captchaFields
+}
 
 type oauthCompleteEmailRequest struct {
 	ChallengeID string `json:"challenge_id"`
@@ -58,6 +66,78 @@ func restoreStoredCookies(stored []storedCookie) []*http.Cookie {
 		out = append(out, &http.Cookie{Name: ck.Name, Value: ck.Value})
 	}
 	return out
+}
+
+func toStoredCookies(cookies []*http.Cookie) []storedCookie {
+	if len(cookies) == 0 {
+		return nil
+	}
+	out := make([]storedCookie, 0, len(cookies))
+	for _, ck := range cookies {
+		if ck == nil || ck.Name == "" || ck.Name == standalone.CookieName || ck.Name == platform.CookieName {
+			continue
+		}
+		out = append(out, storedCookie{Name: ck.Name, Value: ck.Value})
+	}
+	return out
+}
+
+// postOAuthSendVerifyCode sends an email verification code for a pending OAuth email-completion
+// challenge using official POST /api/v1/auth/oauth/pending/send-verify-code.
+// It preserves the challenge ID so the caller can subsequently submit complete-email.
+func (h *handler) postOAuthSendVerifyCode(w http.ResponseWriter, r *http.Request) error {
+	req, err := platform.DecodeBody[oauthSendVerifyCodeRequest](r)
+	if err != nil {
+		return err
+	}
+	email := platform.NormalizeEmail(req.Email)
+	if !platform.ValidEmail(email) {
+		return platform.Fail(http.StatusBadRequest, "invalid_request")
+	}
+	if err := h.limiter.CheckIPEmail(r.Context(), rlSendCodeIP, rlSendCodeMail, h.s.ClientIP(r), email); err != nil {
+		return err
+	}
+	pending, err := h.challenges.Peek(r.Context(), req.ChallengeID, challengeKindOAuth)
+	if err != nil {
+		return err
+	}
+	if h.s.OfficialClient == nil {
+		return platform.Fail(http.StatusServiceUnavailable, "official_unavailable")
+	}
+	cookies := mergeOfficialCookies(filterOfficialCookies(r.Cookies()), restoreStoredCookies(pending.Cookies))
+	payload := struct {
+		Email string `json:"email"`
+		captchaFields
+	}{
+		Email:         email,
+		captchaFields: req.captchaFields,
+	}
+	res, upErr := h.s.OfficialClient.DoAuth(r.Context(), http.MethodPost, pathOAuthPendingSendCode, "", payload, cookies)
+	if upErr != nil {
+		return mapOfficialError(upErr, "invalid_request")
+	}
+	// Persist any refreshed official pending cookies without extending challenge TTL.
+	if len(res.SetCookies) > 0 {
+		merged := toStoredCookies(mergeOfficialCookies(cookies, res.SetCookies))
+		if !slices.Equal(merged, pending.Cookies) {
+			pending.Cookies = merged
+			_ = h.challenges.Update(r.Context(), req.ChallengeID, pending)
+		}
+	}
+	var out struct {
+		Countdown  int64  `json:"countdown"`
+		AuthResult string `json:"auth_result"`
+		Step       string `json:"step"`
+	}
+	_ = json.Unmarshal(res.Data, &out)
+	if out.AuthResult == "pending_session" || out.Step == "choose_account_action_required" {
+		return platform.Fail(http.StatusConflict, "email_taken")
+	}
+	if out.Countdown < 0 {
+		out.Countdown = 0
+	}
+	platform.WriteJSON(w, http.StatusOK, SendCodeResponse{OK: true, CooldownSeconds: out.Countdown})
+	return nil
 }
 
 // postOAuthCompleteEmail completes a pending OAuth email/account flow using official

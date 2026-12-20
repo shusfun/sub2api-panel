@@ -169,7 +169,7 @@ func (s *Server) handleAuthorized(
 		}
 		return err
 	}
-	ref := CenterPrincipalRef(active.OperatorID())
+	ref := CenterSessionPrincipalRef(active)
 	op, err := s.ResolvePrincipal(r.Context(), ref)
 	if err != nil {
 		if isMutatingMethod(r.Method) {

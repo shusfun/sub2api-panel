@@ -63,7 +63,7 @@ function useOnDemandScrollbars() {
     const onScroll = (event: Event) => {
       const target = event.target === document ? document.scrollingElement : event.target;
       if (!(target instanceof Element)) return;
-      target.setAttribute("data-scrolling", "1");
+      target.setAttribute("data-scrolling", "");
       const prev = timers.get(target);
       if (prev !== undefined) window.clearTimeout(prev);
       timers.set(

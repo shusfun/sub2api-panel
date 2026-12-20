@@ -380,3 +380,89 @@ func TestChallengesSingleUseAcrossRestartAndEncrypted(t *testing.T) {
 		t.Fatal("expected second TakeChallenge to fail")
 	}
 }
+
+func TestSessionVerifyReadOnlyAndDBRevocation(t *testing.T) {
+	scopedURL := pgtest.IsolatedURL(t, "sess_verify")
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
+	db, err := OpenDatabase(ctx, scopedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	const secret = "0123456789abcdef0123456789abcdef-verify-secret"
+	now := time.Now().Truncate(time.Second)
+	s1 := NewSessionsWithStores(db, nil, secret)
+	s2 := NewSessionsWithStores(db, nil, secret)
+
+	rawA, sessA, err := s1.Create(ctx, now, 7771, SessionMeta{IP: "127.0.0.1", UserAgent: "Chrome/131"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rawB, sessB, err := s1.Create(ctx, now, 7771, SessionMeta{IP: "127.0.0.2", UserAgent: "Safari/18"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if sessA.StreamKey() == "" || sessB.StreamKey() == "" {
+		t.Fatal("expected non-empty stream keys")
+	}
+	if sessA.StreamKey() != sessA.StreamKey() {
+		t.Fatal("expected deterministic StreamKey")
+	}
+	if sessA.StreamKey() == sessB.StreamKey() {
+		t.Fatal("distinct sessions must not share StreamKey")
+	}
+	if strings.Contains(sessA.StreamKey(), rawA) || strings.Contains(sessA.StreamKey(), sessA.hashHex) {
+		t.Fatal("StreamKey must not leak raw cookie or DB token hash")
+	}
+
+	// Verify does not write last_seen_at or extend expires_at.
+	beforeRow, err := db.PanelSession.Get(ctx, int(sessA.DBID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s1.Verify(ctx, sessA, now.Add(2*time.Hour)); err != nil {
+		t.Fatalf("Verify valid session failed: %v", err)
+	}
+	afterRow, err := db.PanelSession.Get(ctx, int(sessA.DBID()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if afterRow.LastSeenAt != beforeRow.LastSeenAt || afterRow.ExpiresAt != beforeRow.ExpiresAt {
+		t.Fatalf("Verify must be read-only: before=(%d,%d) after=(%d,%d)",
+			beforeRow.LastSeenAt, beforeRow.ExpiresAt, afterRow.LastSeenAt, afterRow.ExpiresAt)
+	}
+
+	// Cross-instance DB revocation is caught once sessionDBCheckWindow elapses.
+	reqB := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:28741/api/session", nil)
+	reqB.AddCookie(&http.Cookie{Name: CookieName, Value: rawB})
+	loadedB, err := s2.Authenticate(nil, reqB, "http://127.0.0.1:28741", now)
+	if err != nil {
+		t.Fatalf("s2 Authenticate B failed: %v", err)
+	}
+	s1.Revoke(ctx, sessB)
+	if err := s2.Verify(ctx, loadedB, now.Add(sessionDBCheckWindow+time.Second)); err == nil {
+		t.Fatal("expected Verify to reject DB-revoked session after check window")
+	} else {
+		prob, ok := err.(*Problem)
+		if !ok || prob.Status != http.StatusUnauthorized || prob.Code != "sign_in_required" {
+			t.Fatalf("expected 401 sign_in_required, got %v", err)
+		}
+	}
+
+	// Expired session fails immediately.
+	if err := s1.Verify(ctx, sessA, sessA.ExpiresAt().Add(time.Second)); err == nil {
+		t.Fatal("expected Verify to reject expired session")
+	}
+
+	// Nil session fails closed.
+	if err := s1.Verify(ctx, nil, now); err == nil {
+		t.Fatal("expected Verify(nil) to fail closed")
+	}
+}

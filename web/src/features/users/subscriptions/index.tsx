@@ -10,8 +10,8 @@ import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
 import {
   BatchBar, Button, EmptyState, EntityLink, ErrorLine, FilterBar, FilterChips, FilterSlot,
-  GroupSelect, InsetGroup, InsetRow, MeterBar, MetricStrip, Overlay, PlanIdentity, QuickPills,
-  RefreshButton, RemoteTable, Resource, SearchInput, Stack, Status, StepUpDialog, WorkspaceStage,
+  GroupSelect, InsetGroup, InsetRow, MenuItem, MeterBar, MetricStrip, MoreActions, Overlay, PlanIdentity, QuickPills,
+  RefreshButton, RemoteTable, Resource, RowActions, SearchInput, Stack, Status, StepUpDialog, WorkspaceStage,
   toast, useGroups, useSiteKey, withSiteKey, type Column, type FilterChip,
 } from "@/ui";
 import {AssignSubscriptionDialog, ExtendSubscription} from "./subscription-dialogs";
@@ -92,7 +92,8 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       width: "time",
       render: row => {
         const rel = relativeUntil(row.expires_at);
-        return <span className="code-mono text-fine">{date(row.expires_at)}{rel ? ` · ${rel}` : ""}</span>;
+        const full = date(row.expires_at);
+        return <span className="code-mono text-fine" title={rel ? `${full} · ${rel}` : full}>{full}</span>;
       },
     },
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
@@ -102,23 +103,27 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       width: "action",
       align: "end",
       render: row => (
-        <div className="row-actions">
+        <RowActions>
           <Button size="xs" variant="ghost" onClick={() => setProgressTarget(row)}>进度</Button>
           {canWrite && (
             <>
               {row.status === "active" ? (
-                <>
-                  <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
-                  <Button size="xs" variant="ghost" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零</Button>
-                  <Button size="xs" variant="destructive" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销</Button>
-                </>
+                <Button size="xs" variant="outline" onClick={() => setRenewing(row)}>续期</Button>
               ) : (
                 <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
               )}
-              <Button size="xs" variant="danger-outline" onClick={() => { action.clearError(); setDeleting(row); }}>删除</Button>
+              <MoreActions label={`订阅 #${row.id} 更多操作`} busy={action.busy}>
+                {row.status === "active" && (
+                  <>
+                    <MenuItem disabled={action.busy} onSelect={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零周期用量</MenuItem>
+                    <MenuItem tone="bad" disabled={action.busy} onSelect={rowAction(`/admin/subscriptions/${row.id}/revoke`, "已撤销该订阅")}>撤销订阅</MenuItem>
+                  </>
+                )}
+                <MenuItem tone="bad" disabled={action.busy} onSelect={() => { action.clearError(); setDeleting(row); }}>删除订阅</MenuItem>
+              </MoreActions>
             </>
           )}
-        </div>
+        </RowActions>
       ),
     },
   ];

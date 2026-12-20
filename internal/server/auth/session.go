@@ -142,7 +142,7 @@ func (h *handler) sessionInfo(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	op, err := h.s.ResolvePrincipal(r.Context(), core.CenterPrincipalRef(active.OperatorID()))
+	op, err := h.s.ResolvePrincipal(r.Context(), core.CenterSessionPrincipalRef(active))
 	if err != nil {
 		var prob *platform.Problem
 		if errors.As(err, &prob) && (prob.Status == http.StatusUnauthorized || prob.Status == http.StatusForbidden) {
@@ -365,7 +365,7 @@ func (h *handler) logout(w http.ResponseWriter, r *http.Request) error {
 		}
 		return err
 	}
-	op, _ := h.s.ResolvePrincipal(r.Context(), core.CenterPrincipalRef(active.OperatorID()))
+	op, _ := h.s.ResolvePrincipal(r.Context(), core.CenterSessionPrincipalRef(active))
 	h.s.Sessions.Revoke(r.Context(), active)
 	platform.ClearSessionCookie(w, secure)
 	h.s.AuditRequest(r, op, core.AuditTarget{

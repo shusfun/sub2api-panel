@@ -414,35 +414,7 @@
   }
 }
 
-/* 非分层规则：保证高于未分层按钮样式与默认浏览器滚动条 */
+/* 非分层规则：保证高于未分层按钮样式 */
 @media (min-width: 768px) {
   .workspace:not([data-collapsed]) .stage-search-btn { display: none; }
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
-}
-*[data-scrolling="1"] {
-  scrollbar-color: color-mix(in srgb, var(--weir-ink-3) 42%, transparent) transparent;
-}
-*::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-*::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: var(--weir-radius-full);
-  border: 1px solid transparent;
-  background-clip: content-box;
-}
-*[data-scrolling="1"]::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--weir-ink-3) 42%, transparent);
-  background-clip: content-box;
-}
-*[data-scrolling="1"]::-webkit-scrollbar-thumb:hover {
-  background: color-mix(in srgb, var(--weir-ink-2) 60%, transparent);
-  background-clip: content-box;
 }

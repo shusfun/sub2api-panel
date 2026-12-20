@@ -168,9 +168,8 @@ export function UsageResults({
         </InlineStack>
       ),
     },
-    {id: "key", title: "API Key", width: "text", render: row => <span>{row.key_name}</span>},
-    {id: "input", title: "输入", width: "number", align: "number", render: row => count.format(row.input_tokens)},
-    {id: "output", title: "输出", width: "number", align: "number", render: row => count.format(row.output_tokens)},
+    {id: "key", title: "API Key", width: "short", render: row => <span className="compact-text" title={row.key_name}>{row.key_name}</span>},
+    {id: "tokens", title: "输入 / 输出", width: "number", align: "number", render: row => `${count.format(row.input_tokens)} / ${count.format(row.output_tokens)}`},
     {
       id: "cache",
       title: "缓存 读/写",

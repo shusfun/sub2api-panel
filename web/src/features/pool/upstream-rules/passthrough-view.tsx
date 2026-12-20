@@ -7,7 +7,7 @@ import {empty, passthroughRuleSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {
-  Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, Overlay,
+  Badge, Button, ConfirmDialog, EmptyState, ErrorLine, Field, FilterBar, Form, FormGrid, Input, MenuItem, MoreActions, Overlay,
   RefreshButton, RemoteTable, RowActions, Select, Switch, TagInput, Textarea, WorkspaceStage, platformLabel, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {joinNumbers, parseNumbers, validNumbers} from "./rule-helpers";
@@ -64,11 +64,11 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
       title: "匹配条件",
       width: "text",
       hideWhenNarrow: true,
-      render: row => (
-        <span className="code-mono text-fine">
-          {row.match_mode === "all" ? "全部满足" : "任一满足"} · {row.error_codes.length ? row.error_codes.join("/") : "任意状态码"}{row.keywords.length ? ` · ${row.keywords.length} 个关键词` : ""}
-        </span>
-      ),
+      render: row => {
+        const full = `${row.match_mode === "all" ? "全部满足" : "任一满足"} · ${row.error_codes.length ? row.error_codes.join("/") : "任意状态码"}${row.keywords.length ? ` · ${row.keywords.length} 个关键词` : ""}`;
+        const brief = `${row.match_mode === "all" ? "全部" : "任一"} · ${row.error_codes.length ? row.error_codes.slice(0, 2).join("/") + (row.error_codes.length > 2 ? "…" : "") : "任意码"}${row.keywords.length ? ` · ${row.keywords.length}词` : ""}`;
+        return <span className="code-mono text-fine" title={full}>{brief}</span>;
+      },
     },
     {
       id: "platforms",
@@ -82,9 +82,13 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
     {
       id: "result",
       title: "响应处理",
-      width: "text",
+      width: "short",
       hideWhenNarrow: true,
-      render: row => `${row.passthrough_code ? "透传状态码" : `状态码 ${row.response_code ?? "—"}`} · ${row.passthrough_body ? "透传正文" : "自定义正文"}`,
+      render: row => {
+        const full = `${row.passthrough_code ? "透传状态码" : `状态码 ${row.response_code ?? "—"}`} · ${row.passthrough_body ? "透传正文" : "自定义正文"}`;
+        const brief = `${row.passthrough_code ? "透传码" : String(row.response_code ?? "—")} · ${row.passthrough_body ? "透传体" : "自定义"}`;
+        return <span title={full}>{brief}</span>;
+      },
     },
     {id: "enabled", title: "状态", width: "status", align: "center", render: row => <Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "停用"}</Badge>},
     ...(canWrite ? [{
@@ -94,9 +98,11 @@ export function PassthroughView({switcher}: {switcher: ReactNode}) {
       align: "end" as const,
       render: (row: Rule) => (
         <RowActions>
-          <Button size="xs" variant="outline" busy={toggleOp.busy} onClick={() => void toggleRule(row)}>{row.enabled ? "停用" : "启用"}</Button>
           <Button size="xs" variant="outline" onClick={() => setEditing(row)}>编辑</Button>
-          <Button size="xs" variant="destructive" onClick={() => { del.clearError(); setDeleting(row); }}>删除</Button>
+          <MoreActions label={`规则 ${row.name} 更多操作`} busy={toggleOp.busy}>
+            <MenuItem disabled={toggleOp.busy} onSelect={() => void toggleRule(row)}>{row.enabled ? "停用规则" : "启用规则"}</MenuItem>
+            <MenuItem tone="bad" onSelect={() => { del.clearError(); setDeleting(row); }}>删除规则</MenuItem>
+          </MoreActions>
         </RowActions>
       ),
     }] : []),

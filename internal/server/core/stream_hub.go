@@ -36,31 +36,50 @@ func streamInterval(d time.Duration) time.Duration {
 	return defaultStreamInterval
 }
 
+func streamUnavailableReason(err error) string {
+	var prob *platform.Problem
+	if errors.As(err, &prob) {
+		if prob.Status == http.StatusUnauthorized {
+			return "sign_in_required"
+		}
+		if prob.Status == http.StatusForbidden {
+			return "not_allowed"
+		}
+	}
+	return "upstream_error"
+}
+
+// IsTerminalStreamReason reports whether an unavailable stream event reason
+// requires the server to close the SSE response immediately.
+func IsTerminalStreamReason(reason string) bool {
+	return reason == "not_allowed" || reason == "sign_in_required"
+}
+
 type usageStreamSubscriber struct {
-	ctx          context.Context
-	cancel       context.CancelFunc
-	token, query string
-	principal    PrincipalRef
-	trace        platform.CallMeta
-	channels     map[chan []byte]platform.CallMeta
-	latest       []byte
-	latestEvent  []byte
-	version      int64
+	ctx         context.Context
+	cancel      context.CancelFunc
+	query       string
+	principal   PrincipalRef
+	trace       platform.CallMeta
+	channels    map[chan []byte]platform.CallMeta
+	latest      []byte
+	latestEvent []byte
+	version     int64
 }
 
 type UsageStreamHub struct {
 	mu       sync.Mutex
 	entries  map[string]*usageStreamSubscriber
-	Build    func(context.Context, string, string) ([]byte, error)
+	Build    func(context.Context, string) ([]byte, error)
 	Commit   func(context.Context, string, []byte) (int64, error)
 	Interval time.Duration
 }
 
-func NewUsageStreamHub(build func(context.Context, string, string) ([]byte, error)) *UsageStreamHub {
+func NewUsageStreamHub(build func(context.Context, string) ([]byte, error)) *UsageStreamHub {
 	return &UsageStreamHub{entries: make(map[string]*usageStreamSubscriber), Build: build}
 }
 
-func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, token, query string, _ int64, trace platform.CallMeta) (<-chan []byte, func()) {
+func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, query string, trace platform.CallMeta) (<-chan []byte, func()) {
 	ref, _ := PrincipalRefFromContext(ctx)
 	h.mu.Lock()
 	entry := h.entries[scope]
@@ -69,7 +88,6 @@ func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, token, query stri
 		entry = &usageStreamSubscriber{
 			ctx:       worker,
 			cancel:    cancel,
-			token:     token,
 			query:     query,
 			principal: ref,
 			trace:     trace,
@@ -77,8 +95,6 @@ func (h *UsageStreamHub) Subscribe(ctx context.Context, scope, token, query stri
 		}
 		h.entries[scope] = entry
 		go h.sample(scope, entry)
-	} else if !entry.principal.Valid() || !ref.Valid() || entry.principal.ScopeKey() == ref.ScopeKey() {
-		entry.token = token
 	}
 	ch := make(chan []byte, 1)
 	entry.channels[ch] = trace
@@ -112,7 +128,7 @@ func (h *UsageStreamHub) sample(scope string, entry *usageStreamSubscriber) {
 	failed := false
 	for {
 		h.mu.Lock()
-		token, trace, principal := entry.token, entry.trace, entry.principal
+		trace, principal := entry.trace, entry.principal
 		h.mu.Unlock()
 		if trace.Trace == "" {
 			trace = platform.CallMeta{Trace: platform.RandomHex(16), Span: platform.RandomHex(8)}
@@ -121,7 +137,7 @@ func (h *UsageStreamHub) sample(scope string, entry *usageStreamSubscriber) {
 		if principal.Valid() {
 			ctx = WithPrincipalRef(ctx, principal)
 		}
-		payload, err := h.Build(ctx, token, entry.query)
+		payload, err := h.Build(ctx, entry.query)
 		if ctx.Err() != nil {
 			return
 		}
@@ -141,12 +157,8 @@ func (h *UsageStreamHub) sample(scope string, entry *usageStreamSubscriber) {
 			}
 		}
 		if err != nil && ctx.Err() == nil {
-			reason := "upstream_error"
-			var prob *platform.Problem
-			if errors.As(err, &prob) && (prob.Status == 401 || prob.Status == 403) {
-				reason = "not_allowed"
-			}
-			if !failed || reason == "not_allowed" {
+			reason := streamUnavailableReason(err)
+			if !failed || IsTerminalStreamReason(reason) {
 				slog.Info("usage sample unavailable", "trace_id", trace.Trace, "reason", reason, "error", err)
 				h.broadcast(entry, UsageStreamEvent{Type: "unavailable", Reason: reason}, trace)
 			}
@@ -198,7 +210,6 @@ type OpsStreamEvent struct {
 type opsStreamSubscriber struct {
 	ctx         context.Context
 	cancel      context.CancelFunc
-	token       string
 	query       string
 	principal   PrincipalRef
 	trace       platform.CallMeta
@@ -210,15 +221,15 @@ type opsStreamSubscriber struct {
 type OpsStreamHub struct {
 	mu       sync.Mutex
 	entries  map[string]*opsStreamSubscriber
-	Build    func(context.Context, string, string) ([]byte, error)
+	Build    func(context.Context, string) ([]byte, error)
 	Interval time.Duration
 }
 
-func NewOpsStreamHub(build func(context.Context, string, string) ([]byte, error)) *OpsStreamHub {
+func NewOpsStreamHub(build func(context.Context, string) ([]byte, error)) *OpsStreamHub {
 	return &OpsStreamHub{entries: make(map[string]*opsStreamSubscriber), Build: build}
 }
 
-func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, token, query string, trace platform.CallMeta) (<-chan []byte, func()) {
+func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, query string, trace platform.CallMeta) (<-chan []byte, func()) {
 	ref, _ := PrincipalRefFromContext(ctx)
 	h.mu.Lock()
 	entry := h.entries[scope]
@@ -227,7 +238,6 @@ func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, token, query string
 		entry = &opsStreamSubscriber{
 			ctx:       worker,
 			cancel:    cancel,
-			token:     token,
 			query:     query,
 			principal: ref,
 			trace:     trace,
@@ -235,8 +245,6 @@ func (h *OpsStreamHub) Subscribe(ctx context.Context, scope, token, query string
 		}
 		h.entries[scope] = entry
 		go h.sample(scope, entry)
-	} else if !entry.principal.Valid() || !ref.Valid() || entry.principal.ScopeKey() == ref.ScopeKey() {
-		entry.token = token
 	}
 	ch := make(chan []byte, 1)
 	entry.channels[ch] = trace
@@ -270,13 +278,13 @@ func (h *OpsStreamHub) sample(_ string, entry *opsStreamSubscriber) {
 	failed := false
 	for {
 		h.mu.Lock()
-		token, trace, principal := entry.token, entry.trace, entry.principal
+		trace, principal := entry.trace, entry.principal
 		h.mu.Unlock()
 		ctx := platform.WithMeta(entry.ctx, trace)
 		if principal.Valid() {
 			ctx = WithPrincipalRef(ctx, principal)
 		}
-		payload, err := h.Build(ctx, token, entry.query)
+		payload, err := h.Build(ctx, entry.query)
 		if ctx.Err() != nil {
 			return
 		}
@@ -287,12 +295,8 @@ func (h *OpsStreamHub) sample(_ string, entry *opsStreamSubscriber) {
 			failed = false
 		}
 		if err != nil && ctx.Err() == nil {
-			reason := "upstream_error"
-			var prob *platform.Problem
-			if errors.As(err, &prob) && (prob.Status == 401 || prob.Status == 403) {
-				reason = "not_allowed"
-			}
-			if !failed || reason == "not_allowed" {
+			reason := streamUnavailableReason(err)
+			if !failed || IsTerminalStreamReason(reason) {
 				slog.Info("ops sample unavailable", "trace_id", trace.Trace, "reason", reason, "error", err)
 				h.broadcast(entry, OpsStreamEvent{Type: "unavailable", Reason: reason}, trace)
 			}
@@ -332,8 +336,8 @@ func (h *OpsStreamHub) broadcast(entry *opsStreamSubscriber, event OpsStreamEven
 	}
 }
 
-func ServeSnapshotStream(w http.ResponseWriter, r *http.Request, hub *OpsStreamHub, scope, token, query string) error {
-	ch, unsubscribe := hub.Subscribe(r.Context(), scope, token, query, platform.Meta(r.Context()))
+func ServeSnapshotStream(w http.ResponseWriter, r *http.Request, hub *OpsStreamHub, scope, query string) error {
+	ch, unsubscribe := hub.Subscribe(r.Context(), scope, query, platform.Meta(r.Context()))
 	defer unsubscribe()
 	flusher, ok := w.(http.Flusher)
 	if !ok {
@@ -368,7 +372,7 @@ func ServeSnapshotStream(w http.ResponseWriter, r *http.Request, hub *OpsStreamH
 				eventType = envelope.Type
 			}
 			payload = raw
-			if envelope.Reason == "not_allowed" {
+			if IsTerminalStreamReason(envelope.Reason) {
 				_ = response.SetWriteDeadline(time.Now().Add(10 * time.Second))
 				_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", eventType, payload)
 				flusher.Flush()

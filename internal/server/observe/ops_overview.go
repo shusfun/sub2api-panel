@@ -349,27 +349,19 @@ func normalizeOpsOverviewRates(ov *opsOverviewSummary) {
 	}
 }
 
-func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string, string) ([]byte, error) {
-	return func(ctx context.Context, _ string, rawQuery string) ([]byte, error) {
+func BuildOpsStreamSnapshot(s *core.Server) func(context.Context, string) ([]byte, error) {
+	return func(ctx context.Context, rawQuery string) ([]byte, error) {
 		query, err := url.ParseQuery(rawQuery)
 		if err != nil {
 			return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
-		var op platform.OperatorPrincipal
-		if ref, ok := core.PrincipalRefFromContext(ctx); ok {
-			op, err = s.ResolvePrincipal(ctx, ref)
-			if err != nil {
-				return nil, err
-			}
-		} else {
-			actor, pErr := strconv.ParseInt(query.Get("actor"), 10, 64)
-			if pErr != nil || actor < 1 {
-				return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-			}
-			op, err = s.ResolvePrincipalFromContext(ctx, actor)
-			if err != nil {
-				return nil, err
-			}
+		ref, ok := core.PrincipalRefFromContext(ctx)
+		if !ok {
+			return nil, platform.Fail(http.StatusUnauthorized, "sign_in_required")
+		}
+		op, err := s.ResolvePrincipal(ctx, ref)
+		if err != nil {
+			return nil, err
 		}
 		if !platform.CanAny(op, platform.ActionSiteRead) {
 			return nil, platform.Fail(http.StatusForbidden, "not_allowed")
@@ -409,13 +401,9 @@ func opsStream(s *core.Server) core.Task {
 			return err
 		}
 		ref := s.PrincipalRefFromAuth(a)
-		if ref.Standalone {
-			params.Del("actor")
-		} else {
-			params.Set("actor", strconv.FormatInt(a.Operator.ID, 10))
-		}
+		params.Del("actor")
 		scope := core.PrincipalScope(ref, "ops|"+params.Encode())
 		r = r.WithContext(core.WithPrincipalRef(r.Context(), ref))
-		return core.ServeSnapshotStream(w, r, s.OpsHub, scope, "", params.Encode())
+		return core.ServeSnapshotStream(w, r, s.OpsHub, scope, params.Encode())
 	}
 }

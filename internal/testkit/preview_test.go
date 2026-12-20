@@ -14,6 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/observe"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
@@ -95,9 +96,9 @@ func TestPreviewModelCatalog(t *testing.T) {
 	opsSite := operatorBrowser(t, f.app, previewSingleSiteOperatorEmail)
 	compositeID := previewGroupBase + len(f.preview.Groups) - 1
 	query := url.Values{"period": {"7d"}, "user_id": {"all"}, "analysis": {"models"}}
-	oldScope := observe.DashboardScope(f.panel, 1, query, true)
+	oldScope := observe.DashboardScopeForPrincipal(f.panel, core.CenterPrincipalRef(1), query, true)
 	f.panel.UsageSampleVersion = previewSampleVersion
-	if observe.DashboardScope(f.panel, 1, query, true) == oldScope {
+	if observe.DashboardScopeForPrincipal(f.panel, core.CenterPrincipalRef(1), query, true) == oldScope {
 		t.Fatal("preview version reused the old dashboard scope")
 	}
 	for _, provider := range previewModelCatalog {

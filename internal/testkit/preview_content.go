@@ -452,11 +452,11 @@ func (f *fixture) loadPreviewUsage(path string) error {
 	return nil
 }
 
-func (f *fixture) buildPreviewUsageSnapshot(ctx context.Context, token, query string) ([]byte, error) {
+func (f *fixture) buildPreviewUsageSnapshot(ctx context.Context, query string) ([]byte, error) {
 	deadline := time.Now().Add(time.Second)
 	build := observe.BuildUsageStreamSnapshot(f.panel)
 	for {
-		payload, err := build(ctx, token, query)
+		payload, err := build(ctx, query)
 		if err != nil {
 			return nil, err
 		}

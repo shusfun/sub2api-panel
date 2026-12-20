@@ -102,7 +102,7 @@ export const usageStreamEvent = z.object({
   delta: usageSummary.partial().optional(),
   base: z.string().optional(),
   request_id: z.string().optional(),
-  reason: z.enum(["not_allowed", "upstream_error"]).optional(),
+  reason: z.enum(["not_allowed", "sign_in_required", "upstream_error"]).optional(),
   server_time: instant,
 });
 

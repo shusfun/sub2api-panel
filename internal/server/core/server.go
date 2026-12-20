@@ -2,8 +2,6 @@ package core
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -295,11 +293,6 @@ func (s *Server) UsageZone() *time.Location {
 	}
 	location, _ := LoadUsageLocation("")
 	return location
-}
-
-func UsageScope(userID int64, query string) string {
-	hash := sha256.Sum256([]byte(fmt.Sprintf("%d\x00%s", userID, query)))
-	return hex.EncodeToString(hash[:])
 }
 
 func (s *Server) EnsurePlugins() *pluginrt.Runtime {

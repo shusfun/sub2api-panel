@@ -24,6 +24,9 @@ type GrantAudit func(*sql.Selector)
 // Issue is the predicate function for issue builders.
 type Issue func(*sql.Selector)
 
+// KeyPurpose is the predicate function for keypurpose builders.
+type KeyPurpose func(*sql.Selector)
+
 // LedgerAccount is the predicate function for ledgeraccount builders.
 type LedgerAccount func(*sql.Selector)
 
@@ -72,8 +75,35 @@ type RuntimeSetting func(*sql.Selector)
 // Site is the predicate function for site builders.
 type Site func(*sql.Selector)
 
+// SiteAPIKey is the predicate function for siteapikey builders.
+type SiteAPIKey func(*sql.Selector)
+
+// SiteAccount is the predicate function for siteaccount builders.
+type SiteAccount func(*sql.Selector)
+
+// SiteAccountGroup is the predicate function for siteaccountgroup builders.
+type SiteAccountGroup func(*sql.Selector)
+
+// SiteGroup is the predicate function for sitegroup builders.
+type SiteGroup func(*sql.Selector)
+
+// SiteUser is the predicate function for siteuser builders.
+type SiteUser func(*sql.Selector)
+
+// Supplier is the predicate function for supplier builders.
+type Supplier func(*sql.Selector)
+
 // UsageCursor is the predicate function for usagecursor builders.
 type UsageCursor func(*sql.Selector)
+
+// UsageDay is the predicate function for usageday builders.
+type UsageDay func(*sql.Selector)
+
+// UsageHour is the predicate function for usagehour builders.
+type UsageHour func(*sql.Selector)
+
+// UsageKeyHour is the predicate function for usagekeyhour builders.
+type UsageKeyHour func(*sql.Selector)
 
 // UsageObservation is the predicate function for usageobservation builders.
 type UsageObservation func(*sql.Selector)

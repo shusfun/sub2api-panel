@@ -17,6 +17,7 @@ import (
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
+	"sub2api-panel/ent/keypurpose"
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/ledgeralert"
 	"sub2api-panel/ent/ledgerday"
@@ -33,7 +34,16 @@ import (
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/siteaccountgroup"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/sitegroup"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/usagecursor"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
 	"sub2api-panel/ent/usageversion"
@@ -60,6 +70,8 @@ type Client struct {
 	GrantAudit *GrantAuditClient
 	// Issue is the client for interacting with the Issue builders.
 	Issue *IssueClient
+	// KeyPurpose is the client for interacting with the KeyPurpose builders.
+	KeyPurpose *KeyPurposeClient
 	// LedgerAccount is the client for interacting with the LedgerAccount builders.
 	LedgerAccount *LedgerAccountClient
 	// LedgerAlert is the client for interacting with the LedgerAlert builders.
@@ -92,8 +104,26 @@ type Client struct {
 	RuntimeSetting *RuntimeSettingClient
 	// Site is the client for interacting with the Site builders.
 	Site *SiteClient
+	// SiteAPIKey is the client for interacting with the SiteAPIKey builders.
+	SiteAPIKey *SiteAPIKeyClient
+	// SiteAccount is the client for interacting with the SiteAccount builders.
+	SiteAccount *SiteAccountClient
+	// SiteAccountGroup is the client for interacting with the SiteAccountGroup builders.
+	SiteAccountGroup *SiteAccountGroupClient
+	// SiteGroup is the client for interacting with the SiteGroup builders.
+	SiteGroup *SiteGroupClient
+	// SiteUser is the client for interacting with the SiteUser builders.
+	SiteUser *SiteUserClient
+	// Supplier is the client for interacting with the Supplier builders.
+	Supplier *SupplierClient
 	// UsageCursor is the client for interacting with the UsageCursor builders.
 	UsageCursor *UsageCursorClient
+	// UsageDay is the client for interacting with the UsageDay builders.
+	UsageDay *UsageDayClient
+	// UsageHour is the client for interacting with the UsageHour builders.
+	UsageHour *UsageHourClient
+	// UsageKeyHour is the client for interacting with the UsageKeyHour builders.
+	UsageKeyHour *UsageKeyHourClient
 	// UsageObservation is the client for interacting with the UsageObservation builders.
 	UsageObservation *UsageObservationClient
 	// UsageSnapshot is the client for interacting with the UsageSnapshot builders.
@@ -117,6 +147,7 @@ func (c *Client) init() {
 	c.Grant = NewGrantClient(c.config)
 	c.GrantAudit = NewGrantAuditClient(c.config)
 	c.Issue = NewIssueClient(c.config)
+	c.KeyPurpose = NewKeyPurposeClient(c.config)
 	c.LedgerAccount = NewLedgerAccountClient(c.config)
 	c.LedgerAlert = NewLedgerAlertClient(c.config)
 	c.LedgerDay = NewLedgerDayClient(c.config)
@@ -133,7 +164,16 @@ func (c *Client) init() {
 	c.ProbeTemplate = NewProbeTemplateClient(c.config)
 	c.RuntimeSetting = NewRuntimeSettingClient(c.config)
 	c.Site = NewSiteClient(c.config)
+	c.SiteAPIKey = NewSiteAPIKeyClient(c.config)
+	c.SiteAccount = NewSiteAccountClient(c.config)
+	c.SiteAccountGroup = NewSiteAccountGroupClient(c.config)
+	c.SiteGroup = NewSiteGroupClient(c.config)
+	c.SiteUser = NewSiteUserClient(c.config)
+	c.Supplier = NewSupplierClient(c.config)
 	c.UsageCursor = NewUsageCursorClient(c.config)
+	c.UsageDay = NewUsageDayClient(c.config)
+	c.UsageHour = NewUsageHourClient(c.config)
+	c.UsageKeyHour = NewUsageKeyHourClient(c.config)
 	c.UsageObservation = NewUsageObservationClient(c.config)
 	c.UsageSnapshot = NewUsageSnapshotClient(c.config)
 	c.UsageVersion = NewUsageVersionClient(c.config)
@@ -235,6 +275,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Grant:             NewGrantClient(cfg),
 		GrantAudit:        NewGrantAuditClient(cfg),
 		Issue:             NewIssueClient(cfg),
+		KeyPurpose:        NewKeyPurposeClient(cfg),
 		LedgerAccount:     NewLedgerAccountClient(cfg),
 		LedgerAlert:       NewLedgerAlertClient(cfg),
 		LedgerDay:         NewLedgerDayClient(cfg),
@@ -251,7 +292,16 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ProbeTemplate:     NewProbeTemplateClient(cfg),
 		RuntimeSetting:    NewRuntimeSettingClient(cfg),
 		Site:              NewSiteClient(cfg),
+		SiteAPIKey:        NewSiteAPIKeyClient(cfg),
+		SiteAccount:       NewSiteAccountClient(cfg),
+		SiteAccountGroup:  NewSiteAccountGroupClient(cfg),
+		SiteGroup:         NewSiteGroupClient(cfg),
+		SiteUser:          NewSiteUserClient(cfg),
+		Supplier:          NewSupplierClient(cfg),
 		UsageCursor:       NewUsageCursorClient(cfg),
+		UsageDay:          NewUsageDayClient(cfg),
+		UsageHour:         NewUsageHourClient(cfg),
+		UsageKeyHour:      NewUsageKeyHourClient(cfg),
 		UsageObservation:  NewUsageObservationClient(cfg),
 		UsageSnapshot:     NewUsageSnapshotClient(cfg),
 		UsageVersion:      NewUsageVersionClient(cfg),
@@ -280,6 +330,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Grant:             NewGrantClient(cfg),
 		GrantAudit:        NewGrantAuditClient(cfg),
 		Issue:             NewIssueClient(cfg),
+		KeyPurpose:        NewKeyPurposeClient(cfg),
 		LedgerAccount:     NewLedgerAccountClient(cfg),
 		LedgerAlert:       NewLedgerAlertClient(cfg),
 		LedgerDay:         NewLedgerDayClient(cfg),
@@ -296,7 +347,16 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ProbeTemplate:     NewProbeTemplateClient(cfg),
 		RuntimeSetting:    NewRuntimeSettingClient(cfg),
 		Site:              NewSiteClient(cfg),
+		SiteAPIKey:        NewSiteAPIKeyClient(cfg),
+		SiteAccount:       NewSiteAccountClient(cfg),
+		SiteAccountGroup:  NewSiteAccountGroupClient(cfg),
+		SiteGroup:         NewSiteGroupClient(cfg),
+		SiteUser:          NewSiteUserClient(cfg),
+		Supplier:          NewSupplierClient(cfg),
 		UsageCursor:       NewUsageCursorClient(cfg),
+		UsageDay:          NewUsageDayClient(cfg),
+		UsageHour:         NewUsageHourClient(cfg),
+		UsageKeyHour:      NewUsageKeyHourClient(cfg),
 		UsageObservation:  NewUsageObservationClient(cfg),
 		UsageSnapshot:     NewUsageSnapshotClient(cfg),
 		UsageVersion:      NewUsageVersionClient(cfg),
@@ -330,11 +390,13 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.AuditEvent, c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue,
-		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
-		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
+		c.KeyPurpose, c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent,
+		c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
 		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
-		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation,
-		c.UsageSnapshot, c.UsageVersion,
+		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
+		c.SiteAccountGroup, c.SiteGroup, c.SiteUser, c.Supplier, c.UsageCursor,
+		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -345,11 +407,13 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.AuditEvent, c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue,
-		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
-		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
+		c.KeyPurpose, c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent,
+		c.LedgerHour, c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
 		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
-		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.UsageCursor, c.UsageObservation,
-		c.UsageSnapshot, c.UsageVersion,
+		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
+		c.SiteAccountGroup, c.SiteGroup, c.SiteUser, c.Supplier, c.UsageCursor,
+		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -370,6 +434,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.GrantAudit.mutate(ctx, m)
 	case *IssueMutation:
 		return c.Issue.mutate(ctx, m)
+	case *KeyPurposeMutation:
+		return c.KeyPurpose.mutate(ctx, m)
 	case *LedgerAccountMutation:
 		return c.LedgerAccount.mutate(ctx, m)
 	case *LedgerAlertMutation:
@@ -402,8 +468,26 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.RuntimeSetting.mutate(ctx, m)
 	case *SiteMutation:
 		return c.Site.mutate(ctx, m)
+	case *SiteAPIKeyMutation:
+		return c.SiteAPIKey.mutate(ctx, m)
+	case *SiteAccountMutation:
+		return c.SiteAccount.mutate(ctx, m)
+	case *SiteAccountGroupMutation:
+		return c.SiteAccountGroup.mutate(ctx, m)
+	case *SiteGroupMutation:
+		return c.SiteGroup.mutate(ctx, m)
+	case *SiteUserMutation:
+		return c.SiteUser.mutate(ctx, m)
+	case *SupplierMutation:
+		return c.Supplier.mutate(ctx, m)
 	case *UsageCursorMutation:
 		return c.UsageCursor.mutate(ctx, m)
+	case *UsageDayMutation:
+		return c.UsageDay.mutate(ctx, m)
+	case *UsageHourMutation:
+		return c.UsageHour.mutate(ctx, m)
+	case *UsageKeyHourMutation:
+		return c.UsageKeyHour.mutate(ctx, m)
 	case *UsageObservationMutation:
 		return c.UsageObservation.mutate(ctx, m)
 	case *UsageSnapshotMutation:
@@ -1210,6 +1294,139 @@ func (c *IssueClient) mutate(ctx context.Context, m *IssueMutation) (Value, erro
 		return (&IssueDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown Issue mutation op: %q", m.Op())
+	}
+}
+
+// KeyPurposeClient is a client for the KeyPurpose schema.
+type KeyPurposeClient struct {
+	config
+}
+
+// NewKeyPurposeClient returns a client for the KeyPurpose from the given config.
+func NewKeyPurposeClient(c config) *KeyPurposeClient {
+	return &KeyPurposeClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `keypurpose.Hooks(f(g(h())))`.
+func (c *KeyPurposeClient) Use(hooks ...Hook) {
+	c.hooks.KeyPurpose = append(c.hooks.KeyPurpose, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `keypurpose.Intercept(f(g(h())))`.
+func (c *KeyPurposeClient) Intercept(interceptors ...Interceptor) {
+	c.inters.KeyPurpose = append(c.inters.KeyPurpose, interceptors...)
+}
+
+// Create returns a builder for creating a KeyPurpose entity.
+func (c *KeyPurposeClient) Create() *KeyPurposeCreate {
+	mutation := newKeyPurposeMutation(c.config, OpCreate)
+	return &KeyPurposeCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of KeyPurpose entities.
+func (c *KeyPurposeClient) CreateBulk(builders ...*KeyPurposeCreate) *KeyPurposeCreateBulk {
+	return &KeyPurposeCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *KeyPurposeClient) MapCreateBulk(slice any, setFunc func(*KeyPurposeCreate, int)) *KeyPurposeCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &KeyPurposeCreateBulk{err: fmt.Errorf("calling to KeyPurposeClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*KeyPurposeCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &KeyPurposeCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for KeyPurpose.
+func (c *KeyPurposeClient) Update() *KeyPurposeUpdate {
+	mutation := newKeyPurposeMutation(c.config, OpUpdate)
+	return &KeyPurposeUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *KeyPurposeClient) UpdateOne(_m *KeyPurpose) *KeyPurposeUpdateOne {
+	mutation := newKeyPurposeMutation(c.config, OpUpdateOne, withKeyPurpose(_m))
+	return &KeyPurposeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *KeyPurposeClient) UpdateOneID(id int) *KeyPurposeUpdateOne {
+	mutation := newKeyPurposeMutation(c.config, OpUpdateOne, withKeyPurposeID(id))
+	return &KeyPurposeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for KeyPurpose.
+func (c *KeyPurposeClient) Delete() *KeyPurposeDelete {
+	mutation := newKeyPurposeMutation(c.config, OpDelete)
+	return &KeyPurposeDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *KeyPurposeClient) DeleteOne(_m *KeyPurpose) *KeyPurposeDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *KeyPurposeClient) DeleteOneID(id int) *KeyPurposeDeleteOne {
+	builder := c.Delete().Where(keypurpose.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &KeyPurposeDeleteOne{builder}
+}
+
+// Query returns a query builder for KeyPurpose.
+func (c *KeyPurposeClient) Query() *KeyPurposeQuery {
+	return &KeyPurposeQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeKeyPurpose},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a KeyPurpose entity by its id.
+func (c *KeyPurposeClient) Get(ctx context.Context, id int) (*KeyPurpose, error) {
+	return c.Query().Where(keypurpose.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *KeyPurposeClient) GetX(ctx context.Context, id int) *KeyPurpose {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *KeyPurposeClient) Hooks() []Hook {
+	return c.hooks.KeyPurpose
+}
+
+// Interceptors returns the client interceptors.
+func (c *KeyPurposeClient) Interceptors() []Interceptor {
+	return c.inters.KeyPurpose
+}
+
+func (c *KeyPurposeClient) mutate(ctx context.Context, m *KeyPurposeMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&KeyPurposeCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&KeyPurposeUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&KeyPurposeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&KeyPurposeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown KeyPurpose mutation op: %q", m.Op())
 	}
 }
 
@@ -3341,6 +3558,804 @@ func (c *SiteClient) mutate(ctx context.Context, m *SiteMutation) (Value, error)
 	}
 }
 
+// SiteAPIKeyClient is a client for the SiteAPIKey schema.
+type SiteAPIKeyClient struct {
+	config
+}
+
+// NewSiteAPIKeyClient returns a client for the SiteAPIKey from the given config.
+func NewSiteAPIKeyClient(c config) *SiteAPIKeyClient {
+	return &SiteAPIKeyClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `siteapikey.Hooks(f(g(h())))`.
+func (c *SiteAPIKeyClient) Use(hooks ...Hook) {
+	c.hooks.SiteAPIKey = append(c.hooks.SiteAPIKey, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `siteapikey.Intercept(f(g(h())))`.
+func (c *SiteAPIKeyClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SiteAPIKey = append(c.inters.SiteAPIKey, interceptors...)
+}
+
+// Create returns a builder for creating a SiteAPIKey entity.
+func (c *SiteAPIKeyClient) Create() *SiteAPIKeyCreate {
+	mutation := newSiteAPIKeyMutation(c.config, OpCreate)
+	return &SiteAPIKeyCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SiteAPIKey entities.
+func (c *SiteAPIKeyClient) CreateBulk(builders ...*SiteAPIKeyCreate) *SiteAPIKeyCreateBulk {
+	return &SiteAPIKeyCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteAPIKeyClient) MapCreateBulk(slice any, setFunc func(*SiteAPIKeyCreate, int)) *SiteAPIKeyCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteAPIKeyCreateBulk{err: fmt.Errorf("calling to SiteAPIKeyClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteAPIKeyCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteAPIKeyCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SiteAPIKey.
+func (c *SiteAPIKeyClient) Update() *SiteAPIKeyUpdate {
+	mutation := newSiteAPIKeyMutation(c.config, OpUpdate)
+	return &SiteAPIKeyUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteAPIKeyClient) UpdateOne(_m *SiteAPIKey) *SiteAPIKeyUpdateOne {
+	mutation := newSiteAPIKeyMutation(c.config, OpUpdateOne, withSiteAPIKey(_m))
+	return &SiteAPIKeyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteAPIKeyClient) UpdateOneID(id int) *SiteAPIKeyUpdateOne {
+	mutation := newSiteAPIKeyMutation(c.config, OpUpdateOne, withSiteAPIKeyID(id))
+	return &SiteAPIKeyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SiteAPIKey.
+func (c *SiteAPIKeyClient) Delete() *SiteAPIKeyDelete {
+	mutation := newSiteAPIKeyMutation(c.config, OpDelete)
+	return &SiteAPIKeyDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteAPIKeyClient) DeleteOne(_m *SiteAPIKey) *SiteAPIKeyDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteAPIKeyClient) DeleteOneID(id int) *SiteAPIKeyDeleteOne {
+	builder := c.Delete().Where(siteapikey.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteAPIKeyDeleteOne{builder}
+}
+
+// Query returns a query builder for SiteAPIKey.
+func (c *SiteAPIKeyClient) Query() *SiteAPIKeyQuery {
+	return &SiteAPIKeyQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSiteAPIKey},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SiteAPIKey entity by its id.
+func (c *SiteAPIKeyClient) Get(ctx context.Context, id int) (*SiteAPIKey, error) {
+	return c.Query().Where(siteapikey.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteAPIKeyClient) GetX(ctx context.Context, id int) *SiteAPIKey {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteAPIKeyClient) Hooks() []Hook {
+	return c.hooks.SiteAPIKey
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteAPIKeyClient) Interceptors() []Interceptor {
+	return c.inters.SiteAPIKey
+}
+
+func (c *SiteAPIKeyClient) mutate(ctx context.Context, m *SiteAPIKeyMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteAPIKeyCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteAPIKeyUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteAPIKeyUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteAPIKeyDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SiteAPIKey mutation op: %q", m.Op())
+	}
+}
+
+// SiteAccountClient is a client for the SiteAccount schema.
+type SiteAccountClient struct {
+	config
+}
+
+// NewSiteAccountClient returns a client for the SiteAccount from the given config.
+func NewSiteAccountClient(c config) *SiteAccountClient {
+	return &SiteAccountClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `siteaccount.Hooks(f(g(h())))`.
+func (c *SiteAccountClient) Use(hooks ...Hook) {
+	c.hooks.SiteAccount = append(c.hooks.SiteAccount, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `siteaccount.Intercept(f(g(h())))`.
+func (c *SiteAccountClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SiteAccount = append(c.inters.SiteAccount, interceptors...)
+}
+
+// Create returns a builder for creating a SiteAccount entity.
+func (c *SiteAccountClient) Create() *SiteAccountCreate {
+	mutation := newSiteAccountMutation(c.config, OpCreate)
+	return &SiteAccountCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SiteAccount entities.
+func (c *SiteAccountClient) CreateBulk(builders ...*SiteAccountCreate) *SiteAccountCreateBulk {
+	return &SiteAccountCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteAccountClient) MapCreateBulk(slice any, setFunc func(*SiteAccountCreate, int)) *SiteAccountCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteAccountCreateBulk{err: fmt.Errorf("calling to SiteAccountClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteAccountCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteAccountCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SiteAccount.
+func (c *SiteAccountClient) Update() *SiteAccountUpdate {
+	mutation := newSiteAccountMutation(c.config, OpUpdate)
+	return &SiteAccountUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteAccountClient) UpdateOne(_m *SiteAccount) *SiteAccountUpdateOne {
+	mutation := newSiteAccountMutation(c.config, OpUpdateOne, withSiteAccount(_m))
+	return &SiteAccountUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteAccountClient) UpdateOneID(id int) *SiteAccountUpdateOne {
+	mutation := newSiteAccountMutation(c.config, OpUpdateOne, withSiteAccountID(id))
+	return &SiteAccountUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SiteAccount.
+func (c *SiteAccountClient) Delete() *SiteAccountDelete {
+	mutation := newSiteAccountMutation(c.config, OpDelete)
+	return &SiteAccountDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteAccountClient) DeleteOne(_m *SiteAccount) *SiteAccountDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteAccountClient) DeleteOneID(id int) *SiteAccountDeleteOne {
+	builder := c.Delete().Where(siteaccount.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteAccountDeleteOne{builder}
+}
+
+// Query returns a query builder for SiteAccount.
+func (c *SiteAccountClient) Query() *SiteAccountQuery {
+	return &SiteAccountQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSiteAccount},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SiteAccount entity by its id.
+func (c *SiteAccountClient) Get(ctx context.Context, id int) (*SiteAccount, error) {
+	return c.Query().Where(siteaccount.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteAccountClient) GetX(ctx context.Context, id int) *SiteAccount {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteAccountClient) Hooks() []Hook {
+	return c.hooks.SiteAccount
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteAccountClient) Interceptors() []Interceptor {
+	return c.inters.SiteAccount
+}
+
+func (c *SiteAccountClient) mutate(ctx context.Context, m *SiteAccountMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteAccountCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteAccountUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteAccountUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteAccountDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SiteAccount mutation op: %q", m.Op())
+	}
+}
+
+// SiteAccountGroupClient is a client for the SiteAccountGroup schema.
+type SiteAccountGroupClient struct {
+	config
+}
+
+// NewSiteAccountGroupClient returns a client for the SiteAccountGroup from the given config.
+func NewSiteAccountGroupClient(c config) *SiteAccountGroupClient {
+	return &SiteAccountGroupClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `siteaccountgroup.Hooks(f(g(h())))`.
+func (c *SiteAccountGroupClient) Use(hooks ...Hook) {
+	c.hooks.SiteAccountGroup = append(c.hooks.SiteAccountGroup, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `siteaccountgroup.Intercept(f(g(h())))`.
+func (c *SiteAccountGroupClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SiteAccountGroup = append(c.inters.SiteAccountGroup, interceptors...)
+}
+
+// Create returns a builder for creating a SiteAccountGroup entity.
+func (c *SiteAccountGroupClient) Create() *SiteAccountGroupCreate {
+	mutation := newSiteAccountGroupMutation(c.config, OpCreate)
+	return &SiteAccountGroupCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SiteAccountGroup entities.
+func (c *SiteAccountGroupClient) CreateBulk(builders ...*SiteAccountGroupCreate) *SiteAccountGroupCreateBulk {
+	return &SiteAccountGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteAccountGroupClient) MapCreateBulk(slice any, setFunc func(*SiteAccountGroupCreate, int)) *SiteAccountGroupCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteAccountGroupCreateBulk{err: fmt.Errorf("calling to SiteAccountGroupClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteAccountGroupCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteAccountGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SiteAccountGroup.
+func (c *SiteAccountGroupClient) Update() *SiteAccountGroupUpdate {
+	mutation := newSiteAccountGroupMutation(c.config, OpUpdate)
+	return &SiteAccountGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteAccountGroupClient) UpdateOne(_m *SiteAccountGroup) *SiteAccountGroupUpdateOne {
+	mutation := newSiteAccountGroupMutation(c.config, OpUpdateOne, withSiteAccountGroup(_m))
+	return &SiteAccountGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteAccountGroupClient) UpdateOneID(id int) *SiteAccountGroupUpdateOne {
+	mutation := newSiteAccountGroupMutation(c.config, OpUpdateOne, withSiteAccountGroupID(id))
+	return &SiteAccountGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SiteAccountGroup.
+func (c *SiteAccountGroupClient) Delete() *SiteAccountGroupDelete {
+	mutation := newSiteAccountGroupMutation(c.config, OpDelete)
+	return &SiteAccountGroupDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteAccountGroupClient) DeleteOne(_m *SiteAccountGroup) *SiteAccountGroupDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteAccountGroupClient) DeleteOneID(id int) *SiteAccountGroupDeleteOne {
+	builder := c.Delete().Where(siteaccountgroup.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteAccountGroupDeleteOne{builder}
+}
+
+// Query returns a query builder for SiteAccountGroup.
+func (c *SiteAccountGroupClient) Query() *SiteAccountGroupQuery {
+	return &SiteAccountGroupQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSiteAccountGroup},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SiteAccountGroup entity by its id.
+func (c *SiteAccountGroupClient) Get(ctx context.Context, id int) (*SiteAccountGroup, error) {
+	return c.Query().Where(siteaccountgroup.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteAccountGroupClient) GetX(ctx context.Context, id int) *SiteAccountGroup {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteAccountGroupClient) Hooks() []Hook {
+	return c.hooks.SiteAccountGroup
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteAccountGroupClient) Interceptors() []Interceptor {
+	return c.inters.SiteAccountGroup
+}
+
+func (c *SiteAccountGroupClient) mutate(ctx context.Context, m *SiteAccountGroupMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteAccountGroupCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteAccountGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteAccountGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteAccountGroupDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SiteAccountGroup mutation op: %q", m.Op())
+	}
+}
+
+// SiteGroupClient is a client for the SiteGroup schema.
+type SiteGroupClient struct {
+	config
+}
+
+// NewSiteGroupClient returns a client for the SiteGroup from the given config.
+func NewSiteGroupClient(c config) *SiteGroupClient {
+	return &SiteGroupClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `sitegroup.Hooks(f(g(h())))`.
+func (c *SiteGroupClient) Use(hooks ...Hook) {
+	c.hooks.SiteGroup = append(c.hooks.SiteGroup, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `sitegroup.Intercept(f(g(h())))`.
+func (c *SiteGroupClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SiteGroup = append(c.inters.SiteGroup, interceptors...)
+}
+
+// Create returns a builder for creating a SiteGroup entity.
+func (c *SiteGroupClient) Create() *SiteGroupCreate {
+	mutation := newSiteGroupMutation(c.config, OpCreate)
+	return &SiteGroupCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SiteGroup entities.
+func (c *SiteGroupClient) CreateBulk(builders ...*SiteGroupCreate) *SiteGroupCreateBulk {
+	return &SiteGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteGroupClient) MapCreateBulk(slice any, setFunc func(*SiteGroupCreate, int)) *SiteGroupCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteGroupCreateBulk{err: fmt.Errorf("calling to SiteGroupClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteGroupCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteGroupCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SiteGroup.
+func (c *SiteGroupClient) Update() *SiteGroupUpdate {
+	mutation := newSiteGroupMutation(c.config, OpUpdate)
+	return &SiteGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteGroupClient) UpdateOne(_m *SiteGroup) *SiteGroupUpdateOne {
+	mutation := newSiteGroupMutation(c.config, OpUpdateOne, withSiteGroup(_m))
+	return &SiteGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteGroupClient) UpdateOneID(id int) *SiteGroupUpdateOne {
+	mutation := newSiteGroupMutation(c.config, OpUpdateOne, withSiteGroupID(id))
+	return &SiteGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SiteGroup.
+func (c *SiteGroupClient) Delete() *SiteGroupDelete {
+	mutation := newSiteGroupMutation(c.config, OpDelete)
+	return &SiteGroupDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteGroupClient) DeleteOne(_m *SiteGroup) *SiteGroupDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteGroupClient) DeleteOneID(id int) *SiteGroupDeleteOne {
+	builder := c.Delete().Where(sitegroup.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteGroupDeleteOne{builder}
+}
+
+// Query returns a query builder for SiteGroup.
+func (c *SiteGroupClient) Query() *SiteGroupQuery {
+	return &SiteGroupQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSiteGroup},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SiteGroup entity by its id.
+func (c *SiteGroupClient) Get(ctx context.Context, id int) (*SiteGroup, error) {
+	return c.Query().Where(sitegroup.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteGroupClient) GetX(ctx context.Context, id int) *SiteGroup {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteGroupClient) Hooks() []Hook {
+	return c.hooks.SiteGroup
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteGroupClient) Interceptors() []Interceptor {
+	return c.inters.SiteGroup
+}
+
+func (c *SiteGroupClient) mutate(ctx context.Context, m *SiteGroupMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteGroupCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteGroupUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteGroupUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteGroupDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SiteGroup mutation op: %q", m.Op())
+	}
+}
+
+// SiteUserClient is a client for the SiteUser schema.
+type SiteUserClient struct {
+	config
+}
+
+// NewSiteUserClient returns a client for the SiteUser from the given config.
+func NewSiteUserClient(c config) *SiteUserClient {
+	return &SiteUserClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `siteuser.Hooks(f(g(h())))`.
+func (c *SiteUserClient) Use(hooks ...Hook) {
+	c.hooks.SiteUser = append(c.hooks.SiteUser, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `siteuser.Intercept(f(g(h())))`.
+func (c *SiteUserClient) Intercept(interceptors ...Interceptor) {
+	c.inters.SiteUser = append(c.inters.SiteUser, interceptors...)
+}
+
+// Create returns a builder for creating a SiteUser entity.
+func (c *SiteUserClient) Create() *SiteUserCreate {
+	mutation := newSiteUserMutation(c.config, OpCreate)
+	return &SiteUserCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of SiteUser entities.
+func (c *SiteUserClient) CreateBulk(builders ...*SiteUserCreate) *SiteUserCreateBulk {
+	return &SiteUserCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SiteUserClient) MapCreateBulk(slice any, setFunc func(*SiteUserCreate, int)) *SiteUserCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SiteUserCreateBulk{err: fmt.Errorf("calling to SiteUserClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SiteUserCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SiteUserCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for SiteUser.
+func (c *SiteUserClient) Update() *SiteUserUpdate {
+	mutation := newSiteUserMutation(c.config, OpUpdate)
+	return &SiteUserUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SiteUserClient) UpdateOne(_m *SiteUser) *SiteUserUpdateOne {
+	mutation := newSiteUserMutation(c.config, OpUpdateOne, withSiteUser(_m))
+	return &SiteUserUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SiteUserClient) UpdateOneID(id int) *SiteUserUpdateOne {
+	mutation := newSiteUserMutation(c.config, OpUpdateOne, withSiteUserID(id))
+	return &SiteUserUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for SiteUser.
+func (c *SiteUserClient) Delete() *SiteUserDelete {
+	mutation := newSiteUserMutation(c.config, OpDelete)
+	return &SiteUserDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SiteUserClient) DeleteOne(_m *SiteUser) *SiteUserDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SiteUserClient) DeleteOneID(id int) *SiteUserDeleteOne {
+	builder := c.Delete().Where(siteuser.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SiteUserDeleteOne{builder}
+}
+
+// Query returns a query builder for SiteUser.
+func (c *SiteUserClient) Query() *SiteUserQuery {
+	return &SiteUserQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSiteUser},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a SiteUser entity by its id.
+func (c *SiteUserClient) Get(ctx context.Context, id int) (*SiteUser, error) {
+	return c.Query().Where(siteuser.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SiteUserClient) GetX(ctx context.Context, id int) *SiteUser {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SiteUserClient) Hooks() []Hook {
+	return c.hooks.SiteUser
+}
+
+// Interceptors returns the client interceptors.
+func (c *SiteUserClient) Interceptors() []Interceptor {
+	return c.inters.SiteUser
+}
+
+func (c *SiteUserClient) mutate(ctx context.Context, m *SiteUserMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SiteUserCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SiteUserUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SiteUserUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SiteUserDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown SiteUser mutation op: %q", m.Op())
+	}
+}
+
+// SupplierClient is a client for the Supplier schema.
+type SupplierClient struct {
+	config
+}
+
+// NewSupplierClient returns a client for the Supplier from the given config.
+func NewSupplierClient(c config) *SupplierClient {
+	return &SupplierClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `supplier.Hooks(f(g(h())))`.
+func (c *SupplierClient) Use(hooks ...Hook) {
+	c.hooks.Supplier = append(c.hooks.Supplier, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `supplier.Intercept(f(g(h())))`.
+func (c *SupplierClient) Intercept(interceptors ...Interceptor) {
+	c.inters.Supplier = append(c.inters.Supplier, interceptors...)
+}
+
+// Create returns a builder for creating a Supplier entity.
+func (c *SupplierClient) Create() *SupplierCreate {
+	mutation := newSupplierMutation(c.config, OpCreate)
+	return &SupplierCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of Supplier entities.
+func (c *SupplierClient) CreateBulk(builders ...*SupplierCreate) *SupplierCreateBulk {
+	return &SupplierCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *SupplierClient) MapCreateBulk(slice any, setFunc func(*SupplierCreate, int)) *SupplierCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &SupplierCreateBulk{err: fmt.Errorf("calling to SupplierClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*SupplierCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &SupplierCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for Supplier.
+func (c *SupplierClient) Update() *SupplierUpdate {
+	mutation := newSupplierMutation(c.config, OpUpdate)
+	return &SupplierUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *SupplierClient) UpdateOne(_m *Supplier) *SupplierUpdateOne {
+	mutation := newSupplierMutation(c.config, OpUpdateOne, withSupplier(_m))
+	return &SupplierUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *SupplierClient) UpdateOneID(id int) *SupplierUpdateOne {
+	mutation := newSupplierMutation(c.config, OpUpdateOne, withSupplierID(id))
+	return &SupplierUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for Supplier.
+func (c *SupplierClient) Delete() *SupplierDelete {
+	mutation := newSupplierMutation(c.config, OpDelete)
+	return &SupplierDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *SupplierClient) DeleteOne(_m *Supplier) *SupplierDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *SupplierClient) DeleteOneID(id int) *SupplierDeleteOne {
+	builder := c.Delete().Where(supplier.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &SupplierDeleteOne{builder}
+}
+
+// Query returns a query builder for Supplier.
+func (c *SupplierClient) Query() *SupplierQuery {
+	return &SupplierQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeSupplier},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a Supplier entity by its id.
+func (c *SupplierClient) Get(ctx context.Context, id int) (*Supplier, error) {
+	return c.Query().Where(supplier.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *SupplierClient) GetX(ctx context.Context, id int) *Supplier {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *SupplierClient) Hooks() []Hook {
+	return c.hooks.Supplier
+}
+
+// Interceptors returns the client interceptors.
+func (c *SupplierClient) Interceptors() []Interceptor {
+	return c.inters.Supplier
+}
+
+func (c *SupplierClient) mutate(ctx context.Context, m *SupplierMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&SupplierCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&SupplierUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&SupplierUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&SupplierDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown Supplier mutation op: %q", m.Op())
+	}
+}
+
 // UsageCursorClient is a client for the UsageCursor schema.
 type UsageCursorClient struct {
 	config
@@ -3471,6 +4486,405 @@ func (c *UsageCursorClient) mutate(ctx context.Context, m *UsageCursorMutation) 
 		return (&UsageCursorDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown UsageCursor mutation op: %q", m.Op())
+	}
+}
+
+// UsageDayClient is a client for the UsageDay schema.
+type UsageDayClient struct {
+	config
+}
+
+// NewUsageDayClient returns a client for the UsageDay from the given config.
+func NewUsageDayClient(c config) *UsageDayClient {
+	return &UsageDayClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usageday.Hooks(f(g(h())))`.
+func (c *UsageDayClient) Use(hooks ...Hook) {
+	c.hooks.UsageDay = append(c.hooks.UsageDay, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usageday.Intercept(f(g(h())))`.
+func (c *UsageDayClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageDay = append(c.inters.UsageDay, interceptors...)
+}
+
+// Create returns a builder for creating a UsageDay entity.
+func (c *UsageDayClient) Create() *UsageDayCreate {
+	mutation := newUsageDayMutation(c.config, OpCreate)
+	return &UsageDayCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageDay entities.
+func (c *UsageDayClient) CreateBulk(builders ...*UsageDayCreate) *UsageDayCreateBulk {
+	return &UsageDayCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageDayClient) MapCreateBulk(slice any, setFunc func(*UsageDayCreate, int)) *UsageDayCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageDayCreateBulk{err: fmt.Errorf("calling to UsageDayClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageDayCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageDayCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageDay.
+func (c *UsageDayClient) Update() *UsageDayUpdate {
+	mutation := newUsageDayMutation(c.config, OpUpdate)
+	return &UsageDayUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageDayClient) UpdateOne(_m *UsageDay) *UsageDayUpdateOne {
+	mutation := newUsageDayMutation(c.config, OpUpdateOne, withUsageDay(_m))
+	return &UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UsageDayClient) UpdateOneID(id int) *UsageDayUpdateOne {
+	mutation := newUsageDayMutation(c.config, OpUpdateOne, withUsageDayID(id))
+	return &UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageDay.
+func (c *UsageDayClient) Delete() *UsageDayDelete {
+	mutation := newUsageDayMutation(c.config, OpDelete)
+	return &UsageDayDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageDayClient) DeleteOne(_m *UsageDay) *UsageDayDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UsageDayClient) DeleteOneID(id int) *UsageDayDeleteOne {
+	builder := c.Delete().Where(usageday.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UsageDayDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageDay.
+func (c *UsageDayClient) Query() *UsageDayQuery {
+	return &UsageDayQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageDay},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageDay entity by its id.
+func (c *UsageDayClient) Get(ctx context.Context, id int) (*UsageDay, error) {
+	return c.Query().Where(usageday.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageDayClient) GetX(ctx context.Context, id int) *UsageDay {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *UsageDayClient) Hooks() []Hook {
+	return c.hooks.UsageDay
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageDayClient) Interceptors() []Interceptor {
+	return c.inters.UsageDay
+}
+
+func (c *UsageDayClient) mutate(ctx context.Context, m *UsageDayMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageDayCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageDayUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageDayDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageDay mutation op: %q", m.Op())
+	}
+}
+
+// UsageHourClient is a client for the UsageHour schema.
+type UsageHourClient struct {
+	config
+}
+
+// NewUsageHourClient returns a client for the UsageHour from the given config.
+func NewUsageHourClient(c config) *UsageHourClient {
+	return &UsageHourClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usagehour.Hooks(f(g(h())))`.
+func (c *UsageHourClient) Use(hooks ...Hook) {
+	c.hooks.UsageHour = append(c.hooks.UsageHour, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usagehour.Intercept(f(g(h())))`.
+func (c *UsageHourClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageHour = append(c.inters.UsageHour, interceptors...)
+}
+
+// Create returns a builder for creating a UsageHour entity.
+func (c *UsageHourClient) Create() *UsageHourCreate {
+	mutation := newUsageHourMutation(c.config, OpCreate)
+	return &UsageHourCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageHour entities.
+func (c *UsageHourClient) CreateBulk(builders ...*UsageHourCreate) *UsageHourCreateBulk {
+	return &UsageHourCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageHourClient) MapCreateBulk(slice any, setFunc func(*UsageHourCreate, int)) *UsageHourCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageHourCreateBulk{err: fmt.Errorf("calling to UsageHourClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageHourCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageHourCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageHour.
+func (c *UsageHourClient) Update() *UsageHourUpdate {
+	mutation := newUsageHourMutation(c.config, OpUpdate)
+	return &UsageHourUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageHourClient) UpdateOne(_m *UsageHour) *UsageHourUpdateOne {
+	mutation := newUsageHourMutation(c.config, OpUpdateOne, withUsageHour(_m))
+	return &UsageHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UsageHourClient) UpdateOneID(id int) *UsageHourUpdateOne {
+	mutation := newUsageHourMutation(c.config, OpUpdateOne, withUsageHourID(id))
+	return &UsageHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageHour.
+func (c *UsageHourClient) Delete() *UsageHourDelete {
+	mutation := newUsageHourMutation(c.config, OpDelete)
+	return &UsageHourDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageHourClient) DeleteOne(_m *UsageHour) *UsageHourDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UsageHourClient) DeleteOneID(id int) *UsageHourDeleteOne {
+	builder := c.Delete().Where(usagehour.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UsageHourDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageHour.
+func (c *UsageHourClient) Query() *UsageHourQuery {
+	return &UsageHourQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageHour},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageHour entity by its id.
+func (c *UsageHourClient) Get(ctx context.Context, id int) (*UsageHour, error) {
+	return c.Query().Where(usagehour.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageHourClient) GetX(ctx context.Context, id int) *UsageHour {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *UsageHourClient) Hooks() []Hook {
+	return c.hooks.UsageHour
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageHourClient) Interceptors() []Interceptor {
+	return c.inters.UsageHour
+}
+
+func (c *UsageHourClient) mutate(ctx context.Context, m *UsageHourMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageHourCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageHourUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageHourDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageHour mutation op: %q", m.Op())
+	}
+}
+
+// UsageKeyHourClient is a client for the UsageKeyHour schema.
+type UsageKeyHourClient struct {
+	config
+}
+
+// NewUsageKeyHourClient returns a client for the UsageKeyHour from the given config.
+func NewUsageKeyHourClient(c config) *UsageKeyHourClient {
+	return &UsageKeyHourClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `usagekeyhour.Hooks(f(g(h())))`.
+func (c *UsageKeyHourClient) Use(hooks ...Hook) {
+	c.hooks.UsageKeyHour = append(c.hooks.UsageKeyHour, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `usagekeyhour.Intercept(f(g(h())))`.
+func (c *UsageKeyHourClient) Intercept(interceptors ...Interceptor) {
+	c.inters.UsageKeyHour = append(c.inters.UsageKeyHour, interceptors...)
+}
+
+// Create returns a builder for creating a UsageKeyHour entity.
+func (c *UsageKeyHourClient) Create() *UsageKeyHourCreate {
+	mutation := newUsageKeyHourMutation(c.config, OpCreate)
+	return &UsageKeyHourCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of UsageKeyHour entities.
+func (c *UsageKeyHourClient) CreateBulk(builders ...*UsageKeyHourCreate) *UsageKeyHourCreateBulk {
+	return &UsageKeyHourCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *UsageKeyHourClient) MapCreateBulk(slice any, setFunc func(*UsageKeyHourCreate, int)) *UsageKeyHourCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &UsageKeyHourCreateBulk{err: fmt.Errorf("calling to UsageKeyHourClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*UsageKeyHourCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &UsageKeyHourCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for UsageKeyHour.
+func (c *UsageKeyHourClient) Update() *UsageKeyHourUpdate {
+	mutation := newUsageKeyHourMutation(c.config, OpUpdate)
+	return &UsageKeyHourUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *UsageKeyHourClient) UpdateOne(_m *UsageKeyHour) *UsageKeyHourUpdateOne {
+	mutation := newUsageKeyHourMutation(c.config, OpUpdateOne, withUsageKeyHour(_m))
+	return &UsageKeyHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *UsageKeyHourClient) UpdateOneID(id int) *UsageKeyHourUpdateOne {
+	mutation := newUsageKeyHourMutation(c.config, OpUpdateOne, withUsageKeyHourID(id))
+	return &UsageKeyHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for UsageKeyHour.
+func (c *UsageKeyHourClient) Delete() *UsageKeyHourDelete {
+	mutation := newUsageKeyHourMutation(c.config, OpDelete)
+	return &UsageKeyHourDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *UsageKeyHourClient) DeleteOne(_m *UsageKeyHour) *UsageKeyHourDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *UsageKeyHourClient) DeleteOneID(id int) *UsageKeyHourDeleteOne {
+	builder := c.Delete().Where(usagekeyhour.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &UsageKeyHourDeleteOne{builder}
+}
+
+// Query returns a query builder for UsageKeyHour.
+func (c *UsageKeyHourClient) Query() *UsageKeyHourQuery {
+	return &UsageKeyHourQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeUsageKeyHour},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a UsageKeyHour entity by its id.
+func (c *UsageKeyHourClient) Get(ctx context.Context, id int) (*UsageKeyHour, error) {
+	return c.Query().Where(usagekeyhour.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *UsageKeyHourClient) GetX(ctx context.Context, id int) *UsageKeyHour {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *UsageKeyHourClient) Hooks() []Hook {
+	return c.hooks.UsageKeyHour
+}
+
+// Interceptors returns the client interceptors.
+func (c *UsageKeyHourClient) Interceptors() []Interceptor {
+	return c.inters.UsageKeyHour
+}
+
+func (c *UsageKeyHourClient) mutate(ctx context.Context, m *UsageKeyHourMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&UsageKeyHourCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&UsageKeyHourUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&UsageKeyHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&UsageKeyHourDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown UsageKeyHour mutation op: %q", m.Op())
 	}
 }
 
@@ -3876,17 +5290,21 @@ func (c *UsageVersionClient) mutate(ctx context.Context, m *UsageVersionMutation
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount,
-		LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet,
-		Operator, OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy,
-		PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor, UsageObservation,
-		UsageSnapshot, UsageVersion []ent.Hook
+		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
+		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
+		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
+		SiteAccount, SiteAccountGroup, SiteGroup, SiteUser, Supplier, UsageCursor,
+		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		UsageVersion []ent.Hook
 	}
 	inters struct {
-		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, LedgerAccount,
-		LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet,
-		Operator, OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy,
-		PatrolRun, ProbeTemplate, RuntimeSetting, Site, UsageCursor, UsageObservation,
-		UsageSnapshot, UsageVersion []ent.Interceptor
+		AuditEvent, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
+		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
+		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
+		SiteAccount, SiteAccountGroup, SiteGroup, SiteUser, Supplier, UsageCursor,
+		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		UsageVersion []ent.Interceptor
 	}
 )

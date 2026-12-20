@@ -13,6 +13,7 @@ import (
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/grantaudit"
 	"sub2api-panel/ent/issue"
+	"sub2api-panel/ent/keypurpose"
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/ledgeralert"
 	"sub2api-panel/ent/ledgerday"
@@ -29,7 +30,16 @@ import (
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteaccount"
+	"sub2api-panel/ent/siteaccountgroup"
+	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/sitegroup"
+	"sub2api-panel/ent/siteuser"
+	"sub2api-panel/ent/supplier"
 	"sub2api-panel/ent/usagecursor"
+	"sub2api-panel/ent/usageday"
+	"sub2api-panel/ent/usagehour"
+	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
 	"sub2api-panel/ent/usageversion"
@@ -104,6 +114,7 @@ func checkColumn(t, c string) error {
 			grant.Table:             grant.ValidColumn,
 			grantaudit.Table:        grantaudit.ValidColumn,
 			issue.Table:             issue.ValidColumn,
+			keypurpose.Table:        keypurpose.ValidColumn,
 			ledgeraccount.Table:     ledgeraccount.ValidColumn,
 			ledgeralert.Table:       ledgeralert.ValidColumn,
 			ledgerday.Table:         ledgerday.ValidColumn,
@@ -120,7 +131,16 @@ func checkColumn(t, c string) error {
 			probetemplate.Table:     probetemplate.ValidColumn,
 			runtimesetting.Table:    runtimesetting.ValidColumn,
 			site.Table:              site.ValidColumn,
+			siteapikey.Table:        siteapikey.ValidColumn,
+			siteaccount.Table:       siteaccount.ValidColumn,
+			siteaccountgroup.Table:  siteaccountgroup.ValidColumn,
+			sitegroup.Table:         sitegroup.ValidColumn,
+			siteuser.Table:          siteuser.ValidColumn,
+			supplier.Table:          supplier.ValidColumn,
 			usagecursor.Table:       usagecursor.ValidColumn,
+			usageday.Table:          usageday.ValidColumn,
+			usagehour.Table:         usagehour.ValidColumn,
+			usagekeyhour.Table:      usagekeyhour.ValidColumn,
 			usageobservation.Table:  usageobservation.ValidColumn,
 			usagesnapshot.Table:     usagesnapshot.ValidColumn,
 			usageversion.Table:      usageversion.ValidColumn,

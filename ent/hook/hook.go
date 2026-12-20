@@ -80,6 +80,18 @@ func (f IssueFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.IssueMutation", m)
 }
 
+// The KeyPurposeFunc type is an adapter to allow the use of ordinary
+// function as KeyPurpose mutator.
+type KeyPurposeFunc func(context.Context, *ent.KeyPurposeMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f KeyPurposeFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.KeyPurposeMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.KeyPurposeMutation", m)
+}
+
 // The LedgerAccountFunc type is an adapter to allow the use of ordinary
 // function as LedgerAccount mutator.
 type LedgerAccountFunc func(context.Context, *ent.LedgerAccountMutation) (ent.Value, error)
@@ -272,6 +284,78 @@ func (f SiteFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error)
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteMutation", m)
 }
 
+// The SiteAPIKeyFunc type is an adapter to allow the use of ordinary
+// function as SiteAPIKey mutator.
+type SiteAPIKeyFunc func(context.Context, *ent.SiteAPIKeyMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteAPIKeyFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteAPIKeyMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteAPIKeyMutation", m)
+}
+
+// The SiteAccountFunc type is an adapter to allow the use of ordinary
+// function as SiteAccount mutator.
+type SiteAccountFunc func(context.Context, *ent.SiteAccountMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteAccountFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteAccountMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteAccountMutation", m)
+}
+
+// The SiteAccountGroupFunc type is an adapter to allow the use of ordinary
+// function as SiteAccountGroup mutator.
+type SiteAccountGroupFunc func(context.Context, *ent.SiteAccountGroupMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteAccountGroupFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteAccountGroupMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteAccountGroupMutation", m)
+}
+
+// The SiteGroupFunc type is an adapter to allow the use of ordinary
+// function as SiteGroup mutator.
+type SiteGroupFunc func(context.Context, *ent.SiteGroupMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteGroupFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteGroupMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteGroupMutation", m)
+}
+
+// The SiteUserFunc type is an adapter to allow the use of ordinary
+// function as SiteUser mutator.
+type SiteUserFunc func(context.Context, *ent.SiteUserMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SiteUserFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SiteUserMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SiteUserMutation", m)
+}
+
+// The SupplierFunc type is an adapter to allow the use of ordinary
+// function as Supplier mutator.
+type SupplierFunc func(context.Context, *ent.SupplierMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f SupplierFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.SupplierMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.SupplierMutation", m)
+}
+
 // The UsageCursorFunc type is an adapter to allow the use of ordinary
 // function as UsageCursor mutator.
 type UsageCursorFunc func(context.Context, *ent.UsageCursorMutation) (ent.Value, error)
@@ -282,6 +366,42 @@ func (f UsageCursorFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value,
 		return f(ctx, mv)
 	}
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UsageCursorMutation", m)
+}
+
+// The UsageDayFunc type is an adapter to allow the use of ordinary
+// function as UsageDay mutator.
+type UsageDayFunc func(context.Context, *ent.UsageDayMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UsageDayFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UsageDayMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UsageDayMutation", m)
+}
+
+// The UsageHourFunc type is an adapter to allow the use of ordinary
+// function as UsageHour mutator.
+type UsageHourFunc func(context.Context, *ent.UsageHourMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UsageHourFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UsageHourMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UsageHourMutation", m)
+}
+
+// The UsageKeyHourFunc type is an adapter to allow the use of ordinary
+// function as UsageKeyHour mutator.
+type UsageKeyHourFunc func(context.Context, *ent.UsageKeyHourMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f UsageKeyHourFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.UsageKeyHourMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.UsageKeyHourMutation", m)
 }
 
 // The UsageObservationFunc type is an adapter to allow the use of ordinary

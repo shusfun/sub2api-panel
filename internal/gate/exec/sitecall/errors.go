@@ -20,7 +20,8 @@ const (
 	ErrCodeResponseTooLarge = "sitecall_response_too_large"
 	ErrCodeInvalidResponse  = "sitecall_invalid_response"
 
-	ErrCodeSiteStepUpRequired = "site_step_up_required"
+	ErrCodeSiteStepUpRequired     = "site_step_up_required"
+	ErrCodeChannelMonitorDisabled = "channel_monitor_disabled"
 
 	ErrCodeBadRequest        = "upstream_bad_request"
 	ErrCodeUnauthorized      = "upstream_unauthorized"
@@ -82,9 +83,30 @@ func isOfficialStepUpMachineForbidden(status int, body []byte) bool {
 	}
 }
 
+func isOfficialChannelMonitorDisabled(status int, body []byte) bool {
+	if status != 403 || len(body) == 0 {
+		return false
+	}
+	var env struct {
+		Code   any    `json:"code"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return false
+	}
+	reason, _ := env.Code.(string)
+	if reason == "" {
+		reason = env.Reason
+	}
+	return reason == "CHANNEL_MONITOR_DISABLED"
+}
+
 func mapUpstreamError(status int, body []byte) string {
 	if isOfficialStepUpMachineForbidden(status, body) {
 		return ErrCodeSiteStepUpRequired
+	}
+	if isOfficialChannelMonitorDisabled(status, body) {
+		return ErrCodeChannelMonitorDisabled
 	}
 	return mapHTTPStatus(status)
 }

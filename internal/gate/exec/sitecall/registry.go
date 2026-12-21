@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -48,6 +49,13 @@ type Endpoint struct {
 	AllowedQuery     []string
 	AllowedBody      []string
 	MaxResponseBytes int64
+	// MaxRawResponseBytes bounds the raw upstream response stream when
+	// ProjectResponse is set; MaxResponseBytes then bounds the projected JSON.
+	MaxRawResponseBytes int64
+	// ProjectResponse streams the upstream response body and returns only the
+	// allowlisted JSON fields needed by center, avoiding buffering huge unused
+	// fields such as base64 site_logo blobs.
+	ProjectResponse func(body io.Reader) (json.RawMessage, error)
 	// NoAuth disables attaching the local admin API key header. Defaults to false
 	// (fail-closed authenticated) so new admin endpoints cannot accidentally omit auth.
 	NoAuth bool

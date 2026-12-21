@@ -59,8 +59,8 @@ const PAGE_TITLES: Record<WorkspaceID, string> = {
   system: "系统",
   patrol: "渠道健康",
   usage: "用量分析",
-  accounts: "旧上游账号",
-  groups: "旧调度分组",
+  accounts: "上游账号",
+  groups: "调度分组",
   proxies: "代理节点",
   codes: "卡密与优惠",
   plugins: "内置插件",
@@ -177,7 +177,14 @@ export function Workspace({
   const consoleName = config.site_name || "中控台";
   const slug = customPageSlug();
   const stageTitle = slug ? "自定义页面" : (route.page === "users" && route.userId ? "用户详情" : PAGE_TITLES[route.page]);
-  const activeNavId: FleetPageID = route.page === "account"
+  const activeNavId: FleetPageID = (
+    route.page === "account" ||
+    route.page === "accounts" ||
+    route.page === "groups" ||
+    route.page === "channels" ||
+    route.page === "proxies" ||
+    route.page === "upstream-rules"
+  )
     ? "supply"
     : (FLEET_NAV.some(item => item.id === route.page) ? route.page as FleetPageID : "system");
 

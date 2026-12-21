@@ -24,6 +24,8 @@ export type FleetUser = z.infer<typeof fleetUserSchema>;
 export const fleetUsersResponseSchema = z.object({
   items: z.array(fleetUserSchema),
   total: z.number().int().nonnegative(),
+  more: z.boolean(),
+  pages: z.number().int().nonnegative(),
 }).strict();
 
 export const fleetUserActionTypeSchema = z.enum([

@@ -246,9 +246,9 @@ export function RevenueComposeCard({
               <li>
                 <StatusDot tone="neutral" />
                 <span>自用 Key</span>
-                <span className="muted">· 不算收入，成本 {moneyMicros(selfCost)}</span>
+                <span className="muted">· 成本 {moneyMicros(selfCost)}（不计收入）</span>
                 <span className="fleet-spacer" />
-                <span className="muted weir-digits">{moneyMicros(self)}</span>
+                <span className="muted weir-digits">实扣 {moneyMicros(self)}</span>
               </li>
             </ul>
           </>

@@ -147,7 +147,7 @@ func (c *Client) executeWithOpID(ctx context.Context, kind fleetproto.CommandKin
 		execCtx := withPathParams(ctx, params.PathParams)
 		return ce.ep.LocalExec(c, execCtx, opID, bodyBytes)
 	}
-	return c.doEndpointMode(ctx, ce.ep.ID, ce.ep.Method, renderedPath, encodedQuery, bodyBytes, opID, ce.ep.NoAuth, ce.ep.SendIdempotencyKey, ce.ep.RedactResponseLog, ce.ep.MaxResponseBytes, ce.ep.RawJSON)
+	return c.doEndpointProjected(ctx, ce.ep.ID, ce.ep.Method, renderedPath, encodedQuery, bodyBytes, opID, ce.ep.NoAuth, ce.ep.SendIdempotencyKey, ce.ep.RedactResponseLog, ce.ep.MaxResponseBytes, ce.ep.MaxRawResponseBytes, ce.ep.RawJSON, ce.ep.ProjectResponse)
 }
 
 func (c *Client) doEndpoint(
@@ -163,7 +163,7 @@ func (c *Client) doEndpoint(
 	redactResponseLog bool,
 	maxBytes int64,
 ) (json.RawMessage, error) {
-	return c.doEndpointMode(ctx, endpointID, method, renderedPath, encodedQuery, bodyBytes, opID, noAuth, sendIdempotencyKey, redactResponseLog, maxBytes, false)
+	return c.doEndpointProjected(ctx, endpointID, method, renderedPath, encodedQuery, bodyBytes, opID, noAuth, sendIdempotencyKey, redactResponseLog, maxBytes, 0, false, nil)
 }
 
 func (c *Client) doEndpointMode(
@@ -179,6 +179,25 @@ func (c *Client) doEndpointMode(
 	redactResponseLog bool,
 	maxBytes int64,
 	rawJSON bool,
+) (json.RawMessage, error) {
+	return c.doEndpointProjected(ctx, endpointID, method, renderedPath, encodedQuery, bodyBytes, opID, noAuth, sendIdempotencyKey, redactResponseLog, maxBytes, 0, rawJSON, nil)
+}
+
+func (c *Client) doEndpointProjected(
+	ctx context.Context,
+	endpointID string,
+	method string,
+	renderedPath string,
+	encodedQuery string,
+	bodyBytes []byte,
+	opID string,
+	noAuth bool,
+	sendIdempotencyKey bool,
+	redactResponseLog bool,
+	maxBytes int64,
+	maxRawBytes int64,
+	rawJSON bool,
+	project func(io.Reader) (json.RawMessage, error),
 ) (json.RawMessage, error) {
 	target := *c.baseURL
 	target.Path = strings.TrimRight(c.baseURL.Path, "/") + renderedPath
@@ -205,7 +224,7 @@ func (c *Client) doEndpointMode(
 		req.Header.Set("Idempotency-Key", strings.TrimSpace(opID))
 	}
 
-	return c.readJSONResponse(endpointID, req, redactResponseLog, maxBytes, rawJSON)
+	return c.readJSONResponse(endpointID, req, redactResponseLog, maxBytes, maxRawBytes, rawJSON, project)
 }
 
 // doMultipartFile sends a single multipart/form-data file upload strictly for
@@ -249,10 +268,10 @@ func (c *Client) doMultipartFile(
 	if trimmedOp := strings.TrimSpace(opID); trimmedOp != "" {
 		req.Header.Set("Idempotency-Key", trimmedOp)
 	}
-	return c.readJSONResponse(endpointID, req, true, maxRespBytes, false)
+	return c.readJSONResponse(endpointID, req, true, maxRespBytes, 0, false, nil)
 }
 
-func (c *Client) readJSONResponse(endpointID string, req *http.Request, redactResponseLog bool, maxBytes int64, rawJSON bool) (json.RawMessage, error) {
+func (c *Client) readJSONResponse(endpointID string, req *http.Request, redactResponseLog bool, maxBytes int64, maxRawBytes int64, rawJSON bool, project func(io.Reader) (json.RawMessage, error)) (json.RawMessage, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, c.mapTransportError(endpointID, err)
@@ -281,16 +300,39 @@ func (c *Client) readJSONResponse(endpointID string, req *http.Request, redactRe
 	if maxBytes <= 0 || maxBytes > fleetproto.MaxPayloadBytes {
 		maxBytes = fleetproto.MaxPayloadBytes
 	}
-	data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
-	if err != nil {
-		c.logger.Warn("sitecall read response failed", "endpoint_id", endpointID, "error", err)
-		return nil, newErr(ErrCodeUnavailable)
+	var trimmed []byte
+	if project != nil {
+		rawCap := maxRawBytes
+		if rawCap <= 0 {
+			rawCap = maxBytes
+		}
+		cr := &countingReader{r: resp.Body, limit: rawCap}
+		projected, pErr := project(cr)
+		if cr.overflow {
+			c.logger.Warn("sitecall raw response exceeded limit", "endpoint_id", endpointID, "max_raw_bytes", rawCap)
+			return nil, newErr(ErrCodeResponseTooLarge)
+		}
+		if pErr != nil {
+			c.logger.Warn("sitecall response projection failed", "endpoint_id", endpointID, "error", pErr)
+			return nil, newErr(ErrCodeInvalidResponse)
+		}
+		trimmed = bytes.TrimSpace(projected)
+		if int64(len(trimmed)) > maxBytes {
+			c.logger.Warn("sitecall projected response exceeded limit", "endpoint_id", endpointID, "max_bytes", maxBytes)
+			return nil, newErr(ErrCodeResponseTooLarge)
+		}
+	} else {
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+		if err != nil {
+			c.logger.Warn("sitecall read response failed", "endpoint_id", endpointID, "error", err)
+			return nil, newErr(ErrCodeUnavailable)
+		}
+		if int64(len(data)) > maxBytes {
+			c.logger.Warn("sitecall response exceeded limit", "endpoint_id", endpointID, "max_bytes", maxBytes)
+			return nil, newErr(ErrCodeResponseTooLarge)
+		}
+		trimmed = bytes.TrimSpace(data)
 	}
-	if int64(len(data)) > maxBytes {
-		c.logger.Warn("sitecall response exceeded limit", "endpoint_id", endpointID, "max_bytes", maxBytes)
-		return nil, newErr(ErrCodeResponseTooLarge)
-	}
-	trimmed := bytes.TrimSpace(data)
 	if len(trimmed) == 0 {
 		return json.RawMessage(`{}`), nil
 	}
@@ -365,4 +407,28 @@ func truncateLog(s string, max int) string {
 		return s
 	}
 	return s[:max]
+}
+
+type countingReader struct {
+	r        io.Reader
+	limit    int64
+	read     int64
+	overflow bool
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	if c.overflow {
+		return 0, errors.New("response too large")
+	}
+	remaining := c.limit - c.read
+	if int64(len(p)) > remaining+1 {
+		p = p[:remaining+1]
+	}
+	n, err := c.r.Read(p)
+	c.read += int64(n)
+	if c.read > c.limit {
+		c.overflow = true
+		return n, errors.New("response too large")
+	}
+	return n, err
 }

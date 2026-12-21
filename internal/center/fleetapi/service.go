@@ -490,6 +490,10 @@ func isRateMismatch(a fleetstore.SiteAccountRecord) bool {
 	return a.UpstreamRateMicros != nil && *a.UpstreamRateMicros != a.RateMicros
 }
 
+func isDefaultRateUnsynced(a fleetstore.SiteAccountRecord) bool {
+	return a.UpstreamRateMicros == nil && a.RateMicros == fleetstore.MicroScale
+}
+
 // effectiveOfficialRateMicros computes monthly_fee_micros * 1e6 / month_std_micros.
 func effectiveOfficialRateMicros(monthlyFeeMicros *int64, monthStdMicros int64) *int64 {
 	if monthlyFeeMicros == nil || *monthlyFeeMicros <= 0 || monthStdMicros <= 0 {

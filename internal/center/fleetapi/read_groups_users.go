@@ -93,7 +93,23 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 	if err != nil {
 		return err
 	}
+	page, err := platform.RequestedPage(r)
+	if err != nil {
+		return err
+	}
+	pageSize := platform.PageSize
+	if rawSize := strings.TrimSpace(r.URL.Query().Get("page_size")); rawSize != "" {
+		parsed, pErr := strconv.Atoi(rawSize)
+		if pErr != nil || parsed < 1 || parsed > 100 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		pageSize = parsed
+	}
 	q := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("q")))
+	purposeFilter := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("purpose")))
+	if purposeFilter != "" && purposeFilter != fleetstore.PurposeUser && purposeFilter != fleetstore.PurposeDownstream && purposeFilter != fleetstore.PurposeSelf {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
 	merge := r.URL.Query().Get("merge") == "1" || strings.EqualFold(r.URL.Query().Get("merge"), "true")
 	sortBy := strings.TrimSpace(strings.ToLower(r.URL.Query().Get("sort")))
 
@@ -296,11 +312,51 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 		sort.Slice(rawItems, func(i, j int) bool { return rawItems[i].BalanceMicros > rawItems[j].BalanceMicros })
 	case "email":
 		sort.Slice(rawItems, func(i, j int) bool { return strings.ToLower(rawItems[i].Email) < strings.ToLower(rawItems[j].Email) })
+	case "last_used":
+		sort.Slice(rawItems, func(i, j int) bool {
+			li, lj := "", ""
+			if rawItems[i].LastUsedAt != nil {
+				li = *rawItems[i].LastUsedAt
+			}
+			if rawItems[j].LastUsedAt != nil {
+				lj = *rawItems[j].LastUsedAt
+			}
+			return li > lj
+		})
 	default:
 		sort.Slice(rawItems, func(i, j int) bool { return rawItems[i].Spend7dMicros > rawItems[j].Spend7dMicros })
 	}
 
-	platform.WriteJSON(w, http.StatusOK, UsersListView{Items: rawItems, Total: len(rawItems)})
+	if purposeFilter != "" {
+		filtered := make([]UserView, 0, len(rawItems))
+		for _, item := range rawItems {
+			if item.Purpose == purposeFilter {
+				filtered = append(filtered, item)
+			}
+		}
+		rawItems = filtered
+	}
+
+	total := len(rawItems)
+	pages := (total + pageSize - 1) / pageSize
+	start := (page - 1) * pageSize
+	if start > total {
+		start = total
+	}
+	end := start + pageSize
+	if end > total {
+		end = total
+	}
+	paged := rawItems[start:end]
+	if paged == nil {
+		paged = []UserView{}
+	}
+	platform.WriteJSON(w, http.StatusOK, UsersListView{
+		Items: paged,
+		Total: total,
+		More:  end < total,
+		Pages: pages,
+	})
 	return nil
 }
 

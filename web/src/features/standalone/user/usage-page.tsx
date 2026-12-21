@@ -171,7 +171,7 @@ export function StandaloneUserUsagePage() {
     {
       id: "avg-duration",
       label: "平均耗时",
-      value: statsState?.value ? `${Math.round(statsState.value.average_duration_ms)} ms` : "未知",
+      value: !statsState?.value ? "未知" : statsState.value.total_requests === 0 ? "—" : `${Math.round(statsState.value.average_duration_ms)} ms`,
     },
   ];
 

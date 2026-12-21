@@ -561,6 +561,95 @@ func TestAdminGroupStatsPermissionAndDirtySiteBoundaries(t *testing.T) {
 	assertProblemStatus(t, h.testAccount(httptest.NewRecorder(), tReq, ownerAuth()), http.StatusNotImplemented, "not_implemented")
 }
 
+func TestChannelMonitorDisabledAndV1UsesAdminRules(t *testing.T) {
+	newMonHandler := func(hub *gatehub.Hub, siteID int64) *handler {
+		db := ent.NewClient(ent.Driver(&fakeEntDriver{
+			queryFn: func(query string, _ any) ([]string, [][]any, error) {
+				if strings.Contains(query, `"sites"`) {
+					return []string{site.FieldID}, [][]any{{siteID}}, nil
+				}
+				return []string{site.FieldID}, nil, nil
+			},
+		}))
+		return &handler{s: &core.Server{Database: db, GateHub: hub, SiteCalls: sitecall.DefaultRegistry()}}
+	}
+	// 1. Feature disabled in public settings returns 200 enabled=false without querying matrix/rules.
+	hubOff, siteIDOff, cleanupOff := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.settings.public":
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":false,"channel_monitor_mode":"v2"}}`), nil
+		default:
+			t.Errorf("unexpected endpoint when monitor disabled: %s", params.EndpointID)
+			return nil, errors.New("unexpected")
+		}
+	})
+	defer cleanupOff()
+	hOff := newMonHandler(hubOff, siteIDOff)
+	recOff := httptest.NewRecorder()
+	if err := hOff.channelMonitor(recOff, httptest.NewRequest(http.MethodGet, "/api/channel-monitor?site_key=site-alpha", nil), ownerAuth()); err != nil {
+		t.Fatalf("expected nil err when monitor disabled, got %v", err)
+	}
+	var gotOff struct {
+		Enabled bool   `json:"enabled"`
+		Mode    string `json:"mode"`
+	}
+	if err := json.Unmarshal(recOff.Body.Bytes(), &gotOff); err != nil || gotOff.Enabled || gotOff.Mode != "v2" {
+		t.Fatalf("unexpected disabled monitor payload: %s (err=%v)", recOff.Body.String(), err)
+	}
+
+	// 2. Race: settings says enabled, matrix returns channel_monitor_disabled -> 200 enabled=false.
+	hubRace, siteIDRace, cleanupRace := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.settings.public":
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":true,"channel_monitor_mode":"v2"}}`), nil
+		case "pool.monitor.matrix":
+			return nil, errors.New("channel_monitor_disabled")
+		default:
+			return nil, errors.New("unexpected")
+		}
+	})
+	defer cleanupRace()
+	hRace := newMonHandler(hubRace, siteIDRace)
+	recRace := httptest.NewRecorder()
+	if err := hRace.channelMonitor(recRace, httptest.NewRequest(http.MethodGet, "/api/channel-monitor?site_key=site-alpha", nil), ownerAuth()); err != nil {
+		t.Fatalf("expected nil err on disabled race, got %v", err)
+	}
+	if err := json.Unmarshal(recRace.Body.Bytes(), &gotOff); err != nil || gotOff.Enabled {
+		t.Fatalf("expected enabled=false on disabled race, got %s", recRace.Body.String())
+	}
+
+	// 3. v1 mode uses pool.monitor.rules.list (admin API key auth) instead of user-JWT pool.monitor.public.
+	var calledRules bool
+	hubV1, siteIDV1, cleanupV1 := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.settings.public":
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":true,"channel_monitor_mode":"v1"}}`), nil
+		case "pool.monitor.rules.list":
+			calledRules = true
+			return json.RawMessage(`{"code":0,"data":{"items":[{"id":7,"name":"R1","provider":"openai","group_name":"g","primary_model":"m","primary_status":"healthy","primary_latency_ms":120,"availability_7d":99.5}],"pages":1,"total":1}}`), nil
+		default:
+			t.Errorf("unexpected endpoint in v1 mode: %s", params.EndpointID)
+			return nil, errors.New("unexpected")
+		}
+	})
+	defer cleanupV1()
+	hV1 := newMonHandler(hubV1, siteIDV1)
+	recV1 := httptest.NewRecorder()
+	if err := hV1.channelMonitor(recV1, httptest.NewRequest(http.MethodGet, "/api/channel-monitor?site_key=site-alpha", nil), ownerAuth()); err != nil {
+		t.Fatalf("v1 channelMonitor failed: %v", err)
+	}
+	if !calledRules {
+		t.Fatal("expected v1 channelMonitor to call pool.monitor.rules.list")
+	}
+	var gotV1 struct {
+		Enabled bool  `json:"enabled"`
+		Active  []any `json:"active"`
+	}
+	if err := json.Unmarshal(recV1.Body.Bytes(), &gotV1); err != nil || !gotV1.Enabled || len(gotV1.Active) != 1 {
+		t.Fatalf("unexpected v1 payload: %s (err=%v)", recV1.Body.String(), err)
+	}
+}
+
 func TestEnrichAdminGroupsHealthFallbackViaGateAndPatrol(t *testing.T) {
 	hub, siteID, cleanup := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
 		switch params.EndpointID {

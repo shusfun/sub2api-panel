@@ -1533,8 +1533,8 @@ func (m *BatchJobMutation) ResetOperation() {
 }
 
 // SetParams sets the "params" field.
-func (m *BatchJobMutation) SetParams(j json.RawMessage) {
-	m.params = &j
+func (m *BatchJobMutation) SetParams(jm json.RawMessage) {
+	m.params = &jm
 	m.appendparams = nil
 }
 
@@ -1564,9 +1564,9 @@ func (m *BatchJobMutation) OldParams(ctx context.Context) (v json.RawMessage, er
 	return oldValue.Params, nil
 }
 
-// AppendParams adds j to the "params" field.
-func (m *BatchJobMutation) AppendParams(j json.RawMessage) {
-	m.appendparams = append(m.appendparams, j...)
+// AppendParams adds jm to the "params" field.
+func (m *BatchJobMutation) AppendParams(jm json.RawMessage) {
+	m.appendparams = append(m.appendparams, jm...)
 }
 
 // AppendedParams returns the list of values that were appended to the "params" field in this mutation.
@@ -2846,8 +2846,8 @@ func (m *BatchJobItemMutation) ResetCommandID() {
 }
 
 // SetChanges sets the "changes" field.
-func (m *BatchJobItemMutation) SetChanges(j json.RawMessage) {
-	m.changes = &j
+func (m *BatchJobItemMutation) SetChanges(jm json.RawMessage) {
+	m.changes = &jm
 	m.appendchanges = nil
 }
 
@@ -2877,9 +2877,9 @@ func (m *BatchJobItemMutation) OldChanges(ctx context.Context) (v json.RawMessag
 	return oldValue.Changes, nil
 }
 
-// AppendChanges adds j to the "changes" field.
-func (m *BatchJobItemMutation) AppendChanges(j json.RawMessage) {
-	m.appendchanges = append(m.appendchanges, j...)
+// AppendChanges adds jm to the "changes" field.
+func (m *BatchJobItemMutation) AppendChanges(jm json.RawMessage) {
+	m.appendchanges = append(m.appendchanges, jm...)
 }
 
 // AppendedChanges returns the list of values that were appended to the "changes" field in this mutation.
@@ -4951,8 +4951,8 @@ func (m *DriftReportMutation) ResetFieldField() {
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (m *DriftReportMutation) SetTemplateValue(j json.RawMessage) {
-	m.template_value = &j
+func (m *DriftReportMutation) SetTemplateValue(jm json.RawMessage) {
+	m.template_value = &jm
 	m.appendtemplate_value = nil
 }
 
@@ -4982,9 +4982,9 @@ func (m *DriftReportMutation) OldTemplateValue(ctx context.Context) (v json.RawM
 	return oldValue.TemplateValue, nil
 }
 
-// AppendTemplateValue adds j to the "template_value" field.
-func (m *DriftReportMutation) AppendTemplateValue(j json.RawMessage) {
-	m.appendtemplate_value = append(m.appendtemplate_value, j...)
+// AppendTemplateValue adds jm to the "template_value" field.
+func (m *DriftReportMutation) AppendTemplateValue(jm json.RawMessage) {
+	m.appendtemplate_value = append(m.appendtemplate_value, jm...)
 }
 
 // AppendedTemplateValue returns the list of values that were appended to the "template_value" field in this mutation.
@@ -5016,8 +5016,8 @@ func (m *DriftReportMutation) ResetTemplateValue() {
 }
 
 // SetActualValue sets the "actual_value" field.
-func (m *DriftReportMutation) SetActualValue(j json.RawMessage) {
-	m.actual_value = &j
+func (m *DriftReportMutation) SetActualValue(jm json.RawMessage) {
+	m.actual_value = &jm
 	m.appendactual_value = nil
 }
 
@@ -5047,9 +5047,9 @@ func (m *DriftReportMutation) OldActualValue(ctx context.Context) (v json.RawMes
 	return oldValue.ActualValue, nil
 }
 
-// AppendActualValue adds j to the "actual_value" field.
-func (m *DriftReportMutation) AppendActualValue(j json.RawMessage) {
-	m.appendactual_value = append(m.appendactual_value, j...)
+// AppendActualValue adds jm to the "actual_value" field.
+func (m *DriftReportMutation) AppendActualValue(jm json.RawMessage) {
+	m.appendactual_value = append(m.appendactual_value, jm...)
 }
 
 // AppendedActualValue returns the list of values that were appended to the "actual_value" field in this mutation.
@@ -6427,8 +6427,8 @@ func (m *GateCommandMutation) ResetLeaseUntil() {
 }
 
 // SetResult sets the "result" field.
-func (m *GateCommandMutation) SetResult(j json.RawMessage) {
-	m.result = &j
+func (m *GateCommandMutation) SetResult(jm json.RawMessage) {
+	m.result = &jm
 	m.appendresult = nil
 }
 
@@ -6458,9 +6458,9 @@ func (m *GateCommandMutation) OldResult(ctx context.Context) (v json.RawMessage,
 	return oldValue.Result, nil
 }
 
-// AppendResult adds j to the "result" field.
-func (m *GateCommandMutation) AppendResult(j json.RawMessage) {
-	m.appendresult = append(m.appendresult, j...)
+// AppendResult adds jm to the "result" field.
+func (m *GateCommandMutation) AppendResult(jm json.RawMessage) {
+	m.appendresult = append(m.appendresult, jm...)
 }
 
 // AppendedResult returns the list of values that were appended to the "result" field in this mutation.
@@ -40460,8 +40460,8 @@ func (m *UpgradeWaveMutation) ResetHealthDetail() {
 }
 
 // SetSites sets the "sites" field.
-func (m *UpgradeWaveMutation) SetSites(j json.RawMessage) {
-	m.sites = &j
+func (m *UpgradeWaveMutation) SetSites(jm json.RawMessage) {
+	m.sites = &jm
 	m.appendsites = nil
 }
 
@@ -40491,9 +40491,9 @@ func (m *UpgradeWaveMutation) OldSites(ctx context.Context) (v json.RawMessage, 
 	return oldValue.Sites, nil
 }
 
-// AppendSites adds j to the "sites" field.
-func (m *UpgradeWaveMutation) AppendSites(j json.RawMessage) {
-	m.appendsites = append(m.appendsites, j...)
+// AppendSites adds jm to the "sites" field.
+func (m *UpgradeWaveMutation) AppendSites(jm json.RawMessage) {
+	m.appendsites = append(m.appendsites, jm...)
 }
 
 // AppendedSites returns the list of values that were appended to the "sites" field in this mutation.

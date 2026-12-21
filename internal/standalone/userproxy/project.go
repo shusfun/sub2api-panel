@@ -158,7 +158,7 @@ func mapAPIKeyView(w wireAPIKey) APIKeyView {
 		IPWhitelist:        nonNilSlice(w.IPWhitelist),
 		IPBlacklist:        nonNilSlice(w.IPBlacklist),
 		LastUsedAt:         w.LastUsedAt,
-		LastUsedIP:         w.LastUsedIP,
+		LastUsedIP:         platform.MaskClientIPPtr(w.LastUsedIP),
 		Quota:              w.Quota,
 		QuotaUsed:          w.QuotaUsed,
 		ExpiresAt:          w.ExpiresAt,

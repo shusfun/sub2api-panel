@@ -76,6 +76,9 @@ export function UserBalanceDialog({
         if (balanceMicros === null || balanceMicros < 0 || balanceMicros > MAX_BALANCE_MICROS || (operation !== "set" && balanceMicros === 0)) {
           throw new Error(operation === "set" ? "请输入 0 到 1,000,000 之间的金额（最多 6 位小数）。" : "请输入大于 0 且不超过 1,000,000 的金额（最多 6 位小数）。");
         }
+        if (operation === "subtract" && user.balance_micros != null && balanceMicros > user.balance_micros) {
+          throw new Error(`扣减金额超过当前余额（${moneyMicros(user.balance_micros)}），余额不能扣成负数。`);
+        }
         await api(
           withSiteKey(`/admin/users/${user.id}/balance`, siteKey),
           userRow,

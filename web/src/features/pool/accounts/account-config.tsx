@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {account} from "@/schemas";
+import {account, upstreamGroupPreviewSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Button,
@@ -12,6 +12,7 @@ import {
   Form,
   FormGrid,
   FormSection,
+  InlineStack,
   Input,
   InsetGroup,
   InsetRow,
@@ -21,6 +22,7 @@ import {
   SaveBar,
   Switch,
   Textarea,
+  toast,
   useSiteKey,
   withSiteKey,
 } from "@/ui";
@@ -98,6 +100,9 @@ export function AccountConfigForm({
   const [priority, setPriority] = useState(String(acc.priority));
   const [multiplier, setMultiplier] = useState(String(acc.rate_multiplier));
   const [enabled, setEnabled] = useState(acc.status === "active");
+  const initialGroupSync = acc.extra?.upstream_billing_group_sync_enabled ?? false;
+  const [groupSyncEnabled, setGroupSyncEnabled] = useState(initialGroupSync);
+  const previewOp = useAction();
   const [newApiKey, setNewApiKey] = useState("");
   const [baseURL, setBaseURL] = useState(initialBaseURL);
   const [org, setOrg] = useState(initialOrg);
@@ -128,6 +133,7 @@ export function AccountConfigForm({
     priority !== String(acc.priority) ||
     multiplier !== String(acc.rate_multiplier) ||
     enabled !== (acc.status === "active") ||
+    groupSyncEnabled !== initialGroupSync ||
     newApiKey !== "" ||
     baseURL !== initialBaseURL ||
     org !== initialOrg ||
@@ -152,6 +158,7 @@ export function AccountConfigForm({
     setPriority(String(acc.priority));
     setMultiplier(String(acc.rate_multiplier));
     setEnabled(acc.status === "active");
+    setGroupSyncEnabled(initialGroupSync);
     setNewApiKey("");
     setBaseURL(initialBaseURL);
     setOrg(initialOrg);
@@ -268,6 +275,7 @@ export function AccountConfigForm({
       concurrency: concurrency.trim() === "" ? 0 : Number(concurrency),
       priority: priority.trim() === "" ? 0 : Number(priority),
       rate_multiplier: multiplier.trim() === "" ? 1 : Number(multiplier),
+      ...(groupSyncEnabled !== initialGroupSync || acc.extra?.upstream_billing_group_sync_enabled !== undefined ? {upstream_billing_group_sync_enabled: groupSyncEnabled} : {}),
       ...(consoleURL.trim() !== (acc.console_url ?? "") ? {console_url: consoleURL.trim()} : {}),
       ...(Object.keys(credentials).length ? {credentials} : {}),
       ...(confirmMixedRisk ? {confirm_mixed_channel_risk: true} : {}),
@@ -360,23 +368,57 @@ export function AccountConfigForm({
             </Field>
           </FormGrid>
           {(acc.type === "apikey" || acc.type === "upstream") && (
-            <FormGrid>
-              <Field label="上游地址" error={fieldErrors.baseURL}>
-                <Input
-                  type="url"
-                  value={baseURL}
-                  onChange={event => { setBaseURL(event.target.value); clearFieldError("baseURL"); }}
-                  onBlur={() => {
-                    const err = validateHttpURL(baseURL);
-                    setFieldErrors(prev => ({...prev, baseURL: err}));
-                  }}
-                  placeholder="https://api.example.com"
-                />
-              </Field>
-              <Field label="更新上游 API Key（留空不改）">
-                <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="留空保留当前密钥" />
-              </Field>
-            </FormGrid>
+            <>
+              <FormGrid>
+                <Field label="上游地址" error={fieldErrors.baseURL}>
+                  <Input
+                    type="url"
+                    value={baseURL}
+                    onChange={event => { setBaseURL(event.target.value); clearFieldError("baseURL"); }}
+                    onBlur={() => {
+                      const err = validateHttpURL(baseURL);
+                      setFieldErrors(prev => ({...prev, baseURL: err}));
+                    }}
+                    placeholder="https://api.example.com"
+                  />
+                </Field>
+                <Field label="更新上游 API Key（留空不改）">
+                  <PasswordInput toggleLabel="API Key" autoComplete="new-password" value={newApiKey} onChange={e => setNewApiKey(e.target.value)} placeholder="留空保留当前密钥" />
+                </Field>
+              </FormGrid>
+              <InsetRow label="同步上游分组信息" hint="随上游计费探测自动同步上游分组名称与备注">
+                <InlineStack density="compact">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    busy={previewOp.busy}
+                    onClick={() => void previewOp.run(async () => {
+                      const preview = await api(
+                        withSiteKey("/admin/accounts/upstream-billing-probe/group-preview", siteKey),
+                        upstreamGroupPreviewSchema,
+                        "POST",
+                        {account_id: acc.id},
+                      );
+                      const updates: string[] = [];
+                      if (preview.group_name?.trim()) {
+                        setName(preview.group_name.trim());
+                        updates.push("名称");
+                      }
+                      if (preview.group_description?.trim()) {
+                        setNotes(preview.group_description.trim());
+                        updates.push("备注");
+                      }
+                      toast(updates.length > 0 ? `已从上游分组预览填入${updates.join("与")}` : "上游未返回可填入的分组信息");
+                    })}
+                  >
+                    分组预览
+                  </Button>
+                  <Switch hideLabel label="同步上游分组信息" checked={groupSyncEnabled} onChange={setGroupSyncEnabled} />
+                </InlineStack>
+              </InsetRow>
+              <ErrorLine value={previewOp.error} />
+            </>
           )}
           {acc.platform === "openai" && (
             <FormGrid>

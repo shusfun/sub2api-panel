@@ -94,6 +94,12 @@ export const paymentConfigSchema = z.object({
   balance_recharge_multiplier: z.number(),
   subscription_usd_to_cny_rate: z.number(),
   recharge_fee_rate: z.number(),
+  recharge_bonus_tiers: z.array(z.object({
+    min_amount_micros: z.number().int().safe(),
+    bonus_percent: z.number().finite().nonnegative(),
+  }).strict()).default([]),
+  recharge_bonus_mode: z.enum(["bonus", "discount"]).default("bonus"),
+  recharge_bonus_notice: z.string().default(""),
   load_balance_strategy: z.string(),
   product_name_prefix: z.string(),
   product_name_suffix: z.string(),

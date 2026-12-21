@@ -85,34 +85,40 @@ func (h *handler) adminPaymentConfigUpdate(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Enabled                       *bool    `json:"enabled,omitempty"`
-		MinAmountMicros               *int64   `json:"min_amount_micros,omitempty"`
-		MaxAmountMicros               *int64   `json:"max_amount_micros,omitempty"`
-		DailyLimitMicros              *int64   `json:"daily_limit_micros,omitempty"`
-		OrderTimeoutMin               *int     `json:"order_timeout_minutes,omitempty"`
-		MaxPendingOrders              *int     `json:"max_pending_orders,omitempty"`
-		EnabledTypes                  []string `json:"enabled_payment_types,omitempty"`
-		BalanceDisabled               *bool    `json:"balance_disabled,omitempty"`
-		BalanceRechargeMultiplier     *float64 `json:"balance_recharge_multiplier,omitempty"`
-		SubscriptionUSDToCNYRate      *float64 `json:"subscription_usd_to_cny_rate,omitempty"`
-		RechargeFeeRate               *float64 `json:"recharge_fee_rate,omitempty"`
-		LoadBalanceStrategy           *string  `json:"load_balance_strategy,omitempty"`
-		ProductNamePrefix             *string  `json:"product_name_prefix,omitempty"`
-		ProductNameSuffix             *string  `json:"product_name_suffix,omitempty"`
-		HelpImageURL                  *string  `json:"help_image_url,omitempty"`
-		HelpText                      *string  `json:"help_text,omitempty"`
-		CancelRateLimitEnabled        *bool    `json:"cancel_rate_limit_enabled,omitempty"`
-		CancelRateLimitMax            *int     `json:"cancel_rate_limit_max,omitempty"`
-		CancelRateLimitWindow         *int     `json:"cancel_rate_limit_window,omitempty"`
-		CancelRateLimitUnit           *string  `json:"cancel_rate_limit_unit,omitempty"`
-		CancelRateLimitMode           *string  `json:"cancel_rate_limit_window_mode,omitempty"`
-		AlipayForceQRCode             *bool    `json:"alipay_force_qrcode,omitempty"`
-		AlipayMobilePrecreateDeepLink *bool    `json:"alipay_mobile_precreate_deep_link,omitempty"`
-		VisibleMethodAlipaySource     *string  `json:"payment_visible_method_alipay_source,omitempty"`
-		VisibleMethodWxpaySource      *string  `json:"payment_visible_method_wxpay_source,omitempty"`
-		VisibleMethodAlipayEnabled    *bool    `json:"payment_visible_method_alipay_enabled,omitempty"`
-		VisibleMethodWxpayEnabled     *bool    `json:"payment_visible_method_wxpay_enabled,omitempty"`
-		TOTP                          string   `json:"totp,omitempty"`
+		Enabled                   *bool    `json:"enabled,omitempty"`
+		MinAmountMicros           *int64   `json:"min_amount_micros,omitempty"`
+		MaxAmountMicros           *int64   `json:"max_amount_micros,omitempty"`
+		DailyLimitMicros          *int64   `json:"daily_limit_micros,omitempty"`
+		OrderTimeoutMin           *int     `json:"order_timeout_minutes,omitempty"`
+		MaxPendingOrders          *int     `json:"max_pending_orders,omitempty"`
+		EnabledTypes              []string `json:"enabled_payment_types,omitempty"`
+		BalanceDisabled           *bool    `json:"balance_disabled,omitempty"`
+		BalanceRechargeMultiplier *float64 `json:"balance_recharge_multiplier,omitempty"`
+		SubscriptionUSDToCNYRate  *float64 `json:"subscription_usd_to_cny_rate,omitempty"`
+		RechargeFeeRate           *float64 `json:"recharge_fee_rate,omitempty"`
+		RechargeBonusTiers        *[]struct {
+			MinAmountMicros *int64   `json:"min_amount_micros"`
+			BonusPercent    *float64 `json:"bonus_percent"`
+		} `json:"recharge_bonus_tiers,omitempty"`
+		RechargeBonusMode             *string `json:"recharge_bonus_mode,omitempty"`
+		RechargeBonusNotice           *string `json:"recharge_bonus_notice,omitempty"`
+		LoadBalanceStrategy           *string `json:"load_balance_strategy,omitempty"`
+		ProductNamePrefix             *string `json:"product_name_prefix,omitempty"`
+		ProductNameSuffix             *string `json:"product_name_suffix,omitempty"`
+		HelpImageURL                  *string `json:"help_image_url,omitempty"`
+		HelpText                      *string `json:"help_text,omitempty"`
+		CancelRateLimitEnabled        *bool   `json:"cancel_rate_limit_enabled,omitempty"`
+		CancelRateLimitMax            *int    `json:"cancel_rate_limit_max,omitempty"`
+		CancelRateLimitWindow         *int    `json:"cancel_rate_limit_window,omitempty"`
+		CancelRateLimitUnit           *string `json:"cancel_rate_limit_unit,omitempty"`
+		CancelRateLimitMode           *string `json:"cancel_rate_limit_window_mode,omitempty"`
+		AlipayForceQRCode             *bool   `json:"alipay_force_qrcode,omitempty"`
+		AlipayMobilePrecreateDeepLink *bool   `json:"alipay_mobile_precreate_deep_link,omitempty"`
+		VisibleMethodAlipaySource     *string `json:"payment_visible_method_alipay_source,omitempty"`
+		VisibleMethodWxpaySource      *string `json:"payment_visible_method_wxpay_source,omitempty"`
+		VisibleMethodAlipayEnabled    *bool   `json:"payment_visible_method_alipay_enabled,omitempty"`
+		VisibleMethodWxpayEnabled     *bool   `json:"payment_visible_method_wxpay_enabled,omitempty"`
+		TOTP                          string  `json:"totp,omitempty"`
 	}](r)
 	if err != nil ||
 		!nonNegInt64(input.MinAmountMicros) || !nonNegInt64(input.MaxAmountMicros) || !nonNegInt64(input.DailyLimitMicros) ||
@@ -157,6 +163,52 @@ func (h *handler) adminPaymentConfigUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	if input.RechargeFeeRate != nil {
 		payload["recharge_fee_rate"] = *input.RechargeFeeRate
+	}
+	bonusMode := ""
+	if input.RechargeBonusMode != nil {
+		bonusMode = strings.ToLower(strings.TrimSpace(*input.RechargeBonusMode))
+		if bonusMode != "" && bonusMode != "bonus" && bonusMode != "discount" {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		if bonusMode == "" {
+			bonusMode = "bonus"
+		}
+		payload["recharge_bonus_mode"] = bonusMode
+	}
+	if input.RechargeBonusNotice != nil {
+		if len([]rune(*input.RechargeBonusNotice)) > 10000 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		payload["recharge_bonus_notice"] = strings.TrimSpace(*input.RechargeBonusNotice)
+	}
+	if input.RechargeBonusTiers != nil {
+		if len(*input.RechargeBonusTiers) > 20 {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		seen := make(map[int64]struct{}, len(*input.RechargeBonusTiers))
+		tiers := make([]map[string]any, 0, len(*input.RechargeBonusTiers))
+		for _, tier := range *input.RechargeBonusTiers {
+			if tier.MinAmountMicros == nil || tier.BonusPercent == nil {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			minAmt := *tier.MinAmountMicros
+			pct := *tier.BonusPercent
+			if minAmt < 0 || !finiteNonNeg(tier.BonusPercent) || pct > 1000 || pct != float64(int64(pct)) {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			if bonusMode == "discount" && pct >= 100 {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			if _, dup := seen[minAmt]; dup {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			seen[minAmt] = struct{}{}
+			tiers = append(tiers, map[string]any{
+				"min_amount_micros": minAmt,
+				"bonus_percent":     int64(pct),
+			})
+		}
+		payload["recharge_bonus_tiers"] = tiers
 	}
 	if input.LoadBalanceStrategy != nil {
 		payload["load_balance_strategy"] = *input.LoadBalanceStrategy

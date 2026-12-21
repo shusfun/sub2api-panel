@@ -16,6 +16,7 @@ import {
   FormActions,
   FormGrid,
   FormSection,
+  formatMicrosInput,
   Input,
   MoneyInput,
   Overlay,
@@ -25,6 +26,7 @@ import {
   Stack,
   StepUpDialog,
   Switch,
+  Textarea,
   toast,
   useSiteKey,
   validateMoneyMicros,
@@ -129,10 +131,26 @@ export function PaymentProvidersPanel() {
   );
 }
 
+type BonusTierDraft = {
+  id: number;
+  minAmountRaw: string;
+  bonusPercent: string;
+};
+
 function PaymentConfigForm({cfg, siteKey, onSaved}: {cfg: PaymentConfig; siteKey: string; onSaved: () => void}) {
   const formID = useId();
   const [enabled, setEnabled] = useState(cfg.enabled);
   const [balanceDisabled, setBalanceDisabled] = useState(cfg.balance_disabled);
+  const [bonusMode, setBonusMode] = useState<"bonus" | "discount">(cfg.recharge_bonus_mode ?? "bonus");
+  const [bonusNotice, setBonusNotice] = useState(cfg.recharge_bonus_notice ?? "");
+  const [nextTierID, setNextTierID] = useState(() => (cfg.recharge_bonus_tiers?.length ?? 0) + 1);
+  const [bonusTiers, setBonusTiers] = useState<BonusTierDraft[]>(() =>
+    (cfg.recharge_bonus_tiers ?? []).map((tier, idx) => ({
+      id: idx + 1,
+      minAmountRaw: formatMicrosInput(tier.min_amount_micros),
+      bonusPercent: String(Math.round(tier.bonus_percent)),
+    })),
+  );
   const [pending, setPending] = useState<Record<string, unknown>>();
   const op = useAction();
 
@@ -151,6 +169,31 @@ function PaymentConfigForm({cfg, siteKey, onSaved}: {cfg: PaymentConfig; siteKey
               toast(minCheck.error || maxCheck.error || dailyCheck.error || "请填写合法的最小/最大支付金额与单日限额", "error");
               return;
             }
+            const tiersPayload: Array<{min_amount_micros: number; bonus_percent: number}> = [];
+            const seenMin = new Set<number>();
+            for (const tier of bonusTiers) {
+              const tierMinCheck = validateMoneyMicros(tier.minAmountRaw, {required: true, allowZero: true, minMicros: 0});
+              if (tierMinCheck.error || tierMinCheck.micros === null) {
+                toast(tierMinCheck.error || "请填写合法的充值优惠阶梯门槛金额", "error");
+                return;
+              }
+              if (seenMin.has(tierMinCheck.micros)) {
+                toast("充值优惠阶梯的门槛金额不能重复", "error");
+                return;
+              }
+              seenMin.add(tierMinCheck.micros);
+              const pctRaw = tier.bonusPercent.trim();
+              const pct = Number(pctRaw);
+              if (!pctRaw || !Number.isInteger(pct) || pct < 0 || pct > 1000) {
+                toast("充值优惠百分比需为 0–1000 之间的整数", "error");
+                return;
+              }
+              if (bonusMode === "discount" && pct >= 100) {
+                toast("折扣模式下百分比必须小于 100", "error");
+                return;
+              }
+              tiersPayload.push({min_amount_micros: tierMinCheck.micros, bonus_percent: pct});
+            }
             op.clearError();
             setPending({
               enabled,
@@ -160,6 +203,9 @@ function PaymentConfigForm({cfg, siteKey, onSaved}: {cfg: PaymentConfig; siteKey
               daily_limit_micros: dailyCheck.micros,
               order_timeout_minutes: Number(fd.get("order_timeout_minutes") ?? 0),
               max_pending_orders: Number(fd.get("max_pending_orders") ?? 0),
+              recharge_bonus_mode: bonusMode,
+              recharge_bonus_notice: bonusNotice.trim(),
+              recharge_bonus_tiers: tiersPayload,
             });
           }}
         >
@@ -173,6 +219,78 @@ function PaymentConfigForm({cfg, siteKey, onSaved}: {cfg: PaymentConfig; siteKey
           </FormGrid>
           <Switch label="启用在线支付" checked={enabled} onChange={setEnabled} />
           <Switch label="禁用余额充值" checked={balanceDisabled} onChange={setBalanceDisabled} />
+          <FormSection title="充值优惠阶梯">
+            <FormGrid cols={2}>
+              <Field label="优惠模式">
+                <Select value={bonusMode} onChange={e => setBonusMode(e.target.value as "bonus" | "discount")}>
+                  <option value="bonus">赠金模式（额外赠送余额）</option>
+                  <option value="discount">折扣模式（实付金额打折）</option>
+                </Select>
+              </Field>
+            </FormGrid>
+            <Field label="活动公告（支持 Markdown）">
+              <Textarea rows={3} value={bonusNotice} onChange={e => setBonusNotice(e.target.value)} maxLength={10000} placeholder="可选：展示在充值页面的活动说明" />
+            </Field>
+            <Stack>
+              {bonusTiers.map(tier => (
+                <FormGrid key={tier.id} cols={3}>
+                  <Field label="门槛金额">
+                    <MoneyInput
+                      value={tier.minAmountRaw}
+                      required
+                      allowZero
+                      minMicros={0}
+                      onValueChange={raw => {
+                        setBonusTiers(prev => prev.map(item => (
+                          item.id === tier.id ? {...item, minAmountRaw: raw} : item
+                        )));
+                      }}
+                    />
+                  </Field>
+                  <Field label={bonusMode === "discount" ? "折扣百分比" : "赠送百分比"}>
+                    <Input
+                      type="number"
+                      step="1"
+                      min="0"
+                      max={bonusMode === "discount" ? "99" : "1000"}
+                      suffix="%"
+                      value={tier.bonusPercent}
+                      onChange={e => {
+                        const val = e.target.value;
+                        setBonusTiers(prev => prev.map(item => (
+                          item.id === tier.id ? {...item, bonusPercent: val} : item
+                        )));
+                      }}
+                    />
+                  </Field>
+                  <Field label="操作">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="danger-outline"
+                      onClick={() => setBonusTiers(prev => prev.filter(item => item.id !== tier.id))}
+                    >
+                      删除档位
+                    </Button>
+                  </Field>
+                </FormGrid>
+              ))}
+              <div>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bonusTiers.length >= 20}
+                  onClick={() => {
+                    setBonusTiers(prev => [...prev, {id: nextTierID, minAmountRaw: "0", bonusPercent: "0"}]);
+                    setNextTierID(id => id + 1);
+                  }}
+                >
+                  添加优惠档位
+                </Button>
+              </div>
+            </Stack>
+          </FormSection>
           <ErrorLine value={op.error} />
           <FormActions>
             <Button type="submit" size="sm" busy={op.busy}>保存支付配置</Button>

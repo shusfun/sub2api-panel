@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/server/system"
 )
 
@@ -371,6 +372,22 @@ func (f *fixture) servePreviewRisk(w http.ResponseWriter, r *http.Request, path 
 		officialSuccess(w, struct{}{})
 		return true
 	}
+	if path == "/admin/risk-control/accounts/search" && r.Method == http.MethodGet {
+		search := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("search")))
+		candidates := []map[string]any{
+			{"id": 1, "name": "OpenAI Primary", "platform": "openai", "type": "apikey"},
+			{"id": 2, "name": "Anthropic Backup", "platform": "anthropic", "type": "oauth"},
+		}
+		out := make([]map[string]any, 0, len(candidates))
+		for _, item := range candidates {
+			name := strings.ToLower(fmt.Sprint(item["name"]))
+			if search == "" || strings.Contains(name, search) {
+				out = append(out, item)
+			}
+		}
+		officialSuccess(w, out)
+		return true
+	}
 	if path == "/admin/risk-control/logs" && r.Method == http.MethodGet {
 		q := r.URL.Query()
 		search := strings.ToLower(strings.TrimSpace(q.Get("search")))
@@ -393,7 +410,7 @@ func (f *fixture) servePreviewRisk(w http.ResponseWriter, r *http.Request, path 
 	}
 	if f.previewRisk == nil {
 		f.previewRisk = &system.RiskConfigView{Enabled: true, Engine: "openai", Mode: "observe", Model: "omni-moderation-latest", SampleRate: 100,
-			AllGroups: true, AutoBan: true, BanThreshold: 5, KeysConfigured: true, BaseURL: "https://example.test/v1", Timeout: 5000, BlockStatus: 403, HitRetention: 30, OtherRetention: 7}
+			AllGroups: true, ExcludedAccountIDs: []int64{}, ExcludedAccounts: []sitecall.RiskExcludedAccountView{}, AutoBan: true, BanThreshold: 5, KeysConfigured: true, BaseURL: "https://example.test/v1", Timeout: 5000, BlockStatus: 403, HitRetention: 30, OtherRetention: 7}
 	}
 	if r.Method == http.MethodPut && json.NewDecoder(r.Body).Decode(f.previewRisk) != nil {
 		w.WriteHeader(http.StatusBadRequest)

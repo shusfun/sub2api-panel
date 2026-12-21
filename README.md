@@ -347,6 +347,6 @@ docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapsho
 
 ## 上游版本与源码来源
 
-当前 API 基线为官方 `v0.2.30`（读库与接口兼容 `v0.2.22` 及以上）。接口、权限和升级复验项见 [Sub2API 兼容性调查](docs/sub2api-compatibility.md)。
+当前 API 基线为官方 `v0.2.30`（读库与接口兼容 `v0.2.22` 至 `v0.2.30`）。接口、权限和升级复验项见 [Sub2API 兼容性调查](docs/sub2api-compatibility.md)。
 
 本仓库以原 `panel/` 工作树为初始快照，起点是面板提交 `b3d4879b1`，同时迁入其后的用量与界面改版。根目录保留原 Sub2API 工作树的 LGPL-3.0 许可证。从 Weir 复用的 UI 组件保留 [CodedThemes MIT 声明](web/src/ui/LICENSE)。 [官方 Sub2API](https://github.com/Wei-Shaw/sub2api)

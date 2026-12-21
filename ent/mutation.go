@@ -31438,6 +31438,7 @@ type SiteMutation struct {
 	appendtags                []string
 	deploy_mode               *string
 	sub2api_version           *string
+	sub2api_version_source    *string
 	health_status             *string
 	health_error              *string
 	last_health_at            *int64
@@ -31835,6 +31836,42 @@ func (m *SiteMutation) OldSub2apiVersion(ctx context.Context) (v string, err err
 // ResetSub2apiVersion resets all changes to the "sub2api_version" field.
 func (m *SiteMutation) ResetSub2apiVersion() {
 	m.sub2api_version = nil
+}
+
+// SetSub2apiVersionSource sets the "sub2api_version_source" field.
+func (m *SiteMutation) SetSub2apiVersionSource(s string) {
+	m.sub2api_version_source = &s
+}
+
+// Sub2apiVersionSource returns the value of the "sub2api_version_source" field in the mutation.
+func (m *SiteMutation) Sub2apiVersionSource() (r string, exists bool) {
+	v := m.sub2api_version_source
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSub2apiVersionSource returns the old "sub2api_version_source" field's value of the Site entity.
+// If the Site object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SiteMutation) OldSub2apiVersionSource(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSub2apiVersionSource is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSub2apiVersionSource requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSub2apiVersionSource: %w", err)
+	}
+	return oldValue.Sub2apiVersionSource, nil
+}
+
+// ResetSub2apiVersionSource resets all changes to the "sub2api_version_source" field.
+func (m *SiteMutation) ResetSub2apiVersionSource() {
+	m.sub2api_version_source = nil
 }
 
 // SetHealthStatus sets the "health_status" field.
@@ -32279,7 +32316,7 @@ func (m *SiteMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SiteMutation) Fields() []string {
-	fields := make([]string, 0, 15)
+	fields := make([]string, 0, 16)
 	if m.site_key != nil {
 		fields = append(fields, site.FieldSiteKey)
 	}
@@ -32300,6 +32337,9 @@ func (m *SiteMutation) Fields() []string {
 	}
 	if m.sub2api_version != nil {
 		fields = append(fields, site.FieldSub2apiVersion)
+	}
+	if m.sub2api_version_source != nil {
+		fields = append(fields, site.FieldSub2apiVersionSource)
 	}
 	if m.health_status != nil {
 		fields = append(fields, site.FieldHealthStatus)
@@ -32347,6 +32387,8 @@ func (m *SiteMutation) Field(name string) (ent.Value, bool) {
 		return m.DeployMode()
 	case site.FieldSub2apiVersion:
 		return m.Sub2apiVersion()
+	case site.FieldSub2apiVersionSource:
+		return m.Sub2apiVersionSource()
 	case site.FieldHealthStatus:
 		return m.HealthStatus()
 	case site.FieldHealthError:
@@ -32386,6 +32428,8 @@ func (m *SiteMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldDeployMode(ctx)
 	case site.FieldSub2apiVersion:
 		return m.OldSub2apiVersion(ctx)
+	case site.FieldSub2apiVersionSource:
+		return m.OldSub2apiVersionSource(ctx)
 	case site.FieldHealthStatus:
 		return m.OldHealthStatus(ctx)
 	case site.FieldHealthError:
@@ -32459,6 +32503,13 @@ func (m *SiteMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetSub2apiVersion(v)
+		return nil
+	case site.FieldSub2apiVersionSource:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSub2apiVersionSource(v)
 		return nil
 	case site.FieldHealthStatus:
 		v, ok := value.(string)
@@ -32669,6 +32720,9 @@ func (m *SiteMutation) ResetField(name string) error {
 		return nil
 	case site.FieldSub2apiVersion:
 		m.ResetSub2apiVersion()
+		return nil
+	case site.FieldSub2apiVersionSource:
+		m.ResetSub2apiVersionSource()
 		return nil
 	case site.FieldHealthStatus:
 		m.ResetHealthStatus()

@@ -18,8 +18,11 @@ import {
   FilterBar,
   FilterSlot,
   Input,
+  InsetGroup,
+  InsetRow,
   KpiStrip,
   MiniBars,
+  Overlay,
   RemoteTable,
   Resource,
   Select,
@@ -41,6 +44,7 @@ export function StandaloneUserUsagePage() {
   const [apiKeyId, setApiKeyId] = useState("");
   const [groupId, setGroupId] = useState("");
   const [modelInput, setModelInput] = useState("");
+  const [selectedLog, setSelectedLog] = useState<UserUsageLog>();
   const debouncedModel = useDebouncedValue(modelInput, 260);
 
   const keysState = useResource(
@@ -264,10 +268,33 @@ export function StandaloneUserUsagePage() {
           schema={userUsageLogSchema}
           columns={columns}
           rowID={row => row.id}
+          onRowClick={row => setSelectedLog(row)}
           label="用量明细"
           empty={<EmptyState title="暂无用量记录" description="请尝试调整时间区间或筛选条件。" />}
         />
       </section>
+
+      {selectedLog && (
+        <Overlay
+          open
+          title="调用详情"
+          onClose={() => setSelectedLog(undefined)}
+        >
+          <InsetGroup title="请求摘要">
+            <InsetRow label="请求 ID"><span className="code-mono">{selectedLog.request_id || "—"}</span></InsetRow>
+            <InsetRow label="模型"><span className="code-mono">{selectedLog.model || "未知"}</span></InsetRow>
+            {selectedLog.response_model && selectedLog.response_model !== selectedLog.model && (
+              <InsetRow label="实际响应模型"><span className="code-mono">{selectedLog.response_model}</span></InsetRow>
+            )}
+            <InsetRow label="密钥">{selectedLog.api_key?.name ?? "—"}</InsetRow>
+            <InsetRow label="分组">{selectedLog.group?.name ?? "—"}</InsetRow>
+            <InsetRow label="输入 / 输出 Token">{`${formatUserCount(selectedLog.input_tokens)} / ${formatUserCount(selectedLog.output_tokens)}`}</InsetRow>
+            <InsetRow label="实扣费用">{moneyMicros(selectedLog.actual_cost_micros)}</InsetRow>
+            <InsetRow label="耗时">{selectedLog.duration_ms !== null ? `${formatUserCount(selectedLog.duration_ms)} ms` : "未知"}</InsetRow>
+            <InsetRow label="时间">{date(selectedLog.created_at)}</InsetRow>
+          </InsetGroup>
+        </Overlay>
+      )}
     </div>
   );
 }

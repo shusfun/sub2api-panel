@@ -331,6 +331,7 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 		APIKeyID                  FlexID            `json:"api_key_id"`
 		RequestID                 string            `json:"request_id"`
 		Model                     string            `json:"model"`
+		ResponseModel             *string           `json:"response_model"`
 		ServiceTier               string            `json:"service_tier"`
 		ReasoningEffort           string            `json:"reasoning_effort"`
 		InboundEndpoint           string            `json:"inbound_endpoint"`
@@ -407,11 +408,16 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+		responseModel := ""
+		if it.ResponseModel != nil && *it.ResponseModel != "" && *it.ResponseModel != it.Model {
+			responseModel = *it.ResponseModel
+		}
 		items = append(items, UsageLogView{
 			ID:                        it.ID.String(),
 			APIKeyID:                  flexIDPtr(it.APIKeyID),
 			RequestID:                 it.RequestID,
 			Model:                     it.Model,
+			ResponseModel:             responseModel,
 			ServiceTier:               it.ServiceTier,
 			ReasoningEffort:           it.ReasoningEffort,
 			InboundEndpoint:           it.InboundEndpoint,

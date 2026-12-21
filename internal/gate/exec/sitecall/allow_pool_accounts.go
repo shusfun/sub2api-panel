@@ -24,7 +24,8 @@ func RegisterPool(r *Registry) {
 		"name", "notes", "platform", "type", "credentials", "extra",
 		"proxy_id", "concurrency", "priority", "rate_multiplier",
 		"status", "schedulable", "group_ids", "expires_at",
-		"auto_pause_on_expired", "confirm_mixed_channel_risk",
+		"auto_pause_on_expired", "upstream_billing_group_sync_enabled",
+		"confirm_mixed_channel_risk",
 	}
 	crsSyncBody := []string{
 		"base_url", "username", "password", "sync_proxies", "selected_account_ids",
@@ -96,6 +97,15 @@ func RegisterPool(r *Registry) {
 			PathTemplate:     "/api/v1/admin/accounts/check-mixed-channel",
 			AllowedBody:      []string{"platform", "group_ids", "account_id"},
 			MaxResponseBytes: 64 << 10,
+		},
+		{
+			ID:                "pool.account.upstream_billing_group_preview",
+			Kind:              fleetproto.CommandSiteMutate,
+			Method:            http.MethodPost,
+			PathTemplate:      "/api/v1/admin/accounts/upstream-billing-probe/group-preview",
+			AllowedBody:       []string{"account_id", "platform", "base_url", "api_key", "proxy_id"},
+			RedactResponseLog: true,
+			MaxResponseBytes:  64 << 10,
 		},
 		{
 			ID:               "pool.account.schedule",

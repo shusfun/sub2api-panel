@@ -4,10 +4,16 @@ package compat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	officialent "sub2api-panel/official"
 	"sub2api-panel/official/schemamigration"
@@ -17,20 +23,47 @@ import (
 // the Gate read-only schema adapter (ADR 0012).
 const MinSupportedVersion = "0.2.22"
 
+// MaxSupportedVersion is the latest official Sub2API release verified by the
+// Gate read-only schema adapter and docs/sub2api-compatibility.md.
+const MaxSupportedVersion = "0.2.30"
+
 const (
+	// VersionSourcePublicSettings indicates the version came authoritatively from
+	// local official GET /api/v1/settings/public.
+	VersionSourcePublicSettings = "public_settings"
+	// VersionSourceMigrationsInferred indicates the version fell back to scanning
+	// schema_migrations prefixes and is therefore inferred.
+	VersionSourceMigrationsInferred = "migrations_inferred"
+
 	// Known migration prefixes from official Sub2API releases.
+	// Note: v0.2.23 through v0.2.30 share the same highest migration prefix (252_).
 	migrationPrefixV0222 = "251_"
 	migrationPrefixV0223 = "252_"
+
+	defaultVersionCacheTTL    = 5 * time.Minute
+	defaultVersionFallbackTTL = 30 * time.Second
+	defaultPublicSettingsPath = "/api/v1/settings/public"
+	maxPublicSettingsBytes    = 1 << 20 // 1 MiB (official payload may embed a base64 logo)
+	publicSettingsTimeout     = 5 * time.Second
 )
 
 var (
 	// ErrInvalidVersion indicates the version string could not be parsed as SemVer.
 	ErrInvalidVersion = errors.New("compat: invalid official Sub2API version")
-	// ErrUnsupportedVersion indicates the official Sub2API version is older than MinSupportedVersion.
-	ErrUnsupportedVersion = errors.New("compat: official Sub2API version below minimum supported")
+	// ErrUnsupportedVersion indicates the official Sub2API version is outside [MinSupportedVersion, MaxSupportedVersion].
+	ErrUnsupportedVersion = errors.New("compat: official Sub2API version unsupported")
 )
 
-var minVersion = mustParseVersion(MinSupportedVersion)
+var (
+	minVersion = mustParseVersion(MinSupportedVersion)
+	maxVersion = mustParseVersion(MaxSupportedVersion)
+)
+
+// DetectedVersion carries an official Sub2API version string along with its detection source.
+type DetectedVersion struct {
+	Version string
+	Source  string
+}
 
 // Version represents a parsed semantic version (major.minor.patch[-prerelease]).
 type Version struct {
@@ -190,6 +223,7 @@ type Capabilities struct {
 type Adapter struct {
 	Version      Version
 	MinSupported string
+	MaxSupported string
 	Capabilities Capabilities
 }
 
@@ -197,11 +231,12 @@ type Adapter struct {
 type Result struct {
 	OfficialVersion     string
 	MinSupportedVersion string
+	MaxSupportedVersion string
 	Compatible          bool
 	RejectReason        string
 }
 
-// Check parses raw and returns an Adapter if the version meets MinSupportedVersion.
+// Check parses raw and returns an Adapter if the version is within [MinSupportedVersion, MaxSupportedVersion].
 func Check(raw string) (*Adapter, error) {
 	v, err := ParseVersion(raw)
 	if err != nil {
@@ -210,9 +245,13 @@ func Check(raw string) (*Adapter, error) {
 	if v.Compare(minVersion) < 0 {
 		return nil, fmt.Errorf("%w: %s < %s", ErrUnsupportedVersion, v.String(), MinSupportedVersion)
 	}
+	if v.Compare(maxVersion) > 0 {
+		return nil, fmt.Errorf("%w: %s > %s", ErrUnsupportedVersion, v.String(), MaxSupportedVersion)
+	}
 	return &Adapter{
 		Version:      v,
 		MinSupported: MinSupportedVersion,
+		MaxSupported: MaxSupportedVersion,
 		Capabilities: Capabilities{
 			AccountStatsCost:       true,
 			AccountRateMultiplier:  true,
@@ -232,6 +271,7 @@ func Evaluate(raw string) (Result, *Adapter) {
 		return Result{
 			OfficialVersion:     strings.TrimSpace(raw),
 			MinSupportedVersion: MinSupportedVersion,
+			MaxSupportedVersion: MaxSupportedVersion,
 			Compatible:          false,
 			RejectReason:        err.Error(),
 		}, nil
@@ -239,8 +279,182 @@ func Evaluate(raw string) (Result, *Adapter) {
 	return Result{
 		OfficialVersion:     adapter.Version.String(),
 		MinSupportedVersion: MinSupportedVersion,
+		MaxSupportedVersion: MaxSupportedVersion,
 		Compatible:          true,
 	}, adapter
+}
+
+// DetectVersionFromPublicSettings fetches the authoritative official Sub2API version
+// from GET {officialBaseURL}/api/v1/settings/public with bounded size and timeout.
+func DetectVersionFromPublicSettings(ctx context.Context, client *http.Client, officialBaseURL string) (string, error) {
+	base := strings.TrimRight(strings.TrimSpace(officialBaseURL), "/")
+	if base == "" {
+		return "", fmt.Errorf("%w: official base url is empty", ErrInvalidVersion)
+	}
+	parsed, err := url.Parse(base)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" || parsed.User != nil {
+		return "", fmt.Errorf("%w: invalid official base url", ErrInvalidVersion)
+	}
+	endpoint := base + defaultPublicSettingsPath
+	reqCtx := ctx
+	var cancel context.CancelFunc
+	if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+		reqCtx, cancel = context.WithTimeout(ctx, publicSettingsTimeout)
+		defer cancel()
+	}
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, endpoint, nil)
+	if err != nil {
+		return "", fmt.Errorf("compat: build public settings request: %w", err)
+	}
+	httpClient := client
+	if httpClient == nil {
+		httpClient = &http.Client{
+			Timeout: publicSettingsTimeout,
+			CheckRedirect: func(*http.Request, []*http.Request) error {
+				return http.ErrUseLastResponse
+			},
+		}
+	}
+	resp, err := httpClient.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("compat: fetch public settings: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("compat: public settings HTTP %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPublicSettingsBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("compat: read public settings: %w", err)
+	}
+	if len(body) > maxPublicSettingsBytes {
+		return "", fmt.Errorf("compat: public settings response exceeds %d bytes", maxPublicSettingsBytes)
+	}
+	var env struct {
+		Code *int `json:"code"`
+		Data *struct {
+			Version string `json:"version"`
+		} `json:"data"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return "", fmt.Errorf("compat: decode public settings: %w", err)
+	}
+	rawVer := ""
+	if env.Code != nil {
+		if *env.Code != 0 || env.Data == nil {
+			return "", fmt.Errorf("compat: public settings envelope error")
+		}
+		rawVer = env.Data.Version
+	} else {
+		rawVer = env.Version
+	}
+	v, err := ParseVersion(rawVer)
+	if err != nil {
+		return "", err
+	}
+	return v.String(), nil
+}
+
+// VersionResolver resolves the official Sub2API version from public settings first
+// and falls back to schema_migrations inference when unavailable. It maintains a
+// strictly bounded single-entry in-memory cache with zero idle writes.
+type VersionResolver struct {
+	officialURL string
+	httpClient  *http.Client
+	db          *officialent.Client
+	ttl         time.Duration
+	fallbackTTL time.Duration
+	nowFn       func() time.Time
+
+	mu        sync.Mutex
+	cached    DetectedVersion
+	hasCache  bool
+	expiresAt time.Time
+}
+
+// VersionResolverOption customizes a VersionResolver.
+type VersionResolverOption func(*VersionResolver)
+
+// WithVersionCacheTTL configures cache TTL for authoritative public-settings results.
+func WithVersionCacheTTL(d time.Duration) VersionResolverOption {
+	return func(r *VersionResolver) {
+		if d > 0 {
+			r.ttl = d
+		}
+	}
+}
+
+// WithVersionFallbackTTL configures cache TTL for inferred migration-fallback results.
+func WithVersionFallbackTTL(d time.Duration) VersionResolverOption {
+	return func(r *VersionResolver) {
+		if d > 0 {
+			r.fallbackTTL = d
+		}
+	}
+}
+
+// WithVersionClock overrides the clock used for cache expiry (intended for tests).
+func WithVersionClock(now func() time.Time) VersionResolverOption {
+	return func(r *VersionResolver) {
+		if now != nil {
+			r.nowFn = now
+		}
+	}
+}
+
+// NewVersionResolver builds a bounded single-slot VersionResolver.
+func NewVersionResolver(officialURL string, httpClient *http.Client, db *officialent.Client, opts ...VersionResolverOption) *VersionResolver {
+	r := &VersionResolver{
+		officialURL: strings.TrimRight(strings.TrimSpace(officialURL), "/"),
+		httpClient:  httpClient,
+		db:          db,
+		ttl:         defaultVersionCacheTTL,
+		fallbackTTL: defaultVersionFallbackTTL,
+		nowFn:       time.Now,
+	}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(r)
+		}
+	}
+	return r
+}
+
+// Resolve returns the cached official version when fresh, otherwise queries
+// GET /api/v1/settings/public first and falls back to schema_migrations inference.
+func (r *VersionResolver) Resolve(ctx context.Context) (DetectedVersion, error) {
+	if r == nil {
+		return DetectedVersion{}, fmt.Errorf("%w: version resolver is nil", ErrInvalidVersion)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+
+	now := r.nowFn()
+	if r.hasCache && now.Before(r.expiresAt) {
+		return r.cached, nil
+	}
+	if r.officialURL != "" {
+		if ver, err := DetectVersionFromPublicSettings(ctx, r.httpClient, r.officialURL); err == nil {
+			det := DetectedVersion{Version: ver, Source: VersionSourcePublicSettings}
+			r.cached = det
+			r.hasCache = true
+			r.expiresAt = now.Add(r.ttl)
+			return det, nil
+		}
+	}
+	if r.db != nil {
+		ver, err := DetectVersionFromMigrations(ctx, r.db)
+		if err != nil {
+			return DetectedVersion{}, err
+		}
+		det := DetectedVersion{Version: ver, Source: VersionSourceMigrationsInferred}
+		r.cached = det
+		r.hasCache = true
+		r.expiresAt = now.Add(r.fallbackTTL)
+		return det, nil
+	}
+	return DetectedVersion{}, fmt.Errorf("%w: unable to detect official Sub2API version", ErrInvalidVersion)
 }
 
 // DetectVersionFromMigrations inspects the read-only schema_migrations table

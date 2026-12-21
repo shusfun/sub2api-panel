@@ -25,6 +25,8 @@ const (
 	FieldDeployMode = "deploy_mode"
 	// FieldSub2apiVersion holds the string denoting the sub2api_version field in the database.
 	FieldSub2apiVersion = "sub2api_version"
+	// FieldSub2apiVersionSource holds the string denoting the sub2api_version_source field in the database.
+	FieldSub2apiVersionSource = "sub2api_version_source"
 	// FieldHealthStatus holds the string denoting the health_status field in the database.
 	FieldHealthStatus = "health_status"
 	// FieldHealthError holds the string denoting the health_error field in the database.
@@ -55,6 +57,7 @@ var Columns = []string{
 	FieldTags,
 	FieldDeployMode,
 	FieldSub2apiVersion,
+	FieldSub2apiVersionSource,
 	FieldHealthStatus,
 	FieldHealthError,
 	FieldLastHealthAt,
@@ -88,6 +91,8 @@ var (
 	DefaultDeployMode string
 	// DefaultSub2apiVersion holds the default value on creation for the "sub2api_version" field.
 	DefaultSub2apiVersion string
+	// DefaultSub2apiVersionSource holds the default value on creation for the "sub2api_version_source" field.
+	DefaultSub2apiVersionSource string
 	// DefaultHealthStatus holds the default value on creation for the "health_status" field.
 	DefaultHealthStatus string
 	// DefaultHealthError holds the default value on creation for the "health_error" field.
@@ -142,6 +147,11 @@ func ByDeployMode(opts ...sql.OrderTermOption) OrderOption {
 // BySub2apiVersion orders the results by the sub2api_version field.
 func BySub2apiVersion(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldSub2apiVersion, opts...).ToFunc()
+}
+
+// BySub2apiVersionSource orders the results by the sub2api_version_source field.
+func BySub2apiVersionSource(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSub2apiVersionSource, opts...).ToFunc()
 }
 
 // ByHealthStatus orders the results by the health_status field.

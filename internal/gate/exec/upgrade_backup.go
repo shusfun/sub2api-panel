@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -102,7 +103,7 @@ func (r *HostUpgradeRunner) backupOptionalConfigs(dir string, m *backupManifest,
 }
 
 func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, deploy DeploymentInfo, m *backupManifest) error {
-	dumpPath := filepath.Join(dir, "db.sql")
+	dumpPath := filepath.Join(dir, dbBackupFilename)
 	if r.officialDBURL != "" {
 		env, _, ok := parsePostgresEnv(r.officialDBURL)
 		if !ok {
@@ -111,10 +112,13 @@ func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, depl
 		if _, err := r.cmd.LookPath("pg_dump"); err != nil {
 			return newUpgradeError(errCodeUpgradeBackupFailed, "pg_dump tool is unavailable", false, err)
 		}
-		if _, err := r.cmd.RunStreamToFile(ctx, env, dumpPath, r.maxDBBackupBytes, "pg_dump", "--no-owner", "--no-acl", "--clean", "--if-exists"); err != nil {
+		written, err := r.cmd.RunStreamToFile(ctx, env, dumpPath, r.maxDBBackupBytes, "pg_dump", "-Fc", "--no-owner", "--no-acl")
+		if err != nil {
 			return newUpgradeError(errCodeUpgradeBackupFailed, "database backup failed", false, err)
 		}
-		m.DBBackupFile = "db.sql"
+		m.DBBackupFile = dbBackupFilename
+		m.DBBackupFormat = dbBackupFormatCustom
+		m.DBBackupSizeBytes = written
 		m.DBBackupStatus = "ok"
 		return nil
 	}
@@ -124,12 +128,14 @@ func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, depl
 		if err == nil {
 			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
 				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc,
-					"sh", "-c", `pg_dump --no-owner --no-acl --clean --if-exists -U "${POSTGRES_USER:-sub2api}" "${POSTGRES_DB:-sub2api}"`)
-				_, err = r.cmd.RunStreamToFile(ctx, nil, dumpPath, r.maxDBBackupBytes, "docker", args...)
+					"sh", "-c", `pg_dump -Fc --no-owner --no-acl -U "${POSTGRES_USER:-sub2api}" "${POSTGRES_DB:-sub2api}"`)
+				written, err := r.cmd.RunStreamToFile(ctx, nil, dumpPath, r.maxDBBackupBytes, "docker", args...)
 				if err != nil {
 					return newUpgradeError(errCodeUpgradeBackupFailed, "compose database backup failed", false, err)
 				}
-				m.DBBackupFile = "db.sql"
+				m.DBBackupFile = dbBackupFilename
+				m.DBBackupFormat = dbBackupFormatCustom
+				m.DBBackupSizeBytes = written
 				m.DBBackupStatus = "ok_compose"
 				return nil
 			}
@@ -140,13 +146,95 @@ func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, depl
 	return nil
 }
 
-func (r *HostUpgradeRunner) restoreSystemd(ctx context.Context, dir string, deploy DeploymentInfo, m backupManifest) error {
-	unit := systemdUnitName(firstNonEmpty(deploy.UnitPath, m.UnitPath))
+func (r *HostUpgradeRunner) resolveComposeAppService(deploy DeploymentInfo, m backupManifest) (string, error) {
+	if svc := strings.TrimSpace(m.ComposeService); svc != "" {
+		return svc, nil
+	}
+	composePath := firstNonEmpty(deploy.ComposeFile, m.ComposeFile)
+	if composePath == "" {
+		return "", newUpgradeError(errCodeUpgradeRollbackFailed, "compose file missing for app stop", false, errors.New("missing compose file"))
+	}
+	raw, err := r.ufs.ReadFile(composePath)
+	if err != nil {
+		return "", err
+	}
+	_, svc, _, _, err := rewriteComposeImageTag(string(raw), compat.MinSupportedVersion, r.composeImageRepo)
+	if err != nil || strings.TrimSpace(svc) == "" {
+		return "", newUpgradeError(errCodeUpgradeRollbackFailed, "compose app service could not be identified", false, err)
+	}
+	return svc, nil
+}
+
+func (r *HostUpgradeRunner) stopApp(ctx context.Context, deploy DeploymentInfo, m backupManifest) error {
+	switch deploy.Mode {
+	case DeployModeSystemd:
+		unit := systemdUnitName(firstNonEmpty(deploy.UnitPath, m.UnitPath))
+		if _, _, err := r.cmd.Run(ctx, nil, "systemctl", "stop", unit); err != nil {
+			return err
+		}
+		return nil
+	case DeployModeDockerCompose, DeployMode1Panel:
+		composePath := firstNonEmpty(deploy.ComposeFile, m.ComposeFile)
+		if composePath == "" {
+			return newUpgradeError(errCodeUpgradeRollbackFailed, "compose file missing", false, errors.New("missing compose file"))
+		}
+		svc, err := r.resolveComposeAppService(deploy, m)
+		if err != nil {
+			return err
+		}
+		args := r.composeArgs(composePath, "stop", svc)
+		if _, _, err := r.cmd.Run(ctx, nil, "docker", args...); err != nil {
+			return err
+		}
+		return nil
+	default:
+		return newUpgradeError(errCodeUpgradeDeployUnknown, "unsupported deployment mode", false, errors.New(deploy.Mode))
+	}
+}
+
+func (r *HostUpgradeRunner) startApp(ctx context.Context, deploy DeploymentInfo, m backupManifest) error {
+	switch deploy.Mode {
+	case DeployModeSystemd:
+		unit := systemdUnitName(firstNonEmpty(deploy.UnitPath, m.UnitPath))
+		if _, _, err := r.cmd.Run(ctx, nil, "systemctl", "start", unit); err != nil {
+			return err
+		}
+		return nil
+	case DeployModeDockerCompose, DeployMode1Panel:
+		composePath := firstNonEmpty(deploy.ComposeFile, m.ComposeFile)
+		if composePath == "" {
+			return newUpgradeError(errCodeUpgradeRollbackFailed, "compose file missing", false, errors.New("missing compose file"))
+		}
+		upArgs := []string{"up", "-d"}
+		if r.skipPullForLocalCompose {
+			upArgs = append(upArgs, "--pull", "never")
+		}
+		args := r.composeArgs(composePath, upArgs...)
+		if _, _, err := r.cmd.Run(ctx, nil, "docker", args...); err != nil {
+			return err
+		}
+		return nil
+	default:
+		return newUpgradeError(errCodeUpgradeDeployUnknown, "unsupported deployment mode", false, errors.New(deploy.Mode))
+	}
+}
+
+func (r *HostUpgradeRunner) restoreAppConfigOnly(dir string, deploy DeploymentInfo, m backupManifest) error {
+	switch deploy.Mode {
+	case DeployModeSystemd:
+		return r.restoreSystemdFilesOnly(dir, deploy, m)
+	case DeployModeDockerCompose, DeployMode1Panel:
+		return r.restoreComposeFilesOnly(dir, deploy, m)
+	default:
+		return newUpgradeError(errCodeUpgradeDeployUnknown, "unsupported deployment mode", false, errors.New(deploy.Mode))
+	}
+}
+
+func (r *HostUpgradeRunner) restoreSystemdFilesOnly(dir string, deploy DeploymentInfo, m backupManifest) error {
 	binPath := firstNonEmpty(deploy.BinaryPath, m.BinaryPath)
 	if binPath == "" || m.BinaryBackup == "" {
 		return newUpgradeError(errCodeUpgradeRollbackFailed, "binary backup missing", false, errors.New("missing binary backup"))
 	}
-	_, _, _ = r.cmd.Run(ctx, nil, "systemctl", "stop", unit)
 	staged := filepath.Join(filepath.Dir(binPath), "."+filepath.Base(binPath)+".rollback")
 	if err := r.ufs.CopyFile(filepath.Join(dir, m.BinaryBackup), staged, 0o755); err != nil {
 		return err
@@ -156,13 +244,26 @@ func (r *HostUpgradeRunner) restoreSystemd(ctx context.Context, dir string, depl
 		return err
 	}
 	r.restoreConfigs(dir, m.ConfigBackups)
+	return nil
+}
+
+func (r *HostUpgradeRunner) restoreSystemd(ctx context.Context, dir string, deploy DeploymentInfo, m backupManifest) error {
+	unit := systemdUnitName(firstNonEmpty(deploy.UnitPath, m.UnitPath))
+	binPath := firstNonEmpty(deploy.BinaryPath, m.BinaryPath)
+	if binPath == "" || m.BinaryBackup == "" {
+		return newUpgradeError(errCodeUpgradeRollbackFailed, "binary backup missing", false, errors.New("missing binary backup"))
+	}
+	_, _, _ = r.cmd.Run(ctx, nil, "systemctl", "stop", unit)
+	if err := r.restoreSystemdFilesOnly(dir, deploy, m); err != nil {
+		return err
+	}
 	if _, _, err := r.cmd.Run(ctx, nil, "systemctl", "start", unit); err != nil {
 		return err
 	}
 	return nil
 }
 
-func (r *HostUpgradeRunner) restoreCompose(ctx context.Context, dir string, deploy DeploymentInfo, m backupManifest) error {
+func (r *HostUpgradeRunner) restoreComposeFilesOnly(dir string, deploy DeploymentInfo, m backupManifest) error {
 	composePath := firstNonEmpty(deploy.ComposeFile, m.ComposeFile)
 	if composePath == "" || m.ComposeBackup == "" {
 		return newUpgradeError(errCodeUpgradeRollbackFailed, "compose backup missing", false, errors.New("missing compose backup"))
@@ -175,15 +276,14 @@ func (r *HostUpgradeRunner) restoreCompose(ctx context.Context, dir string, depl
 		return err
 	}
 	r.restoreConfigs(dir, m.ConfigBackups)
-	upArgs := []string{"up", "-d"}
-	if r.skipPullForLocalCompose {
-		upArgs = append(upArgs, "--pull", "never")
-	}
-	args := r.composeArgs(composePath, upArgs...)
-	if _, _, err := r.cmd.Run(ctx, nil, "docker", args...); err != nil {
+	return nil
+}
+
+func (r *HostUpgradeRunner) restoreCompose(ctx context.Context, dir string, deploy DeploymentInfo, m backupManifest) error {
+	if err := r.restoreComposeFilesOnly(dir, deploy, m); err != nil {
 		return err
 	}
-	return nil
+	return r.startApp(ctx, deploy, m)
 }
 
 func (r *HostUpgradeRunner) restoreConfigs(dir string, entries []backupConfigEntry) {
@@ -198,20 +298,75 @@ func (r *HostUpgradeRunner) restoreConfigs(dir string, entries []backupConfigEnt
 	}
 }
 
-func (r *HostUpgradeRunner) restoreDatabase(ctx context.Context, dumpPath string, deploy DeploymentInfo) error {
+const terminateDBSessionsSQL = `WITH victim AS (SELECT pg_terminate_backend(pid) AS ok FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid()) SELECT COUNT(*) FROM victim WHERE ok`
+
+func (r *HostUpgradeRunner) terminateDBConnections(ctx context.Context, deploy DeploymentInfo) (int, error) {
 	if r.officialDBURL != "" {
 		env, _, ok := parsePostgresEnv(r.officialDBURL)
 		if !ok {
-			return errors.New("invalid official database url")
+			return 0, errors.New("invalid official database url")
 		}
-		return r.cmd.RunStreamFromFile(ctx, env, dumpPath, "psql", "-v", "ON_ERROR_STOP=1", "--single-transaction")
+		out, _, err := r.cmd.Run(ctx, env, "psql", "-Atqc", terminateDBSessionsSQL)
+		if err != nil {
+			return 0, err
+		}
+		return parseTerminatedCount(out), nil
 	}
 	if (deploy.Mode == DeployModeDockerCompose || deploy.Mode == DeployMode1Panel) && deploy.ComposeFile != "" {
 		raw, err := r.ufs.ReadFile(deploy.ComposeFile)
 		if err == nil {
 			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
 				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc,
-					"sh", "-c", `psql -v ON_ERROR_STOP=1 --single-transaction -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`)
+					"sh", "-c", `psql -Atqc "`+terminateDBSessionsSQL+`" -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`)
+				out, _, err := r.cmd.Run(ctx, nil, "docker", args...)
+				if err != nil {
+					return 0, err
+				}
+				return parseTerminatedCount(out), nil
+			}
+		}
+	}
+	return 0, errors.New("database termination channel unavailable")
+}
+
+func parseTerminatedCount(out []byte) int {
+	n, err := strconv.Atoi(strings.TrimSpace(string(out)))
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+func (r *HostUpgradeRunner) cleanupAfterFailedDBRestore(deploy DeploymentInfo) (int, error) {
+	cleanupCtx, cancel := context.WithTimeout(context.Background(), dbCleanupTimeout)
+	defer cancel()
+	terminated, err := r.terminateDBConnections(cleanupCtx, deploy)
+	// On Windows, canceling docker.exe may leave an exec'd pg_restore running inside the container.
+	if r.officialDBURL == "" && (deploy.Mode == DeployModeDockerCompose || deploy.Mode == DeployMode1Panel) && deploy.ComposeFile != "" {
+		if raw, rerr := r.ufs.ReadFile(deploy.ComposeFile); rerr == nil {
+			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
+				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc, "sh", "-c", "pkill -x pg_restore >/dev/null 2>&1 || true")
+				_, _, _ = r.cmd.Run(cleanupCtx, nil, "docker", args...)
+			}
+		}
+	}
+	return terminated, err
+}
+
+func (r *HostUpgradeRunner) restoreDatabase(ctx context.Context, dumpPath string, deploy DeploymentInfo) error {
+	if r.officialDBURL != "" {
+		env, dbName, ok := parsePostgresEnv(r.officialDBURL)
+		if !ok {
+			return errors.New("invalid official database url")
+		}
+		return r.cmd.RunStreamFromFile(ctx, env, dumpPath, "pg_restore", "--clean", "--if-exists", "--single-transaction", "--no-owner", "--no-acl", "-d", dbName)
+	}
+	if (deploy.Mode == DeployModeDockerCompose || deploy.Mode == DeployMode1Panel) && deploy.ComposeFile != "" {
+		raw, err := r.ufs.ReadFile(deploy.ComposeFile)
+		if err == nil {
+			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
+				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc,
+					"sh", "-c", `pg_restore --clean --if-exists --single-transaction --no-owner --no-acl -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`)
 				return r.cmd.RunStreamFromFile(ctx, nil, dumpPath, "docker", args...)
 			}
 		}

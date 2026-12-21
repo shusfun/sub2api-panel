@@ -222,9 +222,10 @@ type fakeCmdDisp struct {
 	cmds  map[string]*gatehub.CommandRecord
 	seq   int
 	kinds []fleetproto.CommandKind
+	ttls  []time.Duration
 }
 
-func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind fleetproto.CommandKind, payload any, _ time.Duration) (*gatehub.CommandRecord, bool, error) {
+func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.seq++
@@ -240,6 +241,7 @@ func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind f
 	}
 	d.cmds[rec.CommandID] = rec
 	d.kinds = append(d.kinds, kind)
+	d.ttls = append(d.ttls, ttl)
 	return rec, true, nil
 }
 func (d *fakeCmdDisp) GetCommand(_ context.Context, id string) (*gatehub.CommandRecord, error) {
@@ -368,9 +370,15 @@ func TestHealthGateAutoPauseAndLeaseLock(t *testing.T) {
 		t.Fatalf("expected auto-paused plan with failed canary health and site_key=s1, got %+v", view)
 	}
 	foundRollback := false
-	for _, k := range disp.kinds {
+	for i, k := range disp.kinds {
+		if k == fleetproto.CommandSiteUpgrade && disp.ttls[i] != fleetproto.UpgradeCommandTTL(fleetproto.DefaultMaxDBRollbackTimeout) {
+			t.Fatalf("unexpected upgrade command TTL: got %v want %v", disp.ttls[i], fleetproto.UpgradeCommandTTL(fleetproto.DefaultMaxDBRollbackTimeout))
+		}
 		if k == fleetproto.CommandSiteRollback {
 			foundRollback = true
+			if disp.ttls[i] != fleetproto.RollbackCommandTTL(fleetproto.DefaultMaxDBRollbackTimeout) {
+				t.Fatalf("unexpected rollback command TTL: got %v want %v", disp.ttls[i], fleetproto.RollbackCommandTTL(fleetproto.DefaultMaxDBRollbackTimeout))
+			}
 		}
 	}
 	if !foundRollback {

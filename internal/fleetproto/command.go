@@ -328,3 +328,35 @@ const DefaultCommandLeaseTTL = 2 * time.Minute
 
 // DefaultCommandRenewEvery is the interval at which Gate renews an active lease.
 const DefaultCommandRenewEvery = 40 * time.Second
+
+// Shared site upgrade / rollback timing bounds used to keep Gate rollback budgets
+// and center command TTLs derived from a single source of truth.
+const (
+	DefaultAppRollbackTimeout   = 60 * time.Second
+	DefaultMinDBRollbackTimeout = 5 * time.Minute
+	DefaultMaxDBRollbackTimeout = 60 * time.Minute
+	DefaultHealthWaitTimeout    = 90 * time.Second
+	MaxHealthWaitTimeout        = 10 * time.Minute
+	UpgradePrepBudget           = 20 * time.Minute
+	UpgradeDispatchMargin       = 5 * time.Minute
+)
+
+// UpgradeCommandTTL returns the signed command TTL for site.upgrade so center
+// expiry and Gate's job deadline cover backup/download/apply, health wait,
+// worst-case DB rollback, and post-rollback health verification.
+func UpgradeCommandTTL(maxDBRollback time.Duration) time.Duration {
+	if maxDBRollback <= 0 {
+		maxDBRollback = DefaultMaxDBRollbackTimeout
+	}
+	return UpgradePrepBudget + MaxHealthWaitTimeout + maxDBRollback + MaxHealthWaitTimeout + UpgradeDispatchMargin
+}
+
+// RollbackCommandTTL returns the signed command TTL for site.rollback so it
+// covers stop, connection termination, worst-case DB restore, app/config restore,
+// and post-rollback health verification.
+func RollbackCommandTTL(maxDBRollback time.Duration) time.Duration {
+	if maxDBRollback <= 0 {
+		maxDBRollback = DefaultMaxDBRollbackTimeout
+	}
+	return DefaultAppRollbackTimeout + maxDBRollback + MaxHealthWaitTimeout + UpgradeDispatchMargin
+}

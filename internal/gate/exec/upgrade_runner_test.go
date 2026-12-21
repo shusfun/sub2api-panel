@@ -74,8 +74,8 @@ func (m *memUpgradeFS) Stat(p string) (fs.FileInfo, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	np := m.norm(p)
-	if _, ok := m.files[np]; ok {
-		return fakeFileInfo{name: filepath.Base(np)}, nil
+	if b, ok := m.files[np]; ok {
+		return fakeFileInfo{name: filepath.Base(np), size: int64(len(b))}, nil
 	}
 	if m.dirs[np] {
 		return fakeFileInfo{name: filepath.Base(np), dir: true}, nil
@@ -243,13 +243,17 @@ type fakeCmdExec struct {
 	lookOK      map[string]bool
 	failMatch   string
 	migrationID string
+	restoreErr  error
+	restoreHook func(ctx context.Context) error
+	runCtxErrs  map[string]error
 	ufs         *memUpgradeFS
 }
 
 func newFakeCmdExec(ufs *memUpgradeFS) *fakeCmdExec {
 	return &fakeCmdExec{
-		lookOK:      map[string]bool{"systemctl": true, "docker": true, "pg_dump": true, "psql": true},
+		lookOK:      map[string]bool{"systemctl": true, "docker": true, "pg_dump": true, "pg_restore": true, "psql": true},
 		migrationID: "252:252_init.sql",
+		runCtxErrs:  map[string]error{},
 		ufs:         ufs,
 	}
 }
@@ -261,15 +265,21 @@ func (f *fakeCmdExec) LookPath(file string) (string, error) {
 	return "", errors.New("not found")
 }
 
-func (f *fakeCmdExec) Run(_ context.Context, _ []string, name string, args ...string) ([]byte, []byte, error) {
+func (f *fakeCmdExec) Run(ctx context.Context, _ []string, name string, args ...string) ([]byte, []byte, error) {
 	line := name + " " + strings.Join(args, " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	if f.runCtxErrs != nil {
+		f.runCtxErrs[line] = ctx.Err()
+	}
 	mig := f.migrationID
 	failMatch := f.failMatch
 	f.mu.Unlock()
 	if failMatch != "" && strings.Contains(line, failMatch) {
 		return nil, []byte("simulated secret stderr"), errors.New("command failed")
+	}
+	if strings.Contains(line, "pg_terminate_backend") {
+		return []byte("2\n"), nil, nil
 	}
 	if strings.Contains(line, "schema_migrations") {
 		return []byte(mig + "\n"), nil, nil
@@ -287,13 +297,21 @@ func (f *fakeCmdExec) RunStreamToFile(_ context.Context, _ []string, dstPath str
 	return int64(len(dump)), nil
 }
 
-func (f *fakeCmdExec) RunStreamFromFile(_ context.Context, _ []string, srcPath string, name string, args ...string) error {
+func (f *fakeCmdExec) RunStreamFromFile(ctx context.Context, _ []string, srcPath string, name string, args ...string) error {
 	line := name + " " + strings.Join(args, " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	hook := f.restoreHook
+	rerr := f.restoreErr
 	f.mu.Unlock()
 	if _, ok := f.ufs.getFile(srcPath); !ok {
 		return fs.ErrNotExist
+	}
+	if hook != nil {
+		return hook(ctx)
+	}
+	if rerr != nil {
+		return rerr
 	}
 	return nil
 }
@@ -423,7 +441,7 @@ func TestHostUpgradeRunnerSystemdSuccessAndRetention(t *testing.T) {
 	if gotBin, _ := ufs.getFile("/opt/sub2api/sub2api"); gotBin != "new-binary-v0.2.30" {
 		t.Fatalf("expected replaced binary, got %q", gotBin)
 	}
-	if !cmd.hasCall("pg_dump") || !cmd.hasCall("systemctl stop sub2api.service") || !cmd.hasCall("systemctl start sub2api.service") {
+	if !cmd.hasCall("pg_dump -Fc --no-owner --no-acl") || !cmd.hasCall("systemctl stop sub2api.service") || !cmd.hasCall("systemctl start sub2api.service") {
 		t.Fatalf("missing expected systemd/pg_dump commands: %v", cmd.calls)
 	}
 	if len(res.Steps) < 6 {
@@ -454,10 +472,25 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 		postMigration  string
 		wantDBRestored bool
 		wantReason     string
-		wantPsql       bool
+		wantRestore    bool
+		wantSteps      []string
 	}{
-		{"unchanged_skips_db_restore", "252:252_init.sql", false, "migration_unchanged", false},
-		{"changed_restores_db", "253:253_new_col.sql", true, "migration_changed", true},
+		{
+			name:           "unchanged_skips_db_restore",
+			postMigration:  "252:252_init.sql",
+			wantDBRestored: false,
+			wantReason:     "migration_unchanged",
+			wantRestore:    false,
+			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "restore_app_config", "restore_db", "rollback"},
+		},
+		{
+			name:           "changed_restores_db",
+			postMigration:  "253:253_new_col.sql",
+			wantDBRestored: true,
+			wantReason:     "migration_changed",
+			wantRestore:    true,
+			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "stop_app", "terminate_db_connections", "restore_db", "restore_app_config", "start_app", "health_wait", "rollback"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ufs := newMemUpgradeFS()
@@ -476,6 +509,7 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			curVer.Store("0.2.29")
 			var healthy atomic.Bool
 			healthy.Store(false)
+			var startCount atomic.Int32
 			offSrv := newOfficialVersionServer(t, &curVer, &healthy)
 			defer offSrv.Close()
 
@@ -489,10 +523,16 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 				PublicHTTPClient:    dlSrv.Client(),
 				UpgradeFS:           ufs,
 				Cmd: &versionSwitchCmd{fakeCmdExec: cmd, onStart: func() {
-					// Simulate migration change during the failed upgrade start.
-					cmd.mu.Lock()
-					cmd.migrationID = tc.postMigration
-					cmd.mu.Unlock()
+					n := startCount.Add(1)
+					if n == 1 {
+						// Simulate migration change during the failed upgrade start.
+						cmd.mu.Lock()
+						cmd.migrationID = tc.postMigration
+						cmd.mu.Unlock()
+					} else {
+						// Service returns healthy once rollback restores previous version.
+						healthy.Store(true)
+					}
 					nowMu.Lock()
 					curTime = curTime.Add(5 * time.Second)
 					nowMu.Unlock()
@@ -519,6 +559,13 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			if !errors.As(err, &ce) || ce.Code != errCodeUpgradeHealthTimeout {
 				t.Fatalf("expected %s, got %v", errCodeUpgradeHealthTimeout, err)
 			}
+			var rawMap map[string]any
+			if err := json.Unmarshal(raw, &rawMap); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := rawMap["db_restored"]; !ok {
+				t.Fatalf("db_restored must always be present in JSON (even when false): %s", string(raw))
+			}
 			var res SiteUpgradeResult
 			_ = json.Unmarshal(raw, &res)
 			if !res.RolledBack || res.DBRestored != tc.wantDBRestored || res.DBRestoreReason != tc.wantReason {
@@ -527,8 +574,26 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			if gotBin, _ := ufs.getFile("/opt/sub2api/sub2api"); gotBin != "old-binary-v0.2.29" {
 				t.Fatalf("expected binary restored, got %q", gotBin)
 			}
-			if got := cmd.hasCall("psql -v ON_ERROR_STOP=1"); got != tc.wantPsql {
-				t.Fatalf("psql restore called=%v, want=%v (calls=%v)", got, tc.wantPsql, cmd.calls)
+			if got := cmd.hasCall("pg_restore --clean --if-exists --single-transaction --no-owner --no-acl -d sub2api"); got != tc.wantRestore {
+				t.Fatalf("pg_restore called=%v, want=%v (calls=%v)", got, tc.wantRestore, cmd.calls)
+			}
+			gotSteps := make([]string, 0, len(res.Steps))
+			for _, s := range res.Steps {
+				gotSteps = append(gotSteps, s.Step)
+			}
+			if strings.Join(gotSteps, "->") != strings.Join(tc.wantSteps, "->") {
+				t.Fatalf("unexpected step order:\n got: %v\nwant: %v", gotSteps, tc.wantSteps)
+			}
+			manifestBytes, err := ufs.ReadFile(filepath.Join("/var/lib/gate/upgrade-backups", res.BackupRef, backupManifestFile))
+			if err != nil {
+				t.Fatalf("read manifest: %v", err)
+			}
+			var m backupManifest
+			if err := json.Unmarshal(manifestBytes, &m); err != nil {
+				t.Fatal(err)
+			}
+			if m.DBBackupFile != "db.dump" || m.DBBackupFormat != "custom" || m.DBBackupSizeBytes <= 0 {
+				t.Fatalf("unexpected manifest db metadata: %+v", m)
 			}
 		})
 	}

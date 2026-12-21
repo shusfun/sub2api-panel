@@ -144,10 +144,11 @@ func TestConfigCheckAndApplyRollback(t *testing.T) {
 type fakeFileInfo struct {
 	name string
 	dir  bool
+	size int64
 }
 
 func (fi fakeFileInfo) Name() string { return fi.name }
-func (fi fakeFileInfo) Size() int64  { return 0 }
+func (fi fakeFileInfo) Size() int64  { return fi.size }
 func (fi fakeFileInfo) Mode() fs.FileMode {
 	if fi.dir {
 		return fs.ModeDir | 0o755

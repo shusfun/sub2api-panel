@@ -113,7 +113,7 @@ func (s *Service) dispatchWave(ctx context.Context, plan *PlanRecord, wave *Wave
 			"asset_sha256": plan.AssetSHA256,
 			"urls":         urls,
 		}
-		rec, _, err := s.dispatcher.EnqueueCommand(ctx, sn.DeviceID, st.OpID, fleetproto.CommandSiteUpgrade, payload, defaultCommandTTL)
+		rec, _, err := s.dispatcher.EnqueueCommand(ctx, sn.DeviceID, st.OpID, fleetproto.CommandSiteUpgrade, payload, s.upgradeCommandTTL())
 		if err != nil {
 			st.Status = "failed"
 			st.Error = err.Error()
@@ -268,7 +268,7 @@ func (s *Service) triggerWaveRollback(ctx context.Context, plan *PlanRecord, wav
 		rec, _, err := s.dispatcher.EnqueueCommand(ctx, st.DeviceID, opID, fleetproto.CommandSiteRollback, map[string]any{
 			"plan_id":    plan.PlanID,
 			"backup_ref": st.BackupRef,
-		}, defaultCommandTTL)
+		}, s.rollbackCommandTTL())
 		if err == nil && rec != nil {
 			st.RollbackCommandID = rec.CommandID
 		}

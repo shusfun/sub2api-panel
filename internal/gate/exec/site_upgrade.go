@@ -258,6 +258,7 @@ type UpgradeStepResult struct {
 type RollbackOutcome struct {
 	DBRestored      bool                `json:"db_restored"`
 	DBRestoreReason string              `json:"db_restore_reason,omitempty"`
+	Health          HealthReport        `json:"health,omitempty"`
 	Steps           []UpgradeStepResult `json:"steps,omitempty"`
 }
 
@@ -265,6 +266,13 @@ type RollbackOutcome struct {
 // rollback outcome (including whether DB restore ran after confirming migrations).
 type RollbackReporter interface {
 	RollbackWithOutcome(ctx context.Context, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error)
+}
+
+// RollbackTimeoutPlanner is an optional extension of UpgradeRunner returning the
+// timeout budget required to roll back backupRef (short for app/config-only,
+// size-scaled for database restore).
+type RollbackTimeoutPlanner interface {
+	PlanRollbackTimeout(ctx context.Context, deploy DeploymentInfo, backupRef string) (time.Duration, bool)
 }
 
 // SiteUpgradePayload is the signed command payload for site.upgrade.
@@ -287,7 +295,7 @@ type SiteUpgradeResult struct {
 	Health          HealthReport        `json:"health"`
 	RolledBack      bool                `json:"rolled_back"`
 	RollbackError   string              `json:"rollback_error,omitempty"`
-	DBRestored      bool                `json:"db_restored,omitempty"`
+	DBRestored      bool                `json:"db_restored"`
 	DBRestoreReason string              `json:"db_restore_reason,omitempty"`
 	ErrorCode       string              `json:"error_code,omitempty"`
 	Error           string              `json:"error,omitempty"`
@@ -462,12 +470,16 @@ func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 		if applyCE != nil {
 			res.ErrorCode = applyCE.Code
 			res.Error = applyCE.Message
-			rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
+			rbTimeout := planRollbackTimeout(ctx, deps.UpgradeRunner, deploy, backupRef)
+			rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), rbTimeout)
 			defer rbCancel()
 			t0 = time.Now().UTC()
 			outcome, rbErr := runRollbackWithOptionalOutcome(rbCtx, deps.UpgradeRunner, deploy, backupRef)
 			res.DBRestored = outcome.DBRestored
 			res.DBRestoreReason = outcome.DBRestoreReason
+			if outcome.Health.Healthy || outcome.Health.Detail != "" {
+				res.Health = outcome.Health
+			}
 			if len(outcome.Steps) > 0 {
 				res.Steps = append(res.Steps, outcome.Steps...)
 			}
@@ -486,6 +498,24 @@ func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 
 		return json.Marshal(res)
 	}
+}
+
+func planRollbackTimeout(ctx context.Context, runner UpgradeRunner, deploy DeploymentInfo, backupRef string) time.Duration {
+	if p, ok := runner.(RollbackTimeoutPlanner); ok {
+		if d, _ := p.PlanRollbackTimeout(ctx, deploy, backupRef); d > 0 {
+			return d
+		}
+	}
+	return DefaultAppRollbackTimeout
+}
+
+func hasHealthyStep(steps []UpgradeStepResult) bool {
+	for _, s := range steps {
+		if s.Step == "health_wait" && s.Status == "ok" {
+			return true
+		}
+	}
+	return false
 }
 
 func runRollbackWithOptionalOutcome(ctx context.Context, runner UpgradeRunner, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error) {
@@ -512,8 +542,11 @@ func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 			return nil, newCmdError(errCodeUpgradeDeployUnknown, "unable to detect supported deployment mode", false)
 		}
 		var steps []UpgradeStepResult
+		rbTimeout := planRollbackTimeout(ctx, deps.UpgradeRunner, deploy, payload.BackupRef)
+		rbCtx, rbCancel := context.WithTimeout(ctx, rbTimeout)
 		t0 := time.Now().UTC()
-		outcome, err := runRollbackWithOptionalOutcome(ctx, deps.UpgradeRunner, deploy, payload.BackupRef)
+		outcome, err := runRollbackWithOptionalOutcome(rbCtx, deps.UpgradeRunner, deploy, payload.BackupRef)
+		rbCancel()
 		steps = append(steps, outcome.Steps...)
 		if err != nil {
 			return nil, controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "rollback failed")
@@ -525,25 +558,28 @@ func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 			StartedAt: t0.Unix(),
 			EndedAt:   time.Now().UTC().Unix(),
 		})
-		timeout := defaultHealthWaitWindow
-		if payload.HealthTimeoutSec > 0 && payload.HealthTimeoutSec <= 600 {
-			timeout = time.Duration(payload.HealthTimeoutSec) * time.Second
+		hr := outcome.Health
+		if !hasHealthyStep(outcome.Steps) {
+			timeout := defaultHealthWaitWindow
+			if payload.HealthTimeoutSec > 0 && payload.HealthTimeoutSec <= 600 {
+				timeout = time.Duration(payload.HealthTimeoutSec) * time.Second
+			}
+			t0 = time.Now().UTC()
+			hr, err = deps.UpgradeRunner.WaitHealthy(ctx, payload.TargetVersion, timeout)
+			if err != nil {
+				return nil, controlledUpgradeError(err, errCodeUpgradeHealthTimeout, "post-rollback health check failed")
+			}
+			if !hr.Healthy {
+				return nil, newCmdError(errCodeUpgradeHealthTimeout, "post-rollback health check reported unhealthy", false)
+			}
+			steps = append(steps, UpgradeStepResult{
+				Step:      "health_wait",
+				Status:    "ok",
+				Detail:    "service healthy after rollback",
+				StartedAt: t0.Unix(),
+				EndedAt:   time.Now().UTC().Unix(),
+			})
 		}
-		t0 = time.Now().UTC()
-		hr, err := deps.UpgradeRunner.WaitHealthy(ctx, payload.TargetVersion, timeout)
-		if err != nil {
-			return nil, controlledUpgradeError(err, errCodeUpgradeHealthTimeout, "post-rollback health check failed")
-		}
-		if !hr.Healthy {
-			return nil, newCmdError(errCodeUpgradeHealthTimeout, "post-rollback health check reported unhealthy", false)
-		}
-		steps = append(steps, UpgradeStepResult{
-			Step:      "health_wait",
-			Status:    "ok",
-			Detail:    "service healthy after rollback",
-			StartedAt: t0.Unix(),
-			EndedAt:   time.Now().UTC().Unix(),
-		})
 		return json.Marshal(SiteRollbackResult{
 			PlanID:          payload.PlanID,
 			DeployMode:      deploy.Mode,

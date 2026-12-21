@@ -18,9 +18,8 @@ import (
 )
 
 const (
-	defaultCommandTTL = 20 * time.Minute
-	leaseKey          = "upgrade:orchestrator:lease"
-	defaultLeaseTTL   = 30 * time.Second
+	leaseKey        = "upgrade:orchestrator:lease"
+	defaultLeaseTTL = 30 * time.Second
 )
 
 // PresenceReader batch-reads real-time Gate presence from gatehub KV.
@@ -45,41 +44,43 @@ type ProbeProvider func(ctx context.Context, siteID int64, sinceUnix int64) (*bo
 
 // Options configures an upgrade.Service.
 type Options struct {
-	Store              Store
-	Releases           ReleaseSource
-	Dispatcher         CommandDispatcher
-	Presence           PresenceReader
-	KV                 platform.KV
-	DB                 *ent.Client
-	Repo               string
-	AssetName          string
-	VerifyTOTP         TOTPVerifier
-	AuditFn            AuditFunc
-	ProbeFn            ProbeProvider
-	GateWindow         time.Duration
-	LeaseTTL           time.Duration
-	ReleasePositiveTTL time.Duration
-	ReleaseNegativeTTL time.Duration
-	ReleaseMaxBackoff  time.Duration
-	NowFn              func() time.Time
+	Store                Store
+	Releases             ReleaseSource
+	Dispatcher           CommandDispatcher
+	Presence             PresenceReader
+	KV                   platform.KV
+	DB                   *ent.Client
+	Repo                 string
+	AssetName            string
+	VerifyTOTP           TOTPVerifier
+	AuditFn              AuditFunc
+	ProbeFn              ProbeProvider
+	GateWindow           time.Duration
+	MaxDBRollbackTimeout time.Duration
+	LeaseTTL             time.Duration
+	ReleasePositiveTTL   time.Duration
+	ReleaseNegativeTTL   time.Duration
+	ReleaseMaxBackoff    time.Duration
+	NowFn                func() time.Time
 }
 
 // Service orchestrates staged Sub2API upgrades across managed sites.
 type Service struct {
-	store        Store
-	releases     ReleaseSource
-	releaseCache *releaseCache
-	dispatcher   CommandDispatcher
-	presence     PresenceReader
-	kv           platform.KV
-	repo         string
-	assetName    string
-	verifyTOTP   TOTPVerifier
-	auditFn      AuditFunc
-	probeFn      ProbeProvider
-	gateWindow   time.Duration
-	leaseTTL     time.Duration
-	nowFn        func() time.Time
+	store                Store
+	releases             ReleaseSource
+	releaseCache         *releaseCache
+	dispatcher           CommandDispatcher
+	presence             PresenceReader
+	kv                   platform.KV
+	repo                 string
+	assetName            string
+	verifyTOTP           TOTPVerifier
+	auditFn              AuditFunc
+	probeFn              ProbeProvider
+	gateWindow           time.Duration
+	maxDBRollbackTimeout time.Duration
+	leaseTTL             time.Duration
+	nowFn                func() time.Time
 }
 
 // NewService constructs an upgrade.Service.
@@ -94,6 +95,10 @@ func NewService(opts Options) (*Service, error) {
 	gateWin := opts.GateWindow
 	if gateWin <= 0 {
 		gateWin = DefaultHealthGateWindow
+	}
+	maxDBRollback := opts.MaxDBRollbackTimeout
+	if maxDBRollback <= 0 {
+		maxDBRollback = fleetproto.DefaultMaxDBRollbackTimeout
 	}
 	leaseTTL := opts.LeaseTTL
 	if leaseTTL <= 0 {
@@ -111,20 +116,21 @@ func NewService(opts Options) (*Service, error) {
 		}
 	}
 	return &Service{
-		store:        opts.Store,
-		releases:     opts.Releases,
-		releaseCache: newReleaseCache(opts.ReleasePositiveTTL, opts.ReleaseNegativeTTL, opts.ReleaseMaxBackoff, nowFn),
-		dispatcher:   opts.Dispatcher,
-		presence:     opts.Presence,
-		kv:           opts.KV,
-		repo:         repo,
-		assetName:    strings.TrimSpace(opts.AssetName),
-		verifyTOTP:   opts.VerifyTOTP,
-		auditFn:      auditFn,
-		probeFn:      opts.ProbeFn,
-		gateWindow:   gateWin,
-		leaseTTL:     leaseTTL,
-		nowFn:        nowFn,
+		store:                opts.Store,
+		releases:             opts.Releases,
+		releaseCache:         newReleaseCache(opts.ReleasePositiveTTL, opts.ReleaseNegativeTTL, opts.ReleaseMaxBackoff, nowFn),
+		dispatcher:           opts.Dispatcher,
+		presence:             opts.Presence,
+		kv:                   opts.KV,
+		repo:                 repo,
+		assetName:            strings.TrimSpace(opts.AssetName),
+		verifyTOTP:           opts.VerifyTOTP,
+		auditFn:              auditFn,
+		probeFn:              opts.ProbeFn,
+		gateWindow:           gateWin,
+		maxDBRollbackTimeout: maxDBRollback,
+		leaseTTL:             leaseTTL,
+		nowFn:                nowFn,
 	}, nil
 }
 
@@ -164,6 +170,14 @@ type PlanSummaryView struct {
 	Status      string `json:"status"`
 	CurrentWave int    `json:"current_wave"`
 	CreatedAt   int64  `json:"created_at"`
+}
+
+func (s *Service) upgradeCommandTTL() time.Duration {
+	return fleetproto.UpgradeCommandTTL(s.maxDBRollbackTimeout)
+}
+
+func (s *Service) rollbackCommandTTL() time.Duration {
+	return fleetproto.RollbackCommandTTL(s.maxDBRollbackTimeout)
 }
 
 func (s *Service) applyPresence(ctx context.Context, snaps []SiteSnapshot) []SiteSnapshot {

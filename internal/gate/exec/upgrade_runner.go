@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -35,6 +36,7 @@ type HostUpgradeRunnerOptions struct {
 	HealthPollInterval          time.Duration
 	MaxDownloadBytes            int64
 	MaxDBBackupBytes            int64
+	MaxDBRollbackTimeout        time.Duration
 	ComposeImageRepo            string
 	ComposeEnvFile              string
 	SkipPullForLocalCompose     bool
@@ -59,6 +61,7 @@ type HostUpgradeRunner struct {
 	pollInterval                time.Duration
 	maxDownloadBytes            int64
 	maxDBBackupBytes            int64
+	maxDBRollbackTimeout        time.Duration
 	composeImageRepo            string
 	composeEnvFile              string
 	skipPullForLocalCompose     bool
@@ -115,6 +118,7 @@ func NewHostUpgradeRunner(opts HostUpgradeRunnerOptions) *HostUpgradeRunner {
 	if log == nil {
 		log = slog.Default()
 	}
+	maxDBRollback := resolveMaxDBRollbackTimeout(opts.MaxDBRollbackTimeout, os.Getenv, log)
 	return &HostUpgradeRunner{
 		backupRoot:                  filepath.Join(opts.DataDir, backupDirName),
 		stagingDir:                  filepath.Join(opts.DataDir, stagingDirName),
@@ -129,6 +133,7 @@ func NewHostUpgradeRunner(opts HostUpgradeRunnerOptions) *HostUpgradeRunner {
 		pollInterval:                pollInterval,
 		maxDownloadBytes:            maxDownload,
 		maxDBBackupBytes:            maxDB,
+		maxDBRollbackTimeout:        maxDBRollback,
 		composeImageRepo:            strings.TrimSpace(opts.ComposeImageRepo),
 		composeEnvFile:              strings.TrimSpace(opts.ComposeEnvFile),
 		skipPullForLocalCompose:     opts.SkipPullForLocalCompose,
@@ -180,6 +185,8 @@ func ProbeUpgradeCapabilities(ctx context.Context, opts HostUpgradeRunnerOptions
 		}
 		if strings.TrimSpace(opts.OfficialDatabaseURL) != "" {
 			if _, err := cmd.LookPath("pg_dump"); err != nil {
+				reasons = append(reasons, UpgradeReasonPgDumpUnavailable)
+			} else if _, err := cmd.LookPath("pg_restore"); err != nil {
 				reasons = append(reasons, UpgradeReasonPgDumpUnavailable)
 			}
 		}
@@ -244,6 +251,11 @@ func (r *HostUpgradeRunner) Backup(ctx context.Context, deploy DeploymentInfo) (
 	}
 
 	manifest.PreMigrationID = r.readMigrationState(ctx, deploy, manifest)
+	if r.officialURL != "" {
+		if healthy, ver, _ := r.probeOfficialHealth(ctx); healthy && ver != "" {
+			manifest.PreviousVersion = ver
+		}
+	}
 	if err := r.backupDatabase(ctx, dir, deploy, &manifest); err != nil {
 		_ = r.ufs.RemoveAll(dir)
 		return "", err
@@ -351,26 +363,65 @@ func (r *HostUpgradeRunner) composeArgs(composeFile string, rest ...string) []st
 	return append(args, rest...)
 }
 
+func (r *HostUpgradeRunner) loadBackupManifest(backupRef string) (string, backupManifest, error) {
+	if !validBackupRef(backupRef) {
+		return "", backupManifest{}, newUpgradeError(errCodeInvalidInput, "invalid backup reference", false, errors.New("invalid ref"))
+	}
+	dir := filepath.Join(r.backupRoot, backupRef)
+	manifestRaw, err := r.ufs.ReadFile(filepath.Join(dir, backupManifestFile))
+	if err != nil {
+		return "", backupManifest{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest not found", false, err)
+	}
+	var m backupManifest
+	if err := json.Unmarshal(manifestRaw, &m); err != nil {
+		return "", backupManifest{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest corrupted", false, err)
+	}
+	return dir, m, nil
+}
+
+func (r *HostUpgradeRunner) backupDumpSize(dir string, m backupManifest) int64 {
+	if m.DBBackupSizeBytes > 0 {
+		return m.DBBackupSizeBytes
+	}
+	if m.DBBackupFile == "" {
+		return 0
+	}
+	if st, err := r.ufs.Stat(filepath.Join(dir, m.DBBackupFile)); err == nil && !st.IsDir() {
+		return st.Size()
+	}
+	return 0
+}
+
+// PlanRollbackTimeout determines whether rolling back backupRef requires a
+// database restore and returns the corresponding timeout budget.
+func (r *HostUpgradeRunner) PlanRollbackTimeout(ctx context.Context, deploy DeploymentInfo, backupRef string) (time.Duration, bool) {
+	dir, m, err := r.loadBackupManifest(backupRef)
+	if err != nil || m.DBBackupFile == "" || m.PreMigrationID == "" {
+		return DefaultAppRollbackTimeout, false
+	}
+	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationProbeWindow)
+	defer cancel()
+	curMigration := r.readMigrationState(probeCtx, deploy, m)
+	if curMigration == "" || curMigration == m.PreMigrationID {
+		return DefaultAppRollbackTimeout, false
+	}
+	return DeriveDBRollbackTimeout(r.backupDumpSize(dir, m), r.maxDBRollbackTimeout), true
+}
+
 // Rollback implements UpgradeRunner.Rollback delegating to RollbackWithOutcome.
 func (r *HostUpgradeRunner) Rollback(ctx context.Context, deploy DeploymentInfo, backupRef string) error {
 	_, err := r.RollbackWithOutcome(ctx, deploy, backupRef)
 	return err
 }
 
-// RollbackWithOutcome restores program and config from backupRef, and restores
-// the official database dump ONLY when schema migrations are confirmed to have changed.
+// RollbackWithOutcome restores program and config from backupRef. When schema
+// migrations are confirmed to have changed, it enforces strict ordering:
+// stop_app -> terminate_db_connections -> restore_db -> restore_app_config ->
+// start_app -> health_wait, and cleans up orphaned DB sessions on restore failure.
 func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error) {
-	if !validBackupRef(backupRef) {
-		return RollbackOutcome{}, newUpgradeError(errCodeInvalidInput, "invalid backup reference", false, errors.New("invalid ref"))
-	}
-	dir := filepath.Join(r.backupRoot, backupRef)
-	manifestRaw, err := r.ufs.ReadFile(filepath.Join(dir, backupManifestFile))
+	dir, m, err := r.loadBackupManifest(backupRef)
 	if err != nil {
-		return RollbackOutcome{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest not found", false, err)
-	}
-	var m backupManifest
-	if err := json.Unmarshal(manifestRaw, &m); err != nil {
-		return RollbackOutcome{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest corrupted", false, err)
+		return RollbackOutcome{}, err
 	}
 
 	var outcome RollbackOutcome
@@ -385,49 +436,121 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 		})
 	}
 
-	t0 := r.now().UTC()
-	var restoreErr error
-	switch deploy.Mode {
-	case DeployModeSystemd:
-		restoreErr = r.restoreSystemd(ctx, dir, deploy, m)
-	case DeployModeDockerCompose, DeployMode1Panel:
-		restoreErr = r.restoreCompose(ctx, dir, deploy, m)
-	default:
-		restoreErr = newUpgradeError(errCodeUpgradeDeployUnknown, "unsupported deployment mode", false, errors.New(deploy.Mode))
+	var dbSkipReason, dbSkipDetail string
+	needsDBRestore := false
+	if m.DBBackupFile == "" {
+		dbSkipReason = "no_db_backup"
+		dbSkipDetail = "no database backup present"
+	} else {
+		curMigration := r.readMigrationState(ctx, deploy, m)
+		if m.PreMigrationID == "" || curMigration == "" {
+			dbSkipReason = "migration_status_unknown"
+			dbSkipDetail = "migration status unknown; skipped db restore"
+		} else if curMigration == m.PreMigrationID {
+			dbSkipReason = "migration_unchanged"
+			dbSkipDetail = "schema migrations unchanged; skipped db restore"
+		} else {
+			needsDBRestore = true
+		}
 	}
-	if restoreErr != nil {
-		ce := controlledUpgradeError(restoreErr, errCodeUpgradeRollbackFailed, "failed to restore program and config")
-		addStep("restore_app_config", "failed", ce.Code, ce.Message, t0)
+
+	if !needsDBRestore {
+		t0 := r.now().UTC()
+		var restoreErr error
+		switch deploy.Mode {
+		case DeployModeSystemd:
+			restoreErr = r.restoreSystemd(ctx, dir, deploy, m)
+		case DeployModeDockerCompose, DeployMode1Panel:
+			restoreErr = r.restoreCompose(ctx, dir, deploy, m)
+		default:
+			restoreErr = newUpgradeError(errCodeUpgradeDeployUnknown, "unsupported deployment mode", false, errors.New(deploy.Mode))
+		}
+		if restoreErr != nil {
+			ce := controlledUpgradeError(restoreErr, errCodeUpgradeRollbackFailed, "failed to restore program and config")
+			addStep("restore_app_config", "failed", ce.Code, ce.Message, t0)
+			return outcome, ce
+		}
+		addStep("restore_app_config", "ok", "", "program and config restored", t0)
+		outcome.DBRestoreReason = dbSkipReason
+		addStep("restore_db", "skipped", "", dbSkipDetail, r.now().UTC())
+		return outcome, nil
+	}
+
+	// 1. Stop app before touching database connections or schema.
+	t0 := r.now().UTC()
+	if err := r.stopApp(ctx, deploy, m); err != nil {
+		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to stop app before database restore")
+		addStep("stop_app", "failed", ce.Code, ce.Message, t0)
 		return outcome, ce
 	}
-	addStep("restore_app_config", "ok", "", "program and config restored", t0)
+	addStep("stop_app", "ok", "", "app stopped before database restore", t0)
 
+	// 2. Terminate lingering sessions connected to target DB (excluding current session).
 	t0 = r.now().UTC()
-	if m.DBBackupFile == "" {
-		outcome.DBRestoreReason = "no_db_backup"
-		addStep("restore_db", "skipped", "", "no database backup present", t0)
-		return outcome, nil
+	terminated, err := r.terminateDBConnections(ctx, deploy)
+	if err != nil {
+		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to terminate lingering database connections")
+		addStep("terminate_db_connections", "failed", ce.Code, ce.Message, t0)
+		return outcome, ce
 	}
-	curMigration := r.readMigrationState(ctx, deploy, m)
-	if m.PreMigrationID == "" || curMigration == "" {
-		outcome.DBRestoreReason = "migration_status_unknown"
-		addStep("restore_db", "skipped", "", "migration status unknown; skipped db restore", t0)
-		return outcome, nil
-	}
-	if curMigration == m.PreMigrationID {
-		outcome.DBRestoreReason = "migration_unchanged"
-		addStep("restore_db", "skipped", "", "schema migrations unchanged; skipped db restore", t0)
-		return outcome, nil
-	}
-	if err := r.restoreDatabase(ctx, filepath.Join(dir, m.DBBackupFile), deploy); err != nil {
+	addStep("terminate_db_connections", "ok", "", fmt.Sprintf("terminated %d connection(s)", terminated), t0)
+
+	// 3. Restore database with size-derived timeout; clean up orphaned backends on failure.
+	t0 = r.now().UTC()
+	dbTimeout := DeriveDBRollbackTimeout(r.backupDumpSize(dir, m), r.maxDBRollbackTimeout)
+	restoreCtx, restoreCancel := context.WithTimeout(ctx, dbTimeout)
+	restoreDBErr := r.restoreDatabase(restoreCtx, filepath.Join(dir, m.DBBackupFile), deploy)
+	restoreCancel()
+	if restoreDBErr != nil {
 		outcome.DBRestoreReason = "migration_changed_restore_failed"
-		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "database restore failed")
+		ce := controlledUpgradeError(restoreDBErr, errCodeUpgradeRollbackFailed, "database restore failed")
 		addStep("restore_db", "failed", ce.Code, ce.Message, t0)
+		tc := r.now().UTC()
+		if n, cerr := r.cleanupAfterFailedDBRestore(deploy); cerr != nil {
+			r.log.Warn("cleanup after failed db restore failed", "error", cerr)
+			addStep("cleanup_db_connections", "failed", errCodeUpgradeRollbackFailed, "post-failure connection cleanup failed", tc)
+		} else {
+			addStep("cleanup_db_connections", "ok", "", fmt.Sprintf("terminated %d orphaned connection(s)", n), tc)
+		}
 		return outcome, ce
 	}
 	outcome.DBRestored = true
 	outcome.DBRestoreReason = "migration_changed"
 	addStep("restore_db", "ok", "", "database restored after migration change", t0)
+
+	// 4. Restore program binary / compose manifest and config files.
+	t0 = r.now().UTC()
+	if err := r.restoreAppConfigOnly(dir, deploy, m); err != nil {
+		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to restore program and config")
+		addStep("restore_app_config", "failed", ce.Code, ce.Message, t0)
+		return outcome, ce
+	}
+	addStep("restore_app_config", "ok", "", "program and config restored", t0)
+
+	// 5. Start app.
+	t0 = r.now().UTC()
+	if err := r.startApp(ctx, deploy, m); err != nil {
+		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to start app after restore")
+		addStep("start_app", "failed", ce.Code, ce.Message, t0)
+		return outcome, ce
+	}
+	addStep("start_app", "ok", "", "app started after restore", t0)
+
+	// 6. Wait for official health check.
+	t0 = r.now().UTC()
+	hr, herr := r.WaitHealthy(ctx, m.PreviousVersion, defaultHealthWaitWindow)
+	outcome.Health = hr
+	if herr != nil {
+		ce := controlledUpgradeError(herr, errCodeUpgradeHealthTimeout, "post-rollback health check failed")
+		addStep("health_wait", "failed", ce.Code, ce.Message, t0)
+		return outcome, ce
+	}
+	if !hr.Healthy {
+		ce := newCmdError(errCodeUpgradeHealthTimeout, "post-rollback health check reported unhealthy", false)
+		addStep("health_wait", "failed", ce.Code, ce.Message, t0)
+		return outcome, ce
+	}
+	addStep("health_wait", "ok", "", "service healthy after rollback", t0)
 	return outcome, nil
 }
 

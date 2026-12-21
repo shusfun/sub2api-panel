@@ -70,22 +70,25 @@ type backupConfigEntry struct {
 }
 
 type backupManifest struct {
-	BackupRef      string              `json:"backup_ref"`
-	DeployMode     string              `json:"deploy_mode"`
-	CreatedAt      int64               `json:"created_at"`
-	WorkDir        string              `json:"work_dir,omitempty"`
-	ComposeFile    string              `json:"compose_file,omitempty"`
-	ComposeService string              `json:"compose_service,omitempty"`
-	PreviousImage  string              `json:"previous_image,omitempty"`
-	UnitPath       string              `json:"unit_path,omitempty"`
-	BinaryPath     string              `json:"binary_path,omitempty"`
-	BinaryBackup   string              `json:"binary_backup,omitempty"`
-	UnitBackup     string              `json:"unit_backup,omitempty"`
-	ComposeBackup  string              `json:"compose_backup,omitempty"`
-	DBBackupFile   string              `json:"db_backup_file,omitempty"`
-	DBBackupStatus string              `json:"db_backup_status,omitempty"`
-	PreMigrationID string              `json:"pre_migration_id,omitempty"`
-	ConfigBackups  []backupConfigEntry `json:"config_backups,omitempty"`
+	BackupRef         string              `json:"backup_ref"`
+	DeployMode        string              `json:"deploy_mode"`
+	CreatedAt         int64               `json:"created_at"`
+	WorkDir           string              `json:"work_dir,omitempty"`
+	ComposeFile       string              `json:"compose_file,omitempty"`
+	ComposeService    string              `json:"compose_service,omitempty"`
+	PreviousImage     string              `json:"previous_image,omitempty"`
+	PreviousVersion   string              `json:"previous_version,omitempty"`
+	UnitPath          string              `json:"unit_path,omitempty"`
+	BinaryPath        string              `json:"binary_path,omitempty"`
+	BinaryBackup      string              `json:"binary_backup,omitempty"`
+	UnitBackup        string              `json:"unit_backup,omitempty"`
+	ComposeBackup     string              `json:"compose_backup,omitempty"`
+	DBBackupFile      string              `json:"db_backup_file,omitempty"`
+	DBBackupFormat    string              `json:"db_backup_format,omitempty"`
+	DBBackupSizeBytes int64               `json:"db_backup_size_bytes,omitempty"`
+	DBBackupStatus    string              `json:"db_backup_status,omitempty"`
+	PreMigrationID    string              `json:"pre_migration_id,omitempty"`
+	ConfigBackups     []backupConfigEntry `json:"config_backups,omitempty"`
 }
 
 func pruneBackups(ufs UpgradeFS, backupRoot string, keep int) {

@@ -72,6 +72,7 @@ func (OSCommandExecutor) LookPath(file string) (string, error) {
 
 func (OSCommandExecutor) Run(ctx context.Context, env []string, name string, args ...string) ([]byte, []byte, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
@@ -148,6 +149,7 @@ func (OSCommandExecutor) RunStreamFromFile(ctx context.Context, env []string, sr
 	}
 	defer f.Close()
 	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}

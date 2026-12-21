@@ -109,7 +109,7 @@ test("buildImplementedStandaloneUserNav enforces feature switches and hides defe
   const fullIds = ids(fullNav);
   assert.deepEqual(
     fullIds,
-    ["dashboard", "keys", "usage", "model-plaza", "available-channels", "subscriptions", "redeem", "profile"],
+    ["dashboard", "keys", "usage", "model-plaza", "available-channels", "subscriptions", "redeem", "profile", "mcp-settings"],
   );
   for (const hidden of ["batch-image", "monitor", "purchase", "orders", "affiliate", "custom-faq"]) {
     assert.ok(!fullIds.includes(hidden), `deferred item ${hidden} must stay hidden in nav`);
@@ -130,6 +130,7 @@ test("buildImplementedStandaloneUserNav enforces feature switches and hides defe
       model_plaza: false,
       available_channels: false,
       subscription: false,
+      mcp: false,
     },
   });
   assert.ok(!noDiscover.some(s => s.id === "discover"));
@@ -154,6 +155,7 @@ test("checkUserRouteAccess gates implemented, switch-controlled, and deferred ro
       available_channels: false,
       model_plaza: false,
       subscription: false,
+      mcp: false,
     },
   };
 
@@ -170,6 +172,10 @@ test("checkUserRouteAccess gates implemented, switch-controlled, and deferred ro
   assert.equal(userLogicMod.checkUserRouteAccess("available-channels", offCfg), "feature_disabled");
   assert.equal(userLogicMod.checkUserRouteAccess("model-plaza", fullCfg), "render");
   assert.equal(userLogicMod.checkUserRouteAccess("model-plaza", offCfg), "feature_disabled");
+  assert.equal(userLogicMod.checkUserRouteAccess("mcp-settings", fullCfg), "render");
+  assert.equal(userLogicMod.checkUserRouteAccess("mcp-settings", offCfg), "feature_disabled");
+  assert.equal(userLogicMod.checkUserRouteAccess("mcp-authorize", fullCfg), "render");
+  assert.equal(userLogicMod.checkUserRouteAccess("mcp-authorize", offCfg), "feature_disabled");
 
   const deferred = [
     "purchase",

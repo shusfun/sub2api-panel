@@ -247,6 +247,7 @@ func TestConfigMappingCacheAndFailClosed(t *testing.T) {
 				"model_plaza_require_auth":       false,
 				"channel_monitor_enabled":        true,
 				"channel_monitor_mode":           "public",
+				"mcp_enabled":                    true,
 				"allow_user_view_error_requests": false,
 				"api_base_url":                   "https://api.example.test",
 				"custom_menu_items": []map[string]any{
@@ -265,7 +266,7 @@ func TestConfigMappingCacheAndFailClosed(t *testing.T) {
 	if err := json.Unmarshal(rr1.Body.Bytes(), &cfg); err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Mode != "standalone" || cfg.SiteName != "Demo Site" || !cfg.PasskeyEnabled || !cfg.OAuth.GitHub || cfg.Captcha == nil || cfg.Captcha.Provider != "turnstile" {
+	if cfg.Mode != "standalone" || cfg.SiteName != "Demo Site" || !cfg.PasskeyEnabled || !cfg.OAuth.GitHub || !cfg.Features.MCP || cfg.Captcha == nil || cfg.Captcha.Provider != "turnstile" {
 		t.Fatalf("unexpected mapped config: %+v", cfg)
 	}
 	if len(cfg.CustomMenuItems) != 1 || cfg.CustomMenuItems[0].ID != "faq" {

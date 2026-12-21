@@ -8,4 +8,5 @@ export {
   StandaloneDingTalkEmailCompletionPage,
   type PendingOAuthEmailState,
 } from "./oauth-email-completion";
+export {StandaloneMCPAuthorizePage} from "./mcp-authorize-page";
 export * from "./logic";

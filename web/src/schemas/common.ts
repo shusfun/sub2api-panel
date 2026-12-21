@@ -85,6 +85,7 @@ export const standaloneFeaturesSchema = z.object({
   model_plaza_require_auth: z.boolean(),
   channel_monitor: z.boolean(),
   channel_monitor_mode: z.string(),
+  mcp: z.boolean(),
   allow_user_view_error_requests: z.boolean(),
 }).strict();
 

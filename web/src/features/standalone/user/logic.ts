@@ -17,6 +17,7 @@ export const IMPLEMENTED_USER_NAV_IDS: ReadonlySet<string> = new Set([
   "subscriptions",
   "redeem",
   "profile",
+  "mcp-settings",
 ]);
 
 export const DEFERRED_USER_PAGES: ReadonlySet<StandalonePageID> = new Set([
@@ -77,6 +78,9 @@ export function checkUserRouteAccess(
       return features?.available_channels ? "render" : "feature_disabled";
     case "model-plaza":
       return features?.model_plaza ? "render" : "feature_disabled";
+    case "mcp-settings":
+    case "mcp-authorize":
+      return features?.mcp ? "render" : "feature_disabled";
     case "dashboard":
     case "usage":
     case "redeem":
@@ -108,6 +112,8 @@ const USER_ERROR_TEXT: Readonly<Record<string, string>> = {
   challenge_expired: "验证已过期，请重新发起。",
   account_disabled: "当前账号已被停用，请联系管理员。",
   official_confirmation_required: "请先完成二次验证。",
+  totp_required: "此操作需要验证器 6 位动态码。",
+  totp_setup_required: "管理员读写授权需要先绑定验证器，请前往个人资料与安全页开启两步验证。",
 };
 
 /**

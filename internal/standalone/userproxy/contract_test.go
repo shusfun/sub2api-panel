@@ -78,4 +78,59 @@ func TestUserProxyContractFixtures(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	mcpEnv, _ := newMCPTestEnv(t, "user", func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/settings/public":
+			writeOfficialOK(w, map[string]any{"mcp_enabled": true})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/mcp/config":
+			writeOfficialOK(w, map[string]any{"resource": testMCPResource})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/mcp/grants":
+			writeOfficialOK(w, []map[string]any{{
+				"id":           "mcp_grant_demo_01",
+				"client_id":    "mcp_client_01",
+				"client_name":  "Claude Desktop",
+				"scope":        "user",
+				"read_only":    true,
+				"created_at":   "2026-12-01T00:00:00Z",
+				"expires_at":   "2027-01-01T00:00:00Z",
+				"last_used_at": "2026-12-10T00:00:00Z",
+				"revoked_at":   nil,
+				"invalidated":  false,
+			}})
+		case r.Method == http.MethodDelete && r.URL.Path == "/api/v1/user/mcp/grants/mcp_grant_demo_01":
+			writeOfficialOK(w, map[string]any{"revoked": true})
+		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/user/mcp/authorize":
+			writeOfficialOK(w, map[string]any{
+				"client_id":    "mcp_client_01",
+				"client_name":  "Claude Desktop",
+				"redirect_uri": testMCPRedirect,
+				"resource":     testMCPResource,
+				"scope":        "mcp",
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/api/v1/user/mcp/authorize":
+			writeOfficialOK(w, map[string]any{"redirect_url": testMCPRedirect + "?code=demo&state=xyz123"})
+		}
+	})
+	mcpCases := []struct {
+		file   string
+		method string
+		path   string
+		body   string
+		csrf   bool
+	}{
+		{"up_mcp_config.json", http.MethodGet, "/api/user/mcp/config", "", false},
+		{"up_mcp_grants.json", http.MethodGet, "/api/user/mcp/grants", "", false},
+		{"up_mcp_revoke.json", http.MethodDelete, "/api/user/mcp/grants/mcp_grant_demo_01", "", true},
+		{"up_mcp_consent.json", http.MethodGet, "/api/user/mcp/authorize" + testMCPQuery(), "", false},
+		{"up_mcp_authorize_result.json", http.MethodPost, "/api/user/mcp/authorize", `{"authorization":` + testMCPAuthJSON() + `,"approved":true,"scope":"user","read_only":true}`, true},
+	}
+	for _, tc := range mcpCases {
+		rr := mcpEnv.do(tc.method, tc.path, tc.body, tc.csrf)
+		if rr.Code != http.StatusOK {
+			t.Fatalf("%s (%s %s) expected 200, got %d (%s)", tc.file, tc.method, tc.path, rr.Code, rr.Body.String())
+		}
+		if err := os.WriteFile(filepath.Join(outDir, tc.file), rr.Body.Bytes(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }

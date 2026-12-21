@@ -213,6 +213,11 @@ try {
     ["up_totp_success.json", mods["user"].userSuccessSchema],
     ["up_channels.json", mods["user"].userChannelsListSchema],
     ["up_models.json", mods["user"].userModelPlazaSchema],
+    ["up_mcp_config.json", mods["user"].userMCPConfigSchema],
+    ["up_mcp_grants.json", mods["user"].userMCPGrantsListSchema],
+    ["up_mcp_revoke.json", mods["user"].userMCPRevokeSchema],
+    ["up_mcp_consent.json", mods["user"].userMCPConsentSchema],
+    ["up_mcp_authorize_result.json", mods["user"].userMCPAuthorizeResultSchema],
     ["up_public_key_usage_quota.json", mods["auth"].standalonePublicKeyUsageSchema],
     ["up_public_key_usage_unrestricted.json", mods["auth"].standalonePublicKeyUsageSchema],
   ];
@@ -588,6 +593,8 @@ try {
   const userModels = JSON.parse(readFileSync(join(fixturesDir, "up_models.json"), "utf8"));
 
   const userRedeemHistory = JSON.parse(readFileSync(join(fixturesDir, "up_redeem_history.json"), "utf8"));
+  const userMCPGrants = JSON.parse(readFileSync(join(fixturesDir, "up_mcp_grants.json"), "utf8"));
+  const userMCPConsent = JSON.parse(readFileSync(join(fixturesDir, "up_mcp_consent.json"), "utf8"));
   const userRejectChecks = [
     ["user_profile unknown field", mods["user"].userProfileSchema, {...userProfile, password_hash: "leak"}],
     ["user_profile legacy threshold_type", mods["user"].userProfileSchema, {...userProfile, balance_notify_threshold_type: "fixed"}],
@@ -616,6 +623,10 @@ try {
     ["user_channels leaked channel id", mods["user"].userChannelSchema, {...userChannels.items[0], id: "99"}],
     ["user_models numeric group id", mods["user"].userModelPlazaGroupSchema, {...userModels.groups[0], id: 2}],
     ["user_totp_verification_method invalid", mods["user"].userTOTPVerificationMethodSchema, {method: "sms"}],
+    ["user_mcp_grants access_token leak", mods["user"].userMCPGrantSchema, {...userMCPGrants.items[0], access_token: "leak"}],
+    ["user_mcp_grants invalid scope", mods["user"].userMCPGrantSchema, {...userMCPGrants.items[0], scope: "owner"}],
+    ["user_mcp_consent wrong scope", mods["user"].userMCPConsentSchema, {...userMCPConsent, scope: "admin"}],
+    ["user_mcp_consent unknown field", mods["user"].userMCPConsentSchema, {...userMCPConsent, secret: "leak"}],
   ];
   for (const [label, schema, sample] of userRejectChecks) {
     if (schema.safeParse(sample).success) {

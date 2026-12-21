@@ -98,7 +98,7 @@ func IsStandaloneDocumentRoute(p string) bool {
 		"/subscriptions", "/purchase", "/orders",
 		"/payment/qrcode", "/payment/result", "/payment/stripe",
 		"/payment/airwallex", "/payment/stripe-popup",
-		"/monitor":
+		"/monitor", "/settings/mcp", "/oauth/mcp/authorize":
 		return true
 	// Admin
 	case "/admin", "/admin/dashboard", "/admin/ops", "/admin/audit-logs",

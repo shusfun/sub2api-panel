@@ -54,6 +54,7 @@
     "model_plaza_require_auth": false,
     "channel_monitor": true,
     "channel_monitor_mode": "public",
+    "mcp": true,
     "allow_user_view_error_requests": false
   },
   "api_base_url": "https://api.example.com",

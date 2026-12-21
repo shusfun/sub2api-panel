@@ -119,6 +119,7 @@ type mockChannelRuleInput struct {
 
 type mockMCPGrant struct {
 	ID       string     `json:"id"`
+	ClientID string     `json:"client_id"`
 	Client   string     `json:"client_name"`
 	Scope    string     `json:"scope"`
 	ReadOnly bool       `json:"read_only"`

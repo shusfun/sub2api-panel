@@ -14,7 +14,7 @@ import (
 
 func (f *fixture) servePreviewExtra(w http.ResponseWriter, r *http.Request, path, role string, user int64) bool {
 	if strings.HasPrefix(path, "/user/passkeys") || strings.HasPrefix(path, "/user/mcp") {
-		return f.servePreviewUserSecurity(w, r, path, user)
+		return f.servePreviewUserSecurity(w, r, path, role, user)
 	}
 	if strings.HasPrefix(r.URL.Path, "/v1/images/batches") {
 		return f.servePreviewBatchImages(w, r)
@@ -29,7 +29,7 @@ func (f *fixture) servePreviewExtra(w http.ResponseWriter, r *http.Request, path
 	return false
 }
 
-func (f *fixture) servePreviewUserSecurity(w http.ResponseWriter, r *http.Request, path string, user int64) bool {
+func (f *fixture) servePreviewUserSecurity(w http.ResponseWriter, r *http.Request, path, role string, user int64) bool {
 	f.previewMu.Lock()
 	defer f.previewMu.Unlock()
 	now := time.Date(2026, 11, 21, 10, 0, 0, 0, time.UTC)
@@ -42,44 +42,9 @@ func (f *fixture) servePreviewUserSecurity(w http.ResponseWriter, r *http.Reques
 	case strings.HasPrefix(path, "/user/passkeys/") && r.Method == http.MethodDelete:
 		officialSuccess(w, map[string]any{})
 		return true
-	case path == "/user/mcp/config" && r.Method == http.MethodGet:
-		officialSuccess(w, map[string]any{"resource": "http://127.0.0.1:28741/mcp/sse"})
-		return true
-	case path == "/user/mcp/grants" && r.Method == http.MethodGet:
-		if f.previewMCPGrants == nil {
-			used := now.Add(30 * time.Minute)
-			f.previewMCPGrants = []mockMCPGrant{{
-				ID:       "mcp_grant_demo_01",
-				Client:   "Claude Desktop",
-				Scope:    "user",
-				ReadOnly: true,
-				Created:  now,
-				Expires:  now.Add(30 * 24 * time.Hour),
-				LastUsed: &used,
-			}}
-		}
-		officialSuccess(w, f.previewMCPGrants)
-		return true
-	case strings.HasPrefix(path, "/user/mcp/grants/") && r.Method == http.MethodDelete:
-		id := strings.TrimPrefix(path, "/user/mcp/grants/")
-		revoked := time.Now().UTC()
-		for i := range f.previewMCPGrants {
-			if f.previewMCPGrants[i].ID == id {
-				f.previewMCPGrants[i].Revoked = &revoked
-			}
-		}
-		officialSuccess(w, map[string]any{})
-		return true
-	case path == "/user/mcp/authorize" && r.Method == http.MethodGet:
-		officialSuccess(w, map[string]any{
-			"client_name":  "Claude Desktop",
-			"redirect_uri": "http://127.0.0.1:54123/callback",
-			"resource":     "http://127.0.0.1:28741/mcp/sse",
-		})
-		return true
-	case path == "/user/mcp/authorize" && r.Method == http.MethodPost:
-		officialSuccess(w, map[string]any{"redirect_url": "http://127.0.0.1:54123/callback?code=demo"})
-		return true
+	case strings.HasPrefix(path, "/user/mcp"):
+		seq := len(f.previewMCPGrants)
+		return servePreviewMCPLocked(w, r, path, role, &f.previewMCPGrants, &seq)
 	}
 	_ = user
 	return false

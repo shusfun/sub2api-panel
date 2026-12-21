@@ -2,7 +2,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
   Activity, BarChart3, Compass, DollarSign, FileText, Gift,
   Globe, Image as ImageIcon, KeyRound, Layers3, LayoutGrid, Megaphone, MessageSquareWarning,
-  Package, Puzzle, ReceiptText, Server, Settings, Share2, ShieldAlert, ShoppingBag,
+  Package, Plug, Puzzle, ReceiptText, Server, Settings, Share2, ShieldAlert, ShoppingBag,
   Sparkles, Ticket, UserCog, UsersRound, type LucideIcon,
 } from "lucide-react";
 import {api, clearSessionState} from "@/lib/http";
@@ -64,6 +64,7 @@ const NAV_ICONS: Record<StandaloneNavIconKey, LucideIcon> = {
   "available-channels": Compass,
   purchase: ShoppingBag,
   profile: UserCog,
+  mcp: Plug,
   custom: FileText,
 };
 

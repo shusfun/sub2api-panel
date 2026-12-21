@@ -143,10 +143,21 @@ func (r *EntRepo) GetCommand(ctx context.Context, commandID string) (*CommandRow
 }
 
 func (r *EntRepo) ListAccounts(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error) {
+	return r.listAccounts(ctx, siteIDs, false)
+}
+
+func (r *EntRepo) ListAccountsIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error) {
+	return r.listAccounts(ctx, siteIDs, true)
+}
+
+func (r *EntRepo) listAccounts(ctx context.Context, siteIDs []int64, includeDeleted bool) ([]fleetstore.SiteAccountRecord, error) {
 	if siteIDs != nil && len(siteIDs) == 0 {
 		return nil, nil
 	}
 	q := r.db.SiteAccount.Query()
+	if !includeDeleted {
+		q = q.Where(siteaccount.StatusNEQ("deleted"))
+	}
 	if siteIDs != nil {
 		q = q.Where(siteaccount.SiteIDIn(siteIDs...))
 	}
@@ -263,10 +274,21 @@ func (r *EntRepo) ListAccountGroups(ctx context.Context, siteIDs []int64) ([]fle
 }
 
 func (r *EntRepo) ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error) {
+	return r.listUsers(ctx, siteIDs, false)
+}
+
+func (r *EntRepo) ListUsersIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error) {
+	return r.listUsers(ctx, siteIDs, true)
+}
+
+func (r *EntRepo) listUsers(ctx context.Context, siteIDs []int64, includeDeleted bool) ([]fleetstore.SiteUserRecord, error) {
 	if siteIDs != nil && len(siteIDs) == 0 {
 		return nil, nil
 	}
-	q := r.db.SiteUser.Query().Where(siteuser.DeletedEQ(false))
+	q := r.db.SiteUser.Query()
+	if !includeDeleted {
+		q = q.Where(siteuser.DeletedEQ(false))
+	}
 	if siteIDs != nil {
 		q = q.Where(siteuser.SiteIDIn(siteIDs...))
 	}

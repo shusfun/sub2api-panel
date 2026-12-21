@@ -44,7 +44,7 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 	groupCap := make(map[fleetstore.KeyRef]int)
 	for _, ag := range ags {
 		acc, ok := accByRef[fleetstore.KeyRef{SiteID: ag.SiteID, KeyID: ag.AccountID}]
-		if !ok || acc.Status == "deleted" {
+		if !ok {
 			continue
 		}
 		gRef := fleetstore.KeyRef{SiteID: ag.SiteID, KeyID: ag.GroupID}
@@ -153,7 +153,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 
 	type userUsage struct {
 		spend   int64
-		cost    int64
+		profit  int64
 		daily   [7]int64
 		hasData bool
 	}
@@ -170,7 +170,14 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 		}
 		uu.hasData = true
 		uu.spend += d.ActualMicros
-		uu.cost += d.AccountCostMicros
+		// Align profit with Overview / fleetstore.ComputeProfit: self-use keys count cost only (zero revenue).
+		row := [1]fleetstore.KeyUsageRow{{
+			SiteID:            d.SiteID,
+			KeyID:             d.RefID,
+			ActualMicros:      d.ActualMicros,
+			AccountCostMicros: d.AccountCostMicros,
+		}}
+		uu.profit += fleetstore.ComputeProfit(row[:], purposeByKey, true).ProfitMicros
 		if idx, ok := dayIdx[d.Day]; ok {
 			uu.daily[idx] += d.ActualMicros
 		}
@@ -201,7 +208,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 			var profit *int64
 			if uu := usageByUser[uRef]; uu != nil && uu.hasData {
 				spend = uu.spend
-				p := uu.spend - uu.cost
+				p := uu.profit
 				profit = &p
 				copy(daily, uu.daily[:])
 			}
@@ -231,7 +238,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 			purpose     string
 			balance     int64
 			spend       int64
-			cost        int64
+			profit      int64
 			hasData     bool
 			daily       [7]int64
 			lastUpdated int64
@@ -277,7 +284,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 			if uu := usageByUser[uRef]; uu != nil && uu.hasData {
 				agg.hasData = true
 				agg.spend += uu.spend
-				agg.cost += uu.cost
+				agg.profit += uu.profit
 				for i := 0; i < 7; i++ {
 					agg.daily[i] += uu.daily[i]
 				}
@@ -289,7 +296,7 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 			copy(daily, agg.daily[:])
 			var profit *int64
 			if agg.hasData {
-				p := agg.spend - agg.cost
+				p := agg.profit
 				profit = &p
 			}
 			rawItems = append(rawItems, UserView{

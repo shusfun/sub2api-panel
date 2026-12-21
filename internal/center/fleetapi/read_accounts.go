@@ -18,6 +18,7 @@ func (h *Handler) getSuppliers(w http.ResponseWriter, r *http.Request, a core.Se
 	}
 	ctx := r.Context()
 	days7 := h.lastNDays(7)
+	// Live accounts only for supplier directory aggregation and rate mismatch checks.
 	accounts, err := h.repo.ListAccounts(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
@@ -84,7 +85,7 @@ func (h *Handler) getSuppliers(w http.ResponseWriter, r *http.Request, a core.Se
 		dayIdx[d] = i
 	}
 	for _, acc := range accounts {
-		if acc.Status == "deleted" || acc.UpstreamHost == nil {
+		if acc.UpstreamHost == nil {
 			continue
 		}
 		host := strings.ToLower(strings.TrimSpace(*acc.UpstreamHost))
@@ -323,6 +324,7 @@ func (h *Handler) getAccountDetail(w http.ResponseWriter, r *http.Request, a cor
 
 func (h *Handler) buildAccountViews(r *http.Request, scope siteScope) ([]AccountSummaryView, error) {
 	ctx := r.Context()
+	// Live accounts only for account catalog listing and detail view.
 	accounts, err := h.repo.ListAccounts(ctx, scope.siteIDs)
 	if err != nil {
 		return nil, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")

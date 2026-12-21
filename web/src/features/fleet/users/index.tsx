@@ -175,7 +175,7 @@ export function UsersPage({
     },
     {
       id: "spend_7d",
-      title: "7 天消费",
+      title: "7 天实扣（含自用）",
       width: "number",
       align: "number",
       render: row => <span className="weir-digits">{moneyMicros(row.spend_7d_micros)}</span>,
@@ -185,11 +185,16 @@ export function UsersPage({
       title: "7 天毛利",
       width: "number",
       align: "number",
-      render: row => row.purpose === "self"
-        ? <span className="muted">不计</span>
-        : row.profit_7d_micros === null
-          ? <span className="muted">未知</span>
-          : <span className="feedback weir-digits" data-tone="success">{moneyMicros(row.profit_7d_micros)}</span>,
+      render: row => row.profit_7d_micros === null
+        ? <span className="muted">未知</span>
+        : (
+          <span
+            className="feedback weir-digits"
+            data-tone={row.profit_7d_micros < 0 ? "error" : "success"}
+          >
+            {moneyMicros(row.profit_7d_micros)}
+          </span>
+        ),
     },
     {
       id: "last_used",
@@ -340,7 +345,7 @@ export function UsersPage({
                 setSelectedKeys([]);
               }}
             >
-              <option value="spend_7d">排序：7 天消费</option>
+              <option value="spend_7d">排序：7 天实扣</option>
               <option value="balance">排序：余额</option>
               <option value="last_used">排序：最近调用</option>
             </Select>
@@ -408,11 +413,11 @@ export function UsersPage({
                         </div>
                       }
                       status={row.purpose === "user" ? undefined : purposeBadge(row.purpose)}
-                      metricLabel="7 天消费"
+                      metricLabel="7 天实扣（含自用）"
                       metricValue={moneyMicros(row.spend_7d_micros)}
                       secondaryLabel="7 天毛利"
-                      secondaryValue={row.purpose === "self" ? "不计" : moneyMicros(row.profit_7d_micros)}
-                      secondaryTone={row.purpose === "self" ? "muted" : row.profit_7d_micros === null ? "muted" : "ok"}
+                      secondaryValue={row.profit_7d_micros === null ? "未知" : moneyMicros(row.profit_7d_micros)}
+                      secondaryTone={row.profit_7d_micros === null ? "muted" : row.profit_7d_micros < 0 ? "bad" : "ok"}
                       chart={
                         <MiniBars
                           values={daily}

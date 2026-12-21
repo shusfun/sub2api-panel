@@ -132,7 +132,7 @@ func fetchOpsConcurrency(s *core.Server, ctx context.Context, allSites bool, sit
 		return result, nil
 	}
 
-	gq := s.Database.SiteGroup.Query()
+	gq := s.Database.SiteGroup.Query().Where(sitegroup.StatusNEQ("deleted"))
 	if !allSites {
 		gq = gq.Where(sitegroup.SiteIDIn(siteIDs...))
 	}
@@ -152,11 +152,14 @@ func fetchOpsConcurrency(s *core.Server, ctx context.Context, allSites bool, sit
 	memberships, _ := agq.Limit(20000).All(ctx)
 	accGroups := make(map[fleetstore.KeyRef][]int64)
 	for _, m := range memberships {
+		if _, ok := groupByRef[fleetstore.KeyRef{SiteID: m.SiteID, KeyID: m.GroupID}]; !ok {
+			continue
+		}
 		ref := fleetstore.KeyRef{SiteID: m.SiteID, KeyID: m.AccountID}
 		accGroups[ref] = append(accGroups[ref], m.GroupID)
 	}
 
-	aq := s.Database.SiteAccount.Query()
+	aq := s.Database.SiteAccount.Query().Where(siteaccount.StatusNEQ("deleted"))
 	if !allSites {
 		aq = aq.Where(siteaccount.SiteIDIn(siteIDs...))
 	}

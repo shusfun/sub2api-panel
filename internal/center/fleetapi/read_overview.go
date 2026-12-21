@@ -85,6 +85,7 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 	summary := fleetstore.ComputeProfit(toKeyUsageRows(keyRows), purposeMap, includeSelfCost)
 	prevSummary := fleetstore.ComputeProfit(toKeyUsageRows(prevKeyRows), purposeMap, includeSelfCost)
 
+	// Live accounts only so mismatch/unsynced counts and inflated cost stay aligned.
 	accounts, err := h.repo.ListAccounts(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
@@ -133,12 +134,12 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 		})
 	}
 
-	// Build top payers from non-self keys; include deleted keys so historical usage keeps owner attribution.
+	// Build top payers from non-self keys; include deleted keys and users so historical usage keeps owner attribution.
 	apiKeys, err := h.repo.ListAPIKeysIncludingDeleted(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	users, err := h.repo.ListUsers(ctx, scope.siteIDs)
+	users, err := h.repo.ListUsersIncludingDeleted(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
@@ -183,6 +184,9 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 					label = strings.TrimSpace(u.Email)
 				} else if strings.TrimSpace(u.Username) != "" {
 					label = strings.TrimSpace(u.Username)
+				}
+				if u.Deleted {
+					label += "（已删除）"
 				}
 			}
 			pk = payerKey{kind: fleetstore.PurposeUser, name: label, siteID: row.SiteID}

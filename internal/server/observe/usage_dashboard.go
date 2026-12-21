@@ -5,11 +5,14 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
+	"sub2api-panel/ent"
 	"sub2api-panel/ent/siteapikey"
 	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/ent/usagekeyhour"
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -19,7 +22,7 @@ func dashboardKeys(s *core.Server, ctx context.Context, allSites bool, siteIDs [
 	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
 		return out, nil
 	}
-	q := s.Database.SiteAPIKey.Query()
+	q := s.Database.SiteAPIKey.Query().Where(siteapikey.StatusNEQ("deleted"))
 	if !allSites {
 		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
 	}
@@ -79,6 +82,8 @@ func verifyDashboardKey(s *core.Server, ctx context.Context, allSites bool, site
 	if s == nil || s.Database == nil || (!allSites && len(siteIDs) == 0) {
 		return platform.Fail(http.StatusForbidden, "not_allowed")
 	}
+	// Historical usage lookup intentionally retains deleted API key tombstones
+	// so operators can inspect past usage; display labels annotate deleted keys.
 	q := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDEQ(key))
 	if !allSites {
 		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
@@ -175,13 +180,20 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 		if filter.Key > 0 {
 			q = q.Where(usagekeyhour.KeyIDEQ(filter.Key))
 		} else if target > 0 {
-			keyRows, err := s.Database.SiteAPIKey.Query().
-				Where(siteapikey.UserIDEQ(target)).
+			// Retain deleted keys owned by the user for historical usage attribution.
+			kq := s.Database.SiteAPIKey.Query().Where(siteapikey.UserIDEQ(target))
+			if !allSites {
+				kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
+			}
+			keyRows, err := kq.
 				Select(siteapikey.FieldKeyID).
 				Limit(500).
 				All(ctx)
-			if err != nil || len(keyRows) == 0 {
-				return out, err
+			if err != nil {
+				return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+			}
+			if len(keyRows) == 0 {
+				return out, nil
 			}
 			kids := make([]int64, 0, len(keyRows))
 			for _, k := range keyRows {
@@ -207,9 +219,17 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 		if out.More {
 			rows = rows[:platform.PageSize]
 		}
+		keyLabels, err := loadUsageKeyLabels(ctx, s, allSites, siteIDs, rows)
+		if err != nil {
+			return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+		}
 		for _, r := range rows {
 			costMicros := r.ActualMicros
 			read, write := r.CacheReadTokens, r.CacheWriteTokens
+			keyName := keyLabels[fleetstore.KeyRef{SiteID: r.SiteID, KeyID: r.KeyID}]
+			if keyName == "" {
+				keyName = "Key #" + strconv.FormatInt(r.KeyID, 10)
+			}
 			out.Items = append(out.Items, UsageRecord{
 				UsageView: UsageView{
 					ID:         int64(r.ID),
@@ -222,7 +242,7 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 				CacheRead:  &read,
 				CacheWrite: &write,
 				KeyID:      r.KeyID,
-				KeyName:    "Key #" + strconv.FormatInt(r.KeyID, 10),
+				KeyName:    keyName,
 			})
 		}
 		t := int64(total)
@@ -282,4 +302,61 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 	out.Total = &t
 	out.Pages = (total + platform.PageSize - 1) / platform.PageSize
 	return out, nil
+}
+
+// loadUsageKeyLabels resolves display labels for a page of historical UsageKeyHour rows,
+// retaining deleted SiteAPIKey tombstones and annotating them with "（已删除）".
+func loadUsageKeyLabels(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, rows []*ent.UsageKeyHour) (map[fleetstore.KeyRef]string, error) {
+	labels := make(map[fleetstore.KeyRef]string, len(rows))
+	if len(rows) == 0 || s == nil || s.Database == nil {
+		return labels, nil
+	}
+	seen := make(map[int64]struct{}, len(rows))
+	keyIDs := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if r.KeyID <= 0 {
+			continue
+		}
+		if _, ok := seen[r.KeyID]; ok {
+			continue
+		}
+		seen[r.KeyID] = struct{}{}
+		keyIDs = append(keyIDs, r.KeyID)
+	}
+	if len(keyIDs) == 0 {
+		return labels, nil
+	}
+	q := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDIn(keyIDs...))
+	if !allSites {
+		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
+	}
+	keys, err := q.Select(
+		siteapikey.FieldSiteID,
+		siteapikey.FieldKeyID,
+		siteapikey.FieldName,
+		siteapikey.FieldMask,
+		siteapikey.FieldStatus,
+	).All(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, k := range keys {
+		ref := fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}
+		labels[ref] = formatUsageKeyLabel(k.KeyID, k.Name, k.Mask, k.Status)
+	}
+	return labels, nil
+}
+
+func formatUsageKeyLabel(keyID int64, name, mask, status string) string {
+	label := strings.TrimSpace(name)
+	if label == "" {
+		label = strings.TrimSpace(mask)
+	}
+	if label == "" {
+		label = "Key #" + strconv.FormatInt(keyID, 10)
+	}
+	if status == "deleted" {
+		return label + "（已删除）"
+	}
+	return label
 }

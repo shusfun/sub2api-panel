@@ -77,12 +77,20 @@ type Repository interface {
 	ListGateDevices(ctx context.Context, siteKeys []string) ([]GateDeviceRow, error)
 	GetCommand(ctx context.Context, commandID string) (*CommandRow, error)
 
+	// ListAccounts returns only non-deleted site accounts (status != "deleted") for catalog/list reads.
 	ListAccounts(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error)
+	// ListAccountsIncludingDeleted returns all site accounts including tombstones (status == "deleted")
+	// strictly for historical usage attribution.
+	ListAccountsIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error)
 	GetAccount(ctx context.Context, siteID, accountID int64) (*fleetstore.SiteAccountRecord, error)
 	// ListGroups returns only non-deleted site groups (status != "deleted").
 	ListGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteGroupRecord, error)
 	ListAccountGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountGroupRecord, error)
+	// ListUsers returns only non-deleted site users (deleted == false) for catalog/list reads.
 	ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error)
+	// ListUsersIncludingDeleted returns all site users including soft-deleted tombstones
+	// strictly for historical usage attribution.
+	ListUsersIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error)
 	// ListAPIKeys returns only non-deleted API keys (status != "deleted") for catalog/list reads.
 	ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error)
 	// ListAPIKeysIncludingDeleted returns all API keys including tombstones (status == "deleted")

@@ -329,7 +329,7 @@ func (h *handler) adminUserGroupOptions(w http.ResponseWriter, r *http.Request, 
 	}
 	groups, err := siteQueryAs[[]adminGroupFlag](r.Context(), h.s, siteID, "groups.all", nil, url.Values{"include_inactive": {"true"}})
 	if err != nil {
-		return platform.Send(w, http.StatusOK, []adminGroupFlag{}, err)
+		return err
 	}
 	out := make([]adminGroupFlag, 0, len(groups))
 	seen := make(map[int64]bool, len(groups))

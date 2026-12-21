@@ -28,9 +28,9 @@ type usersStepUpDriver struct {
 	sites map[string]int64
 }
 
-func (d *usersStepUpDriver) Close() error                       { return nil }
-func (d *usersStepUpDriver) Dialect() string                    { return dialect.Postgres }
-func (d *usersStepUpDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *usersStepUpDriver) Close() error                                 { return nil }
+func (d *usersStepUpDriver) Dialect() string                              { return dialect.Postgres }
+func (d *usersStepUpDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
 func (d *usersStepUpDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *usersStepUpDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

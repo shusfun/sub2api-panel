@@ -236,7 +236,7 @@ type fakeUserSiteRows struct {
 	idx  int
 }
 
-func (r *fakeUserSiteRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeUserSiteRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeUserSiteRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeUserSiteRows) NextResultSet() bool                     { return false }
 func (r *fakeUserSiteRows) Close() error                            { return nil }
@@ -270,9 +270,9 @@ func (r *fakeUserSiteRows) Scan(dest ...any) error {
 
 type fakeUserSiteDriver struct{ sites map[string]int64 }
 
-func (d *fakeUserSiteDriver) Close() error                       { return nil }
-func (d *fakeUserSiteDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeUserSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeUserSiteDriver) Close() error                                 { return nil }
+func (d *fakeUserSiteDriver) Dialect() string                              { return dialect.Postgres }
+func (d *fakeUserSiteDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
 func (d *fakeUserSiteDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeUserSiteDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

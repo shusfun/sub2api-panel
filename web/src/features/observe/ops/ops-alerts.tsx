@@ -192,7 +192,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
         padded={false}
         actions={
           canWrite ? (
-            <InlineStack density="compact" wrap>
+            <InlineStack density="compact">
               <FilterSlot>
                 <Select value="" aria-label="从模板创建规则" onChange={e => {
                   const tpl = ruleTemplates.find(t => t.key === e.target.value);
@@ -202,7 +202,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                   {ruleTemplates.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </Select>
               </FilterSlot>
-              <Button size="xs" onClick={() => { action.clearError(); setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />新建规则</Button>
+              <Button size="sm" className="whitespace-nowrap" onClick={() => { action.clearError(); setNotifyEmail(true); setRuleModal({mode: "create"}); }}><Plus aria-hidden />新建规则</Button>
             </InlineStack>
           ) : undefined
         }
@@ -241,6 +241,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                   align: "center",
                   render: row => (
                     <Switch
+                      hideLabel
                       label={`启用规则 ${row.name}`}
                       checked={row.enabled}
                       disabled={!canWrite}
@@ -370,7 +371,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
               <Field label="冷却时间（分钟）"><Input name="cooldown_minutes" type="number" min="0" max="1440" required defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.cooldown_minutes : 30} /></Field>
             </FormGrid>
             <Field label="补充说明"><Input name="description" maxLength={200} defaultValue={ruleModal.mode === "edit" ? ruleModal.rule.description : ""} /></Field>
-            <InsetGroup><InsetRow label="触发时发送邮件通知"><Switch label="发送邮件通知" checked={notifyEmail} onChange={setNotifyEmail} /></InsetRow></InsetGroup>
+            <InsetGroup><InsetRow label="触发时发送邮件通知"><Switch hideLabel label="发送邮件通知" checked={notifyEmail} onChange={setNotifyEmail} /></InsetRow></InsetGroup>
             <ErrorLine value={action.error} />
           </Form>
         )}

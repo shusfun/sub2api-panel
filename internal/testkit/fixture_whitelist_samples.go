@@ -1,9 +1,81 @@
 package testkit
 
 import (
+	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"sub2api-panel/internal/fleetproto"
 )
+
+const defaultAffiliateAvailableQuotaMicros int64 = 3 * fleetproto.MicroScale
+
+func (f *fixture) affiliateQuotaKey(siteKey string, userID int64) string {
+	return siteKey + ":" + strconv.FormatInt(userID, 10)
+}
+
+func (f *fixture) affiliateAvailableQuotaMicros(siteKey string, userID int64) int64 {
+	f.previewMu.Lock()
+	defer f.previewMu.Unlock()
+	if f.previewAffiliateQuotaBySite != nil {
+		if v, ok := f.previewAffiliateQuotaBySite[f.affiliateQuotaKey(siteKey, userID)]; ok {
+			return v
+		}
+	}
+	return defaultAffiliateAvailableQuotaMicros
+}
+
+func (f *fixture) serveAffiliateWithdraw(w http.ResponseWriter, r *http.Request, path string) {
+	idText := strings.TrimSuffix(strings.TrimPrefix(path, "/admin/affiliates/users/"), "/withdraw")
+	userID, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil || userID <= 0 {
+		officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid user id")
+		return
+	}
+	var in struct {
+		Amount json.Number `json:"amount"`
+	}
+	dec := json.NewDecoder(r.Body)
+	dec.UseNumber()
+	if dec.Decode(&in) != nil {
+		officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid json")
+		return
+	}
+	amountMicros, ok := parseExactDecimalMicros(in.Amount)
+	if !ok || amountMicros <= 0 {
+		officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid withdraw amount")
+		return
+	}
+	siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
+	key := f.affiliateQuotaKey(siteKey, userID)
+	f.previewMu.Lock()
+	if f.previewAffiliateQuotaBySite == nil {
+		f.previewAffiliateQuotaBySite = map[string]int64{}
+	}
+	cur, exists := f.previewAffiliateQuotaBySite[key]
+	if !exists {
+		cur = defaultAffiliateAvailableQuotaMicros
+	}
+	if amountMicros > cur {
+		f.previewMu.Unlock()
+		officialFail(w, http.StatusBadRequest, "INSUFFICIENT_QUOTA", "insufficient affiliate quota")
+		return
+	}
+	next := cur - amountMicros
+	f.previewAffiliateQuotaBySite[key] = next
+	if f.previewAffiliateLedgerSeq < 201 {
+		f.previewAffiliateLedgerSeq = 201
+	}
+	f.previewAffiliateLedgerSeq++
+	ledgerID := f.previewAffiliateLedgerSeq
+	f.previewMu.Unlock()
+	officialSuccess(w, map[string]any{
+		"ledger_id":             ledgerID,
+		"amount":                formatMicrosDecimal(amountMicros),
+		"available_quota_after": formatMicrosDecimal(next),
+	})
+}
 
 // 透传规则、TLS 档案、账号隐私/影子、推广、风控状态和提示词审计的上游夹具样本。
 // 每个响应都混入敏感字段和 fixtureLeak，用来验证面板白名单。
@@ -77,8 +149,18 @@ func (f *fixture) serveWhitelistSamples(w http.ResponseWriter, r *http.Request, 
 		officialSuccess(w, page(map[string]any{"ledger_id": 201, "action": "transfer_to_balance", "user_id": 2, "user_email": "user@example.test", "username": "user",
 			"amount": 1.5, "available_quota_after": 1.75, "snapshot_available": true, "created_at": "2026-11-20T09:00:00Z"}))
 	case strings.HasPrefix(path, "/admin/affiliates/users/") && strings.HasSuffix(path, "/overview") && get:
-		officialSuccess(w, map[string]any{"user_id": 2, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "rebate_rate_percent": 10,
-			"invited_count": 1, "rebated_invitee_count": 1, "available_quota": 3, "history_quota": 5, "api_key": fixtureLeak})
+		siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
+		idText := strings.TrimSuffix(strings.TrimPrefix(path, "/admin/affiliates/users/"), "/overview")
+		userID, err := strconv.ParseInt(idText, 10, 64)
+		if err != nil || userID <= 0 {
+			officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid user id")
+			return true
+		}
+		availMicros := f.affiliateAvailableQuotaMicros(siteKey, userID)
+		officialSuccess(w, map[string]any{"user_id": userID, "email": "user@example.test", "username": "user", "aff_code": "ABCD1234", "rebate_rate_percent": 10,
+			"invited_count": 1, "rebated_invitee_count": 1, "available_quota": formatMicrosDecimal(availMicros), "history_quota": 5, "api_key": fixtureLeak})
+	case strings.HasPrefix(path, "/admin/affiliates/users/") && strings.HasSuffix(path, "/withdraw") && r.Method == http.MethodPost:
+		f.serveAffiliateWithdraw(w, r, path)
 	case path == "/admin/risk-control/status" && get:
 		officialSuccess(w, map[string]any{"engine": "openai", "enabled": true, "risk_control_enabled": true, "mode": "observe", "worker_count": 4,
 			"active_workers": 1, "queue_size": 100, "queue_length": 3, "queue_usage_percent": 3, "dropped": 0, "processed": 50, "errors": 1,

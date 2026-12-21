@@ -4,13 +4,13 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
-import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {
   Button, ConfirmDialog, DatePicker, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form, FormGrid,
-  Input, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
-  Select, Status, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, withSiteKey, type Column,
+  Input, MoneyInput, Overlay, RefreshButton, RemoteTable, SearchInput, SecretRevealDialog,
+  Select, Status, Switch, Textarea, WorkspaceStage, expiryDateTimePresets, toast, useSiteKey, validateMoneyMicros, withSiteKey, type Column,
 } from "@/ui";
 
 const base = "/admin/promo-codes";
@@ -56,6 +56,7 @@ export function PromoCodes() {
       align: "center",
       render: row => canWrite ? (
         <Switch
+          hideLabel
           checked={row.status === "active"}
           disabled={removal.busy}
           label={`${row.status === "active" ? "停用" : "启用"}优惠码 ${row.code}`}
@@ -164,18 +165,18 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
       void action.run(async () => {
         const code = String(data.get("code") ?? "").trim();
         const rawBonus = String(data.get("bonus_amount") ?? "").trim();
-        const bonusAmountMicros = parseUsdToMicros(rawBonus, false);
+        const bonusCheck = validateMoneyMicros(rawBonus, {required: true, allowZero: Boolean(row), minMicros: row ? 0 : 1});
         const rawMaxUses = String(data.get("max_uses") ?? "").trim();
         const maxUses = rawMaxUses === "" ? 0 : Number(rawMaxUses);
-        if (bonusAmountMicros === null || (!row && bonusAmountMicros <= 0)) {
-          throw new Error(row ? "赠送余额必须为不小于 0 的有效金额（最多 6 位小数）" : "赠送余额必须大于 0（最多 6 位小数）");
+        if (bonusCheck.error || bonusCheck.micros === null) {
+          throw new Error(bonusCheck.error || (row ? "赠送余额必须为不小于 0 的有效金额（最多 6 位小数）" : "赠送余额必须大于 0（最多 6 位小数）"));
         }
         if (!Number.isInteger(maxUses) || maxUses < 0) {
           throw new Error("使用次数上限必须为不小于 0 的整数");
         }
         const input = {
           code: code || undefined,
-          bonus_amount_micros: bonusAmountMicros,
+          bonus_amount_micros: bonusCheck.micros,
           max_uses: maxUses,
           notes: String(data.get("notes") ?? ""),
           expires_at: dateTimeInputSeconds(data.get("expires_at")),
@@ -201,7 +202,7 @@ function PromoEditor({row, onClose, onSaved}: {row?: PromoCode; onClose: () => v
         />
       </Field>
       <FormGrid>
-        <Field label="赠送余额"><Input type="number" name="bonus_amount" suffix="USD" step="0.000001" min={row ? 0 : 0.000001} defaultValue={row ? (fromMicros(row.bonus_amount_micros) ?? 0) : undefined} required /></Field>
+        <Field label="赠送余额"><MoneyInput name="bonus_amount" prefix={null} suffix="USD" allowZero={Boolean(row)} minMicros={row ? 0 : 1} defaultMicros={row ? row.bonus_amount_micros : undefined} required /></Field>
         <Field label="使用次数上限" hint="0 表示不限次数"><Input type="number" name="max_uses" suffix="次" min={0} defaultValue={row?.max_uses ?? 0} required /></Field>
         <Field label="到期时间" hint="留空长期有效"><DatePicker mode="datetime" withSeconds name="expires_at" defaultValue={dateTimeInputValue(row?.expires_at)} presets={expiryDateTimePresets} /></Field>
         {row && <Field label="状态"><Select name="status" defaultValue={row.status === "disabled" ? "disabled" : "active"}>

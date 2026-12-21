@@ -135,6 +135,7 @@ func (f *fixture) loadPreviewCatalog(path string) error {
 	}
 	catalog.ensurePlatform("composite", false)
 	f.preview = &catalog
+	f.previewCustomCatalog = true
 	f.previewRoutes = f.previewUsageRoutes()
 	for i, key := range f.previewKeys[1] {
 		if i < len(catalog.Keys) {
@@ -221,7 +222,7 @@ func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, rol
 	case "/admin/groups":
 		writePreviewPage(w, r, f.previewGroups())
 	case "/admin/accounts":
-		writePreviewPage(w, r, f.previewAccounts())
+		writePreviewPage(w, r, f.previewAccountsForSite(f.previewSiteKey(r)))
 	case "/admin/redeem-codes":
 		writePreviewPage(w, r, f.previewCodes())
 	case "/admin/redeem-codes/stats":
@@ -232,12 +233,12 @@ func (f *fixture) servePreview(w http.ResponseWriter, r *http.Request, path, rol
 		}
 		writePreviewPage(w, r, f.previewSubscriptions())
 	default:
-		return f.servePreviewCatalogDetail(w, path)
+		return f.servePreviewCatalogDetail(w, r, path)
 	}
 	return true
 }
 
-func (f *fixture) servePreviewCatalogDetail(w http.ResponseWriter, path string) bool {
+func (f *fixture) servePreviewCatalogDetail(w http.ResponseWriter, r *http.Request, path string) bool {
 	parent, idText, ok := strings.Cut(strings.TrimPrefix(path, "/admin/"), "/")
 	id, err := strconv.ParseInt(idText, 10, 64)
 	if !ok || err != nil || id < 1 {
@@ -248,7 +249,7 @@ func (f *fixture) servePreviewCatalogDetail(w http.ResponseWriter, path string) 
 	case "groups":
 		rows = f.previewGroups()
 	case "accounts":
-		rows = f.previewAccounts()
+		rows = f.previewAccountsForSite(f.previewSiteKey(r))
 	default:
 		return false
 	}
@@ -260,6 +261,13 @@ func (f *fixture) servePreviewCatalogDetail(w http.ResponseWriter, path string) 
 	}
 	w.WriteHeader(http.StatusNotFound)
 	return true
+}
+
+func (f *fixture) previewSiteKey(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	return strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
 }
 
 func (f *fixture) servePreviewUsers(w http.ResponseWriter, r *http.Request, path string) bool {
@@ -338,6 +346,7 @@ func (f *fixture) previewUser(id int64) map[string]any {
 
 func (f *fixture) previewUserForSite(siteKey string, id int64) map[string]any {
 	row := f.previewUser(id)
+	row["balance"] = f.userBalanceDecimalForSite(siteKey, id)
 	if spec, ok := lookupPreviewFleetUser(siteKey, id); ok {
 		row["email"] = spec.email
 		row["username"] = spec.username
@@ -449,6 +458,56 @@ func previewAccountKind(entry previewCatalogEntry, index int) string {
 		return "oauth"
 	}
 	return "apikey"
+}
+
+func (f *fixture) previewAccountsForSite(siteKey string) []map[string]any {
+	if f.previewCustomCatalog {
+		return f.previewAccounts()
+	}
+	specs := previewFleetAccountsForSite(siteKey)
+	if len(specs) == 0 {
+		return f.previewAccounts()
+	}
+	rows := make([]map[string]any, 0, len(specs))
+	for i, spec := range specs {
+		groupIDs := []int64{}
+		if spec.groupID > 0 {
+			groupIDs = append(groupIDs, spec.groupID)
+		}
+		row := map[string]any{
+			"id": spec.accountID, "name": spec.name, "platform": spec.platform, "type": spec.accountType,
+			"status": spec.status, "schedulable": spec.schedulable, "concurrency": spec.concurrency,
+			"priority": spec.priority, "rate_multiplier": float64(spec.rateMicros) / 1_000_000.0,
+			"group_ids": groupIDs, "created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-21T00:00:00Z",
+		}
+		if spec.status == "active" {
+			row["last_used_at"] = time.Now().UTC().Add(-time.Duration(i*3+1) * time.Minute).Format(time.RFC3339)
+		}
+		if spec.accountType == "oauth" || spec.accountType == "setup-token" {
+			five := float64((i*17 + 23) % 85)
+			week := float64((i*29 + 31) % 90)
+			reset5h := time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)
+			reset7d := time.Now().UTC().Add(72 * time.Hour).Format(time.RFC3339)
+			row["extra"] = map[string]any{
+				"codex_5h_used_percent": five,
+				"codex_5h_reset_at":     reset5h,
+				"codex_7d_used_percent": week,
+				"codex_7d_reset_at":     reset7d,
+			}
+		}
+		rows = append(rows, row)
+	}
+	return f.previewPatchedForSite(siteKey, "accounts", rows)
+}
+
+func (f *fixture) lookupPreviewAccount(siteKey string, id int64) (map[string]any, int, bool) {
+	rows := f.previewAccountsForSite(siteKey)
+	for i, row := range rows {
+		if row["id"] == id {
+			return row, i, true
+		}
+	}
+	return nil, -1, false
 }
 
 func (f *fixture) previewAccounts() []map[string]any {

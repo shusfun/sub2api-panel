@@ -83,7 +83,7 @@ function FieldControl({field, value, onChange}: {field: SettingField; value: unk
   if (field.key === "site_logo") return <SiteLogoInput value={String(value ?? "")} onChange={onChange} />;
   switch (field.kind) {
     case "bool":
-      return <Switch label={field.label} checked={value === true} onChange={onChange} />;
+      return <Switch hideLabel label={field.label} checked={value === true} onChange={onChange} />;
     case "int": case "float":
       return <Input aria-label={field.label} type="number" step={field.kind === "float" ? "any" : "1"} min={field.min} max={field.max}
         value={String(value ?? 0)} onChange={event => onChange(event.target.value === "" ? 0 : Number(event.target.value))} />;

@@ -215,7 +215,7 @@ export function PluginDetailDrawer({
               </InsetRow>
               {!plugin.compatibility.tested && (
                 <InsetRow label="已知未在当前宿主版本测试，允许强行启用">
-                  <Switch label="确认接受未测试风险" checked={acceptUntested} onChange={setAcceptUntested} />
+                  <Switch hideLabel label="确认接受未测试风险" checked={acceptUntested} onChange={setAcceptUntested} />
                 </InsetRow>
               )}
             </InsetGroup>

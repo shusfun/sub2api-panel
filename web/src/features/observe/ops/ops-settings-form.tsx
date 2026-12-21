@@ -102,7 +102,7 @@ export function OpsSettingsForm({
         <FormSection title="监控红线阈值与邮件告警">
           <InsetGroup>
             <InsetRow label="启用邮件告警通知" hint="达到规则阈值时自动向收件人发送通知">
-              <Switch label="启用邮件告警" checked={emailEnabled} disabled={!canWrite} onChange={setEmailEnabled} />
+              <Switch hideLabel label="启用邮件告警" checked={emailEnabled} disabled={!canWrite} onChange={setEmailEnabled} />
             </InsetRow>
           </InsetGroup>
           <Field label="告警收件邮箱（逗号分隔）">
@@ -144,13 +144,13 @@ export function OpsSettingsForm({
           </Field>
           <InsetGroup>
             <InsetRow label="忽略客户端主动断开" hint="客户端取消请求不计入 SLA 故障统计">
-              <Switch label="忽略客户端取消" checked={ignoreCanceled} disabled={!canWrite} onChange={setIgnoreCanceled} />
+              <Switch hideLabel label="忽略客户端取消" checked={ignoreCanceled} disabled={!canWrite} onChange={setIgnoreCanceled} />
             </InsetRow>
             <InsetRow label="忽略无效 API Key 请求" hint="401 鉴权拒绝不计入网关故障">
-              <Switch label="忽略无效 Key" checked={ignoreInvalidKey} disabled={!canWrite} onChange={setIgnoreInvalidKey} />
+              <Switch hideLabel label="忽略无效 Key" checked={ignoreInvalidKey} disabled={!canWrite} onChange={setIgnoreInvalidKey} />
             </InsetRow>
             <InsetRow label="忽略用户余额不足拦截" hint="402/403 余额耗尽不触发渠道告警">
-              <Switch label="忽略余额不足" checked={ignoreNoBalance} disabled={!canWrite} onChange={setIgnoreNoBalance} />
+              <Switch hideLabel label="忽略余额不足" checked={ignoreNoBalance} disabled={!canWrite} onChange={setIgnoreNoBalance} />
             </InsetRow>
           </InsetGroup>
         </FormSection>
@@ -165,10 +165,10 @@ export function OpsSettingsForm({
           </FormGrid>
           <InsetGroup>
             <InsetRow label="启用分布式锁" hint={`锁键：${bundle.alert_runtime.distributed_lock.key || "默认"} · TTL ${bundle.alert_runtime.distributed_lock.ttl_seconds}s`}>
-              <Switch label="启用告警分布式锁" checked={distLockEnabled} disabled={!canWrite} onChange={setDistLockEnabled} />
+              <Switch hideLabel label="启用告警分布式锁" checked={distLockEnabled} disabled={!canWrite} onChange={setDistLockEnabled} />
             </InsetRow>
             <InsetRow label="启用告警静默">
-              <Switch label="启用告警静默" checked={silencingEnabled} disabled={!canWrite} onChange={setSilencingEnabled} />
+              <Switch hideLabel label="启用告警静默" checked={silencingEnabled} disabled={!canWrite} onChange={setSilencingEnabled} />
             </InsetRow>
           </InsetGroup>
         </FormSection>

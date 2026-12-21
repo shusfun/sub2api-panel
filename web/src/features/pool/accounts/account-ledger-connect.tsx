@@ -89,6 +89,7 @@ function ConnectEditor({value, path, account: acc, connection, onChanged}: {valu
         {configured && (
           <InsetRow label="定时查询余额" hint={enabled ? "已开启定时采样，切换即刻生效" : "已暂停定时采样，打开即刻恢复"}>
             <Switch
+              hideLabel
               label="定时查询余额"
               checked={enabled}
               disabled={toggle.busy || save.busy}

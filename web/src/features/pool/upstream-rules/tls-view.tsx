@@ -164,7 +164,7 @@ function ProfileDialog({profile, onClose, onSaved}: {profile?: Profile; onClose:
       })}>
         <Field label="档案名称"><Input value={name} required maxLength={100} onChange={e => setName(e.target.value)} /></Field>
         <Field label="说明（可选）"><Input value={description} maxLength={500} onChange={e => setDescription(e.target.value)} /></Field>
-        <Field label="启用 GREASE"><Switch label="启用 GREASE" checked={grease} onChange={setGrease} /></Field>
+        <Field label="启用 GREASE"><Switch hideLabel label="启用 GREASE" checked={grease} onChange={setGrease} /></Field>
         <Field label="ALPN 协议"><TagInput value={alpn} placeholder="如 h2、http/1.1，回车添加" onChange={setAlpn} /></Field>
         <FormGrid>
           {numberFields.map(([key, label]) => (

@@ -1,6 +1,5 @@
 import {useEffect, useState} from "react";
 import {api} from "@/lib/http";
-import {fromMicros} from "@/lib/money";
 import {dateTimeInputValue} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {
@@ -20,10 +19,12 @@ import {
   FormGrid,
   FormSection,
   Input,
+  MoneyInput,
   Overlay,
   Select,
   TagInput,
   expiryDateTimePresets,
+  formatMicrosInput,
 } from "@/ui";
 import {
   buildCreateKeyPayload,
@@ -136,12 +137,10 @@ export function CreateKeyDialog({
               </Select>
             </Field>
             <Field label="额度上限（USD，留空或 0 不限）">
-              <Input
+              <MoneyInput
                 value={quota}
-                onChange={e => setQuota(e.currentTarget.value)}
-                inputMode="decimal"
+                onValueChange={raw => setQuota(raw)}
                 placeholder="0"
-                prefix="$"
               />
             </Field>
             <Field label="有效天数（留空永久）">
@@ -166,30 +165,24 @@ export function CreateKeyDialog({
         <FormSection title="限速（USD，0 表示不限）">
           <FormGrid cols={3}>
             <Field label="5 小时限速">
-              <Input
+              <MoneyInput
                 value={rateLimit5h}
-                onChange={e => setRateLimit5h(e.currentTarget.value)}
-                inputMode="decimal"
+                onValueChange={raw => setRateLimit5h(raw)}
                 placeholder="0"
-                prefix="$"
               />
             </Field>
             <Field label="1 天限速">
-              <Input
+              <MoneyInput
                 value={rateLimit1d}
-                onChange={e => setRateLimit1d(e.currentTarget.value)}
-                inputMode="decimal"
+                onValueChange={raw => setRateLimit1d(raw)}
                 placeholder="0"
-                prefix="$"
               />
             </Field>
             <Field label="7 天限速">
-              <Input
+              <MoneyInput
                 value={rateLimit7d}
-                onChange={e => setRateLimit7d(e.currentTarget.value)}
-                inputMode="decimal"
+                onValueChange={raw => setRateLimit7d(raw)}
                 placeholder="0"
-                prefix="$"
               />
             </Field>
           </FormGrid>
@@ -253,14 +246,14 @@ export function EditKeyDialog({
     setName(item.name);
     setGroupId(item.group_id ?? "");
     setStatus(item.status === "inactive" ? "inactive" : "active");
-    setQuota(String(fromMicros(item.quota_micros) ?? 0));
+    setQuota(formatMicrosInput(item.quota_micros));
     setResetQuota(false);
     setExpiresAt(dateTimeInputValue(item.expires_at));
     setIpWhitelist([...item.ip_whitelist]);
     setIpBlacklist([...item.ip_blacklist]);
-    setRateLimit5h(String(fromMicros(item.rate_limit_5h_micros) ?? 0));
-    setRateLimit1d(String(fromMicros(item.rate_limit_1d_micros) ?? 0));
-    setRateLimit7d(String(fromMicros(item.rate_limit_7d_micros) ?? 0));
+    setRateLimit5h(formatMicrosInput(item.rate_limit_5h_micros));
+    setRateLimit1d(formatMicrosInput(item.rate_limit_1d_micros));
+    setRateLimit7d(formatMicrosInput(item.rate_limit_7d_micros));
     setResetRateLimitUsage(false);
     action.clearError();
   }, [item]);
@@ -346,35 +339,27 @@ export function EditKeyDialog({
         <FormSection title="额度与限速（USD，0 表示不限）">
           <FormGrid cols={2}>
             <Field label="额度上限">
-              <Input
+              <MoneyInput
                 value={quota}
-                onChange={e => setQuota(e.currentTarget.value)}
-                inputMode="decimal"
-                prefix="$"
+                onValueChange={raw => setQuota(raw)}
               />
             </Field>
             <Field label="5 小时限速">
-              <Input
+              <MoneyInput
                 value={rateLimit5h}
-                onChange={e => setRateLimit5h(e.currentTarget.value)}
-                inputMode="decimal"
-                prefix="$"
+                onValueChange={raw => setRateLimit5h(raw)}
               />
             </Field>
             <Field label="1 天限速">
-              <Input
+              <MoneyInput
                 value={rateLimit1d}
-                onChange={e => setRateLimit1d(e.currentTarget.value)}
-                inputMode="decimal"
-                prefix="$"
+                onValueChange={raw => setRateLimit1d(raw)}
               />
             </Field>
             <Field label="7 天限速">
-              <Input
+              <MoneyInput
                 value={rateLimit7d}
-                onChange={e => setRateLimit7d(e.currentTarget.value)}
-                inputMode="decimal"
-                prefix="$"
+                onValueChange={raw => setRateLimit7d(raw)}
               />
             </Field>
           </FormGrid>

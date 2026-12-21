@@ -337,6 +337,7 @@ function StorageForm({initial, stepUp}: {initial: z.infer<typeof storageSchema>;
       >
         <InsetRow label="使用路径式寻址（Path-Style）">
           <Switch
+            hideLabel
             label="使用路径式寻址"
             checked={values.force_path_style}
             onChange={force_path_style => setValues(prev => ({...prev, force_path_style}))}
@@ -461,12 +462,12 @@ function ScheduleForm({initial}: {initial: z.infer<typeof scheduleSchema>}) {
       }}
     >
       <InsetGroup title="定时自动备份">
-        <InsetRow label="启用定时备份"><Switch label="启用定时备份" checked={enabled} onChange={setEnabled} /></InsetRow>
+        <InsetRow label="启用定时备份"><Switch hideLabel label="启用定时备份" checked={enabled} onChange={setEnabled} /></InsetRow>
         {enabled && (
-          <InsetRow label="启用月度归档"><Switch label="启用月度归档" checked={archive} onChange={setArchive} /></InsetRow>
+          <InsetRow label="启用月度归档"><Switch hideLabel label="启用月度归档" checked={archive} onChange={setArchive} /></InsetRow>
         )}
         {enabled && archive && (
-          <InsetRow label="每月最后一天自动归档"><Switch label="月底归档" checked={monthEnd} onChange={setMonthEnd} /></InsetRow>
+          <InsetRow label="每月最后一天自动归档"><Switch hideLabel label="月底归档" checked={monthEnd} onChange={setMonthEnd} /></InsetRow>
         )}
       </InsetGroup>
 

@@ -64,6 +64,7 @@ func (f *fixture) applyDefaultPreviewSeed(seedUsage bool) {
 	defer f.previewMu.Unlock()
 
 	f.preview = defaultPreviewCatalog()
+	f.previewCustomCatalog = false
 	f.previewUserGroups[2] = []int64{11}
 	f.previewUserGroups[4] = []int64{11}
 	f.previewBindings = map[int64]int64{1001: 8, 1002: 9, 1003: 8, 1004: 9, 1005: 10, 1006: 12}
@@ -229,7 +230,7 @@ func (f *fixture) servePreviewDefaultRoutes(w http.ResponseWriter, r *http.Reque
 	}
 	switch {
 	case (path == "/admin/ops/concurrency" || path == "/admin/ops/account-availability") && r.Method == http.MethodGet:
-		return f.servePreviewOpsAvailability(w, path)
+		return f.servePreviewOpsAvailability(w, r, path)
 	case path == "/admin/groups/sort-order" && r.Method == http.MethodPut:
 		officialSuccess(w, struct{}{})
 		return true
@@ -288,8 +289,8 @@ func (f *fixture) servePreviewDefaultRoutes(w http.ResponseWriter, r *http.Reque
 	return false
 }
 
-func (f *fixture) servePreviewOpsAvailability(w http.ResponseWriter, path string) bool {
-	accounts := f.previewAccounts()
+func (f *fixture) servePreviewOpsAvailability(w http.ResponseWriter, r *http.Request, path string) bool {
+	accounts := f.previewAccountsForSite(f.previewSiteKey(r))
 	groups := f.previewGroups()
 	groupByPlat := make(map[string]map[string]any, len(groups))
 	for _, g := range groups {
@@ -394,15 +395,20 @@ func (f *fixture) servePreviewAccountAction(w http.ResponseWriter, r *http.Reque
 	if err != nil {
 		return false
 	}
-	idx, ok := previewEntryIndex(id, previewAccountBase, f.preview.Accounts)
+	siteKey := f.previewSiteKey(r)
+	_, idx, ok := f.lookupPreviewAccount(siteKey, id)
 	if !ok {
 		return false
 	}
+	isFleetSite := len(previewFleetAccountsForSite(siteKey)) > 0
 	switch {
 	case !hasAction && r.Method == http.MethodDelete:
-		f.previewMu.Lock()
-		f.preview.Accounts[idx].Status = "inactive"
-		f.previewMu.Unlock()
+		if !isFleetSite {
+			f.previewMu.Lock()
+			f.preview.Accounts[idx].Status = "inactive"
+			f.previewMu.Unlock()
+		}
+		f.patchPreviewAccountForSite(siteKey, idText, map[string]any{"status": "inactive", "schedulable": false})
 		officialSuccess(w, struct{}{})
 		return true
 	case action == "schedulable" && r.Method == http.MethodPut:
@@ -413,37 +419,39 @@ func (f *fixture) servePreviewAccountAction(w http.ResponseWriter, r *http.Reque
 			w.WriteHeader(http.StatusBadRequest)
 			return true
 		}
-		if idx == 0 {
+		if !isFleetSite && idx == 0 {
 			f.scheduled.Store(in.On)
 		}
-		f.patchPreviewAccount(idText, map[string]any{"schedulable": in.On})
+		f.patchPreviewAccountForSite(siteKey, idText, map[string]any{"schedulable": in.On})
 		officialSuccess(w, struct{}{})
 		return true
 	case (action == "recover-state" || action == "clear-error" || action == "clear-rate-limit" || action == "reset-quota" || action == "refresh") && r.Method == http.MethodPost:
-		f.previewMu.Lock()
-		if action == "recover-state" || action == "clear-error" {
-			f.preview.Accounts[idx].Status = "active"
-			f.preview.Accounts[idx].ErrorMessage = ""
+		if !isFleetSite {
+			f.previewMu.Lock()
+			if action == "recover-state" || action == "clear-error" {
+				f.preview.Accounts[idx].Status = "active"
+				f.preview.Accounts[idx].ErrorMessage = ""
+			}
+			if action == "recover-state" || action == "clear-rate-limit" {
+				f.preview.Accounts[idx].RateLimited = false
+			}
+			f.previewMu.Unlock()
 		}
-		if action == "recover-state" || action == "clear-rate-limit" {
-			f.preview.Accounts[idx].RateLimited = false
-		}
-		f.previewMu.Unlock()
-		f.patchPreviewAccount(idText, map[string]any{"status": "active", "schedulable": true, "rate_limited_at": nil, "rate_limit_reset_at": nil, "error_message": nil, "last_error_code": "", "last_error_kind": ""})
-		accounts := f.previewAccounts()
+		f.patchPreviewAccountForSite(siteKey, idText, map[string]any{"status": "active", "schedulable": true, "rate_limited_at": nil, "rate_limit_reset_at": nil, "error_message": nil, "last_error_code": "", "last_error_kind": ""})
+		accounts := f.previewAccountsForSite(siteKey)
 		officialSuccess(w, accounts[idx])
 		return true
 	}
 	return false
 }
 
-func (f *fixture) patchPreviewAccount(idText string, body map[string]any) {
+func (f *fixture) patchPreviewAccountForSite(siteKey, idText string, body map[string]any) {
 	f.previewWriteMu.Lock()
 	defer f.previewWriteMu.Unlock()
 	if f.previewWrites.patches == nil {
 		f.previewWrites.patches = map[string]map[string]any{}
 	}
-	key := "accounts/" + idText
+	key := f.previewPatchKey(siteKey, "accounts", idText)
 	if f.previewWrites.patches[key] == nil {
 		f.previewWrites.patches[key] = map[string]any{}
 	}

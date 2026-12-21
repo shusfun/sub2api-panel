@@ -175,6 +175,7 @@ export function AccountsView({
         const key = accountRowKey(row);
         return (
           <Switch
+            hideLabel
             checked={row.schedulable}
             disabled={!canWriteAccount(row) || togglingKey === key}
             label={`${row.name} 调度开关`}
@@ -313,6 +314,7 @@ export function AccountsView({
                       actions={
                         <InlineStack density="compact">
                           <Switch
+                            hideLabel
                             checked={row.schedulable}
                             disabled={!canWriteAccount(row) || togglingKey === key}
                             label={`${row.name} 调度开关`}

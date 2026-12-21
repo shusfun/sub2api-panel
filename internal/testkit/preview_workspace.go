@@ -207,6 +207,16 @@ func (f *fixture) servePreviewAdminPayment(w http.ResponseWriter, r *http.Reques
 		f.servePreviewPaymentDashboardLocked(w, r)
 		return true
 	}
+	if path == "/admin/payment/config" {
+		f.previewMu.Lock()
+		defer f.previewMu.Unlock()
+		return f.servePreviewPaymentConfigLocked(w, r)
+	}
+	if path == "/admin/payment/providers" {
+		f.previewMu.Lock()
+		defer f.previewMu.Unlock()
+		return f.servePreviewPaymentProvidersLocked(w, r)
+	}
 	if path == "/admin/payment/plans" || strings.HasPrefix(path, "/admin/payment/plans/") {
 		f.previewMu.Lock()
 		defer f.previewMu.Unlock()

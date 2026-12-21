@@ -213,8 +213,8 @@ function AccessKeyEditor({
             onChange={setIps}
           />
         </Field>
-        <InsetRow label="启用访问密钥"><Switch label="启用管理访问密钥" checked={enabled} onChange={setEnabled} /></InsetRow>
-        <InsetRow label="授予全部管理权限"><Switch label="授予全部管理权限" checked={full} onChange={setFull} /></InsetRow>
+        <InsetRow label="启用访问密钥"><Switch hideLabel label="启用管理访问密钥" checked={enabled} onChange={setEnabled} /></InsetRow>
+        <InsetRow label="授予全部管理权限"><Switch hideLabel label="授予全部管理权限" checked={full} onChange={setFull} /></InsetRow>
         {full ? (
           <Feedback>该密钥拥有整个官方实例的完整管理权限（适合发码进程等受控组件）。</Feedback>
         ) : (

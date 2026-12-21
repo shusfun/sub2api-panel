@@ -1,6 +1,5 @@
 import {useState} from "react";
 import {api} from "@/lib/http";
-import {fromMicros, parseUsdToMicros} from "@/lib/money";
 import {adminGroupRow} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
@@ -13,15 +12,17 @@ import {
   FormGrid,
   FormSection,
   GroupSelect,
-  InlineStack,
   Input,
   InsetGroup,
   InsetRow,
+  MoneyInput,
   MultiModelSelect,
   SaveBar,
   Segmented,
   Switch,
+  formatMicrosInput,
   useSiteKey,
+  validateMoneyMicros,
   withSiteKey,
 } from "@/ui";
 import {type GroupRow} from "@/features/pool/shared";
@@ -29,11 +30,9 @@ import {type GroupRow} from "@/features/pool/shared";
 const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function parseOptionalNonNegMicros(raw: string, label: string): number | null {
-  const trimmed = raw.trim();
-  if (trimmed === "") return null;
-  const n = parseUsdToMicros(trimmed, false);
-  if (n === null) throw new Error(`${label} 需为大于等于 0 的金额（最多 6 位小数）`);
-  return n;
+  const {micros, error} = validateMoneyMicros(raw);
+  if (error) throw new Error(`${label} ${error}`);
+  return micros;
 }
 
 export function GroupCoreForm({
@@ -52,9 +51,9 @@ export function GroupCoreForm({
   const save = useAction();
   const initialFallback = grp.fallback_group_id ? String(grp.fallback_group_id) : "";
   const initialInvalidFallback = grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "";
-  const initialDaily = grp.daily_limit_micros !== null ? String(fromMicros(grp.daily_limit_micros) ?? "") : "";
-  const initialWeekly = grp.weekly_limit_micros !== null ? String(fromMicros(grp.weekly_limit_micros) ?? "") : "";
-  const initialMonthly = grp.monthly_limit_micros !== null ? String(fromMicros(grp.monthly_limit_micros) ?? "") : "";
+  const initialDaily = formatMicrosInput(grp.daily_limit_micros);
+  const initialWeekly = formatMicrosInput(grp.weekly_limit_micros);
+  const initialMonthly = formatMicrosInput(grp.monthly_limit_micros);
   const initialPeakStart = grp.peak_start || "09:00";
   const initialPeakEnd = grp.peak_end || "23:00";
   const initialPeakRate = String(grp.peak_rate_multiplier ?? 1);
@@ -214,8 +213,8 @@ export function GroupCoreForm({
           />
         </Field>
       <InsetGroup>
-        <InsetRow label="启用分组调度"><Switch label="启用分组" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
-        <InsetRow label="专属分组（仅授权用户可见）"><Switch label="专属分组" disabled={!canWrite} checked={exclusive} onChange={setExclusive} /></InsetRow>
+        <InsetRow label="启用分组调度"><Switch hideLabel label="启用分组" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <InsetRow label="专属分组（仅授权用户可见）"><Switch hideLabel label="专属分组" disabled={!canWrite} checked={exclusive} onChange={setExclusive} /></InsetRow>
       </InsetGroup>
       </FormSection>
 
@@ -232,7 +231,7 @@ export function GroupCoreForm({
         </FormGrid>
         <InsetGroup>
           <InsetRow label="启用模型白名单过滤">
-            <Switch label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
+            <Switch hideLabel label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
           </InsetRow>
         </InsetGroup>
         {allowlistOn && (
@@ -247,11 +246,11 @@ export function GroupCoreForm({
         summary={[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length ? `已开 ${[claudeCodeOnly, requireOAuthOnly, allowMessagesDispatch, allowBatchImage, longContext].filter(Boolean).length} 项` : "默认"}
       >
         <InsetGroup>
-          <InsetRow label="仅允许 Claude Code 客户端"><Switch label="仅 Claude Code" disabled={!canWrite} checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
-          <InsetRow label="仅调度 OAuth 账号"><Switch label="仅 OAuth" disabled={!canWrite} checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
-          <InsetRow label="允许 /v1/messages 协议分发"><Switch label="允许 Messages 分发" disabled={!canWrite} checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
-          <InsetRow label="允许批量图像生成"><Switch label="允许批量生图" disabled={!canWrite} checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
-          <InsetRow label="启用长上下文阶梯计费"><Switch label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} /></InsetRow>
+          <InsetRow label="仅允许 Claude Code 客户端"><Switch hideLabel label="仅 Claude Code" disabled={!canWrite} checked={claudeCodeOnly} onChange={setClaudeCodeOnly} /></InsetRow>
+          <InsetRow label="仅调度 OAuth 账号"><Switch hideLabel label="仅 OAuth" disabled={!canWrite} checked={requireOAuthOnly} onChange={setRequireOAuthOnly} /></InsetRow>
+          <InsetRow label="允许 /v1/messages 协议分发"><Switch hideLabel label="允许 Messages 分发" disabled={!canWrite} checked={allowMessagesDispatch} onChange={setAllowMessagesDispatch} /></InsetRow>
+          <InsetRow label="允许批量图像生成"><Switch hideLabel label="允许批量生图" disabled={!canWrite} checked={allowBatchImage} onChange={setAllowBatchImage} /></InsetRow>
+          <InsetRow label="启用长上下文阶梯计费"><Switch hideLabel label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} /></InsetRow>
         </InsetGroup>
       </CollapsibleSection>
 
@@ -259,15 +258,12 @@ export function GroupCoreForm({
         <FormGrid>
           <Field label="组级 RPM 限制"><Input type="number" min="0" disabled={!canWrite} value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
           {subType === "subscription" && <>
-            <Field label="日限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="周限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="月限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="日限额"><MoneyInput disabled={!canWrite} value={dailyLimit} onValueChange={raw => setDailyLimit(raw)} placeholder="不限" /></Field>
+            <Field label="周限额"><MoneyInput disabled={!canWrite} value={weeklyLimit} onValueChange={raw => setWeeklyLimit(raw)} placeholder="不限" /></Field>
+            <Field label="月限额"><MoneyInput disabled={!canWrite} value={monthlyLimit} onValueChange={raw => setMonthlyLimit(raw)} placeholder="不限" /></Field>
           </>}
         </FormGrid>
-        <InlineStack justify="between" wrap>
-          <span className="text-meta">启用高峰时段动态倍率</span>
-          <Switch label="启用高峰时段倍率" disabled={!canWrite} checked={peakOn} onChange={setPeakOn} />
-        </InlineStack>
+        <Switch label="启用高峰时段动态倍率" disabled={!canWrite} checked={peakOn} onChange={setPeakOn} />
         {peakOn && (
           <FormGrid cols={3}>
             <Field label="开始 (HH:MM)"><Input disabled={!canWrite} value={peakStart} onChange={e => setPeakStart(e.target.value)} /></Field>

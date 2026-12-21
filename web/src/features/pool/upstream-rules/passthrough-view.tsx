@@ -244,12 +244,12 @@ function RuleDialog({rule, onClose, onSaved}: {rule?: Rule; onClose: () => void;
         <Field label="上游状态码（逗号分隔）"><Input value={codes} placeholder="429, 503" onChange={e => setCodes(e.target.value)} /></Field>
         <Field label="错误关键词"><TagInput value={keywords} onChange={setKeywords} /></Field>
         <Field label="作用平台（留空为全部）"><TagInput value={platforms} placeholder="输入平台标识，回车添加" onChange={setPlatforms} /></Field>
-        <Field label="透传上游状态码"><Switch label="透传上游状态码" checked={passCode} onChange={setPassCode} /></Field>
+        <Field label="透传上游状态码"><Switch hideLabel label="透传上游状态码" checked={passCode} onChange={setPassCode} /></Field>
         {!passCode && <Field label="自定义响应状态码"><Input type="number" min="100" max="599" value={responseCode} onChange={e => setResponseCode(e.target.value)} /></Field>}
-        <Field label="透传上游错误正文"><Switch label="透传上游错误正文" checked={passBody} onChange={setPassBody} /></Field>
+        <Field label="透传上游错误正文"><Switch hideLabel label="透传上游错误正文" checked={passBody} onChange={setPassBody} /></Field>
         {!passBody && <Field label="自定义错误消息"><Textarea value={message} maxLength={2000} rows={3} onChange={e => setMessage(e.target.value)} /></Field>}
-        <Field label="命中后不计入监控"><Switch label="跳过监控" checked={skipMonitoring} onChange={setSkipMonitoring} /></Field>
-        <Field label="启用规则"><Switch label="启用规则" checked={enabled} onChange={setEnabled} /></Field>
+        <Field label="命中后不计入监控"><Switch hideLabel label="跳过监控" checked={skipMonitoring} onChange={setSkipMonitoring} /></Field>
+        <Field label="启用规则"><Switch hideLabel label="启用规则" checked={enabled} onChange={setEnabled} /></Field>
         <ErrorLine value={op.error} />
       </Form>
     </Overlay>

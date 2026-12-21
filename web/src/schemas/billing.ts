@@ -109,7 +109,7 @@ export const paymentPlanSchema = z.object({
   name: z.string(),
   description: z.string(),
   price_micros: z.number().int().safe(),
-  original_price_micros: z.number().int().safe().optional(),
+  original_price_micros: z.number().int().safe().nullable().optional(),
   currency: z.string(),
   validity_days: z.number(),
   validity_unit: z.string(),

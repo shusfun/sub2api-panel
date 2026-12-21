@@ -284,7 +284,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
     >
       <FormSection title="模型访问白名单">
         <InsetRow label="启用模型白名单过滤">
-          <Switch label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
+          <Switch hideLabel label="启用模型白名单" disabled={!canWrite} checked={allowlistOn} onChange={setAllowlistOn} />
         </InsetRow>
         {allowlistOn && (
           <Field label="允许调用的模型列表">
@@ -295,7 +295,7 @@ function GroupModelsPricingTab({grp, revision, onSaved}: {grp: GroupRow; revisio
 
       <FormSection title="组级模型定价覆写 ($ / 1M)">
         <InsetRow label="启用长上下文阶梯计费">
-          <Switch label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} />
+          <Switch hideLabel label="长上下文计费" disabled={!canWrite} checked={longContext} onChange={setLongContext} />
         </InsetRow>
         {pricing.map((rule, idx) => (
           <InsetRow

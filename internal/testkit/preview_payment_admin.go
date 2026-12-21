@@ -3,12 +3,181 @@ package testkit
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 )
+
+func defaultPreviewPaymentConfig() map[string]any {
+	return map[string]any{
+		"enabled":                           true,
+		"min_amount":                        1.0,
+		"max_amount":                        1000.0,
+		"daily_limit":                       5000.0,
+		"order_timeout_minutes":             30,
+		"max_pending_orders":                3,
+		"enabled_payment_types":             []string{"alipay", "wxpay"},
+		"balance_disabled":                  false,
+		"balance_recharge_multiplier":       1.0,
+		"subscription_usd_to_cny_rate":      7.2,
+		"recharge_fee_rate":                 0.0,
+		"load_balance_strategy":             "round_robin",
+		"product_name_prefix":               "",
+		"product_name_suffix":               "",
+		"help_image_url":                    "",
+		"help_text":                         "",
+		"cancel_rate_limit_enabled":         false,
+		"cancel_rate_limit_max":             5,
+		"cancel_rate_limit_window":          10,
+		"cancel_rate_limit_unit":            "minute",
+		"cancel_rate_limit_window_mode":     "sliding",
+		"alipay_force_qrcode":               false,
+		"alipay_mobile_precreate_deep_link": false,
+	}
+}
+
+func defaultPreviewPaymentProviders() []map[string]any {
+	return []map[string]any{
+		{
+			"id":                int64(1),
+			"provider_key":      "stripe",
+			"name":              "Stripe 主通道",
+			"config":            map[string]string{"mode": "live", "secret_key": fixtureLeak, "webhook_secret": fixtureLeak},
+			"supported_types":   []string{"stripe"},
+			"limits":            "",
+			"enabled":           true,
+			"refund_enabled":    true,
+			"allow_user_refund": false,
+			"sort_order":        1,
+			"payment_mode":      "checkout",
+		},
+		{
+			"id":                int64(2),
+			"provider_key":      "alipay",
+			"name":              "支付宝直连",
+			"config":            map[string]string{"app_id": "2026000011223344", "private_key": fixtureLeak},
+			"supported_types":   []string{"alipay"},
+			"limits":            "",
+			"enabled":           true,
+			"refund_enabled":    false,
+			"allow_user_refund": false,
+			"sort_order":        2,
+			"payment_mode":      "qr",
+		},
+	}
+}
+
+func (f *fixture) ensurePreviewPaymentConfigLocked(siteKey string) map[string]any {
+	if f.previewPaymentConfig == nil {
+		f.previewPaymentConfig = map[string]map[string]any{}
+	}
+	if cfg, ok := f.previewPaymentConfig[siteKey]; ok {
+		return cfg
+	}
+	cfg := defaultPreviewPaymentConfig()
+	f.previewPaymentConfig[siteKey] = cfg
+	return cfg
+}
+
+func (f *fixture) ensurePreviewPaymentProvidersLocked(siteKey string) []map[string]any {
+	if f.previewPaymentProviders == nil {
+		f.previewPaymentProviders = map[string][]map[string]any{}
+	}
+	if rows, ok := f.previewPaymentProviders[siteKey]; ok {
+		return rows
+	}
+	rows := defaultPreviewPaymentProviders()
+	f.previewPaymentProviders[siteKey] = rows
+	return rows
+}
+
+func parseNonNegJSONNumber(v any) (float64, bool) {
+	switch n := v.(type) {
+	case json.Number:
+		f, err := n.Float64()
+		if err != nil || f < 0 {
+			return 0, false
+		}
+		return f, true
+	case float64:
+		if n < 0 {
+			return 0, false
+		}
+		return n, true
+	default:
+		return 0, false
+	}
+}
+
+func (f *fixture) servePreviewPaymentConfigLocked(w http.ResponseWriter, r *http.Request) bool {
+	siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
+	cfg := f.ensurePreviewPaymentConfigLocked(siteKey)
+	switch r.Method {
+	case http.MethodGet:
+		officialSuccess(w, maps.Clone(cfg))
+		return true
+	case http.MethodPut:
+		var in map[string]any
+		dec := json.NewDecoder(r.Body)
+		dec.UseNumber()
+		if dec.Decode(&in) != nil || in == nil {
+			officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid json")
+			return true
+		}
+		next := maps.Clone(cfg)
+		for _, key := range []string{"min_amount", "max_amount", "daily_limit"} {
+			if raw, exists := in[key]; exists {
+				val, ok := parseNonNegJSONNumber(raw)
+				if !ok {
+					officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "invalid "+key)
+					return true
+				}
+				next[key] = val
+			}
+		}
+		minAmt, _ := next["min_amount"].(float64)
+		maxAmt, _ := next["max_amount"].(float64)
+		if maxAmt > 0 && minAmt > maxAmt {
+			officialFail(w, http.StatusBadRequest, "INVALID_REQUEST", "min_amount exceeds max_amount")
+			return true
+		}
+		for key, val := range in {
+			if key == "min_amount" || key == "max_amount" || key == "daily_limit" {
+				continue
+			}
+			if num, ok := val.(json.Number); ok {
+				if iv, err := num.Int64(); err == nil {
+					next[key] = iv
+					continue
+				}
+				if fv, err := num.Float64(); err == nil {
+					next[key] = fv
+					continue
+				}
+			}
+			next[key] = val
+		}
+		f.previewPaymentConfig[siteKey] = next
+		officialSuccess(w, maps.Clone(next))
+		return true
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return true
+	}
+}
+
+func (f *fixture) servePreviewPaymentProvidersLocked(w http.ResponseWriter, r *http.Request) bool {
+	if r.Method != http.MethodGet {
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		return true
+	}
+	siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
+	officialSuccess(w, f.ensurePreviewPaymentProvidersLocked(siteKey))
+	return true
+}
 
 func (f *fixture) ensurePreviewPaymentPlansLocked() {
 	if f.previewPaymentPlans != nil {

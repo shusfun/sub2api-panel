@@ -259,6 +259,7 @@ export function OpsErrorInspector({
             )}
             <InsetRow label="标记为已处理" hint={errorRow.resolved && errorRow.resolved_at ? `处理于 ${date(errorRow.resolved_at)}` : undefined}>
               <Switch
+                hideLabel
                 label="标记错误已处理"
                 checked={errorRow.resolved}
                 disabled={recovery.busy || !canResolve}

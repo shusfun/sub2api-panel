@@ -10,7 +10,6 @@ import {
   EmptyState,
   FilterBar,
   FilterSlot,
-  InlineStack,
   MiniBars,
   RefreshButton,
   Resource,
@@ -297,17 +296,14 @@ export function UsersPage({
             </Select>
           </FilterSlot>
           {!baseSite && (
-            <InlineStack density="compact">
-              <Switch
-                checked={merge}
-                label="同邮箱合并为一人"
-                onChange={next => {
-                  setMerge(next);
-                  setSelectedKeys([]);
-                }}
-              />
-              <span className="muted text-xs whitespace-nowrap">同邮箱合并为一人</span>
-            </InlineStack>
+            <Switch
+              checked={merge}
+              label="同邮箱合并为一人"
+              onChange={next => {
+                setMerge(next);
+                setSelectedKeys([]);
+              }}
+            />
           )}
         </FilterBar>
 

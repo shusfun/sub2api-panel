@@ -338,7 +338,7 @@ function ChannelEditForm({
       })}
     >
       <FormSection title="调价模板范围与策略">
-        <InsetRow label="启用模板"><Switch label="启用调价模板" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <InsetRow label="启用模板"><Switch hideLabel label="启用调价模板" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
         <Field label="模板名称"><Input required maxLength={100} disabled={!canWrite} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="计费模型名称基准">
           <Select value={billingSource} disabled={!canWrite} onChange={e => setBillingSource(e.target.value)}>
@@ -347,8 +347,8 @@ function ChannelEditForm({
             <option value="response_model">响应模型名</option>
           </Select>
         </Field>
-        <InsetRow label="限制仅允许已定价模型"><Switch label="限制模型" disabled={!canWrite} checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
-        <InsetRow label="将调价同步至账号统计成本"><Switch label="应用到账号统计" disabled={!canWrite} checked={applyToStats} onChange={setApplyToStats} /></InsetRow>
+        <InsetRow label="限制仅允许已定价模型"><Switch hideLabel label="限制模型" disabled={!canWrite} checked={restrictModels} onChange={setRestrictModels} /></InsetRow>
+        <InsetRow label="将调价同步至账号统计成本"><Switch hideLabel label="应用到账号统计" disabled={!canWrite} checked={applyToStats} onChange={setApplyToStats} /></InsetRow>
         <Field label="作用分组"><MultiGroupSelect value={groupIDs} revision={revision} onChange={canWrite ? setGroupIDs : () => {}} /></Field>
         <Field label="说明"><Input maxLength={200} disabled={!canWrite} value={desc} onChange={e => setDesc(e.target.value)} /></Field>
       </FormSection>

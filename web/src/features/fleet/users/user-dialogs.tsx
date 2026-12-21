@@ -9,9 +9,11 @@ import {
   Input,
   InsetGroup,
   InsetRow,
+  MoneyInput,
   Overlay,
   StepUpDialog,
   toast,
+  validateMoneyMicros,
 } from "@/ui";
 import {api} from "@/lib/http";
 import {parseUsdToMicros} from "@/lib/money";
@@ -101,11 +103,11 @@ export function UserBatchDialog({
       }
       const params: Record<string, unknown> = {};
       if (actionType === "adjust_balance") {
-        const micros = parseUsdToMicros(deltaAmount, true);
-        if (micros === null || micros === 0) {
-          throw new Error("请输入非零的调整金额（最多 6 位小数）。");
+        const check = validateMoneyMicros(deltaAmount, {required: true, allowNegative: true, allowZero: false});
+        if (check.error || check.micros === null) {
+          throw new Error(check.error || "请输入非零的调整金额（最多 6 位小数）。");
         }
-        params.delta_micros = micros;
+        params.delta_micros = check.micros;
         if (reason.trim()) params.reason = reason.trim();
       } else if (actionType === "set_group_rate") {
         const micros = parseUsdToMicros(rateValue, false);
@@ -176,11 +178,12 @@ export function UserBatchDialog({
       {actionType === "adjust_balance" && (
         <>
           <Field label="调整金额" name="delta_micros" hint="正数加款，负数扣款，单位美元 ($)。">
-            <Input
+            <MoneyInput
               name="delta_micros"
-              prefix="$"
+              allowNegative
+              allowZero={false}
               value={deltaAmount}
-              onChange={e => setDeltaAmount(e.currentTarget.value)}
+              onValueChange={raw => setDeltaAmount(raw)}
               placeholder="例如 20 或 -5"
               required
             />

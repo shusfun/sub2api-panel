@@ -1,12 +1,11 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {parseUsdToMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {createdRedeemCode, empty} from "@/schemas";
 import {
   Button, DatePicker, ErrorLine, Field, Form, FormGrid, GroupSelect, Input, InsetRow,
-  Overlay, Segmented, Select, Switch, UserSelect, expiryDateTimePresets, useSiteKey, withSiteKey,
+  MoneyInput, Overlay, Segmented, Select, Switch, UserSelect, expiryDateTimePresets, useSiteKey, validateMoneyMicros, withSiteKey,
 } from "@/ui";
 
 export type CreatedCode = z.infer<typeof createdRedeemCode>;
@@ -56,9 +55,9 @@ export function EditCodesBatch({ids, onClose, onSaved}: {ids: number[]; onClose:
         <Field label="状态"><Select name="status"><option value="">保持原值</option><option value="unused">启用</option><option value="disabled">停用</option></Select></Field>
         <Field label="到期时间"><Select value={expiry} onChange={event => setExpiry(event.target.value)}><option value="">保持原值</option><option value="set">设置时间</option><option value="clear">清除</option></Select></Field>
         {expiry === "set" && <Field label="到期于"><DatePicker mode="datetime" name="expires_at" presets={expiryDateTimePresets} required /></Field>}
-        <InsetRow label="更改订阅分组"><Switch label="更改订阅分组" checked={editGroup} onChange={setEditGroup} /></InsetRow>
+        <InsetRow label="更改订阅分组"><Switch hideLabel label="更改订阅分组" checked={editGroup} onChange={setEditGroup} /></InsetRow>
         {editGroup && <Field label="订阅分组"><GroupSelect variant="cards" subscriptionOnly value={group} onChange={setGroup} placeholder="清除分组" /></Field>}
-        <InsetRow label="更改备注"><Switch label="更改备注" checked={editNotes} onChange={setEditNotes} /></InsetRow>
+        <InsetRow label="更改备注"><Switch hideLabel label="更改备注" checked={editNotes} onChange={setEditNotes} /></InsetRow>
         {editNotes && <Field label="新备注"><Input name="notes" maxLength={255} /></Field>}
         <ErrorLine value={action.error} />
       </Form>
@@ -128,12 +127,13 @@ export function GenerateRedeemDialog({
           void op.run(async () => {
             const rawValue = String(fd.get("value") ?? "").trim();
             const parsedValue = Number(rawValue);
-            const parsedValueMicros = kind === "balance" ? parseUsdToMicros(rawValue, false) : null;
+            const valueCheck = kind === "balance" ? validateMoneyMicros(rawValue, {required: true, allowZero: false, minMicros: 1, maxMicros: 1_000_000 * 1_000_000}) : null;
+            const parsedValueMicros = valueCheck?.micros ?? null;
             const rawValidity = String(fd.get("validity_days") ?? "").trim();
             const parsedValidity = Number(rawValidity);
             if (kind === "balance") {
-              if (parsedValueMicros === null || parsedValueMicros <= 0 || parsedValueMicros > 1_000_000 * 1_000_000) {
-                throw new Error("单张金额必须为大于 0 且不超过 1,000,000 的数字（最多 6 位小数）");
+              if (!valueCheck || valueCheck.error || parsedValueMicros === null) {
+                throw new Error(valueCheck?.error || "单张金额必须为大于 0 且不超过 1,000,000 的数字（最多 6 位小数）");
               }
             } else if (kind === "concurrency") {
               if (!rawValue || !Number.isInteger(parsedValue) || parsedValue < 1 || parsedValue > 1_000_000) {
@@ -202,14 +202,25 @@ export function GenerateRedeemDialog({
           )}
           {(kind === "balance" || kind === "concurrency") && (
             <Field label={kind === "balance" ? "单张金额 (USD)" : "增加并发数"}>
-              <Input
-                name="value"
-                type="number"
-                min={kind === "balance" ? "0.000001" : "1"}
-                step={kind === "balance" ? "0.000001" : "1"}
-                defaultValue={kind === "balance" ? "10" : "1"}
-                required
-              />
+              {kind === "balance" ? (
+                <MoneyInput
+                  name="value"
+                  allowZero={false}
+                  minMicros={1}
+                  maxMicros={1_000_000 * 1_000_000}
+                  defaultValue="10"
+                  required
+                />
+              ) : (
+                <Input
+                  name="value"
+                  type="number"
+                  min="1"
+                  step="1"
+                  defaultValue="1"
+                  required
+                />
+              )}
             </Field>
           )}
           {mode === "batch" && (

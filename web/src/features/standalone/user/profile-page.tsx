@@ -1,7 +1,6 @@
 import {useMemo, useRef, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
-import {fromMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {
   userMessageSchema,
@@ -23,6 +22,7 @@ import {
   FormActions,
   FormGrid,
   Input,
+  MoneyInput,
   OtpInput,
   Overlay,
   PasswordInput,
@@ -33,6 +33,7 @@ import {
   Status,
   Switch,
   createDirtyTracker,
+  formatMicrosInput,
   toast,
 } from "@/ui";
 import {
@@ -55,17 +56,19 @@ function ProfileDetailsForm({
   const avatarRef = useRef<HTMLInputElement>(null);
   const thresholdRef = useRef<HTMLInputElement>(null);
   const [notifyEnabled, setNotifyEnabled] = useState(profile.balance_notify_enabled);
+  const [thresholdResetKey, setThresholdResetKey] = useState(0);
   const action = useAction();
 
   const origUsername = profile.username;
   const origAvatar = profile.avatar_url ?? "";
-  const origThreshold = profile.balance_notify_threshold_micros === null ? "" : String(fromMicros(profile.balance_notify_threshold_micros) ?? "");
+  const origThreshold = profile.balance_notify_threshold_micros === null ? "" : formatMicrosInput(profile.balance_notify_threshold_micros);
   const origNotify = profile.balance_notify_enabled;
 
   const resetForm = () => {
     if (usernameRef.current) usernameRef.current.value = origUsername;
     if (avatarRef.current) avatarRef.current.value = origAvatar;
     if (thresholdRef.current) thresholdRef.current.value = origThreshold;
+    setThresholdResetKey(v => v + 1);
     setNotifyEnabled(origNotify);
     tracker.clear();
     action.clearError();
@@ -121,6 +124,7 @@ function ProfileDetailsForm({
       <FormGrid cols={2}>
         <Field label="余额不足提醒">
           <Switch
+            hideLabel
             checked={notifyEnabled}
             label="启用余额不足提醒"
             onChange={next => {
@@ -130,13 +134,12 @@ function ProfileDetailsForm({
           />
         </Field>
         <Field label="提醒阈值（USD）">
-          <Input
+          <MoneyInput
+            key={thresholdResetKey}
             ref={thresholdRef}
             defaultValue={origThreshold}
-            inputMode="decimal"
-            prefix="$"
             placeholder="留空不限制"
-            onChange={e => tracker.set("balance_notify_threshold", e.currentTarget.value, origThreshold)}
+            onValueChange={raw => tracker.set("balance_notify_threshold", raw, origThreshold)}
           />
         </Field>
       </FormGrid>

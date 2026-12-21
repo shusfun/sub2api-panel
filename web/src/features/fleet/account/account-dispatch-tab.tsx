@@ -101,6 +101,7 @@ export function AccountDispatchTab({
               hint={autoSync && syncSupported ? "已开启自动同步" : "仅展示偏差提醒，由站长手动确认"}
             >
               <Switch
+                hideLabel
                 checked={autoSync}
                 disabled={!canWrite || !syncSupported || busy}
                 label="探测后自动同步倍率"

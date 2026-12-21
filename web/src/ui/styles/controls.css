@@ -212,6 +212,23 @@
     transition-duration: var(--weir-press);
     transition-timing-function: var(--weir-ease);
   }
+  .weir-switch-field {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--weir-space-2);
+    min-width: 0;
+  }
+  .weir-switch-label {
+    font-size: var(--weir-text-control);
+    line-height: var(--weir-leading-control);
+    color: var(--weir-ink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .weir-switch-field[data-disabled] .weir-switch-label {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 
   /*
    * 分段控件：macOS 分段。填充底座，选中项是浮起的面带极淡投影；各项高度一致。

@@ -5,7 +5,7 @@ import {
   AreaTrend, Badge, Button, ChevronMorphIcon, ChoiceCards, CollapsibleSection, ConfirmDialog, CopyButton,
   CronField, DataCardGrid, DataTable, DetailHeader, EmptyState, EnableMorphIcon, EntityResult, EyeMorphIcon,
   Field, FilePicker, FilterMorphIcon, Form, FormGrid, GeoExitBadge, HeroStats, HoldButton, IdentityBadge,
-  InlineStack, Input, InsetGroup, InsetRow, MappedDataCard, MaskedSecret, MiniBars, MiniPills, OtpInput,
+  InlineStack, Input, InsetGroup, InsetRow, MappedDataCard, MaskedSecret, MiniBars, MiniPills, MoneyInput, OtpInput,
   PasswordInput, PermissionPicker, PlayPauseIcon, PlusCloseMorphIcon, PublicLayout, QrCode, RefreshButton,
   RouteChain, SaveBar, ScopeSelect, SecretRevealDialog, Segmented, SortDirectionIcon, Sparkline, Stack,
   StageHeader, Status, Switch, Tabs, TagInput, ThemeControl, TodoList, ViewToggle, createDirtyTracker, toast,
@@ -433,7 +433,7 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
           <InsetGroup title="组合输入、多值胶囊与权限树">
             <InsetRow label="常用表单输入组合" vertical>
               <FormGrid>
-                <Field label="单次预算上限"><Input type="number" suffix="USD" defaultValue="50" onChange={() => setDirty(true)} /></Field>
+                <Field label="单次预算上限"><MoneyInput prefix={null} suffix="USD" defaultValue="50" onValueChange={() => setDirty(true)} /></Field>
                 <Field label="连接凭据"><PasswordInput defaultValue="sk-demo-credential-token" toggleLabel="示例凭据" onChange={() => setDirty(true)} /></Field>
                 <Field label="动态验证码"><OtpInput onSendCode={() => { toast("测试验证码已发送"); return 60; }} /></Field>
                 <Field label="白名单网段"><TagInput value={tags} onChange={next => { setTags(next); setDirty(true); }} /></Field>
@@ -441,7 +441,7 @@ export function UIGallery({siteName = "Sub2API", siteLogo}: {siteName?: string; 
             </InsetRow>
             <InsetRow label="文件上传" vertical><FilePicker accept="image/png,.json" multiple maxBytes={5 * 1024 * 1024} value={files} onChange={next => { setFiles(next); setDirty(true); }} /></InsetRow>
             <InsetRow label="分类权限选择器" vertical><PermissionPicker permissions={galleryPermissions} value={perms} onChange={next => { setPerms(next); setDirty(true); }} /></InsetRow>
-            <InsetRow label="模拟未保存改动"><Switch label="模拟未保存改动" checked={dirty} onChange={setDirty} /></InsetRow>
+            <InsetRow label="模拟未保存改动"><Switch hideLabel label="模拟未保存改动" checked={dirty} onChange={setDirty} /></InsetRow>
           </InsetGroup>
           <SaveBar dirty={dirty} dirtyCount={dirty ? 3 : 0} onReset={() => setDirty(false)} />
         </Form>

@@ -18,11 +18,23 @@ type previewWriteState struct {
 
 // previewPatched merges recorded PUT bodies into freshly generated catalog rows.
 func (f *fixture) previewPatched(kind string, rows []map[string]any) []map[string]any {
+	return f.previewPatchedForSite("", kind, rows)
+}
+
+func (f *fixture) previewPatchKey(siteKey, kind, idText string) string {
+	if siteKey != "" && kind == "accounts" {
+		return siteKey + ":" + kind + "/" + idText
+	}
+	return kind + "/" + idText
+}
+
+func (f *fixture) previewPatchedForSite(siteKey, kind string, rows []map[string]any) []map[string]any {
 	f.previewWriteMu.Lock()
 	defer f.previewWriteMu.Unlock()
 	for _, row := range rows {
 		id, _ := row["id"].(int64)
-		mergePreviewRow(row, f.previewWrites.patches[kind+"/"+strconv.FormatInt(id, 10)])
+		idText := strconv.FormatInt(id, 10)
+		mergePreviewRow(row, f.previewWrites.patches[f.previewPatchKey(siteKey, kind, idText)])
 	}
 	return rows
 }
@@ -67,11 +79,12 @@ func (f *fixture) servePreviewCatalogPut(w http.ResponseWriter, r *http.Request,
 	if !ok || err != nil {
 		return false
 	}
+	siteKey := f.previewSiteKey(r)
 	var rows []map[string]any
 	if kind == "groups" {
 		rows = f.previewGroups()
 	} else {
-		rows = f.previewAccounts()
+		rows = f.previewAccountsForSite(siteKey)
 	}
 	index := slices.IndexFunc(rows, func(row map[string]any) bool { return row["id"] == id })
 	if index < 0 {
@@ -87,7 +100,7 @@ func (f *fixture) servePreviewCatalogPut(w http.ResponseWriter, r *http.Request,
 	if f.previewWrites.patches == nil {
 		f.previewWrites.patches = map[string]map[string]any{}
 	}
-	key := kind + "/" + idText
+	key := f.previewPatchKey(siteKey, kind, idText)
 	if f.previewWrites.patches[key] == nil {
 		f.previewWrites.patches[key] = map[string]any{}
 	}

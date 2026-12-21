@@ -210,10 +210,10 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 		t.Fatalf("unexpected ops concurrency: %#v", opsConc)
 	}
 
-	// 2. Accounts: id=5 Demo upstream (untracked), rates 0.06 / 0.049 / 1.0, tracked & untracked ledger
+	// 2. Accounts: unified fleet source (site-caowo has IDs 101..103 matching center DB snapshots).
 	accounts := admin.expect("GET", withSiteKey("/admin/accounts", previewSingleSiteKey), "", 200)["items"].([]any)
-	if len(accounts) < 4 {
-		t.Fatalf("expected at least 4 accounts, got %d: %#v", len(accounts), accounts)
+	if len(accounts) != 3 {
+		t.Fatalf("expected 3 accounts matching site-caowo fleet snapshot, got %d: %#v", len(accounts), accounts)
 	}
 
 	// 3. Groups & aggregates & totals

@@ -171,7 +171,7 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
     >
       <InsetGroup title="风控策略配置">
         <InsetRow label="启用内容风控" hint="按抽样比例对请求执行审核与拦截">
-          <Switch checked={enabled} disabled={!canWrite} onChange={setEnabled} label="启用内容风控" />
+          <Switch hideLabel checked={enabled} disabled={!canWrite} onChange={setEnabled} label="启用内容风控" />
         </InsetRow>
         {enabled && (
           <>
@@ -221,15 +221,15 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
                 {record && <Field label="未命中记录保留期"><Input name="non_hit_retention_days" type="number" suffix="天" min={0} disabled={!canWrite} defaultValue={value.non_hit_retention_days} required /></Field>}
               </FormGrid>
             </InsetRow>
-            <InsetRow label="同时保留未命中记录"><Switch label="保留未命中记录" disabled={!canWrite} checked={record} onChange={setRecord} /></InsetRow>
-            <InsetRow label="覆盖全部调度分组"><Switch checked={allGroups} disabled={!canWrite} onChange={setAllGroups} label="覆盖全部分组" /></InsetRow>
+            <InsetRow label="同时保留未命中记录"><Switch hideLabel label="保留未命中记录" disabled={!canWrite} checked={record} onChange={setRecord} /></InsetRow>
+            <InsetRow label="覆盖全部调度分组"><Switch hideLabel checked={allGroups} disabled={!canWrite} onChange={setAllGroups} label="覆盖全部分组" /></InsetRow>
             {!allGroups && (
               <InsetRow label="适用调度分组" vertical>
                 <MultiGroupSelect value={groups} onChange={canWrite ? setGroups : () => {}} />
               </InsetRow>
             )}
             <InsetRow label="连续违规自动封禁账号">
-              <Switch checked={autoBan} disabled={!canWrite} onChange={setAutoBan} label="自动封禁" />
+              <Switch hideLabel checked={autoBan} disabled={!canWrite} onChange={setAutoBan} label="自动封禁" />
             </InsetRow>
             {autoBan && (
               <InsetRow label="触发封禁命中次数">

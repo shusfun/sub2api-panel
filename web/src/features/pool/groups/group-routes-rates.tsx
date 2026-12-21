@@ -179,6 +179,7 @@ export function CompositeRoutesEditor({groupID, revision, onChanged}: {groupID: 
                 align: "center",
                 render: r => (
                   <Switch
+                    hideLabel
                     label={`启用路由 ${r.public_model}`}
                     checked={r.enabled}
                     onChange={next => void op.run(async () => {

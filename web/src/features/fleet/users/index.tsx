@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useCallback, useMemo, useState} from "react";
 import {
   Badge,
   BatchBar,
@@ -6,13 +6,12 @@ import {
   Checkbox,
   DataCard,
   DataCardGrid,
-  DataTable,
   EmptyState,
   FilterBar,
   FilterSlot,
   MiniBars,
   RefreshButton,
-  Resource,
+  RemoteTable,
   RowActions,
   SearchInput,
   Select,
@@ -31,9 +30,10 @@ import {navigatePath, withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {canActionAt} from "@/app/page-permissions";
-import {buildHref} from "@/app/route";
+import {buildScopedHref} from "@/app/route";
+import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
 import {
-  fleetUsersResponseSchema,
+  fleetUserSchema,
   type FleetKeyPurpose,
   type FleetUser,
   type FleetUserActionType,
@@ -87,8 +87,11 @@ export function UsersPage({
   const [sortBy, setSortBy] = useState("spend_7d");
   const [merge, setMerge] = useState(false);
   const [revision, setRevision] = useState(0);
+  const [total, setTotal] = useState<number>();
+  const [pageRows, setPageRows] = useState<FleetUser[]>([]);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [batchAction, setBatchAction] = useState<FleetUserActionType | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const effectiveSite = baseSite || localSiteFilter;
   const scopeQuery = useMemo(() => buildScopeParams(effectiveSite, effectiveSite ? "" : baseTag), [baseTag, effectiveSite]);
@@ -100,17 +103,22 @@ export function UsersPage({
     sort: sortBy || undefined,
   });
 
-  const usersState = useResource(() => api(requestPath, fleetUsersResponseSchema), requestPath, true, revision);
-
-  const siteOptions = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const item of usersState?.value?.items ?? []) {
-      if (item.site_key !== null && item.site_name) {
-        map.set(item.site_key, item.site_name);
-      }
-    }
-    return [...map.entries()];
-  }, [usersState?.value?.items]);
+  const sitesState = useResource(
+    () => api("/fleet/sites?filter=all", fleetSitesResponseSchema),
+    "fleet-users-site-filter",
+    !baseSite,
+  );
+  const siteOptions = useMemo(
+    () => (sitesState?.value?.items ?? []).map(s => [s.site_key, s.name] as const),
+    [sitesState?.value?.items],
+  );
+  const handleItemsLoaded = useCallback((items: FleetUser[]) => {
+    setPageRows(items);
+    setLoading(false);
+  }, []);
+  const handleTotalLoaded = useCallback((next: number | undefined) => {
+    setTotal(next);
+  }, []);
 
   const canWriteUser = (row: FleetUser): boolean =>
     row.site_key !== null && canActionAt(session, "user.write", row.site_key);
@@ -118,11 +126,11 @@ export function UsersPage({
     row.site_key !== null && row.user_id !== null && canActionAt(session, "pool.write", row.site_key);
   const openUserDetail = (row: FleetUser, tab?: string) => {
     if (row.site_key === null || row.user_id === null) return;
-    navigatePath(buildHref("users", tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id}));
+    navigatePath(buildScopedHref("users", urlParams, tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id}));
   };
   const userDetailHref = (row: FleetUser, tab?: string): string | undefined => {
     if (row.site_key === null || row.user_id === null) return undefined;
-    return buildHref("users", tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id});
+    return buildScopedHref("users", urlParams, tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id});
   };
 
   const columns: Column<FleetUser>[] = [
@@ -231,14 +239,53 @@ export function UsersPage({
   };
 
   const empty = <EmptyState title="暂无匹配用户" description="调整搜索条件或切换站点范围后再试。" />;
-  const total = usersState?.value?.total;
+  const canSelectUser = (row: FleetUser): boolean => canWriteUser(row) || canWriteKeyPurpose(row);
+  const canSelectAny = pageRows.some(canSelectUser);
+  const selectedSet = new Set(selectedKeys);
+  const selectedUsers = pageRows.filter(item => canSelectUser(item) && selectedSet.has(userRowKey(item)));
+  const canWriteSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteUser);
+  const canWritePurposeSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteKeyPurpose);
+
+  const batchBar = canSelectAny ? (
+    <BatchBar count={selectedUsers.length} onClear={() => setSelectedKeys([])}>
+      <Button size="sm" variant="outline" disabled={!canWriteSelected} onClick={() => setBatchAction("adjust_balance")}>
+        调余额
+      </Button>
+      <Button size="sm" variant="outline" disabled={!canWriteSelected} onClick={() => setBatchAction("set_group_rate")}>
+        专属倍率
+      </Button>
+      <Button size="sm" variant="destructive" disabled={!canWriteSelected} onClick={() => setBatchAction("disable")}>
+        停用
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        disabled={!canWritePurposeSelected || selectedUsers.length !== 1}
+        title={selectedUsers.length > 1 ? "请每次选择一位用户设置 Key 用途" : selectedUsers.some(u => u.site_key === null || u.user_id === null) ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
+        onClick={() => {
+          const first = selectedUsers[0];
+          if (first && selectedUsers.length === 1) {
+            openUserDetail(first, "keys");
+          }
+        }}
+      >
+        管理 Key 用途
+      </Button>
+      {selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
+        <span className="muted text-xs">合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」</span>
+      )}
+      {(!canWriteSelected || !canWritePurposeSelected) && selectedUsers.length > 0 && !selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
+        <span className="muted text-xs">所选包含无操作权限的站点</span>
+      )}
+    </BatchBar>
+  ) : null;
 
   return (
     <div className="flex flex-col flex-1 min-h-0">
       <StageHeader
         title="用户"
         meta={<span>{total !== undefined ? `共 ${total.toLocaleString("zh-CN")} 位用户` : (baseSite ? "本站用户目录" : "跨站用户目录")}</span>}
-        actions={<RefreshButton busy={Boolean(usersState?.loading)} onClick={() => setRevision(v => v + 1)} />}
+        actions={<RefreshButton busy={loading} onClick={() => { setLoading(true); setRevision(v => v + 1); }} />}
       />
 
       <WorkspaceStage>
@@ -288,7 +335,10 @@ export function UsersPage({
             <Select
               aria-label="排序方式"
               value={sortBy}
-              onChange={e => setSortBy(e.target.value)}
+              onChange={e => {
+                setSortBy(e.target.value);
+                setSelectedKeys([]);
+              }}
             >
               <option value="spend_7d">排序：7 天消费</option>
               <option value="balance">排序：余额</option>
@@ -307,161 +357,108 @@ export function UsersPage({
           )}
         </FilterBar>
 
-        <Resource
-          state={usersState}
-          fallback={layout === "cards" ? <DataCardGrid loading>{null}</DataCardGrid> : undefined}
-        >
-          {(data, {stale}) => {
-            if (!data.items.length) return empty;
-            const canSelectUser = (row: FleetUser): boolean => canWriteUser(row) || canWriteKeyPurpose(row);
-            const canSelectAny = data.items.some(canSelectUser);
-            const selectedSet = new Set(selectedKeys);
-            const selectedUsers = data.items.filter(item => canSelectUser(item) && selectedSet.has(userRowKey(item)));
-            const canWriteSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteUser);
-            const canWritePurposeSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteKeyPurpose);
-
-            const batchBar = canSelectAny ? (
-              <BatchBar count={selectedUsers.length} onClear={() => setSelectedKeys([])}>
-                <Button size="sm" variant="outline" disabled={!canWriteSelected} onClick={() => setBatchAction("adjust_balance")}>
-                  调余额
-                </Button>
-                <Button size="sm" variant="outline" disabled={!canWriteSelected} onClick={() => setBatchAction("set_group_rate")}>
-                  专属倍率
-                </Button>
-                <Button size="sm" variant="destructive" disabled={!canWriteSelected} onClick={() => setBatchAction("disable")}>
-                  停用
-                </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={!canWritePurposeSelected || selectedUsers.length !== 1}
-                  title={selectedUsers.length > 1 ? "请每次选择一位用户设置 Key 用途" : selectedUsers.some(u => u.site_key === null || u.user_id === null) ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
-                  onClick={() => {
-                    const first = selectedUsers[0];
-                    if (first && selectedUsers.length === 1) {
-                      openUserDetail(first, "keys");
-                    }
-                  }}
-                >
-                  管理 Key 用途
-                </Button>
-                {selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
-                  <span className="muted text-xs">合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」</span>
-                )}
-                {(!canWriteSelected || !canWritePurposeSelected) && selectedUsers.length > 0 && !selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
-                  <span className="muted text-xs">所选包含无操作权限的站点</span>
-                )}
-              </BatchBar>
-            ) : null;
-
-            if (layout === "cards") {
-              return (
-                <div className="stack">
-                  {batchBar}
-                  <DataCardGrid ariaLabel="用户卡片列表">
-                    {data.items.map(row => {
-                      const key = userRowKey(row);
-                      const selectable = canSelectUser(row);
-                      const checked = selectable && selectedSet.has(key);
-                      const st = userStatusView(row.status);
-                      const daily = row.daily_spend_7d_micros.map(v => Math.max(0, fromMicros(v) ?? 0));
-                      return (
-                        <DataCard
-                          key={key}
-                          selected={checked}
-                          leading={
-                            canSelectAny ? (
-                              <Checkbox
-                                checked={checked}
-                                disabled={!selectable}
-                                label={`选择用户 ${row.email}`}
-                                onChange={next => {
-                                  if (selectable) toggleOne(key, next);
-                                }}
-                              />
-                            ) : undefined
-                          }
-                          title={row.email}
-                          subtitle={
-                            <div className="fleet-cell-stack">
-                              <span className="truncate">{row.site_count > 1 ? `${row.site_count} 个站点` : (row.site_name || "未知")}</span>
-                              <span>最近调用 {row.last_used_at ? date(row.last_used_at) : "未知"}</span>
-                            </div>
-                          }
-                          status={row.purpose === "user" ? undefined : purposeBadge(row.purpose)}
-                          metricLabel="7 天消费"
-                          metricValue={moneyMicros(row.spend_7d_micros)}
-                          secondaryLabel="7 天毛利"
-                          secondaryValue={row.purpose === "self" ? "不计" : moneyMicros(row.profit_7d_micros)}
-                          secondaryTone={row.purpose === "self" ? "muted" : row.profit_7d_micros === null ? "muted" : "ok"}
-                          chart={
-                            <MiniBars
-                              values={daily}
-                              tone={row.purpose === "downstream" ? "ok" : "accent"}
-                              emptyText="暂无消费"
-                              ariaLabel={`${row.email} 近 7 天每日消费`}
-                            />
-                          }
-                          stats={[
-                            {
-                              label: "余额",
-                              value: moneyMicros(row.balance_micros),
-                              tone: row.balance_micros === null ? "muted" : row.balance_micros < 0 ? "bad" : "neutral",
-                            },
-                            {
-                              label: "Key",
-                              value: `${row.key_count} 个`,
-                            },
-                            {
-                              label: "状态",
-                              value: <Status value={st.value} label={st.label} />,
-                            },
-                          ]}
-                          actions={
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              disabled={row.site_key === null || row.user_id === null}
-                              title={row.site_key === null || row.user_id === null ? "合并视图不支持打开单站用户详情，请关闭「同邮箱合并为一人」" : undefined}
-                              onClick={() => openUserDetail(row)}
-                            >
-                              详情
-                            </Button>
-                          }
+        <div className={layout === "cards" ? "stack" : "obs-panel obs-panel-flush"}>
+          {batchBar}
+          <RemoteTable
+            path={requestPath}
+            schema={fleetUserSchema}
+            columns={columns}
+            rowID={userRowKey}
+            label="用户列表"
+            revision={revision}
+            view={layout}
+            pinActions
+            selection={canSelectAny ? {
+              selected: selectedKeys,
+              onChange: setSelectedKeys,
+              canSelectRow: canSelectUser,
+            } : undefined}
+            onItemsLoaded={handleItemsLoaded}
+            onTotalLoaded={handleTotalLoaded}
+            empty={empty}
+            renderItems={layout === "cards" ? (rows) => (
+              <DataCardGrid ariaLabel="用户卡片列表">
+                {rows.map(row => {
+                  const key = userRowKey(row);
+                  const selectable = canSelectUser(row);
+                  const checked = selectable && selectedSet.has(key);
+                  const st = userStatusView(row.status);
+                  const daily = row.daily_spend_7d_micros.map(v => Math.max(0, fromMicros(v) ?? 0));
+                  return (
+                    <DataCard
+                      key={key}
+                      selected={checked}
+                      leading={
+                        canSelectAny ? (
+                          <Checkbox
+                            checked={checked}
+                            disabled={!selectable}
+                            label={`选择用户 ${row.email}`}
+                            onChange={next => {
+                              if (selectable) toggleOne(key, next);
+                            }}
+                          />
+                        ) : undefined
+                      }
+                      title={row.email}
+                      subtitle={
+                        <div className="fleet-cell-stack">
+                          <span className="truncate">{row.site_count > 1 ? `${row.site_count} 个站点` : (row.site_name || "未知")}</span>
+                          <span>最近调用 {row.last_used_at ? date(row.last_used_at) : "未知"}</span>
+                        </div>
+                      }
+                      status={row.purpose === "user" ? undefined : purposeBadge(row.purpose)}
+                      metricLabel="7 天消费"
+                      metricValue={moneyMicros(row.spend_7d_micros)}
+                      secondaryLabel="7 天毛利"
+                      secondaryValue={row.purpose === "self" ? "不计" : moneyMicros(row.profit_7d_micros)}
+                      secondaryTone={row.purpose === "self" ? "muted" : row.profit_7d_micros === null ? "muted" : "ok"}
+                      chart={
+                        <MiniBars
+                          values={daily}
+                          tone={row.purpose === "downstream" ? "ok" : "accent"}
+                          emptyText="暂无消费"
+                          ariaLabel={`${row.email} 近 7 天每日消费`}
                         />
-                      );
-                    })}
-                  </DataCardGrid>
-                </div>
-              );
-            }
-
-            return (
-              <div className="obs-panel obs-panel-flush">
-                {batchBar}
-                <DataTable
-                  columns={columns}
-                  rows={data.items}
-                  rowID={userRowKey}
-                  label="用户列表"
-                  stale={stale}
-                  pinActions
-                  selection={canSelectAny ? {
-                    selected: selectedKeys,
-                    onChange: setSelectedKeys,
-                    canSelectRow: canSelectUser,
-                  } : undefined}
-                  empty={empty}
-                />
-              </div>
-            );
-          }}
-        </Resource>
+                      }
+                      stats={[
+                        {
+                          label: "余额",
+                          value: moneyMicros(row.balance_micros),
+                          tone: row.balance_micros === null ? "muted" : row.balance_micros < 0 ? "bad" : "neutral",
+                        },
+                        {
+                          label: "Key",
+                          value: `${row.key_count} 个`,
+                        },
+                        {
+                          label: "状态",
+                          value: <Status value={st.value} label={st.label} />,
+                        },
+                      ]}
+                      actions={
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          disabled={row.site_key === null || row.user_id === null}
+                          title={row.site_key === null || row.user_id === null ? "合并视图不支持打开单站用户详情，请关闭「同邮箱合并为一人」" : undefined}
+                          onClick={() => openUserDetail(row)}
+                        >
+                          详情
+                        </Button>
+                      }
+                    />
+                  );
+                })}
+              </DataCardGrid>
+            ) : undefined}
+          />
+        </div>
       </WorkspaceStage>
 
       <UserBatchDialog
         actionType={batchAction}
-        users={(usersState?.value?.items ?? []).filter(item => selectedKeys.includes(userRowKey(item)))}
+        users={selectedUsers}
         onClose={() => setBatchAction(null)}
         onDone={() => {
           setSelectedKeys([]);

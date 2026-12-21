@@ -212,6 +212,8 @@ func mapCallError(ce *gatehub.CallError) error {
 		return platform.Fail(http.StatusBadGateway, "upstream_unavailable")
 	case "site_step_up_required":
 		return platform.Fail(http.StatusConflict, "site_step_up_required")
+	case "channel_monitor_disabled":
+		return platform.Fail(http.StatusForbidden, "channel_monitor_disabled")
 	case "upstream_forbidden":
 		return platform.Fail(http.StatusForbidden, "not_allowed")
 	case "upstream_not_found":

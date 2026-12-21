@@ -99,13 +99,15 @@ func registerSystemEndpoints(r *Registry) {
 		MaxResponseBytes:  1 << 20,
 	})
 	r.MustRegister(Endpoint{
-		ID:                "system.settings.update",
-		Kind:              fleetproto.CommandSiteMutate,
-		Method:            http.MethodPut,
-		PathTemplate:      "/api/v1/admin/settings",
-		AllowedBody:       mainSettingsWritableKeys,
-		RedactResponseLog: true,
-		MaxResponseBytes:  256 << 10,
+		ID:                  "system.settings.update",
+		Kind:                fleetproto.CommandSiteMutate,
+		Method:              http.MethodPut,
+		PathTemplate:        "/api/v1/admin/settings",
+		AllowedBody:         mainSettingsWritableKeys,
+		RedactResponseLog:   true,
+		MaxResponseBytes:    16 << 10,
+		MaxRawResponseBytes: maxProjectedRawSettingsBytes,
+		ProjectResponse:     projectAckEnvelope,
 	})
 
 	// Sub-setting sources.

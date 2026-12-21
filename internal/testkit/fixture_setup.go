@@ -364,7 +364,7 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 		f.serveUsage(w, r, path, user)
 	case "/groups/available":
 		officialSuccess(w, []any{map[string]any{"id": 8, "name": "Example", "platform": "anthropic", "rate_multiplier": 1.0, "status": "active", "subscription_type": "standard", "extra": fixtureLeak}})
-	case "/channel-monitor-v2/matrix":
+	case "/channel-monitor-v2/matrix", "/admin/channel-monitor-v2/matrix":
 		officialSuccess(w, map[string]any{"items": []any{map[string]any{"group_id": 8, "health": map[string]any{"overall": "healthy", "score": 98}}}})
 	case "/usage/dashboard/api-keys-usage", "/admin/dashboard/api-keys-usage":
 		var input struct {

@@ -348,6 +348,9 @@ func TestOverviewProfitSelfCostAndInflatedCost(t *testing.T) {
 		},
 		accounts: []fleetstore.SiteAccountRecord{
 			{SiteID: 1, AccountID: 10, Name: "Rel", RateMicros: 1_500_000, UpstreamRateMicros: i64p(1_000_000), Status: "active", Schedulable: true},
+			{SiteID: 1, AccountID: 11, Name: "DefaultUnsynced", RateMicros: 1_000_000, UpstreamRateMicros: nil, Status: "active", Schedulable: true},
+			{SiteID: 1, AccountID: 12, Name: "Synced1x", RateMicros: 1_000_000, UpstreamRateMicros: i64p(1_000_000), Status: "active", Schedulable: true},
+			{SiteID: 1, AccountID: 13, Name: "CustomUnsynced", RateMicros: 300_000, UpstreamRateMicros: nil, Status: "active", Schedulable: true},
 			{SiteID: 2, AccountID: 20, Name: "Other", RateMicros: 1_000_000, Status: "active", Schedulable: true},
 		},
 		apiKeys: []fleetstore.SiteAPIKeyRecord{
@@ -391,8 +394,8 @@ func TestOverviewProfitSelfCostAndInflatedCost(t *testing.T) {
 	if ov.Sites.Total != 1 || ov.Revenue.UsersMicros != 5_000_000 || ov.Revenue.DownstreamMicros != 4_000_000 || ov.Revenue.SelfMicros != 999_000 {
 		t.Fatalf("unexpected overview scope/revenue: %+v", ov)
 	}
-	if ov.ProfitMicros != 5_500_000 || ov.SelfCostMicros != 500_000 || ov.InflatedCostMicros != 1_000_000 || ov.MismatchAccounts != 1 {
-		t.Fatalf("unexpected profit/inflated_cost: %+v", ov)
+	if ov.ProfitMicros != 5_500_000 || ov.SelfCostMicros != 500_000 || ov.InflatedCostMicros != 1_000_000 || ov.MismatchAccounts != 1 || ov.UnsyncedAccounts != 1 {
+		t.Fatalf("unexpected profit/inflated_cost/unsynced: %+v", ov)
 	}
 	if ov.DeltaPct != nil {
 		t.Fatalf("expected delta_pct=null without previous period data, got %v", *ov.DeltaPct)
@@ -611,8 +614,42 @@ func TestUsersMergeAndNullVsZero(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &uvFlat); err != nil {
 		t.Fatal(err)
 	}
-	if len(uvFlat.Items) != 3 || uvFlat.Items[0].SiteKey == nil || uvFlat.Items[0].UserID == nil {
-		t.Fatalf("expected non-merged users with site_key & string user_id, got %+v", uvFlat.Items)
+	if len(uvFlat.Items) != 3 || uvFlat.Total != 3 || uvFlat.More || uvFlat.Pages != 1 || uvFlat.Items[0].SiteKey == nil || uvFlat.Items[0].UserID == nil {
+		t.Fatalf("expected non-merged users with site_key & string user_id, got %+v", uvFlat)
+	}
+	// Pagination & purpose filtering & validation.
+	rec = env.do(http.MethodGet, "/api/fleet/users?page=1&page_size=2", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for page=1&page_size=2, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var uvP1 UsersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &uvP1); err != nil {
+		t.Fatal(err)
+	}
+	if len(uvP1.Items) != 2 || uvP1.Total != 3 || !uvP1.More || uvP1.Pages != 2 {
+		t.Fatalf("unexpected page 1 result: %+v", uvP1)
+	}
+	rec = env.do(http.MethodGet, "/api/fleet/users?page=2&page_size=2", nil)
+	var uvP2 UsersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &uvP2); err != nil {
+		t.Fatal(err)
+	}
+	if len(uvP2.Items) != 1 || uvP2.Total != 3 || uvP2.More || uvP2.Pages != 2 {
+		t.Fatalf("unexpected page 2 result: %+v", uvP2)
+	}
+	rec = env.do(http.MethodGet, "/api/fleet/users?purpose=downstream", nil)
+	var uvDown UsersListView
+	if err := json.Unmarshal(rec.Body.Bytes(), &uvDown); err != nil {
+		t.Fatal(err)
+	}
+	if uvDown.Total != 1 || len(uvDown.Items) != 1 || uvDown.Items[0].Purpose != "downstream" {
+		t.Fatalf("expected 1 downstream user, got %+v", uvDown)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users?page_size=0", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for page_size=0, got %d", r.Code)
+	}
+	if r := env.do(http.MethodGet, "/api/fleet/users?purpose=bogus", nil); r.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid purpose, got %d", r.Code)
 	}
 }
 

@@ -67,8 +67,8 @@ export type StandaloneAdminEntry =
 export const CENTER_ADMIN_ROUTE_MAP: Readonly<Record<LegacyWorkspaceID, CenterAdminEntry>> = {
   patrol: {component: "patrol", permissionPage: "patrol", feature: "渠道健康", requiresSiteScope: false},
   usage: {component: "usage", permissionPage: "usage", feature: "用量分析", requiresSiteScope: true},
-  accounts: {component: "accounts", permissionPage: "accounts", feature: "旧上游账号", requiresSiteScope: true},
-  groups: {component: "groups", permissionPage: "groups", feature: "旧调度分组", requiresSiteScope: true},
+  accounts: {component: "accounts", permissionPage: "accounts", feature: "上游账号", requiresSiteScope: true},
+  groups: {component: "groups", permissionPage: "groups", feature: "调度分组", requiresSiteScope: true},
   proxies: {component: "proxies", permissionPage: "proxies", feature: "代理节点", requiresSiteScope: true},
   codes: {component: "codes", permissionPage: "codes", feature: "卡密与优惠", requiresSiteScope: true},
   plugins: {component: "plugins", permissionPage: "gateway-plugins", feature: "网关插件", requiresSiteScope: true},

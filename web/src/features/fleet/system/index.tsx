@@ -4,7 +4,7 @@ import {
 } from "lucide-react";
 import type {CenterSessionInfo} from "@/schemas";
 import {canAccessPage} from "@/app/page-permissions";
-import {buildHref, navigatePath, type LegacyWorkspaceID} from "@/app/route";
+import {buildScopedHref, navigatePath, type LegacyWorkspaceID} from "@/app/route";
 import {Button, Feedback} from "@/ui";
 import {FleetPageHeader, FleetSectionHead} from "../shared";
 
@@ -38,8 +38,8 @@ const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
       {id: "plugins", label: "内置插件", desc: "内置探针与巡检插件配置", icon: Puzzle},
       {id: "codes", label: "卡密与优惠", desc: "发码额度与历史记录", icon: Ticket},
       {id: "manage-announcements", label: "站点公告", desc: "公告管理与弹窗通知", icon: Megaphone},
-      {id: "accounts", label: "旧上游账号", desc: "过渡期旧版账号工作区", icon: Server},
-      {id: "groups", label: "旧调度分组", desc: "过渡期旧版分组工作区", icon: Layers3},
+      {id: "accounts", label: "上游账号", desc: "单站上游账号管理工作区", icon: Server},
+      {id: "groups", label: "调度分组", desc: "单站调度分组管理工作区", icon: Layers3},
       {id: "channels", label: "渠道定价", desc: "过渡期旧版渠道定价", icon: Tag},
       {id: "proxies", label: "代理节点", desc: "出口代理测速与管理", icon: Network},
       {id: "upstream-rules", label: "上游规则", desc: "错误透传与 TLS 指纹", icon: Waypoints},
@@ -55,6 +55,7 @@ const GROUPS: readonly {title: string; items: readonly SystemLinkItem[]}[] = [
 
 export function SystemPage({
   session,
+  params,
 }: {
   session: CenterSessionInfo;
   params: URLSearchParams;
@@ -84,7 +85,7 @@ export function SystemPage({
                     key={item.id}
                     variant="outline"
                     className="fleet-system-card"
-                    onClick={() => navigatePath(buildHref(item.id))}
+                    onClick={() => navigatePath(buildScopedHref(item.id, params))}
                   >
                     <Icon className="fleet-system-icon" aria-hidden />
                     <span className="fleet-system-copy">

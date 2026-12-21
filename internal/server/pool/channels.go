@@ -1,6 +1,7 @@
 package pool
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 
@@ -120,28 +121,45 @@ func (h *handler) channelMonitor(w http.ResponseWriter, r *http.Request, a core.
 	if err != nil {
 		return err
 	}
-	if !settings.ChannelMonitor {
-		return platform.Fail(http.StatusNotFound, "not_found")
+	mode := "v1"
+	if settings.MonitorMode == "v2" {
+		mode = "v2"
 	}
 	view := struct {
-		Mode   string                            `json:"mode"`
-		Active []sitecall.PoolMonitorSummaryView `json:"active"`
-		Health []sitecall.PoolMonitorHealthItem  `json:"health"`
+		Enabled bool                              `json:"enabled"`
+		Mode    string                            `json:"mode"`
+		Active  []sitecall.PoolMonitorSummaryView `json:"active"`
+		Health  []sitecall.PoolMonitorHealthItem  `json:"health"`
 	}{
-		Mode:   "v1",
-		Active: []sitecall.PoolMonitorSummaryView{},
-		Health: []sitecall.PoolMonitorHealthItem{},
+		Enabled: settings.ChannelMonitor,
+		Mode:    mode,
+		Active:  []sitecall.PoolMonitorSummaryView{},
+		Health:  []sitecall.PoolMonitorHealthItem{},
 	}
-	if settings.MonitorMode == "v2" {
-		view.Mode = "v2"
+	if !settings.ChannelMonitor {
+		return platform.Send(w, http.StatusOK, view, nil)
+	}
+	isMonitorDisabled := func(err error) bool {
+		var p *platform.Problem
+		return errors.As(err, &p) && p.Code == "channel_monitor_disabled"
+	}
+	if mode == "v2" {
 		data, err := siteQueryAs[sitecall.PoolMonitorMatrixView](h, r.Context(), siteID, "pool.monitor.matrix", nil, map[string][]string{"group_by": {"group"}}, poolReadTimeout)
 		if err != nil {
+			if isMonitorDisabled(err) {
+				view.Enabled = false
+				return platform.Send(w, http.StatusOK, view, nil)
+			}
 			return err
 		}
 		view.Health = append(view.Health, data.Items...)
 	} else {
-		data, err := siteQueryAs[sitecall.PoolMonitorPublicListView](h, r.Context(), siteID, "pool.monitor.public", nil, nil, poolReadTimeout)
+		data, err := siteQueryAs[sitecall.PoolPage[sitecall.PoolMonitorSummaryView]](h, r.Context(), siteID, "pool.monitor.rules.list", nil, map[string][]string{"page": {"1"}, "page_size": {"20"}}, poolReadTimeout)
 		if err != nil {
+			if isMonitorDisabled(err) {
+				view.Enabled = false
+				return platform.Send(w, http.StatusOK, view, nil)
+			}
 			return err
 		}
 		view.Active = append(view.Active, data.Items...)

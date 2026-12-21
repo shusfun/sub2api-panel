@@ -308,9 +308,9 @@ test("PAGE_PERMISSIONS writeActions match backend fixture and 4-role x site scop
     assert.equal(canActionAny(session, "batch.execute"), op.expected_effective.some(eff => truthTable.role_rules[eff.role_code]?.includes("batch.execute")));
   }
 
-  // Explicit V6 N1 viewer regression assertions across all 9 legacy write pages.
+  // Explicit V6 N1 viewer regression assertions across all write pages including users.
   const viewer = buildSession(truthTable.operators.viewer_site_alpha);
-  for (const pageId of ["accounts", "groups", "proxies", "codes", "manage-announcements", "risk-control", "subscriptions", "channels", "upstream-rules"]) {
+  for (const pageId of ["accounts", "groups", "proxies", "codes", "manage-announcements", "risk-control", "subscriptions", "users", "channels", "upstream-rules"]) {
     const access = getPageAccess(viewer, pageId, "site-alpha");
     assert.equal(access.canRead, true, `viewer should still read ${pageId} at authorized site`);
     for (const writeKey of Object.keys(PAGE_PERMISSIONS[pageId].writeActions)) {
@@ -364,6 +364,7 @@ test("workspace and standalone-workspace share admin-pages registry guarded by c
   assert.match(adminPagesSrc, /NoPermissionState/);
   assert.match(adminPagesSrc, /canAccessPage/);
   for (const pageId of Object.keys(permMod.PAGE_PERMISSIONS)) {
+    if (pageId === "users") continue;
     assert.match(
       adminMapSrc,
       new RegExp(`permissionPage:\\s*"${pageId}"`),

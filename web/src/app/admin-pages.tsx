@@ -13,9 +13,11 @@ import {
   type SiteGateStatus,
   type SiteScope,
 } from "@/ui";
+import {navigatePath, withQuery} from "@/lib/navigation";
 import {
   CENTER_ADMIN_ROUTE_MAP,
   STANDALONE_ADMIN_ROUTE_MAP,
+  resolveStandaloneAdminPath,
   type AdminComponentID,
   type StandaloneAdminAffiliateView,
 } from "./admin-page-map";
@@ -25,6 +27,7 @@ import type {LegacyWorkspaceID, StandaloneAdminPageID} from "./route-tables";
 
 const OverviewPage = lazy(() => import("@/features/fleet/overview").then(m => ({default: m.OverviewPage})));
 const UsersPage = lazy(() => import("@/features/fleet/users").then(m => ({default: m.UsersPage})));
+const UserDetailPage = lazy(() => import("@/features/fleet/users").then(m => ({default: m.UserDetailPage})));
 const OpsWorkspace = lazy(() => import("@/features/observe/ops").then(m => ({default: m.OpsWorkspace})));
 const PatrolWorkspace = lazy(() => import("@/features/observe/patrol").then(m => ({default: m.PatrolWorkspace})));
 const ChannelMonitor = lazy(() => import("@/features/observe/patrol/channel-monitor").then(m => ({default: m.ChannelMonitor})));
@@ -73,7 +76,11 @@ function canWriteSite(session: SessionInfo, action: string, siteKey: string): bo
 }
 
 function legacyAccountDetailID(params: URLSearchParams): number | undefined {
-  const raw = params.get("detail");
+  return legacyEntityDetailID(params, "detail");
+}
+
+function legacyEntityDetailID(params: URLSearchParams, key: string): number | undefined {
+  const raw = params.get(key);
   if (!raw || !/^[1-9][0-9]*$/.test(raw)) return undefined;
   const num = Number(raw);
   return Number.isSafeInteger(num) ? num : undefined;
@@ -89,12 +96,34 @@ const ADMIN_COMPONENT_RENDERERS: Readonly<Record<AdminComponentID, (ctx: AdminRe
       fixedSiteKey={ctx.fixedSiteKey}
     />
   ),
-  users: ctx => (
-    <UsersPage
-      session={ctx.session}
-      site={ctx.fixedSiteKey}
-    />
-  ),
+  users: ctx => {
+    const detailID = legacyEntityDetailID(ctx.params, "inspect");
+    if (detailID) {
+      return (
+        <UserDetailPage
+          key={`${ctx.siteKey}:${detailID}`}
+          session={ctx.session}
+          siteKey={ctx.siteKey}
+          userId={String(detailID)}
+          tab={ctx.params.get("tab") ?? undefined}
+          onBack={() => navigatePath(resolveStandaloneAdminPath("users"))}
+          onTabChange={nextTab => {
+            const target = withQuery(
+              `/admin/users/${encodeURIComponent(String(detailID))}`,
+              nextTab === "overview" ? undefined : {tab: nextTab},
+            );
+            navigatePath(target, true);
+          }}
+        />
+      );
+    }
+    return (
+      <UsersPage
+        session={ctx.session}
+        site={ctx.fixedSiteKey}
+      />
+    );
+  },
   ops: ctx => (
     <OpsWorkspace
       queryString={ctx.queryString}
@@ -188,6 +217,7 @@ const ADMIN_COMPONENT_RENDERERS: Readonly<Record<AdminComponentID, (ctx: AdminRe
 export function adminPageSkeleton(component: AdminComponentID, params: URLSearchParams): ReactNode {
   if (component === "overview") return <DashboardSkeleton />;
   if (component === "accounts" && legacyAccountDetailID(params)) return <DetailSkeleton />;
+  if (component === "users" && legacyEntityDetailID(params, "inspect")) return <DetailSkeleton />;
   if (component === "settings" || component === "site-settings") return <SettingsSkeleton />;
   return <PageSkeleton />;
 }

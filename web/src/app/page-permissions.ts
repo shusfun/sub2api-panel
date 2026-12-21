@@ -1,6 +1,8 @@
 import {canOperatorAny, canOperatorAt, type SessionInfo} from "../schemas/auth";
 import type {LegacyWorkspaceID} from "./route-tables";
 
+export type PermissionPageID = LegacyWorkspaceID | "users";
+
 export type WriteActionScope = "site" | "global";
 
 export type WriteActionRule = {
@@ -46,7 +48,7 @@ export type PageAccess = {
  *   - Read rules enforce page entry ("public" | "global" | "any" | "site").
  *   - Write rules enforce every mutating control by declared writeKey -> {action, scope}.
  */
-export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermissionRule>> = {
+export const PAGE_PERMISSIONS: Readonly<Record<PermissionPageID, PagePermissionRule>> = {
   patrol: {
     kind: "site",
     actions: ["pool.read"],
@@ -154,6 +156,14 @@ export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermission
       write: {action: "user.write", scope: "site"},
     },
   },
+  users: {
+    kind: "site",
+    actions: ["user.read"],
+    description: "当前账号缺少用户查看权限（user.read）。如需查阅，请联系站长调整授权。",
+    writeActions: {
+      write: {action: "user.write", scope: "site"},
+    },
+  },
   channels: {
     kind: "site",
     actions: ["pool.read"],
@@ -219,7 +229,7 @@ export function canActionAny(
 
 export function canAccessPage(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PermissionPageID,
   siteKey = "",
 ): boolean {
   const rule = PAGE_PERMISSIONS[pageId];
@@ -242,7 +252,7 @@ export function canAccessPage(
 
 export function canPageAction(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PermissionPageID,
   writeKey: string,
   siteKey = "",
 ): boolean {
@@ -262,7 +272,7 @@ export function canPageAction(
 
 export function getPageAccess(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PermissionPageID,
   siteKey = "",
 ): PageAccess {
   return {
@@ -271,7 +281,7 @@ export function getPageAccess(
   };
 }
 
-export function pageNoPermissionDescription(pageId: LegacyWorkspaceID): string {
+export function pageNoPermissionDescription(pageId: PermissionPageID): string {
   const rule = PAGE_PERMISSIONS[pageId];
   if (!rule || rule.kind === "public") {
     return "当前账号没有访问此页面的权限。";

@@ -12,6 +12,7 @@ import {roleDisplayName, FLEET_PERIOD_OPTIONS} from "@/features/fleet/shared";
 import {CENTER_ADMIN_ROUTE_MAP} from "./admin-page-map";
 import {OverviewPage, UsersPage, adminPageSkeleton, renderCenterAdminPage} from "./admin-pages";
 import {FleetCommandPalette} from "./fleet-palette";
+import {PageAccessProvider} from "./page-access";
 import {
   buildHref, buildScopedHref, customPageSlug, navigatePath,
   readFleetPeriod, readSiteScope, useRoute, type FleetPageID, type LegacyWorkspaceID, type WorkspaceID,
@@ -19,11 +20,12 @@ import {
 import {
   AccountMenu, Brand, Button, CardsPageSkeleton, DashboardSkeleton, DetailSkeleton,
   ErrorLine, Feedback, MenuToggle, PageSkeleton, ScopeSelect, Segmented,
-  SidebarToggleMorphIcon, ThemeControl,
+  SidebarToggleMorphIcon, SiteScopeGate, ThemeControl,
   WorkspaceErrorBoundary, singleSiteKey, type AccountMenuLink, type ScopeGroupOption, type ScopeHealth, type ScopeSiteOption,
 } from "@/ui";
 
 const SitesPage = lazy(() => import("@/features/fleet/sites").then(m => ({default: m.SitesPage})));
+const UserDetailPage = lazy(() => import("@/features/fleet/users").then(m => ({default: m.UserDetailPage})));
 const SupplyPage = lazy(() => import("@/features/fleet/supply").then(m => ({default: m.SupplyPage})));
 const AccountDetailPage = lazy(() => import("@/features/fleet/account").then(m => ({default: m.AccountDetailPage})));
 const JobsPage = lazy(() => import("@/features/fleet/jobs").then(m => ({default: m.JobsPage})));
@@ -173,7 +175,7 @@ export function Workspace({
   const roleLabel = roleDisplayName(session.role_code);
   const consoleName = config.site_name || "中控台";
   const slug = customPageSlug();
-  const stageTitle = slug ? "自定义页面" : PAGE_TITLES[route.page];
+  const stageTitle = slug ? "自定义页面" : (route.page === "users" && route.userId ? "用户详情" : PAGE_TITLES[route.page]);
   const activeNavId: FleetPageID = route.page === "account"
     ? "supply"
     : (FLEET_NAV.some(item => item.id === route.page) ? route.page as FleetPageID : "system");
@@ -184,7 +186,7 @@ export function Workspace({
     document.title = `${stageTitle} · ${consoleName}`;
     openMobile(false);
     if (mainContentRef.current) mainContentRef.current.scrollTop = 0;
-  }, [stageTitle, route.page, route.siteKey, consoleName]);
+  }, [stageTitle, route.page, route.siteKey, route.userId, consoleName]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -337,12 +339,12 @@ export function Workspace({
             {slug ? (
               <Feedback>此自定义页面暂不可用。</Feedback>
             ) : (
-              <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteKey ?? ""}:${route.accountId ?? ""}:${route.queryString}`}>
+              <WorkspaceErrorBoundary resetKey={`${route.page}:${route.siteKey ?? ""}:${route.accountId ?? ""}:${route.userId ?? ""}:${route.queryString}`}>
                 <Suspense fallback={
                   legacyPageId ? adminPageSkeleton(CENTER_ADMIN_ROUTE_MAP[legacyPageId].component, route.params) :
                   route.page === "overview" ? <DashboardSkeleton /> :
                   route.page === "sites" && !route.siteKey ? <CardsPageSkeleton /> :
-                  route.page === "account" ? <DetailSkeleton /> :
+                  (route.page === "account" || (route.page === "users" && route.userId)) ? <DetailSkeleton /> :
                   <PageSkeleton />
                 }>
                   {route.page === "overview" && (
@@ -356,7 +358,37 @@ export function Workspace({
                       detailSiteKey={route.siteKey}
                     />
                   )}
-                  {route.page === "users" && <UsersPage />}
+                  {route.page === "users" && (
+                    route.siteKey && route.userId ? (
+                      <SiteScopeGate
+                        siteScope={{kind: "site", id: route.siteKey}}
+                        sites={allSites}
+                        sitesLoading={sitesLoading}
+                        onOpenSite={openSiteDetail}
+                        feature="用户详情"
+                        wrapEmpty
+                      >
+                        {siteKey => (
+                          <PageAccessProvider session={session} siteKey={siteKey}>
+                            <UserDetailPage
+                              key={`${siteKey}:${route.userId}`}
+                              session={session}
+                              siteKey={siteKey}
+                              userId={route.userId!}
+                              tab={route.params.get("tab") ?? undefined}
+                              onBack={() => navigatePath(buildScopedHref("users", route.params))}
+                              onTabChange={nextTab => {
+                                const extra: Record<string, string | undefined> = {tab: nextTab === "overview" ? undefined : nextTab};
+                                navigatePath(buildScopedHref("users", route.params, extra, {siteKey, userId: route.userId}), true);
+                              }}
+                            />
+                          </PageAccessProvider>
+                        )}
+                      </SiteScopeGate>
+                    ) : (
+                      <UsersPage session={session} />
+                    )
+                  )}
                   {route.page === "supply" && <SupplyPage />}
                   {route.page === "account" && <AccountDetailPage />}
                   {route.page === "jobs" && (

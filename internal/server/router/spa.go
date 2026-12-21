@@ -62,6 +62,11 @@ func IsCenterDocumentRoute(p string) bool {
 			siteID := strings.TrimPrefix(trimmed, "sites/")
 			return !strings.Contains(siteID, "/") && platform.IsFleetSegmentID(siteID)
 		}
+		if strings.HasPrefix(trimmed, "users/") {
+			rest := strings.TrimPrefix(trimmed, "users/")
+			siteID, userID, ok := strings.Cut(rest, "/")
+			return ok && !strings.Contains(userID, "/") && platform.IsFleetSegmentID(siteID) && isPositiveEntityID(userID)
+		}
 		if strings.HasPrefix(trimmed, "supply/accounts/") {
 			rest := strings.TrimPrefix(trimmed, "supply/accounts/")
 			siteID, accountID, ok := strings.Cut(rest, "/")

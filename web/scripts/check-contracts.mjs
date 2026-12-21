@@ -170,6 +170,8 @@ try {
     ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
     ["admin_subscription_progress.json", mods["users"].subscriptionProgressSchema],
     ["admin_group_live_capability.json", mods["pool"].groupLiveCapabilitySchema],
+    ["admin_user_detail.json", mods["users"].adminUserDetailSchema],
+    ["admin_user_keys.json", mods["common"].page(mods["users"].keyRow)],
     ["admin_user_rpm_status.json", mods["users"].userRpmStatusSchema],
     ["admin_dashboard_user_breakdown.json", mods["observe"].dashboardUserBreakdownSchema],
     ["admin_payment_dashboard.json", mods["billing"].paymentDashboardSchema],
@@ -590,6 +592,26 @@ try {
     ["user_totp_verification_method invalid", mods["user"].userTOTPVerificationMethodSchema, {method: "sms"}],
   ];
   for (const [label, schema, sample] of userRejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
+    }
+    negativeCases++;
+  }
+
+  const adminUserDetailFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_user_detail.json"), "utf8"));
+  const adminUserKeysFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_user_keys.json"), "utf8"));
+  const adminUserDetailRejectChecks = [
+    ["admin_user_detail site_id leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_id: 1}],
+    ["admin_user_detail password_hash leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, password_hash: "leak"}],
+    ["admin_user_detail totp_secret leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, totp_secret: "leak"}],
+    ["admin_user_detail access_token leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, access_token: "leak"}],
+    ["admin_user_detail float balance_micros", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, balance_micros: 1.5}],
+    ["admin_user_detail numeric site_key", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_key: 1}],
+    ["admin_user_detail invalid site_key", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_key: "bad!key"}],
+    ["admin_user_keys plaintext key leak", mods["users"].keyRow, {...adminUserKeysFixture.items[0], key: "sk-plaintext"}],
+    ["admin_user_keys site_id leak", mods["users"].keyRow, {...adminUserKeysFixture.items[0], site_id: 1}],
+  ];
+  for (const [label, schema, sample] of adminUserDetailRejectChecks) {
     if (schema.safeParse(sample).success) {
       failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
     }

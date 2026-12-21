@@ -1,8 +1,7 @@
 import {createContext, useContext, useMemo, type ReactNode} from "react";
 import type {SessionInfo} from "@/schemas/auth";
 import {useSiteKey} from "@/ui";
-import {getPageAccess, type PageAccess} from "./page-permissions";
-import type {LegacyWorkspaceID} from "./route-tables";
+import {getPageAccess, type PageAccess, type PermissionPageID} from "./page-permissions";
 
 type PageAccessContextValue = {
   readonly session: SessionInfo | null;
@@ -27,7 +26,7 @@ export function PageAccessProvider({
   return <PageAccessContext.Provider value={value}>{children}</PageAccessContext.Provider>;
 }
 
-export function usePageAccess(pageId: LegacyWorkspaceID, siteKeyOverride?: string): PageAccess {
+export function usePageAccess(pageId: PermissionPageID, siteKeyOverride?: string): PageAccess {
   const ctx = useContext(PageAccessContext);
   const ambientSiteKey = useSiteKey();
   const effectiveSiteKey = siteKeyOverride ?? (ambientSiteKey || ctx.siteKey);

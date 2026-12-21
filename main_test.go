@@ -486,6 +486,19 @@ func TestArchGuard(t *testing.T) {
 			t.Errorf("expected standalone document route %q to be served by SPA fallback", extra)
 		}
 	}
+	if !router.IsCenterDocumentRoute("/users/site-alpha/7") {
+		t.Errorf("expected center document route /users/site-alpha/7 to be served by SPA fallback")
+	}
+	for _, invalidCenterUser := range []string{
+		"/users/site-alpha/0",
+		"/users/site-alpha/abc",
+		"/users/site-alpha/7/extra",
+		"/users/bad!key/7",
+	} {
+		if router.IsCenterDocumentRoute(invalidCenterUser) {
+			t.Errorf("invalid center user route %q must not be served by router.IsCenterDocumentRoute", invalidCenterUser)
+		}
+	}
 	if !router.IsStandaloneDocumentRoute("/legal/terms-of-service") {
 		t.Errorf("expected standalone dynamic route /legal/terms-of-service to be served by SPA fallback")
 	}
@@ -514,6 +527,7 @@ func TestArchGuard(t *testing.T) {
 		"/sites",
 		"/sites/site-alpha",
 		"/users",
+		"/users/site-alpha/7",
 		"/supply",
 		"/supply/accounts",
 		"/jobs",

@@ -267,6 +267,31 @@
         }
       }
     },
+    "users": {
+      "write_actions": {
+        "write": {
+          "action": "user.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/users",
+            "PUT /api/admin/users/{user}",
+            "DELETE /api/admin/users/{user}",
+            "PUT /api/admin/users/{user}/private-groups",
+            "POST /api/admin/users/{user}/replace-group",
+            "PUT /api/admin/users/{user}/platform-quotas",
+            "POST /api/admin/users/{user}/platform-quotas/reset",
+            "PUT /api/admin/users/{user}/attributes",
+            "POST /api/admin/users/{user}/balance",
+            "POST /api/admin/users/batch-limits",
+            "POST /api/admin/users/batch-disable",
+            "POST /api/admin/users/batch-enable",
+            "PUT /api/admin/api-keys/{id}",
+            "DELETE /api/admin/api-keys/{id}",
+            "POST /api/admin/users/{user}/auth-identities"
+          ]
+        }
+      }
+    },
     "channels": {
       "write_actions": {
         "write": {

@@ -28,10 +28,11 @@ import {
 import {date} from "@/lib/format";
 import {api} from "@/lib/http";
 import {fromMicros, moneyMicros} from "@/lib/money";
-import {withQuery} from "@/lib/navigation";
+import {navigatePath, withQuery} from "@/lib/navigation";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {sessionSchema, type SessionInfo} from "@/schemas/auth";
 import {canActionAt} from "@/app/page-permissions";
+import {buildHref} from "@/app/route";
 import {
   fleetUsersResponseSchema,
   type FleetKeyPurpose,
@@ -39,7 +40,9 @@ import {
   type FleetUserActionType,
 } from "@/schemas/fleet-users";
 import {buildScopeParams, useUrlSearchParams} from "../supply/supply-helpers";
-import {KeyPurposeDialog, UserBatchDialog, type FleetUserKeyTarget} from "./user-dialogs";
+import {UserBatchDialog} from "./user-dialogs";
+
+export {UserDetailPage, type UserDetailTab} from "./user-detail";
 
 function userRowKey(row: FleetUser): string {
   if (row.site_key !== null && row.user_id !== null) {
@@ -87,7 +90,6 @@ export function UsersPage({
   const [revision, setRevision] = useState(0);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [batchAction, setBatchAction] = useState<FleetUserActionType | null>(null);
-  const [purposeDialog, setPurposeDialog] = useState<{title: string; target: FleetUserKeyTarget; defaultPurpose: FleetKeyPurpose} | null>(null);
 
   const effectiveSite = baseSite || localSiteFilter;
   const scopeQuery = useMemo(() => buildScopeParams(effectiveSite, effectiveSite ? "" : baseTag), [baseTag, effectiveSite]);
@@ -115,13 +117,13 @@ export function UsersPage({
     row.site_key !== null && canActionAt(session, "user.write", row.site_key);
   const canWriteKeyPurpose = (row: FleetUser): boolean =>
     row.site_key !== null && row.user_id !== null && canActionAt(session, "pool.write", row.site_key);
-  const openPurposeDialog = (row: FleetUser, title: string, defaultPurpose: FleetKeyPurpose) => {
+  const openUserDetail = (row: FleetUser, tab?: string) => {
     if (row.site_key === null || row.user_id === null) return;
-    setPurposeDialog({
-      title,
-      target: {site_key: row.site_key, user_id: row.user_id},
-      defaultPurpose,
-    });
+    navigatePath(buildHref("users", tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id}));
+  };
+  const userDetailHref = (row: FleetUser, tab?: string): string | undefined => {
+    if (row.site_key === null || row.user_id === null) return undefined;
+    return buildHref("users", tab ? {tab} : undefined, {siteKey: row.site_key, userId: row.user_id});
   };
 
   const columns: Column<FleetUser>[] = [
@@ -130,11 +132,18 @@ export function UsersPage({
       title: "用户",
       width: "primary",
       grow: true,
-      render: row => (
-        <div className="min-w-0">
-          <div className="font-semibold truncate">{row.email}</div>
-        </div>
-      ),
+      render: row => {
+        const href = userDetailHref(row);
+        return (
+          <div className="min-w-0">
+            {href ? (
+              <a className="font-semibold truncate block hover:underline" href={href}>{row.email}</a>
+            ) : (
+              <div className="font-semibold truncate">{row.email}</div>
+            )}
+          </div>
+        );
+      },
     },
     ...(!baseSite ? [{
       id: "site",
@@ -207,11 +216,11 @@ export function UsersPage({
           <Button
             size="sm"
             variant="ghost"
-            disabled={!canWriteKeyPurpose(row)}
-            title={row.site_key === null || row.user_id === null ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
-            onClick={() => openPurposeDialog(row, `设置 Key 用途 · ${row.email}`, row.purpose)}
+            disabled={row.site_key === null || row.user_id === null}
+            title={row.site_key === null || row.user_id === null ? "合并视图不支持打开单站用户详情，请关闭「同邮箱合并为一人」" : undefined}
+            onClick={() => openUserDetail(row)}
           >
-            Key 用途
+            详情
           </Button>
         </RowActions>
       ),
@@ -332,11 +341,11 @@ export function UsersPage({
                   onClick={() => {
                     const first = selectedUsers[0];
                     if (first && selectedUsers.length === 1) {
-                      openPurposeDialog(first, `标记为下游 · ${first.email}`, "downstream");
+                      openUserDetail(first, "keys");
                     }
                   }}
                 >
-                  标记为下游
+                  管理 Key 用途
                 </Button>
                 {selectedUsers.some(u => u.site_key === null || u.user_id === null) && (
                   <span className="muted text-xs">合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」</span>
@@ -408,11 +417,11 @@ export function UsersPage({
                             <Button
                               size="sm"
                               variant="ghost"
-                              disabled={!canWriteKeyPurpose(row)}
-                              title={row.site_key === null || row.user_id === null ? "合并视图不支持设置 Key 用途，请关闭「同邮箱合并为一人」" : undefined}
-                              onClick={() => openPurposeDialog(row, `设置 Key 用途 · ${row.email}`, row.purpose)}
+                              disabled={row.site_key === null || row.user_id === null}
+                              title={row.site_key === null || row.user_id === null ? "合并视图不支持打开单站用户详情，请关闭「同邮箱合并为一人」" : undefined}
+                              onClick={() => openUserDetail(row)}
                             >
-                              Key 用途
+                              详情
                             </Button>
                           }
                         />
@@ -449,18 +458,6 @@ export function UsersPage({
         actionType={batchAction}
         users={(usersState?.value?.items ?? []).filter(item => selectedKeys.includes(userRowKey(item)))}
         onClose={() => setBatchAction(null)}
-        onDone={() => {
-          setSelectedKeys([]);
-          setRevision(v => v + 1);
-        }}
-      />
-
-      <KeyPurposeDialog
-        open={purposeDialog !== null}
-        title={purposeDialog?.title ?? "设置 Key 用途"}
-        target={purposeDialog?.target ?? null}
-        defaultPurpose={purposeDialog?.defaultPurpose ?? "downstream"}
-        onClose={() => setPurposeDialog(null)}
         onDone={() => {
           setSelectedKeys([]);
           setRevision(v => v + 1);

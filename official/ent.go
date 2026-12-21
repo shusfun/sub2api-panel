@@ -13,6 +13,7 @@ import (
 	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
 	"sub2api-panel/official/opserrorlog"
+	"sub2api-panel/official/paymentorder"
 	"sub2api-panel/official/promocodeusage"
 	"sub2api-panel/official/redeemcode"
 	"sub2api-panel/official/schemamigration"
@@ -88,6 +89,7 @@ func checkColumn(t, c string) error {
 			group.Table:           group.ValidColumn,
 			officialuser.Table:    officialuser.ValidColumn,
 			opserrorlog.Table:     opserrorlog.ValidColumn,
+			paymentorder.Table:    paymentorder.ValidColumn,
 			promocodeusage.Table:  promocodeusage.ValidColumn,
 			redeemcode.Table:      redeemcode.ValidColumn,
 			schemamigration.Table: schemamigration.ValidColumn,

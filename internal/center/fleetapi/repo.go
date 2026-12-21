@@ -27,6 +27,8 @@ type SiteRow struct {
 	Sub2APIVersionSource string
 	HealthStatus         string
 	HealthError          string
+	CollectorState       string
+	CollectorReason      string
 	LastHealthAt         int64
 	GatewayErrorRatePPM  int64
 	GatewayLatencyMS     int64

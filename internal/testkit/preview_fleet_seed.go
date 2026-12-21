@@ -127,7 +127,11 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox
 			if err := ensurePreviewOperatorSiteGrant(ctx, db, previewSingleSiteOperatorEmail, platform.RoleOperator, int64(targetSite.ID), nowUnix); err != nil {
 				return err
 			}
-			return seedPreviewBalanceSources(ctx, db, map[string]int64{previewSingleSiteKey: int64(targetSite.ID)}, now)
+			siteMap := map[string]int64{previewSingleSiteKey: int64(targetSite.ID)}
+			if err := seedPreviewBalanceSources(ctx, db, siteMap, now); err != nil {
+				return err
+			}
+			return seedPreviewPaymentDays(ctx, db, siteMap, now)
 		}
 		if !ent.IsNotFound(err) {
 			return fmt.Errorf("lookup site %s: %w", previewSingleSiteKey, err)
@@ -154,7 +158,10 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox
 	if err := seedPreviewUsage(ctx, store, siteIDByKey, now); err != nil {
 		return err
 	}
-	return seedPreviewBalanceSources(ctx, db, siteIDByKey, now)
+	if err := seedPreviewBalanceSources(ctx, db, siteIDByKey, now); err != nil {
+		return err
+	}
+	return seedPreviewPaymentDays(ctx, db, siteIDByKey, now)
 }
 
 func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) error {
@@ -229,38 +236,6 @@ func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) er
 			Save(ctx); err != nil {
 			return fmt.Errorf("create grant for %s: %w", spec.email, err)
 		}
-	}
-	return nil
-}
-
-// ensurePreviewOperatorSiteGrant converges an operator's site grants to exactly
-// one (roleCode, siteID) grant, performing zero DB writes when already converged.
-func ensurePreviewOperatorSiteGrant(ctx context.Context, db *ent.Client, email, roleCode string, siteID int64, nowUnix int64) error {
-	op, err := db.Operator.Query().Where(operator.EmailEQ(email)).Only(ctx)
-	if err != nil {
-		return fmt.Errorf("lookup operator %s for grant: %w", email, err)
-	}
-	grants, err := db.OperatorSiteGrant.Query().
-		Where(operatorsitegrant.OperatorIDEQ(int64(op.ID))).
-		All(ctx)
-	if err != nil {
-		return fmt.Errorf("list grants for %s: %w", email, err)
-	}
-	if len(grants) == 1 && grants[0].SiteID == siteID && string(grants[0].RoleCode) == roleCode {
-		return nil
-	}
-	if _, err := db.OperatorSiteGrant.Delete().
-		Where(operatorsitegrant.OperatorIDEQ(int64(op.ID))).
-		Exec(ctx); err != nil {
-		return fmt.Errorf("clear stale grants for %s: %w", email, err)
-	}
-	if _, err := db.OperatorSiteGrant.Create().
-		SetOperatorID(int64(op.ID)).
-		SetRoleCode(operatorsitegrant.RoleCode(operatorrole.Code(roleCode))).
-		SetSiteID(siteID).
-		SetCreatedAt(nowUnix).
-		Save(ctx); err != nil {
-		return fmt.Errorf("create grant for %s: %w", email, err)
 	}
 	return nil
 }

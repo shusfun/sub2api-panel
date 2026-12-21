@@ -15,11 +15,13 @@ const (
 	// DefaultSiteOfficialPort is the default loopback port of a local Sub2API instance.
 	DefaultSiteOfficialPort = 8080
 
-	envSiteAdminKeyFile    = "GATE_SITE_ADMIN_KEY_FILE"
-	envSiteOfficialURL     = "GATE_SITE_OFFICIAL_URL"
-	envSiteOfficialPort    = "GATE_SITE_OFFICIAL_PORT"
-	envOfficialDatabaseURL = "GATE_OFFICIAL_DATABASE_URL"
-	maxAdminKeyFileBytes   = 4096
+	envSiteAdminKeyFile        = "GATE_SITE_ADMIN_KEY_FILE"
+	envSiteOfficialURL         = "GATE_SITE_OFFICIAL_URL"
+	envSiteOfficialPort        = "GATE_SITE_OFFICIAL_PORT"
+	envOfficialDatabaseURL     = "GATE_OFFICIAL_DATABASE_URL"
+	envOfficialDatabaseURLFile = "GATE_OFFICIAL_DATABASE_URL_FILE"
+	maxAdminKeyFileBytes       = 4096
+	maxDSNFileBytes            = 4096
 )
 
 var (
@@ -29,6 +31,8 @@ var (
 	ErrInvalidOfficialURL = errors.New("gate: site official url must be a loopback http(s) origin")
 	// ErrInvalidAdminKey indicates the admin key file is empty, not a regular file, or malformed.
 	ErrInvalidAdminKey = errors.New("gate: invalid site admin key file")
+	// ErrInvalidDatabaseURLFile indicates the official database DSN file is empty, not a regular file, or malformed.
+	ErrInvalidDatabaseURLFile = errors.New("gate: invalid official database url file")
 )
 
 // SecretString wraps a sensitive credential so it is never emitted into logs,
@@ -67,10 +71,11 @@ func (s SecretString) MarshalJSON() ([]byte, error) {
 // LocalConfig holds host-local credentials and connection endpoints used by Gate
 // collectors and command executors. None of these fields are ever sent to center.
 type LocalConfig struct {
-	SiteOfficialURL     string
-	SiteAdminKeyFile    string
-	AdminKey            SecretString
-	OfficialDatabaseURL SecretString
+	SiteOfficialURL         string
+	SiteAdminKeyFile        string
+	AdminKey                SecretString
+	OfficialDatabaseURLFile string
+	OfficialDatabaseURL     SecretString
 }
 
 // LoadLocalConfig resolves host-local official API URL, read-only database DSN,
@@ -99,12 +104,28 @@ func loadLocalConfig(cfg Config, getenv func(string) string, enforceUnixPerm boo
 		adminKey = rawKey
 	}
 
-	dbURL := strings.TrimSpace(getenv(envOfficialDatabaseURL))
+	dbURLFile := strings.TrimSpace(getenv(envOfficialDatabaseURLFile))
+	if dbURLFile == "" {
+		dbURLFile = strings.TrimSpace(cfg.OfficialDatabaseURLFile)
+	}
+	var dbURL SecretString
+	if rawEnv := strings.TrimSpace(getenv(envOfficialDatabaseURL)); rawEnv != "" {
+		dbURL = NewSecretString(rawEnv)
+	} else if dbURLFile != "" {
+		loaded, err := ReadSecretFile(dbURLFile, enforceUnixPerm, maxDSNFileBytes, ErrInvalidDatabaseURLFile)
+		if err != nil {
+			return LocalConfig{}, err
+		}
+		dbURL = loaded
+	} else if rawCfg := strings.TrimSpace(cfg.OfficialDatabaseURL); rawCfg != "" {
+		dbURL = NewSecretString(rawCfg)
+	}
 	return LocalConfig{
-		SiteOfficialURL:     officialURL,
-		SiteAdminKeyFile:    keyFile,
-		AdminKey:            adminKey,
-		OfficialDatabaseURL: NewSecretString(dbURL),
+		SiteOfficialURL:         officialURL,
+		SiteAdminKeyFile:        keyFile,
+		AdminKey:                adminKey,
+		OfficialDatabaseURLFile: dbURLFile,
+		OfficialDatabaseURL:     dbURL,
 	}, nil
 }
 
@@ -165,30 +186,36 @@ func fleetprotoIsLoopback(raw string) bool {
 // When enforceUnixPerm is true (non-Windows hosts), any group/world permission bits
 // (mode & 0o077 != 0) are rejected to require strict 0600 (or 0400) protection.
 func ReadAdminKeyFile(path string, enforceUnixPerm bool) (SecretString, error) {
+	return ReadSecretFile(path, enforceUnixPerm, maxAdminKeyFileBytes, ErrInvalidAdminKey)
+}
+
+// ReadSecretFile loads a single-line secret (such as an admin API key or read-only
+// database DSN) from a regular file with optional strict 0600/0400 permission checks.
+func ReadSecretFile(path string, enforceUnixPerm bool, maxBytes int64, invalidErr error) (SecretString, error) {
 	clean := strings.TrimSpace(path)
 	if clean == "" {
-		return SecretString{}, ErrInvalidAdminKey
+		return SecretString{}, invalidErr
 	}
 	info, err := os.Lstat(clean)
 	if err != nil {
-		return SecretString{}, fmt.Errorf("gate: stat admin key file: %w", err)
+		return SecretString{}, fmt.Errorf("gate: stat secret file: %w", err)
 	}
 	if !info.Mode().IsRegular() {
-		return SecretString{}, ErrInvalidAdminKey
+		return SecretString{}, invalidErr
 	}
 	if err := checkSecretFileMode(info.Mode().Perm(), enforceUnixPerm); err != nil {
 		return SecretString{}, err
 	}
-	if info.Size() <= 0 || info.Size() > maxAdminKeyFileBytes {
-		return SecretString{}, ErrInvalidAdminKey
+	if info.Size() <= 0 || info.Size() > maxBytes {
+		return SecretString{}, invalidErr
 	}
 	raw, err := os.ReadFile(clean)
 	if err != nil {
-		return SecretString{}, fmt.Errorf("gate: read admin key file: %w", err)
+		return SecretString{}, fmt.Errorf("gate: read secret file: %w", err)
 	}
 	trimmed := strings.TrimSpace(string(raw))
 	if trimmed == "" || strings.ContainsAny(trimmed, "\r\n\t ") {
-		return SecretString{}, ErrInvalidAdminKey
+		return SecretString{}, invalidErr
 	}
 	return NewSecretString(trimmed), nil
 }

@@ -343,7 +343,26 @@ docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapsho
 docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapshot/.runtime/snapshot.env down -v   # 清理容器与数据卷
 ```
 
-数据库、Redis 与只读角色（`panel_official_ro`）口令首次重建时随机生成并保存在已忽略的 `deploy/dev-snapshot/.runtime/snapshot.env`。清洗与零敏感值校验通过后，脚本通过 `deploy/dev-snapshot/grants-ro.sql` 启用 `panel_official_ro` 登录并仅授予 `official/schema/*.go` 对应的 8 张表 `SELECT` 权限（同时启用 `default_transaction_read_only = on`）。默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
+数据库、Redis 与只读角色（`panel_official_ro`）口令首次重建时随机生成并保存在已忽略的 `deploy/dev-snapshot/.runtime/snapshot.env`。清洗与零敏感值校验通过后，脚本通过 `deploy/dev-snapshot/grants-ro.sql` 启用 `panel_official_ro` 登录并仅授予 `official/schema/*.go` 对应的 11 张表 `SELECT` 权限（同时启用 `default_transaction_read_only = on`）。默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
+
+### 生产 Gate 只读库配置与授权
+
+正式 `gate` 与 `standalone` 角色启动时会通过统一装配逻辑接入官方只读库采集器（`usage_logs`、`users`、`api_keys`、`accounts`、`groups`、`redeem_codes`、`promo_code_usages`、`payment_orders` 等）。
+
+1. **授权只读角色**（在官方 Sub2API 库上执行，口令通过环境变量传入，禁止写进仓库）：
+
+   ```bash
+   RO_ROLE=panel_official_ro RO_PASSWORD='***' \
+     psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U sub2api -d sub2api -f deploy/official-grants-ro.sql
+   ```
+
+   `deploy/official-grants-ro.sql` 与 `deploy/dev-snapshot/grants-ro.sql` 由 `official/grants_guard_test.go` 机械门禁锁死，仅授予 `official/schema/*.go` 映射表的 `SELECT` 权限并强制 `default_transaction_read_only = on`。面板自身中心库的角色授权脚本仍为 `deploy/postgres-grants.sql`。
+
+2. **配置只读库 DSN**（优先级：环境变量 > 本机 0600 文件 > `agent.json` 字段）：
+   - 环境变量：`GATE_OFFICIAL_DATABASE_URL` 或 `GATE_OFFICIAL_DATABASE_URL_FILE`
+   - `agent.json`：`official_database_url_file`（推荐，Linux/macOS 须为 `0600`/`0400`）或 `official_database_url`
+   - 官方本机地址：`GATE_SITE_OFFICIAL_URL` / `site_official_url`（用于 `VersionResolver` 优先读取 `/api/v1/settings/public`，启动时先做版本兼容检查；不兼容则拒绝采集并在心跳上报原因）。
+   - 若未配置只读库，管理通道照常运行，心跳会上报 `collector_state="unconfigured"`，并在站点详情页显示「未配置读库」。
 
 ### 清洗清单
 

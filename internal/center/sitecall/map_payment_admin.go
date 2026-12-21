@@ -29,38 +29,11 @@ type SubscriptionProgressView struct {
 	Monthly       *SubscriptionWindowProgressView `json:"monthly,omitempty"`
 }
 
-// PaymentDailyStatView is a daily revenue series entry in credited wallet micro-units.
-type PaymentDailyStatView struct {
-	Date         string `json:"date"`
-	AmountMicros int64  `json:"amount_micros"`
-	Count        int    `json:"count"`
-}
-
-// PaymentMethodStatView aggregates order volume by payment method in credited wallet micro-units.
-type PaymentMethodStatView struct {
-	Type         string `json:"type"`
-	AmountMicros int64  `json:"amount_micros"`
-	Count        int    `json:"count"`
-}
-
-// PaymentTopUserStatView is a top-paying user entry in credited wallet micro-units.
-type PaymentTopUserStatView struct {
-	UserID       int64  `json:"user_id"`
-	Email        string `json:"email"`
-	AmountMicros int64  `json:"amount_micros"`
-}
-
-// PaymentDashboardView is the allowlisted view for payment.dashboard.
-type PaymentDashboardView struct {
-	TodayAmountMicros int64                    `json:"today_amount_micros"`
-	TotalAmountMicros int64                    `json:"total_amount_micros"`
-	TodayCount        int                      `json:"today_count"`
-	TotalCount        int                      `json:"total_count"`
-	AvgAmountMicros   int64                    `json:"avg_amount_micros"`
-	PendingOrders     int                      `json:"pending_orders"`
-	DailySeries       []PaymentDailyStatView   `json:"daily_series"`
-	PaymentMethods    []PaymentMethodStatView  `json:"payment_methods"`
-	TopUsers          []PaymentTopUserStatView `json:"top_users"`
+// PaymentDashboardPendingView carries only the live pending order count from
+// official payment.dashboard. Monetary totals are served exclusively from the
+// center payment_days rollup (credited amount, not gateway pay_amount).
+type PaymentDashboardPendingView struct {
+	PendingOrders int `json:"pending_orders"`
 }
 
 // PaymentRechargeBonusTierView is the allowlisted recharge bonus tier view.
@@ -262,108 +235,17 @@ func mapSubscriptionProgress(raw json.RawMessage) (any, error) {
 }
 
 func mapPaymentDashboard(raw json.RawMessage) (any, error) {
-	type wireDaily struct {
-		Date   string             `json:"date"`
-		Amount map[string]float64 `json:"amount"`
-		Count  int                `json:"count"`
-	}
-	type wireMethod struct {
-		Type   string             `json:"type"`
-		Amount map[string]float64 `json:"amount"`
-		Count  int                `json:"count"`
-	}
-	type wireTopUser struct {
-		UserID int64   `json:"user_id"`
-		Email  string  `json:"email"`
-		Amount float64 `json:"amount"`
-	}
 	src, err := DecodeOfficialData[struct {
-		TodayAmount    map[string]float64       `json:"today_amount"`
-		TotalAmount    map[string]float64       `json:"total_amount"`
-		TodayCount     int                      `json:"today_count"`
-		TotalCount     int                      `json:"total_count"`
-		AvgAmount      map[string]float64       `json:"avg_amount"`
-		PendingOrders  int                      `json:"pending_orders"`
-		DailySeries    []wireDaily              `json:"daily_series"`
-		PaymentMethods []wireMethod             `json:"payment_methods"`
-		TopUsers       map[string][]wireTopUser `json:"top_users"`
+		PendingOrders int `json:"pending_orders"`
 	}](raw)
 	if err != nil {
 		return nil, err
 	}
-	today, err := sumFloatMapMicros(src.TodayAmount)
-	if err != nil {
-		return nil, err
+	if src.PendingOrders < 0 {
+		return nil, ErrInvalidPayload
 	}
-	total, err := sumFloatMapMicros(src.TotalAmount)
-	if err != nil {
-		return nil, err
-	}
-	if _, err := sumFloatMapMicros(src.AvgAmount); err != nil {
-		return nil, err
-	}
-	var avg int64
-	if src.TotalCount > 0 {
-		avg = total / int64(src.TotalCount)
-	}
-	daily := make([]PaymentDailyStatView, 0, len(src.DailySeries))
-	for _, d := range src.DailySeries {
-		am, err := sumFloatMapMicros(d.Amount)
-		if err != nil {
-			return nil, err
-		}
-		daily = append(daily, PaymentDailyStatView{Date: d.Date, AmountMicros: am, Count: d.Count})
-	}
-	methods := make([]PaymentMethodStatView, 0, len(src.PaymentMethods))
-	for _, m := range src.PaymentMethods {
-		am, err := sumFloatMapMicros(m.Amount)
-		if err != nil {
-			return nil, err
-		}
-		methods = append(methods, PaymentMethodStatView{Type: m.Type, AmountMicros: am, Count: m.Count})
-	}
-	topByUser := make(map[int64]*PaymentTopUserStatView)
-	for _, list := range src.TopUsers {
-		for _, u := range list {
-			am, err := FloatToMicros(u.Amount)
-			if err != nil {
-				return nil, err
-			}
-			entry, exists := topByUser[u.UserID]
-			if !exists {
-				topByUser[u.UserID] = &PaymentTopUserStatView{UserID: u.UserID, Email: u.Email, AmountMicros: am}
-				continue
-			}
-			next, err := addMicrosChecked(entry.AmountMicros, am)
-			if err != nil {
-				return nil, err
-			}
-			entry.AmountMicros = next
-			if entry.Email == "" && u.Email != "" {
-				entry.Email = u.Email
-			}
-		}
-	}
-	topUsers := make([]PaymentTopUserStatView, 0, len(topByUser))
-	for _, entry := range topByUser {
-		topUsers = append(topUsers, *entry)
-	}
-	sort.Slice(topUsers, func(i, j int) bool {
-		if topUsers[i].AmountMicros != topUsers[j].AmountMicros {
-			return topUsers[i].AmountMicros > topUsers[j].AmountMicros
-		}
-		return topUsers[i].UserID < topUsers[j].UserID
-	})
-	return PaymentDashboardView{
-		TodayAmountMicros: today,
-		TotalAmountMicros: total,
-		TodayCount:        src.TodayCount,
-		TotalCount:        src.TotalCount,
-		AvgAmountMicros:   avg,
-		PendingOrders:     src.PendingOrders,
-		DailySeries:       daily,
-		PaymentMethods:    methods,
-		TopUsers:          topUsers,
+	return PaymentDashboardPendingView{
+		PendingOrders: src.PendingOrders,
 	}, nil
 }
 

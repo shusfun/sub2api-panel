@@ -32,6 +32,7 @@ import (
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
@@ -142,6 +143,7 @@ func checkColumn(t, c string) error {
 			panelsession.Table:        panelsession.ValidColumn,
 			patrolpolicy.Table:        patrolpolicy.ValidColumn,
 			patrolrun.Table:           patrolrun.ValidColumn,
+			paymentday.Table:          paymentday.ValidColumn,
 			probetemplate.Table:       probetemplate.ValidColumn,
 			runtimesetting.Table:      runtimesetting.ValidColumn,
 			site.Table:                site.ValidColumn,

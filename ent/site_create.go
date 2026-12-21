@@ -135,6 +135,34 @@ func (_c *SiteCreate) SetNillableHealthError(v *string) *SiteCreate {
 	return _c
 }
 
+// SetCollectorState sets the "collector_state" field.
+func (_c *SiteCreate) SetCollectorState(v string) *SiteCreate {
+	_c.mutation.SetCollectorState(v)
+	return _c
+}
+
+// SetNillableCollectorState sets the "collector_state" field if the given value is not nil.
+func (_c *SiteCreate) SetNillableCollectorState(v *string) *SiteCreate {
+	if v != nil {
+		_c.SetCollectorState(*v)
+	}
+	return _c
+}
+
+// SetCollectorReason sets the "collector_reason" field.
+func (_c *SiteCreate) SetCollectorReason(v string) *SiteCreate {
+	_c.mutation.SetCollectorReason(v)
+	return _c
+}
+
+// SetNillableCollectorReason sets the "collector_reason" field if the given value is not nil.
+func (_c *SiteCreate) SetNillableCollectorReason(v *string) *SiteCreate {
+	if v != nil {
+		_c.SetCollectorReason(*v)
+	}
+	return _c
+}
+
 // SetLastHealthAt sets the "last_health_at" field.
 func (_c *SiteCreate) SetLastHealthAt(v int64) *SiteCreate {
 	_c.mutation.SetLastHealthAt(v)
@@ -266,6 +294,14 @@ func (_c *SiteCreate) defaults() {
 		v := site.DefaultHealthError
 		_c.mutation.SetHealthError(v)
 	}
+	if _, ok := _c.mutation.CollectorState(); !ok {
+		v := site.DefaultCollectorState
+		_c.mutation.SetCollectorState(v)
+	}
+	if _, ok := _c.mutation.CollectorReason(); !ok {
+		v := site.DefaultCollectorReason
+		_c.mutation.SetCollectorReason(v)
+	}
 	if _, ok := _c.mutation.LastHealthAt(); !ok {
 		v := site.DefaultLastHealthAt
 		_c.mutation.SetLastHealthAt(v)
@@ -322,6 +358,12 @@ func (_c *SiteCreate) check() error {
 	}
 	if _, ok := _c.mutation.HealthError(); !ok {
 		return &ValidationError{Name: "health_error", err: errors.New(`ent: missing required field "Site.health_error"`)}
+	}
+	if _, ok := _c.mutation.CollectorState(); !ok {
+		return &ValidationError{Name: "collector_state", err: errors.New(`ent: missing required field "Site.collector_state"`)}
+	}
+	if _, ok := _c.mutation.CollectorReason(); !ok {
+		return &ValidationError{Name: "collector_reason", err: errors.New(`ent: missing required field "Site.collector_reason"`)}
 	}
 	if _, ok := _c.mutation.LastHealthAt(); !ok {
 		return &ValidationError{Name: "last_health_at", err: errors.New(`ent: missing required field "Site.last_health_at"`)}
@@ -416,6 +458,14 @@ func (_c *SiteCreate) createSpec() (*Site, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.HealthError(); ok {
 		_spec.SetField(site.FieldHealthError, field.TypeString, value)
 		_node.HealthError = value
+	}
+	if value, ok := _c.mutation.CollectorState(); ok {
+		_spec.SetField(site.FieldCollectorState, field.TypeString, value)
+		_node.CollectorState = value
+	}
+	if value, ok := _c.mutation.CollectorReason(); ok {
+		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
+		_node.CollectorReason = value
 	}
 	if value, ok := _c.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)

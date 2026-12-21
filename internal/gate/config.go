@@ -46,16 +46,18 @@ func DefaultPaths(dataDir string) Paths {
 
 // Config stores Gate's device identity and center connection metadata with mode 0600.
 type Config struct {
-	Center           string `json:"center"`
-	DeviceID         string `json:"device_id"`
-	SiteKey          string `json:"site_key"`
-	PrivateKey       string `json:"private_key"`                  // base64 Ed25519 private key
-	CommandPublicKey string `json:"command_public_key,omitempty"` // base64 center command signing pubkey
-	CommandKeyID     string `json:"command_key_id,omitempty"`
-	CAFile           string `json:"ca_file,omitempty"`
-	SiteAdminKeyFile string `json:"site_admin_key_file,omitempty"`
-	SiteOfficialURL  string `json:"site_official_url,omitempty"`
-	SiteOfficialPort int    `json:"site_official_port,omitempty"`
+	Center                  string `json:"center"`
+	DeviceID                string `json:"device_id"`
+	SiteKey                 string `json:"site_key"`
+	PrivateKey              string `json:"private_key"`                  // base64 Ed25519 private key
+	CommandPublicKey        string `json:"command_public_key,omitempty"` // base64 center command signing pubkey
+	CommandKeyID            string `json:"command_key_id,omitempty"`
+	CAFile                  string `json:"ca_file,omitempty"`
+	SiteAdminKeyFile        string `json:"site_admin_key_file,omitempty"`
+	SiteOfficialURL         string `json:"site_official_url,omitempty"`
+	SiteOfficialPort        int    `json:"site_official_port,omitempty"`
+	OfficialDatabaseURL     string `json:"official_database_url,omitempty"`
+	OfficialDatabaseURLFile string `json:"official_database_url_file,omitempty"`
 }
 
 // LoadConfig reads and validates Gate's identity config.

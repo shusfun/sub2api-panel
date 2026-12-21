@@ -46,7 +46,10 @@ SELECT format(
         public.accounts,
         public.groups,
         public.account_groups,
-        public.schema_migrations
+        public.schema_migrations,
+        public.redeem_codes,
+        public.promo_code_usages,
+        public.payment_orders
      TO %I;',
     :'ro_role'
 ) \gexec

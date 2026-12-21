@@ -7,6 +7,33 @@ import (
 	"entgo.io/ent/schema/field"
 )
 
+// PaymentOrder is a read-only view of official Sub2API payment_orders (v0.2.22+).
+// Only columns required for credited-amount daily aggregation are mapped; gateway
+// URLs, QR payloads, client IPs, notes, and user contact fields are excluded.
+type PaymentOrder struct{ ent.Schema }
+
+func (PaymentOrder) Annotations() []schema.Annotation {
+	return []schema.Annotation{entsql.Annotation{Table: "payment_orders"}}
+}
+
+func (PaymentOrder) Fields() []ent.Field {
+	return []ent.Field{
+		field.Int64("id"),
+		field.Int64("user_id").Immutable(),
+		field.Float("amount").Default(0).Immutable(),
+		field.Float("bonus_amount").Default(0).Immutable(),
+		field.Float("pay_amount").Default(0).Immutable(),
+		field.Float("refund_amount").Default(0).Immutable(),
+		field.String("order_type").Default("balance").Immutable(),
+		field.String("payment_type").Default("").Immutable(),
+		field.String("status").Default("PENDING").Immutable(),
+		field.Time("paid_at").Optional().Nillable().Immutable(),
+		field.Time("completed_at").Optional().Nillable().Immutable(),
+		field.Time("created_at").Optional().Immutable(),
+		field.Time("updated_at").Optional().Immutable(),
+	}
+}
+
 // RedeemCode is a read-only view of official Sub2API redeem_codes (v0.2.22+).
 // The plaintext `code` column is intentionally excluded so secrets never leave the site host.
 type RedeemCode struct{ ent.Schema }

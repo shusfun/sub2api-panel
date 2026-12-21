@@ -139,8 +139,9 @@ func TestPreviewPaymentAndAffiliateWithdrawMocks(t *testing.T) {
 	if err := json.Unmarshal(dashRes.Body.Bytes(), &dash); err != nil {
 		t.Fatalf("decode dashboard: %v (%s)", err, dashRes.Body.String())
 	}
-	if dash["total_amount_micros"] != float64(19_900_000) || dash["avg_amount_micros"] != float64(19_900_000) {
-		t.Fatalf("expected credited total/avg=19900000, got %#v", dash)
+	if dash["total_amount_micros"] != float64(19_900_000) || dash["avg_amount_micros"] != float64(19_900_000) ||
+		dash["bonus_amount_micros"] != float64(2_000_000) || dash["pay_amount_micros"] != float64(17_900_000) {
+		t.Fatalf("expected credited total/avg=19900000, bonus=2000000, pay=17900000 (not pay_amount), got %#v", dash)
 	}
 	topUsers, ok := dash["top_users"].([]any)
 	if !ok || len(topUsers) == 0 {

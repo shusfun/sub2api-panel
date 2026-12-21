@@ -63,8 +63,9 @@ func runGateRole(ctx context.Context, version string) {
 		slog.Error("cannot initialize gate agent", "error", err)
 		os.Exit(2)
 	}
-	attachGateOpsSampler(agent, paths)
-	slog.Info("gate agent starting", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", agent.CenterOrigin())
+	status, cleanupCollector := attachGateLocalServices(ctx, agent, paths, strings.TrimSpace(os.Getenv("GATE_DEPLOY_MODE")))
+	defer cleanupCollector()
+	slog.Info("gate agent starting", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", agent.CenterOrigin(), "collector_state", status.State)
 	if err := agent.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		slog.Error("gate agent stopped", "error", err)
 		os.Exit(1)
@@ -99,39 +100,57 @@ func StartStandaloneLocalGate(ctx context.Context, hub *gatehub.Hub, boundAddr, 
 	if err != nil {
 		return err
 	}
-	attachGateOpsSampler(agent, paths)
+	status, cleanupCollector := attachGateLocalServices(ctx, agent, paths, "standalone")
+	defer cleanupCollector()
 	if onPaired != nil {
 		onPaired(agent.SiteKey())
 	}
-	slog.Info("standalone local gate started", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", centerURL)
+	slog.Info("standalone local gate started", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", centerURL, "collector_state", status.State)
 	return agent.Run(ctx)
 }
 
-func attachGateOpsSampler(agent *gate.Agent, paths gate.Paths) {
+func attachGateLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Paths, deployMode string) (gate.CollectorStatus, func()) {
 	if agent == nil {
-		return
+		return gate.CollectorStatus{}, func() {}
 	}
 	cfg, err := gate.LoadConfig(paths.Config)
 	if err != nil {
-		return
+		return gate.CollectorStatus{}, func() {}
 	}
 	localCfg, err := gate.LoadLocalConfig(cfg)
-	if err != nil || localCfg.SiteOfficialURL == "" || localCfg.AdminKey.IsEmpty() {
-		return
+	if err != nil {
+		slog.Warn("gate local config load failed", "error", err)
+		status, cleanup, _ := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
+			DataDir:    paths.DataDir,
+			DeployMode: deployMode,
+		})
+		return status, cleanup
 	}
-	sampler := &gate.OpsSampler{
-		BaseURL:     localCfg.SiteOfficialURL,
-		AdminAPIKey: localCfg.AdminKey.Reveal(),
-	}
-	prev := agent.SnapshotFn
-	agent.SnapshotFn = func(ctx context.Context) fleetproto.Heartbeat {
-		var hb fleetproto.Heartbeat
-		if prev != nil {
-			hb = prev(ctx)
+	if localCfg.SiteOfficialURL != "" && !localCfg.AdminKey.IsEmpty() {
+		sampler := &gate.OpsSampler{
+			BaseURL:     localCfg.SiteOfficialURL,
+			AdminAPIKey: localCfg.AdminKey.Reveal(),
 		}
-		hb.Ops = sampler.Sample(ctx)
-		return hb
+		prev := agent.SnapshotFn
+		agent.SnapshotFn = func(sctx context.Context) fleetproto.Heartbeat {
+			var hb fleetproto.Heartbeat
+			if prev != nil {
+				hb = prev(sctx)
+			}
+			hb.Ops = sampler.Sample(sctx)
+			return hb
+		}
 	}
+	status, cleanup, colErr := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
+		OfficialDatabaseURL: localCfg.OfficialDatabaseURL,
+		OfficialURL:         localCfg.SiteOfficialURL,
+		DataDir:             paths.DataDir,
+		DeployMode:          deployMode,
+	})
+	if colErr != nil {
+		slog.Warn("gate collector attach completed with warning", "state", status.State, "reason", status.Reason)
+	}
+	return status, cleanup
 }
 
 func listenAndServeRole(ctx context.Context, address, role string, handler http.Handler, onReady func(boundAddr string)) {

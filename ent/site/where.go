@@ -98,6 +98,16 @@ func HealthError(v string) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldHealthError, v))
 }
 
+// CollectorState applies equality check predicate on the "collector_state" field. It's identical to CollectorStateEQ.
+func CollectorState(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldCollectorState, v))
+}
+
+// CollectorReason applies equality check predicate on the "collector_reason" field. It's identical to CollectorReasonEQ.
+func CollectorReason(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldCollectorReason, v))
+}
+
 // LastHealthAt applies equality check predicate on the "last_health_at" field. It's identical to LastHealthAtEQ.
 func LastHealthAt(v int64) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldLastHealthAt, v))
@@ -721,6 +731,136 @@ func HealthErrorEqualFold(v string) predicate.Site {
 // HealthErrorContainsFold applies the ContainsFold predicate on the "health_error" field.
 func HealthErrorContainsFold(v string) predicate.Site {
 	return predicate.Site(sql.FieldContainsFold(FieldHealthError, v))
+}
+
+// CollectorStateEQ applies the EQ predicate on the "collector_state" field.
+func CollectorStateEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldCollectorState, v))
+}
+
+// CollectorStateNEQ applies the NEQ predicate on the "collector_state" field.
+func CollectorStateNEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldNEQ(FieldCollectorState, v))
+}
+
+// CollectorStateIn applies the In predicate on the "collector_state" field.
+func CollectorStateIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldIn(FieldCollectorState, vs...))
+}
+
+// CollectorStateNotIn applies the NotIn predicate on the "collector_state" field.
+func CollectorStateNotIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldNotIn(FieldCollectorState, vs...))
+}
+
+// CollectorStateGT applies the GT predicate on the "collector_state" field.
+func CollectorStateGT(v string) predicate.Site {
+	return predicate.Site(sql.FieldGT(FieldCollectorState, v))
+}
+
+// CollectorStateGTE applies the GTE predicate on the "collector_state" field.
+func CollectorStateGTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldGTE(FieldCollectorState, v))
+}
+
+// CollectorStateLT applies the LT predicate on the "collector_state" field.
+func CollectorStateLT(v string) predicate.Site {
+	return predicate.Site(sql.FieldLT(FieldCollectorState, v))
+}
+
+// CollectorStateLTE applies the LTE predicate on the "collector_state" field.
+func CollectorStateLTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldLTE(FieldCollectorState, v))
+}
+
+// CollectorStateContains applies the Contains predicate on the "collector_state" field.
+func CollectorStateContains(v string) predicate.Site {
+	return predicate.Site(sql.FieldContains(FieldCollectorState, v))
+}
+
+// CollectorStateHasPrefix applies the HasPrefix predicate on the "collector_state" field.
+func CollectorStateHasPrefix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasPrefix(FieldCollectorState, v))
+}
+
+// CollectorStateHasSuffix applies the HasSuffix predicate on the "collector_state" field.
+func CollectorStateHasSuffix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasSuffix(FieldCollectorState, v))
+}
+
+// CollectorStateEqualFold applies the EqualFold predicate on the "collector_state" field.
+func CollectorStateEqualFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldEqualFold(FieldCollectorState, v))
+}
+
+// CollectorStateContainsFold applies the ContainsFold predicate on the "collector_state" field.
+func CollectorStateContainsFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldContainsFold(FieldCollectorState, v))
+}
+
+// CollectorReasonEQ applies the EQ predicate on the "collector_reason" field.
+func CollectorReasonEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldCollectorReason, v))
+}
+
+// CollectorReasonNEQ applies the NEQ predicate on the "collector_reason" field.
+func CollectorReasonNEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldNEQ(FieldCollectorReason, v))
+}
+
+// CollectorReasonIn applies the In predicate on the "collector_reason" field.
+func CollectorReasonIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldIn(FieldCollectorReason, vs...))
+}
+
+// CollectorReasonNotIn applies the NotIn predicate on the "collector_reason" field.
+func CollectorReasonNotIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldNotIn(FieldCollectorReason, vs...))
+}
+
+// CollectorReasonGT applies the GT predicate on the "collector_reason" field.
+func CollectorReasonGT(v string) predicate.Site {
+	return predicate.Site(sql.FieldGT(FieldCollectorReason, v))
+}
+
+// CollectorReasonGTE applies the GTE predicate on the "collector_reason" field.
+func CollectorReasonGTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldGTE(FieldCollectorReason, v))
+}
+
+// CollectorReasonLT applies the LT predicate on the "collector_reason" field.
+func CollectorReasonLT(v string) predicate.Site {
+	return predicate.Site(sql.FieldLT(FieldCollectorReason, v))
+}
+
+// CollectorReasonLTE applies the LTE predicate on the "collector_reason" field.
+func CollectorReasonLTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldLTE(FieldCollectorReason, v))
+}
+
+// CollectorReasonContains applies the Contains predicate on the "collector_reason" field.
+func CollectorReasonContains(v string) predicate.Site {
+	return predicate.Site(sql.FieldContains(FieldCollectorReason, v))
+}
+
+// CollectorReasonHasPrefix applies the HasPrefix predicate on the "collector_reason" field.
+func CollectorReasonHasPrefix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasPrefix(FieldCollectorReason, v))
+}
+
+// CollectorReasonHasSuffix applies the HasSuffix predicate on the "collector_reason" field.
+func CollectorReasonHasSuffix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasSuffix(FieldCollectorReason, v))
+}
+
+// CollectorReasonEqualFold applies the EqualFold predicate on the "collector_reason" field.
+func CollectorReasonEqualFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldEqualFold(FieldCollectorReason, v))
+}
+
+// CollectorReasonContainsFold applies the ContainsFold predicate on the "collector_reason" field.
+func CollectorReasonContainsFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldContainsFold(FieldCollectorReason, v))
 }
 
 // LastHealthAtEQ applies the EQ predicate on the "last_health_at" field.

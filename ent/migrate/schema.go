@@ -895,6 +895,38 @@ var (
 			},
 		},
 	}
+	// PaymentDaysColumns holds the columns for the "payment_days" table.
+	PaymentDaysColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "day", Type: field.TypeString},
+		{Name: "amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "bonus_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "pay_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "refund_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "order_count", Type: field.TypeInt64, Default: 0},
+		{Name: "payment_methods", Type: field.TypeJSON},
+		{Name: "top_users", Type: field.TypeJSON},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// PaymentDaysTable holds the schema information for the "payment_days" table.
+	PaymentDaysTable = &schema.Table{
+		Name:       "payment_days",
+		Columns:    PaymentDaysColumns,
+		PrimaryKey: []*schema.Column{PaymentDaysColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymentday_site_id_day",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentDaysColumns[1], PaymentDaysColumns[2]},
+			},
+			{
+				Name:    "paymentday_day",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentDaysColumns[2]},
+			},
+		},
+	}
 	// ProbeTemplatesColumns holds the columns for the "probe_templates" table.
 	ProbeTemplatesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -943,6 +975,8 @@ var (
 		{Name: "sub2api_version_source", Type: field.TypeString, Default: ""},
 		{Name: "health_status", Type: field.TypeString, Default: "unknown"},
 		{Name: "health_error", Type: field.TypeString, Default: ""},
+		{Name: "collector_state", Type: field.TypeString, Default: ""},
+		{Name: "collector_reason", Type: field.TypeString, Default: ""},
 		{Name: "last_health_at", Type: field.TypeInt64, Default: 0},
 		{Name: "gateway_error_rate_ppm", Type: field.TypeInt64, Default: 0},
 		{Name: "gateway_latency_ms", Type: field.TypeInt64, Default: 0},
@@ -1534,6 +1568,7 @@ var (
 		PanelSessionsTable,
 		PatrolPoliciesTable,
 		PatrolRunsTable,
+		PaymentDaysTable,
 		ProbeTemplatesTable,
 		RuntimeSettingsTable,
 		SitesTable,

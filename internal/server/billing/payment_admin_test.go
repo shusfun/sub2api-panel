@@ -6,12 +6,15 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/auditevent"
 	"sub2api-panel/ent/operator"
 	"sub2api-panel/ent/operatorsitegrant"
+	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteuser"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
@@ -24,7 +27,7 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 		_ = json.Unmarshal(cmd.Payload, &p)
 		switch p.EndpointID {
 		case "payment.dashboard":
-			return true, json.RawMessage(`{"code":0,"data":{"today_amount":{"USD":25},"total_amount":{"USD":100},"today_count":1,"total_count":4,"avg_amount":{"USD":25},"pending_orders":2,"daily_series":[{"date":"2026-12-20","amount":{"USD":25},"count":1}],"payment_methods":[{"type":"stripe","amount":{"USD":100},"count":4}],"top_users":{"USD":[{"user_id":10,"email":"alice@example.com","amount":100}]}}}`), nil
+			return true, json.RawMessage(`{"code":0,"data":{"pending_orders":2,"today_amount":{"CNY":999},"total_amount":{"CNY":999}}}`), nil
 		case "payment.config.get":
 			return true, json.RawMessage(`{"code":0,"data":{"enabled":true,"min_amount":1,"max_amount":1000,"daily_limit":5000,"order_timeout_minutes":30,"max_pending_orders":5,"enabled_payment_types":["stripe"],"balance_disabled":false,"balance_recharge_multiplier":1,"subscription_usd_to_cny_rate":7.2,"recharge_fee_rate":0,"load_balance_strategy":"round_robin","product_name_prefix":"","product_name_suffix":"","help_image_url":"","help_text":"","cancel_rate_limit_enabled":false,"cancel_rate_limit_max":5,"cancel_rate_limit_window":60,"cancel_rate_limit_unit":"minute","cancel_rate_limit_window_mode":"sliding","alipay_force_qrcode":false,"alipay_mobile_precreate_deep_link":false}}`), nil
 		case "payment.config.update", "payment.plans.delete", "payment.providers.delete":
@@ -43,6 +46,8 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 	})
 	defer cleanup()
 
+	todayStr := time.Now().UTC().Format("2006-01-02")
+	emptyPaymentDays := false
 	s.Database = ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, args any) ([]string, [][]any, error) {
 			switch {
@@ -55,11 +60,86 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 				return operatorsitegrant.Columns, nil, nil
 			case strings.Contains(query, `"audit_events"`):
 				return []string{auditevent.FieldID}, [][]any{{int64(1)}}, nil
-			case strings.Contains(query, `"sites"`):
-				if argSlice, ok := args.([]any); ok && len(argSlice) > 0 && argSlice[0] == siteKey {
-					return []string{site.FieldID}, [][]any{{siteID}}, nil
+			case strings.Contains(query, `"payment_days"`):
+				if emptyPaymentDays {
+					return paymentday.Columns, nil, nil
 				}
-				return []string{site.FieldID}, nil, nil
+				row := make([]any, len(paymentday.Columns))
+				for i, col := range paymentday.Columns {
+					switch col {
+					case paymentday.FieldID:
+						row[i] = int64(1)
+					case paymentday.FieldSiteID:
+						row[i] = siteID
+					case paymentday.FieldDay:
+						row[i] = todayStr
+					case paymentday.FieldAmountMicros:
+						row[i] = int64(19_900_000)
+					case paymentday.FieldBonusAmountMicros:
+						row[i] = int64(2_000_000)
+					case paymentday.FieldPayAmountMicros:
+						row[i] = int64(17_900_000)
+					case paymentday.FieldRefundAmountMicros:
+						row[i] = int64(1_000_000)
+					case paymentday.FieldOrderCount:
+						row[i] = int64(1)
+					case paymentday.FieldPaymentMethods:
+						row[i] = `[{"type":"alipay","amount_micros":19900000,"bonus_amount_micros":2000000,"pay_amount_micros":17900000,"count":1}]`
+					case paymentday.FieldTopUsers:
+						row[i] = `[{"user_id":10,"amount_micros":19900000,"count":1}]`
+					case paymentday.FieldUpdatedAt:
+						row[i] = int64(100)
+					default:
+						row[i] = int64(0)
+					}
+				}
+				return paymentday.Columns, [][]any{row}, nil
+			case strings.Contains(query, `"site_users"`):
+				row := make([]any, len(siteuser.Columns))
+				for i, col := range siteuser.Columns {
+					switch col {
+					case siteuser.FieldID:
+						row[i] = int64(1)
+					case siteuser.FieldSiteID:
+						row[i] = siteID
+					case siteuser.FieldUserID:
+						row[i] = int64(10)
+					case siteuser.FieldEmail:
+						row[i] = "alice@example.com"
+					case siteuser.FieldUsername, siteuser.FieldRole, siteuser.FieldStatus:
+						row[i] = ""
+					case siteuser.FieldDeleted:
+						row[i] = false
+					default:
+						row[i] = int64(0)
+					}
+				}
+				return siteuser.Columns, [][]any{row}, nil
+			case strings.Contains(query, `"sites"`):
+				if strings.Contains(query, `WHERE "sites"."site_key"`) {
+					if argSlice, ok := args.([]any); ok && len(argSlice) > 0 && argSlice[0] == siteKey {
+						return []string{site.FieldID}, [][]any{{siteID}}, nil
+					}
+					return []string{site.FieldID}, nil, nil
+				}
+				row := make([]any, len(site.Columns))
+				for i, col := range site.Columns {
+					switch col {
+					case site.FieldID:
+						row[i] = siteID
+					case site.FieldSiteKey:
+						row[i] = siteKey
+					case site.FieldName:
+						row[i] = "Alpha"
+					case site.FieldTags:
+						row[i] = `["prod"]`
+					case site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldSub2apiVersionSource, site.FieldHealthStatus, site.FieldHealthError, site.FieldCollectorState, site.FieldCollectorReason:
+						row[i] = ""
+					default:
+						row[i] = int64(0)
+					}
+				}
+				return site.Columns, [][]any{row}, nil
 			default:
 				return []string{"id"}, nil, nil
 			}
@@ -79,28 +159,49 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: siteID + 99}},
 	}}
 
-	// Dashboard: verify flat credited micros and zero currency buckets
+	// Dashboard: reads center payment_days (credited amount=19.9, NOT gateway pay_amount=17.9 or official 999)
 	dReq := httptest.NewRequest(http.MethodGet, "/api/admin/payment/dashboard?site_key="+siteKey+"&days=30", nil)
 	dRec := httptest.NewRecorder()
 	if err := h.adminPaymentDashboard(dRec, dReq, owner); err != nil {
 		t.Fatalf("dashboard error: %v", err)
 	}
-	if strings.Contains(dRec.Body.String(), `"USD"`) || strings.Contains(dRec.Body.String(), `"currency"`) {
+	if strings.Contains(dRec.Body.String(), `"USD"`) || strings.Contains(dRec.Body.String(), `"CNY"`) || strings.Contains(dRec.Body.String(), `"currency"`) {
 		t.Fatalf("expected dashboard response without currency keys, got: %s", dRec.Body.String())
 	}
-	var dashView sitecall.PaymentDashboardView
+	var dashView PaymentDashboardView
 	if err := json.Unmarshal(dRec.Body.Bytes(), &dashView); err != nil {
 		t.Fatalf("decode dashboard view: %v (%s)", err, dRec.Body.String())
 	}
-	if dashView.TodayAmountMicros != 25_000_000 || dashView.TotalAmountMicros != 100_000_000 || dashView.AvgAmountMicros != 25_000_000 {
+	if dashView.TodayAmountMicros == nil || *dashView.TodayAmountMicros != 19_900_000 ||
+		dashView.TotalAmountMicros == nil || *dashView.TotalAmountMicros != 19_900_000 ||
+		dashView.AvgAmountMicros == nil || *dashView.AvgAmountMicros != 19_900_000 ||
+		dashView.BonusAmountMicros == nil || *dashView.BonusAmountMicros != 2_000_000 ||
+		dashView.PayAmountMicros == nil || *dashView.PayAmountMicros != 17_900_000 ||
+		dashView.RefundAmountMicros == nil || *dashView.RefundAmountMicros != 1_000_000 ||
+		dashView.PendingOrders == nil || *dashView.PendingOrders != 2 {
 		t.Fatalf("unexpected dashboard micros: %+v", dashView)
 	}
-	if len(dashView.TopUsers) != 1 || dashView.TopUsers[0].AmountMicros != 100_000_000 {
+	if len(dashView.TopUsers) != 1 || dashView.TopUsers[0].AmountMicros != 19_900_000 || dashView.TopUsers[0].Email != "alice@example.com" || dashView.TopUsers[0].SiteKey != siteKey {
 		t.Fatalf("unexpected dashboard top_users: %+v", dashView.TopUsers)
 	}
 	assertProblemStatus(t, h.adminPaymentDashboard(httptest.NewRecorder(), dReq, otherOp), http.StatusForbidden, "forbidden")
 	assertProblemStatus(t, h.adminPaymentDashboard(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/dashboard?site_key="+siteKey+"&days=0", nil), owner), http.StatusBadRequest, "invalid_input")
 	assertProblemStatus(t, h.adminPaymentDashboard(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/dashboard?site_key="+siteKey+"&days=366", nil), owner), http.StatusBadRequest, "invalid_input")
+
+	// Empty payment_days must return null monetary totals (unknown), never fake 0.
+	emptyPaymentDays = true
+	eRec := httptest.NewRecorder()
+	if err := h.adminPaymentDashboard(eRec, dReq, owner); err != nil {
+		t.Fatalf("empty dashboard error: %v", err)
+	}
+	var emptyDash PaymentDashboardView
+	if err := json.Unmarshal(eRec.Body.Bytes(), &emptyDash); err != nil {
+		t.Fatalf("decode empty dashboard: %v", err)
+	}
+	if emptyDash.TodayAmountMicros != nil || emptyDash.TotalAmountMicros != nil || emptyDash.AvgAmountMicros != nil {
+		t.Fatalf("expected nil totals when no payment_days rows exist, got: %+v", emptyDash)
+	}
+	emptyPaymentDays = false
 
 	// Config
 	cReq := httptest.NewRequest(http.MethodGet, "/api/admin/payment/config?site_key="+siteKey, nil)
@@ -186,8 +287,18 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 	}
 	assertProblemStatus(t, h.adminPaymentProvidersCreate(httptest.NewRecorder(), prCreate, viewer), http.StatusForbidden, "not_allowed")
 
-	// Offline Gate -> 503
+	// Offline Gate -> payment.dashboard still serves center rollup with pending_orders=null; live reads return 503.
 	offlineH := &handler{s: &core.Server{Database: s.Database, SiteCalls: sitecall.DefaultRegistry()}}
-	assertProblemStatus(t, offlineH.adminPaymentDashboard(httptest.NewRecorder(), dReq, owner), http.StatusServiceUnavailable, "")
+	offRec := httptest.NewRecorder()
+	if err := offlineH.adminPaymentDashboard(offRec, dReq, owner); err != nil {
+		t.Fatalf("offline dashboard should return center rollup, got err: %v", err)
+	}
+	var offDash PaymentDashboardView
+	if err := json.Unmarshal(offRec.Body.Bytes(), &offDash); err != nil {
+		t.Fatalf("decode offline dashboard: %v", err)
+	}
+	if offDash.TotalAmountMicros == nil || *offDash.TotalAmountMicros != 19_900_000 || offDash.PendingOrders != nil {
+		t.Fatalf("unexpected offline dashboard: %+v", offDash)
+	}
 	assertProblemStatus(t, offlineH.adminPaymentPlansList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/plans?site_key="+siteKey, nil), owner), http.StatusServiceUnavailable, "")
 }

@@ -28,6 +28,7 @@ import (
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/schema"
@@ -1161,6 +1162,50 @@ func init() {
 	patrolrunDescReplyExcerpt := patrolrunFields[23].Descriptor()
 	// patrolrun.DefaultReplyExcerpt holds the default value on creation for the reply_excerpt field.
 	patrolrun.DefaultReplyExcerpt = patrolrunDescReplyExcerpt.Default.(string)
+	paymentdayFields := schema.PaymentDay{}.Fields()
+	_ = paymentdayFields
+	// paymentdayDescSiteID is the schema descriptor for site_id field.
+	paymentdayDescSiteID := paymentdayFields[0].Descriptor()
+	// paymentday.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymentday.SiteIDValidator = paymentdayDescSiteID.Validators[0].(func(int64) error)
+	// paymentdayDescDay is the schema descriptor for day field.
+	paymentdayDescDay := paymentdayFields[1].Descriptor()
+	// paymentday.DayValidator is a validator for the "day" field. It is called by the builders before save.
+	paymentday.DayValidator = paymentdayDescDay.Validators[0].(func(string) error)
+	// paymentdayDescAmountMicros is the schema descriptor for amount_micros field.
+	paymentdayDescAmountMicros := paymentdayFields[2].Descriptor()
+	// paymentday.DefaultAmountMicros holds the default value on creation for the amount_micros field.
+	paymentday.DefaultAmountMicros = paymentdayDescAmountMicros.Default.(int64)
+	// paymentdayDescBonusAmountMicros is the schema descriptor for bonus_amount_micros field.
+	paymentdayDescBonusAmountMicros := paymentdayFields[3].Descriptor()
+	// paymentday.DefaultBonusAmountMicros holds the default value on creation for the bonus_amount_micros field.
+	paymentday.DefaultBonusAmountMicros = paymentdayDescBonusAmountMicros.Default.(int64)
+	// paymentdayDescPayAmountMicros is the schema descriptor for pay_amount_micros field.
+	paymentdayDescPayAmountMicros := paymentdayFields[4].Descriptor()
+	// paymentday.DefaultPayAmountMicros holds the default value on creation for the pay_amount_micros field.
+	paymentday.DefaultPayAmountMicros = paymentdayDescPayAmountMicros.Default.(int64)
+	// paymentdayDescRefundAmountMicros is the schema descriptor for refund_amount_micros field.
+	paymentdayDescRefundAmountMicros := paymentdayFields[5].Descriptor()
+	// paymentday.DefaultRefundAmountMicros holds the default value on creation for the refund_amount_micros field.
+	paymentday.DefaultRefundAmountMicros = paymentdayDescRefundAmountMicros.Default.(int64)
+	// paymentdayDescOrderCount is the schema descriptor for order_count field.
+	paymentdayDescOrderCount := paymentdayFields[6].Descriptor()
+	// paymentday.DefaultOrderCount holds the default value on creation for the order_count field.
+	paymentday.DefaultOrderCount = paymentdayDescOrderCount.Default.(int64)
+	// paymentday.OrderCountValidator is a validator for the "order_count" field. It is called by the builders before save.
+	paymentday.OrderCountValidator = paymentdayDescOrderCount.Validators[0].(func(int64) error)
+	// paymentdayDescPaymentMethods is the schema descriptor for payment_methods field.
+	paymentdayDescPaymentMethods := paymentdayFields[7].Descriptor()
+	// paymentday.DefaultPaymentMethods holds the default value on creation for the payment_methods field.
+	paymentday.DefaultPaymentMethods = paymentdayDescPaymentMethods.Default.([]schema.PaymentMethodDayJSON)
+	// paymentdayDescTopUsers is the schema descriptor for top_users field.
+	paymentdayDescTopUsers := paymentdayFields[8].Descriptor()
+	// paymentday.DefaultTopUsers holds the default value on creation for the top_users field.
+	paymentday.DefaultTopUsers = paymentdayDescTopUsers.Default.([]schema.PaymentTopUserDayJSON)
+	// paymentdayDescUpdatedAt is the schema descriptor for updated_at field.
+	paymentdayDescUpdatedAt := paymentdayFields[9].Descriptor()
+	// paymentday.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	paymentday.UpdatedAtValidator = paymentdayDescUpdatedAt.Validators[0].(func(int64) error)
 	probetemplateFields := schema.ProbeTemplate{}.Fields()
 	_ = probetemplateFields
 	// probetemplateDescProtocol is the schema descriptor for protocol field.
@@ -1253,28 +1298,36 @@ func init() {
 	siteDescHealthError := siteFields[9].Descriptor()
 	// site.DefaultHealthError holds the default value on creation for the health_error field.
 	site.DefaultHealthError = siteDescHealthError.Default.(string)
+	// siteDescCollectorState is the schema descriptor for collector_state field.
+	siteDescCollectorState := siteFields[10].Descriptor()
+	// site.DefaultCollectorState holds the default value on creation for the collector_state field.
+	site.DefaultCollectorState = siteDescCollectorState.Default.(string)
+	// siteDescCollectorReason is the schema descriptor for collector_reason field.
+	siteDescCollectorReason := siteFields[11].Descriptor()
+	// site.DefaultCollectorReason holds the default value on creation for the collector_reason field.
+	site.DefaultCollectorReason = siteDescCollectorReason.Default.(string)
 	// siteDescLastHealthAt is the schema descriptor for last_health_at field.
-	siteDescLastHealthAt := siteFields[10].Descriptor()
+	siteDescLastHealthAt := siteFields[12].Descriptor()
 	// site.DefaultLastHealthAt holds the default value on creation for the last_health_at field.
 	site.DefaultLastHealthAt = siteDescLastHealthAt.Default.(int64)
 	// siteDescGatewayErrorRatePpm is the schema descriptor for gateway_error_rate_ppm field.
-	siteDescGatewayErrorRatePpm := siteFields[11].Descriptor()
+	siteDescGatewayErrorRatePpm := siteFields[13].Descriptor()
 	// site.DefaultGatewayErrorRatePpm holds the default value on creation for the gateway_error_rate_ppm field.
 	site.DefaultGatewayErrorRatePpm = siteDescGatewayErrorRatePpm.Default.(int64)
 	// siteDescGatewayLatencyMs is the schema descriptor for gateway_latency_ms field.
-	siteDescGatewayLatencyMs := siteFields[12].Descriptor()
+	siteDescGatewayLatencyMs := siteFields[14].Descriptor()
 	// site.DefaultGatewayLatencyMs holds the default value on creation for the gateway_latency_ms field.
 	site.DefaultGatewayLatencyMs = siteDescGatewayLatencyMs.Default.(int64)
 	// siteDescConfigDriftCount is the schema descriptor for config_drift_count field.
-	siteDescConfigDriftCount := siteFields[13].Descriptor()
+	siteDescConfigDriftCount := siteFields[15].Descriptor()
 	// site.DefaultConfigDriftCount holds the default value on creation for the config_drift_count field.
 	site.DefaultConfigDriftCount = siteDescConfigDriftCount.Default.(int)
 	// siteDescCreatedAt is the schema descriptor for created_at field.
-	siteDescCreatedAt := siteFields[14].Descriptor()
+	siteDescCreatedAt := siteFields[16].Descriptor()
 	// site.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	site.CreatedAtValidator = siteDescCreatedAt.Validators[0].(func(int64) error)
 	// siteDescUpdatedAt is the schema descriptor for updated_at field.
-	siteDescUpdatedAt := siteFields[15].Descriptor()
+	siteDescUpdatedAt := siteFields[17].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
 	siteapikeyFields := schema.SiteAPIKey{}.Fields()

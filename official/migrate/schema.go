@@ -138,6 +138,28 @@ var (
 		Columns:    OpsErrorLogsColumns,
 		PrimaryKey: []*schema.Column{OpsErrorLogsColumns[0]},
 	}
+	// PaymentOrdersColumns holds the columns for the "payment_orders" table.
+	PaymentOrdersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "amount", Type: field.TypeFloat64, Default: 0},
+		{Name: "bonus_amount", Type: field.TypeFloat64, Default: 0},
+		{Name: "pay_amount", Type: field.TypeFloat64, Default: 0},
+		{Name: "refund_amount", Type: field.TypeFloat64, Default: 0},
+		{Name: "order_type", Type: field.TypeString, Default: "balance"},
+		{Name: "payment_type", Type: field.TypeString, Default: ""},
+		{Name: "status", Type: field.TypeString, Default: "PENDING"},
+		{Name: "paid_at", Type: field.TypeTime, Nullable: true},
+		{Name: "completed_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime, Nullable: true},
+		{Name: "updated_at", Type: field.TypeTime, Nullable: true},
+	}
+	// PaymentOrdersTable holds the schema information for the "payment_orders" table.
+	PaymentOrdersTable = &schema.Table{
+		Name:       "payment_orders",
+		Columns:    PaymentOrdersColumns,
+		PrimaryKey: []*schema.Column{PaymentOrdersColumns[0]},
+	}
 	// PromoCodeUsagesColumns holds the columns for the "promo_code_usages" table.
 	PromoCodeUsagesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt64, Increment: true},
@@ -217,6 +239,7 @@ var (
 		GroupsTable,
 		UsersTable,
 		OpsErrorLogsTable,
+		PaymentOrdersTable,
 		PromoCodeUsagesTable,
 		RedeemCodesTable,
 		SchemaMigrationsTable,
@@ -244,6 +267,9 @@ func init() {
 	}
 	OpsErrorLogsTable.Annotation = &entsql.Annotation{
 		Table: "ops_error_logs",
+	}
+	PaymentOrdersTable.Annotation = &entsql.Annotation{
+		Table: "payment_orders",
 	}
 	PromoCodeUsagesTable.Annotation = &entsql.Annotation{
 		Table: "promo_code_usages",

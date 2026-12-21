@@ -90,9 +90,6 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 	officialDevTotal := 0
 	accByRef := make(map[fleetstore.KeyRef]fleetstore.SiteAccountRecord, len(accounts))
 	for _, acc := range accounts {
-		if acc.Status == "deleted" {
-			continue
-		}
 		ref := fleetstore.KeyRef{SiteID: acc.SiteID, KeyID: acc.AccountID}
 		accByRef[ref] = acc
 		siteRef := TodoSiteRefView{SiteKey: scope.siteByID[acc.SiteID].SiteKey, Name: scope.siteByID[acc.SiteID].Name}
@@ -240,7 +237,7 @@ func (h *Handler) evaluateLowRunwaySuppliers(accounts []fleetstore.SiteAccountRe
 	}
 	impacted := make(map[int64]TodoSiteRefView)
 	for _, acc := range accounts {
-		if acc.Status == "deleted" || acc.UpstreamHost == nil {
+		if acc.UpstreamHost == nil {
 			continue
 		}
 		host := strings.ToLower(strings.TrimSpace(*acc.UpstreamHost))

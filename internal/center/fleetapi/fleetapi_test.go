@@ -93,6 +93,15 @@ func (f *fakeRepo) GetCommand(_ context.Context, id string) (*CommandRow, error)
 func (f *fakeRepo) ListAccounts(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error) {
 	var out []fleetstore.SiteAccountRecord
 	for _, a := range f.accounts {
+		if a.Status != "deleted" && (siteIDs == nil || containsInt64(siteIDs, a.SiteID)) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListAccountsIncludingDeleted(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error) {
+	var out []fleetstore.SiteAccountRecord
+	for _, a := range f.accounts {
 		if siteIDs == nil || containsInt64(siteIDs, a.SiteID) {
 			out = append(out, a)
 		}
@@ -130,6 +139,15 @@ func (f *fakeRepo) ListUsers(_ context.Context, siteIDs []int64) ([]fleetstore.S
 	var out []fleetstore.SiteUserRecord
 	for _, u := range f.users {
 		if !u.Deleted && (siteIDs == nil || containsInt64(siteIDs, u.SiteID)) {
+			out = append(out, u)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListUsersIncludingDeleted(_ context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error) {
+	var out []fleetstore.SiteUserRecord
+	for _, u := range f.users {
+		if siteIDs == nil || containsInt64(siteIDs, u.SiteID) {
 			out = append(out, u)
 		}
 	}

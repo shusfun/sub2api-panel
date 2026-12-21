@@ -326,14 +326,16 @@ type UsersListView struct {
 
 // UserView represents either a single-site user or a cross-site merged email row.
 type UserView struct {
-	SiteKey          *string `json:"site_key"`
-	SiteName         *string `json:"site_name"`
-	SiteCount        int     `json:"site_count"`
-	UserID           *string `json:"user_id"`
-	Email            string  `json:"email"`
-	Purpose          string  `json:"purpose"`
-	BalanceMicros    int64   `json:"balance_micros"`
-	Spend7dMicros    int64   `json:"spend_7d_micros"`
+	SiteKey       *string `json:"site_key"`
+	SiteName      *string `json:"site_name"`
+	SiteCount     int     `json:"site_count"`
+	UserID        *string `json:"user_id"`
+	Email         string  `json:"email"`
+	Purpose       string  `json:"purpose"`
+	BalanceMicros int64   `json:"balance_micros"`
+	// Spend7dMicros sums 7-day actual charges across all keys owned by the user, including self-use keys.
+	Spend7dMicros int64 `json:"spend_7d_micros"`
+	// Profit7dMicros matches Overview / fleetstore.ComputeProfit: self-use keys count cost only (zero revenue).
 	Profit7dMicros   *int64  `json:"profit_7d_micros"`
 	DailySpend7dMicr []int64 `json:"daily_spend_7d_micros"`
 	LastUsedAt       *string `json:"last_used_at"`

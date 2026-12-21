@@ -18,7 +18,6 @@ import (
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate"
 	gateexec "sub2api-panel/internal/gate/exec"
-	"sub2api-panel/internal/gate/exec/sitecall"
 )
 
 const (
@@ -175,39 +174,29 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 		agent := gate.NewAgentWithClient(paths, loaded, previewGateVersion, cc)
 		agent.HeartbeatEvery = 5 * time.Second
 		agent.HeartbeatFullEvery = fleetproto.HeartbeatFullEvery
-		_, cleanupCol, _ := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
-			OfficialURL: f.upstreamURL,
-			HTTPClient:  siteCallClient,
-			DataDir:     paths.DataDir,
-			DeployMode:  spec.deployMode,
-		})
-		t.Cleanup(cleanupCol)
 		s := spec
 		var opsTick atomic.Int64
-		agent.SnapshotFn = func(context.Context) fleetproto.Heartbeat {
-			// Omit Health so seeded ok/warn/bad status and drift counters stay intact
-			// while steady-state heartbeats produce zero DB writes.
-			return fleetproto.Heartbeat{
-				Version:        previewGateVersion,
-				Arch:           previewGateArch,
-				Hostname:       s.hostname,
-				DeployMode:     s.deployMode,
-				Sub2APIVersion: s.sub2apiVersion,
-				Ops:            buildPreviewOpsSample(s, opsTick.Add(1)),
-			}
-		}
-		gateexec.RegisterSiteCall(agent.Registry(), gateexec.SiteCallDeps{
-			OfficialBaseURL: f.upstreamURL,
-			AdminAPIKey:     previewGateAdminKey,
-			HTTPClient:      siteCallClient,
-			FetchPluginStage: func(fctx context.Context, stageID, opID string) (sitecall.PluginStageBlob, error) {
-				name, data, sum, err := cc.DownloadPluginStage(fctx, stageID, opID, sitecall.MaxPluginUploadBytes)
-				if err != nil {
-					return sitecall.PluginStageBlob{}, err
+		res := gateexec.AttachLocalServices(ctx, agent, paths, gate.LocalConfig{
+			SiteOfficialURL: f.upstreamURL,
+			AdminKey:        gate.NewSecretString(previewGateAdminKey),
+		}, gateexec.LocalServiceOptions{
+			DeployMode:         s.deployMode,
+			OfficialHTTPClient: siteCallClient,
+			DisableOpsSampler:  true,
+			SnapshotFn: func(context.Context) fleetproto.Heartbeat {
+				// Omit Health so seeded ok/warn/bad status and drift counters stay intact
+				// while steady-state heartbeats produce zero DB writes.
+				return fleetproto.Heartbeat{
+					Version:        previewGateVersion,
+					Arch:           previewGateArch,
+					Hostname:       s.hostname,
+					DeployMode:     s.deployMode,
+					Sub2APIVersion: s.sub2apiVersion,
+					Ops:            buildPreviewOpsSample(s, opsTick.Add(1)),
 				}
-				return sitecall.PluginStageBlob{Filename: name, Data: data, SHA256: sum}, nil
 			},
 		})
+		t.Cleanup(res.Cleanup)
 
 		// Perform the initial authenticated full heartbeat synchronously so online
 		// sites are immediately callable via GateHub.Call without startup races.

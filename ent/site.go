@@ -41,6 +41,10 @@ type Site struct {
 	CollectorState string `json:"collector_state,omitempty"`
 	// CollectorReason holds the value of the "collector_reason" field.
 	CollectorReason string `json:"collector_reason,omitempty"`
+	// UsageCursor holds the value of the "usage_cursor" field.
+	UsageCursor int64 `json:"usage_cursor,omitempty"`
+	// DbCursorAt holds the value of the "db_cursor_at" field.
+	DbCursorAt int64 `json:"db_cursor_at,omitempty"`
 	// LastHealthAt holds the value of the "last_health_at" field.
 	LastHealthAt int64 `json:"last_health_at,omitempty"`
 	// GatewayErrorRatePpm holds the value of the "gateway_error_rate_ppm" field.
@@ -63,7 +67,7 @@ func (*Site) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case site.FieldTags:
 			values[i] = new([]byte)
-		case site.FieldID, site.FieldLastHealthAt, site.FieldGatewayErrorRatePpm, site.FieldGatewayLatencyMs, site.FieldConfigDriftCount, site.FieldCreatedAt, site.FieldUpdatedAt:
+		case site.FieldID, site.FieldUsageCursor, site.FieldDbCursorAt, site.FieldLastHealthAt, site.FieldGatewayErrorRatePpm, site.FieldGatewayLatencyMs, site.FieldConfigDriftCount, site.FieldCreatedAt, site.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
 		case site.FieldSiteKey, site.FieldName, site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldSub2apiVersionSource, site.FieldHealthStatus, site.FieldHealthError, site.FieldCollectorState, site.FieldCollectorReason:
 			values[i] = new(sql.NullString)
@@ -161,6 +165,18 @@ func (_m *Site) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field collector_reason", values[i])
 			} else if value.Valid {
 				_m.CollectorReason = value.String
+			}
+		case site.FieldUsageCursor:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field usage_cursor", values[i])
+			} else if value.Valid {
+				_m.UsageCursor = value.Int64
+			}
+		case site.FieldDbCursorAt:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field db_cursor_at", values[i])
+			} else if value.Valid {
+				_m.DbCursorAt = value.Int64
 			}
 		case site.FieldLastHealthAt:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -269,6 +285,12 @@ func (_m *Site) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("collector_reason=")
 	builder.WriteString(_m.CollectorReason)
+	builder.WriteString(", ")
+	builder.WriteString("usage_cursor=")
+	builder.WriteString(fmt.Sprintf("%v", _m.UsageCursor))
+	builder.WriteString(", ")
+	builder.WriteString("db_cursor_at=")
+	builder.WriteString(fmt.Sprintf("%v", _m.DbCursorAt))
 	builder.WriteString(", ")
 	builder.WriteString("last_health_at=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LastHealthAt))

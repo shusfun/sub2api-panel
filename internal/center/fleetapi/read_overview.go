@@ -492,6 +492,8 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 			Version:         gateVer,
 			CollectorState:  row.CollectorState,
 			CollectorReason: row.CollectorReason,
+			DBCursorAt:      formatUnixRFC3339Ptr(row.DBCursorAt),
+			UsageCursor:     row.UsageCursor,
 		},
 		TodayRevenueMicros: base.TodayRevenueMicros,
 		Revenue7dMicros:    base.Revenue7dMicros,

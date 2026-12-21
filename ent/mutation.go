@@ -33636,6 +33636,10 @@ type SiteMutation struct {
 	health_error              *string
 	collector_state           *string
 	collector_reason          *string
+	usage_cursor              *int64
+	addusage_cursor           *int64
+	db_cursor_at              *int64
+	adddb_cursor_at           *int64
 	last_health_at            *int64
 	addlast_health_at         *int64
 	gateway_error_rate_ppm    *int64
@@ -34213,6 +34217,118 @@ func (m *SiteMutation) ResetCollectorReason() {
 	m.collector_reason = nil
 }
 
+// SetUsageCursor sets the "usage_cursor" field.
+func (m *SiteMutation) SetUsageCursor(i int64) {
+	m.usage_cursor = &i
+	m.addusage_cursor = nil
+}
+
+// UsageCursor returns the value of the "usage_cursor" field in the mutation.
+func (m *SiteMutation) UsageCursor() (r int64, exists bool) {
+	v := m.usage_cursor
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsageCursor returns the old "usage_cursor" field's value of the Site entity.
+// If the Site object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SiteMutation) OldUsageCursor(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsageCursor is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsageCursor requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsageCursor: %w", err)
+	}
+	return oldValue.UsageCursor, nil
+}
+
+// AddUsageCursor adds i to the "usage_cursor" field.
+func (m *SiteMutation) AddUsageCursor(i int64) {
+	if m.addusage_cursor != nil {
+		*m.addusage_cursor += i
+	} else {
+		m.addusage_cursor = &i
+	}
+}
+
+// AddedUsageCursor returns the value that was added to the "usage_cursor" field in this mutation.
+func (m *SiteMutation) AddedUsageCursor() (r int64, exists bool) {
+	v := m.addusage_cursor
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUsageCursor resets all changes to the "usage_cursor" field.
+func (m *SiteMutation) ResetUsageCursor() {
+	m.usage_cursor = nil
+	m.addusage_cursor = nil
+}
+
+// SetDbCursorAt sets the "db_cursor_at" field.
+func (m *SiteMutation) SetDbCursorAt(i int64) {
+	m.db_cursor_at = &i
+	m.adddb_cursor_at = nil
+}
+
+// DbCursorAt returns the value of the "db_cursor_at" field in the mutation.
+func (m *SiteMutation) DbCursorAt() (r int64, exists bool) {
+	v := m.db_cursor_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldDbCursorAt returns the old "db_cursor_at" field's value of the Site entity.
+// If the Site object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *SiteMutation) OldDbCursorAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldDbCursorAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldDbCursorAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldDbCursorAt: %w", err)
+	}
+	return oldValue.DbCursorAt, nil
+}
+
+// AddDbCursorAt adds i to the "db_cursor_at" field.
+func (m *SiteMutation) AddDbCursorAt(i int64) {
+	if m.adddb_cursor_at != nil {
+		*m.adddb_cursor_at += i
+	} else {
+		m.adddb_cursor_at = &i
+	}
+}
+
+// AddedDbCursorAt returns the value that was added to the "db_cursor_at" field in this mutation.
+func (m *SiteMutation) AddedDbCursorAt() (r int64, exists bool) {
+	v := m.adddb_cursor_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetDbCursorAt resets all changes to the "db_cursor_at" field.
+func (m *SiteMutation) ResetDbCursorAt() {
+	m.db_cursor_at = nil
+	m.adddb_cursor_at = nil
+}
+
 // SetLastHealthAt sets the "last_health_at" field.
 func (m *SiteMutation) SetLastHealthAt(i int64) {
 	m.last_health_at = &i
@@ -34583,7 +34699,7 @@ func (m *SiteMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *SiteMutation) Fields() []string {
-	fields := make([]string, 0, 18)
+	fields := make([]string, 0, 20)
 	if m.site_key != nil {
 		fields = append(fields, site.FieldSiteKey)
 	}
@@ -34619,6 +34735,12 @@ func (m *SiteMutation) Fields() []string {
 	}
 	if m.collector_reason != nil {
 		fields = append(fields, site.FieldCollectorReason)
+	}
+	if m.usage_cursor != nil {
+		fields = append(fields, site.FieldUsageCursor)
+	}
+	if m.db_cursor_at != nil {
+		fields = append(fields, site.FieldDbCursorAt)
 	}
 	if m.last_health_at != nil {
 		fields = append(fields, site.FieldLastHealthAt)
@@ -34670,6 +34792,10 @@ func (m *SiteMutation) Field(name string) (ent.Value, bool) {
 		return m.CollectorState()
 	case site.FieldCollectorReason:
 		return m.CollectorReason()
+	case site.FieldUsageCursor:
+		return m.UsageCursor()
+	case site.FieldDbCursorAt:
+		return m.DbCursorAt()
 	case site.FieldLastHealthAt:
 		return m.LastHealthAt()
 	case site.FieldGatewayErrorRatePpm:
@@ -34715,6 +34841,10 @@ func (m *SiteMutation) OldField(ctx context.Context, name string) (ent.Value, er
 		return m.OldCollectorState(ctx)
 	case site.FieldCollectorReason:
 		return m.OldCollectorReason(ctx)
+	case site.FieldUsageCursor:
+		return m.OldUsageCursor(ctx)
+	case site.FieldDbCursorAt:
+		return m.OldDbCursorAt(ctx)
 	case site.FieldLastHealthAt:
 		return m.OldLastHealthAt(ctx)
 	case site.FieldGatewayErrorRatePpm:
@@ -34820,6 +34950,20 @@ func (m *SiteMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetCollectorReason(v)
 		return nil
+	case site.FieldUsageCursor:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsageCursor(v)
+		return nil
+	case site.FieldDbCursorAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetDbCursorAt(v)
+		return nil
 	case site.FieldLastHealthAt:
 		v, ok := value.(int64)
 		if !ok {
@@ -34870,6 +35014,12 @@ func (m *SiteMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *SiteMutation) AddedFields() []string {
 	var fields []string
+	if m.addusage_cursor != nil {
+		fields = append(fields, site.FieldUsageCursor)
+	}
+	if m.adddb_cursor_at != nil {
+		fields = append(fields, site.FieldDbCursorAt)
+	}
 	if m.addlast_health_at != nil {
 		fields = append(fields, site.FieldLastHealthAt)
 	}
@@ -34896,6 +35046,10 @@ func (m *SiteMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *SiteMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case site.FieldUsageCursor:
+		return m.AddedUsageCursor()
+	case site.FieldDbCursorAt:
+		return m.AddedDbCursorAt()
 	case site.FieldLastHealthAt:
 		return m.AddedLastHealthAt()
 	case site.FieldGatewayErrorRatePpm:
@@ -34917,6 +35071,20 @@ func (m *SiteMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *SiteMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case site.FieldUsageCursor:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUsageCursor(v)
+		return nil
+	case site.FieldDbCursorAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddDbCursorAt(v)
+		return nil
 	case site.FieldLastHealthAt:
 		v, ok := value.(int64)
 		if !ok {
@@ -35030,6 +35198,12 @@ func (m *SiteMutation) ResetField(name string) error {
 		return nil
 	case site.FieldCollectorReason:
 		m.ResetCollectorReason()
+		return nil
+	case site.FieldUsageCursor:
+		m.ResetUsageCursor()
+		return nil
+	case site.FieldDbCursorAt:
+		m.ResetDbCursorAt()
 		return nil
 	case site.FieldLastHealthAt:
 		m.ResetLastHealthAt()

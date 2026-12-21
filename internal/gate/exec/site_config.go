@@ -361,7 +361,7 @@ func sortedKeys(m map[string]any) []string {
 func newConfigCheckExecutor(client AdminSettingsClient) gate.ExecutorFunc {
 	return func(ctx context.Context, cmd fleetproto.CommandEnvelope) (json.RawMessage, error) {
 		if client == nil {
-			return nil, errors.New("settings client unavailable")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "local official settings client is not configured", false)
 		}
 		var payload ConfigCheckPayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {
@@ -408,7 +408,7 @@ type appliedUndo struct {
 func newConfigApplyExecutor(client AdminSettingsClient) gate.ExecutorFunc {
 	return func(ctx context.Context, cmd fleetproto.CommandEnvelope) (json.RawMessage, error) {
 		if client == nil {
-			return nil, errors.New("settings client unavailable")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "local official settings client is not configured", false)
 		}
 		var payload ConfigApplyPayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {

@@ -53,6 +53,13 @@ func (a *Agent) setUpdateStatus(st *fleetproto.SelfUpdateStatus) {
 	a.up.mu.Unlock()
 }
 
+// TriggerSelfUpdate starts a manual self-update to rel using the existing
+// mirror/center fallback download, digest verification, and atomic replace flow.
+func (a *Agent) TriggerSelfUpdate(ctx context.Context, rel fleetproto.ReleaseTarget) error {
+	_, err := a.startSelfUpdate(ctx, rel, true)
+	return err
+}
+
 func (a *Agent) followCenterRelease(ctx context.Context, rel *fleetproto.ReleaseTarget) {
 	if rel == nil || rel.Version == "" || rel.Version == a.version {
 		a.up.mu.Lock()

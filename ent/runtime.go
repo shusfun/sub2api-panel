@@ -1351,28 +1351,36 @@ func init() {
 	siteDescCollectorReason := siteFields[11].Descriptor()
 	// site.DefaultCollectorReason holds the default value on creation for the collector_reason field.
 	site.DefaultCollectorReason = siteDescCollectorReason.Default.(string)
+	// siteDescUsageCursor is the schema descriptor for usage_cursor field.
+	siteDescUsageCursor := siteFields[12].Descriptor()
+	// site.DefaultUsageCursor holds the default value on creation for the usage_cursor field.
+	site.DefaultUsageCursor = siteDescUsageCursor.Default.(int64)
+	// siteDescDbCursorAt is the schema descriptor for db_cursor_at field.
+	siteDescDbCursorAt := siteFields[13].Descriptor()
+	// site.DefaultDbCursorAt holds the default value on creation for the db_cursor_at field.
+	site.DefaultDbCursorAt = siteDescDbCursorAt.Default.(int64)
 	// siteDescLastHealthAt is the schema descriptor for last_health_at field.
-	siteDescLastHealthAt := siteFields[12].Descriptor()
+	siteDescLastHealthAt := siteFields[14].Descriptor()
 	// site.DefaultLastHealthAt holds the default value on creation for the last_health_at field.
 	site.DefaultLastHealthAt = siteDescLastHealthAt.Default.(int64)
 	// siteDescGatewayErrorRatePpm is the schema descriptor for gateway_error_rate_ppm field.
-	siteDescGatewayErrorRatePpm := siteFields[13].Descriptor()
+	siteDescGatewayErrorRatePpm := siteFields[15].Descriptor()
 	// site.DefaultGatewayErrorRatePpm holds the default value on creation for the gateway_error_rate_ppm field.
 	site.DefaultGatewayErrorRatePpm = siteDescGatewayErrorRatePpm.Default.(int64)
 	// siteDescGatewayLatencyMs is the schema descriptor for gateway_latency_ms field.
-	siteDescGatewayLatencyMs := siteFields[14].Descriptor()
+	siteDescGatewayLatencyMs := siteFields[16].Descriptor()
 	// site.DefaultGatewayLatencyMs holds the default value on creation for the gateway_latency_ms field.
 	site.DefaultGatewayLatencyMs = siteDescGatewayLatencyMs.Default.(int64)
 	// siteDescConfigDriftCount is the schema descriptor for config_drift_count field.
-	siteDescConfigDriftCount := siteFields[15].Descriptor()
+	siteDescConfigDriftCount := siteFields[17].Descriptor()
 	// site.DefaultConfigDriftCount holds the default value on creation for the config_drift_count field.
 	site.DefaultConfigDriftCount = siteDescConfigDriftCount.Default.(int)
 	// siteDescCreatedAt is the schema descriptor for created_at field.
-	siteDescCreatedAt := siteFields[16].Descriptor()
+	siteDescCreatedAt := siteFields[18].Descriptor()
 	// site.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	site.CreatedAtValidator = siteDescCreatedAt.Validators[0].(func(int64) error)
 	// siteDescUpdatedAt is the schema descriptor for updated_at field.
-	siteDescUpdatedAt := siteFields[17].Descriptor()
+	siteDescUpdatedAt := siteFields[19].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
 	siteapikeyFields := schema.SiteAPIKey{}.Fields()

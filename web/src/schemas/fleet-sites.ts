@@ -58,6 +58,7 @@ export const fleetSiteGateDetailSchema = fleetSiteGateSummarySchema.extend({
   collector_state: z.enum(["", "active", "unconfigured", "incompatible", "error"]).default(""),
   collector_reason: z.string().default(""),
   db_cursor_at: z.string().nullable(),
+  usage_cursor: z.number().int().nonnegative().default(0),
   exit_probe: z.string().nullable(),
   host: fleetSiteHostSchema,
 }).strict();

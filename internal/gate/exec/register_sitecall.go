@@ -37,7 +37,15 @@ func RegisterSiteCall(reg *gate.ExecutorRegistry, deps SiteCallDeps) {
 	})
 	if err != nil {
 		failExec := func(context.Context, fleetproto.CommandEnvelope) (json.RawMessage, error) {
-			return nil, err
+			return nil, newCmdError(errCodeCapabilityUnavailable, "sitecall client is not configured: "+err.Error(), false)
+		}
+		reg.Register(fleetproto.CommandSiteQuery, failExec)
+		reg.Register(fleetproto.CommandSiteMutate, failExec)
+		return
+	}
+	if deps.AdminAPIKey == "" {
+		failExec := func(context.Context, fleetproto.CommandEnvelope) (json.RawMessage, error) {
+			return nil, newCmdError(errCodeCapabilityUnavailable, "site admin api key is not configured", false)
 		}
 		reg.Register(fleetproto.CommandSiteQuery, failExec)
 		reg.Register(fleetproto.CommandSiteMutate, failExec)

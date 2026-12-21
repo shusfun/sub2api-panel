@@ -364,6 +364,16 @@ docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapsho
    - 官方本机地址：`GATE_SITE_OFFICIAL_URL` / `site_official_url`（用于 `VersionResolver` 优先读取 `/api/v1/settings/public`，启动时先做版本兼容检查；不兼容则拒绝采集并在心跳上报原因）。
    - 若未配置只读库，管理通道照常运行，心跳会上报 `collector_state="unconfigured"`，并在站点详情页显示「未配置读库」。
 
+3. **管理接口与宿主部署探测配置**（由 `gateexec.AttachLocalServices` 统一装配，`gate`、`standalone` 与预览夹具共用同一入口）：
+   - 官方管理密钥文件：`GATE_SITE_ADMIN_KEY_FILE` 或 `agent.json` 的 `site_admin_key_file`（Linux/macOS 须为 `0600`/`0400`；管理密钥只留在本机，绝不上传中心）。
+   - 官方本机地址：`GATE_SITE_OFFICIAL_URL` / `GATE_SITE_OFFICIAL_PORT`（默认 `http://127.0.0.1:8080`，仅允许回环地址）。
+   - 可选部署探测路径（用于 `site.upgrade` / `site.rollback` 识别部署方式）：
+     - `GATE_SITE_ONEPANEL_DB` / `site_onepanel_db`
+     - `GATE_SITE_ONEPANEL_APPS_DIR` / `site_onepanel_apps_dir`
+     - `GATE_SITE_COMPOSE_DIRS` / `site_compose_dirs`（环境变量用逗号分隔）
+     - `GATE_SITE_SYSTEMD_UNITS` / `site_systemd_units`（环境变量用逗号分隔）
+   - 能力缺失上报：若未配置官方地址或管理密钥，或当前宿主未注入 `UpgradeRunner`（当前版本尚未内置默认宿主备份/升级/回滚执行器）以及未实现的 `patrol.run` / `gate.uninstall`，对应指令会明确返回 `capability_unavailable` 受控错误码，并在心跳的 `missing_capabilities` 字段中上报，不静默、不 panic。
+
 ### 清洗清单
 
 `deploy/dev-snapshot/sanitize.sql` 在官方应用首次启动前于单事务内执行：

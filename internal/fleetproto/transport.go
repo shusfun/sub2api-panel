@@ -18,6 +18,7 @@ import (
 	"io"
 	"net"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 )
@@ -198,20 +199,21 @@ type ReleaseTarget struct {
 // (plus optional ephemeral Host and Report) is transmitted; if the center lacks
 // that digest it responds with NeedFull=true so the next heartbeat sends full state.
 type Heartbeat struct {
-	Protocol       int                `json:"protocol"`
-	Digest         string             `json:"digest"`
-	Full           bool               `json:"full"`
-	Version        string             `json:"version,omitempty"`
-	Arch           string             `json:"arch,omitempty"`
-	Hostname       string             `json:"hostname,omitempty"`
-	CenterURL      string             `json:"center_url,omitempty"`
-	DeployMode     string             `json:"deploy_mode,omitempty"`
-	Sub2APIVersion string             `json:"sub2api_version,omitempty"`
-	Health         *HealthSnapshot    `json:"health,omitempty"`
-	Host           *HostSample        `json:"host,omitempty"`
-	Ops            *OpsRealtimeSample `json:"ops,omitempty"`
-	SelfUpdate     *SelfUpdateStatus  `json:"self_update,omitempty"`
-	Report         *Report            `json:"report,omitempty"`
+	Protocol            int                `json:"protocol"`
+	Digest              string             `json:"digest"`
+	Full                bool               `json:"full"`
+	Version             string             `json:"version,omitempty"`
+	Arch                string             `json:"arch,omitempty"`
+	Hostname            string             `json:"hostname,omitempty"`
+	CenterURL           string             `json:"center_url,omitempty"`
+	DeployMode          string             `json:"deploy_mode,omitempty"`
+	Sub2APIVersion      string             `json:"sub2api_version,omitempty"`
+	Health              *HealthSnapshot    `json:"health,omitempty"`
+	Host                *HostSample        `json:"host,omitempty"`
+	Ops                 *OpsRealtimeSample `json:"ops,omitempty"`
+	SelfUpdate          *SelfUpdateStatus  `json:"self_update,omitempty"`
+	MissingCapabilities []string           `json:"missing_capabilities,omitempty"`
+	Report              *Report            `json:"report,omitempty"`
 }
 
 // HeartbeatReply acknowledges a heartbeat and optionally carries center updates.
@@ -247,12 +249,33 @@ func HeartbeatDigest(h Heartbeat) (string, error) {
 		su.At = time.Time{}
 		stable.SelfUpdate = &su
 	}
+	if len(h.MissingCapabilities) > 0 {
+		stable.MissingCapabilities = canonicalCapabilities(h.MissingCapabilities)
+	}
 	raw, err := json.Marshal(stable)
 	if err != nil {
 		return "", err
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+func canonicalCapabilities(in []string) []string {
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, item := range in {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // ValidateHeartbeat checks bounds and digest consistency for both delta and full heartbeats.
@@ -284,7 +307,7 @@ func ValidateHeartbeat(h Heartbeat, now time.Time) error {
 		}
 	}
 	if !h.Full {
-		if h.Version != "" || h.Arch != "" || h.Hostname != "" || h.CenterURL != "" || h.DeployMode != "" || h.Sub2APIVersion != "" || h.Health != nil || h.SelfUpdate != nil {
+		if h.Version != "" || h.Arch != "" || h.Hostname != "" || h.CenterURL != "" || h.DeployMode != "" || h.Sub2APIVersion != "" || h.Health != nil || h.SelfUpdate != nil || len(h.MissingCapabilities) > 0 {
 			return errors.New("delta heartbeat must not include full-snapshot fields")
 		}
 		return nil
@@ -306,6 +329,14 @@ func ValidateHeartbeat(h Heartbeat, now time.Time) error {
 	if h.SelfUpdate != nil {
 		if !validSelfUpdateState(h.SelfUpdate.State) || len(h.SelfUpdate.Version) > 64 || len(h.SelfUpdate.Source) > 200 || len(h.SelfUpdate.Error) > 2000 {
 			return errors.New("invalid self update status")
+		}
+	}
+	if len(h.MissingCapabilities) > 64 {
+		return errors.New("missing capabilities exceed limit")
+	}
+	for _, capName := range h.MissingCapabilities {
+		if len(capName) == 0 || len(capName) > 64 || strings.ContainsAny(capName, " \t\r\n") {
+			return errors.New("invalid missing capability name")
 		}
 	}
 	want, err := HeartbeatDigest(h)

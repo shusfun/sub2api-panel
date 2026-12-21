@@ -125,6 +125,15 @@ func (a *Agent) SiteKey() string {
 	return a.cfg.SiteKey
 }
 
+// DownloadPluginStage fetches a one-time staged .s2plugin archive from the center
+// bound to (stageID, opID), enforcing size limits and SHA-256 verification.
+func (a *Agent) DownloadPluginStage(ctx context.Context, stageID, opID string, maxBytes int64) (string, []byte, string, error) {
+	if a.center == nil {
+		return "", nil, "", errors.New("gate center client unavailable")
+	}
+	return a.center.DownloadPluginStage(ctx, stageID, opID, maxBytes)
+}
+
 func (a *Agent) isRevoked() bool {
 	if a.center.Revoked() {
 		return true

@@ -29,7 +29,6 @@ import (
 	"sub2api-panel/internal/gate"
 	"sub2api-panel/internal/gate/collect"
 	gateexec "sub2api-panel/internal/gate/exec"
-	"sub2api-panel/internal/gate/exec/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
@@ -399,50 +398,33 @@ func startSnapshotPreviewGate(t testing.TB, parent context.Context, f *fixture, 
 			return http.ErrUseLastResponse
 		},
 	}
-	colStatus, cleanupCollector, err := gate.AttachCollector(parent, agent, gate.CollectorAttachOptions{
-		OfficialDB:           env.officialDB,
-		OfficialURL:          env.cfg.officialURL,
-		HTTPClient:           siteHTTP,
-		DataDir:              gateDir,
+	svcRes := gateexec.AttachLocalServices(parent, agent, paths, gate.LocalConfig{
+		SiteOfficialURL: env.cfg.officialURL,
+		AdminKey:        env.cfg.adminAPIKey,
+	}, gateexec.LocalServiceOptions{
 		DeployMode:           deployMode,
+		OfficialDB:           env.officialDB,
+		OfficialHTTPClient:   siteHTTP,
 		BatchSize:            snapshotCatchupBatchSize,
 		MaxBatchesPerCollect: snapshotCatchupMaxBatches,
 		WrapCollector: func(inner *collect.Service) gate.ReportCollector {
 			tracker = &trackingCollector{inner: inner}
 			return tracker
 		},
-	})
-	if err != nil {
-		cleanupCollector()
-		return fmt.Errorf("init snapshot collector (state=%s): %w", colStatus.State, err)
-	}
-	t.Cleanup(cleanupCollector)
-	sampler := &gate.OpsSampler{
-		BaseURL:     env.cfg.officialURL,
-		AdminAPIKey: env.cfg.adminAPIKey.Reveal(),
-		HTTPClient:  siteHTTP,
-	}
-	agent.SnapshotFn = func(sctx context.Context) fleetproto.Heartbeat {
-		return fleetproto.Heartbeat{
-			Version:    previewGateVersion,
-			Arch:       previewGateArch,
-			Hostname:   previewSnapshotHostname,
-			DeployMode: deployMode,
-			Ops:        sampler.Sample(sctx),
-		}
-	}
-	gateexec.RegisterSiteCall(agent.Registry(), gateexec.SiteCallDeps{
-		OfficialBaseURL: env.cfg.officialURL,
-		AdminAPIKey:     env.cfg.adminAPIKey.Reveal(),
-		HTTPClient:      siteHTTP,
-		FetchPluginStage: func(fctx context.Context, stageID, opID string) (sitecall.PluginStageBlob, error) {
-			name, data, sum, err := cc.DownloadPluginStage(fctx, stageID, opID, sitecall.MaxPluginUploadBytes)
-			if err != nil {
-				return sitecall.PluginStageBlob{}, err
+		SnapshotFn: func(context.Context) fleetproto.Heartbeat {
+			return fleetproto.Heartbeat{
+				Version:    previewGateVersion,
+				Arch:       previewGateArch,
+				Hostname:   previewSnapshotHostname,
+				DeployMode: deployMode,
 			}
-			return sitecall.PluginStageBlob{Filename: name, Data: data, SHA256: sum}, nil
 		},
 	})
+	if svcRes.CollectorErr != nil {
+		svcRes.Cleanup()
+		return fmt.Errorf("init snapshot collector (state=%s): %w", svcRes.Collector.State, svcRes.CollectorErr)
+	}
+	t.Cleanup(svcRes.Cleanup)
 
 	ctx, cancel := context.WithCancel(parent)
 	var wg sync.WaitGroup

@@ -28,6 +28,8 @@ func (Site) Fields() []ent.Field {
 		field.String("health_error").Default(""),
 		field.String("collector_state").Default(""),
 		field.String("collector_reason").Default(""),
+		field.Int64("usage_cursor").Default(0),
+		field.Int64("db_cursor_at").Default(0),
 		field.Int64("last_health_at").Default(0),
 		field.Int64("gateway_error_rate_ppm").Default(0),
 		field.Int64("gateway_latency_ms").Default(0),

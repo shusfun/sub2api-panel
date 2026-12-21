@@ -285,7 +285,13 @@ function SiteGateTab({detail}: {detail: FleetSiteDetail}) {
         <CollectorStatusValue state={detail.gate.collector_state} reason={detail.gate.collector_reason} />
       </InsetRow>
       <InsetRow label="只读库游标">
-        <span className="weir-digits">{detail.gate.db_cursor_at ? formatTimeAgo(detail.gate.db_cursor_at) : "未知"}</span>
+        <span className="weir-digits">
+          {detail.gate.usage_cursor > 0
+            ? `已同步至 ${detail.gate.usage_cursor.toLocaleString("en-US")} 条${detail.gate.db_cursor_at ? ` · ${formatTimeAgo(detail.gate.db_cursor_at)}` : ""}`
+            : detail.gate.db_cursor_at
+              ? formatTimeAgo(detail.gate.db_cursor_at)
+              : "未知"}
+        </span>
       </InsetRow>
       <InsetRow label="出口探测">
         <span>{detail.gate.exit_probe || "未知"}</span>

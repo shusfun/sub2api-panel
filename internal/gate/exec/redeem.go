@@ -9,7 +9,7 @@ import (
 )
 
 const (
-	maxRedeemIssueCents int64 = 100_000_000 // $1,000,000 (migrated from internal/issuer)
+	maxRedeemIssueCents int64 = 100_000_000 // $1,000,000
 	minRedeemDays             = 1
 	maxRedeemDays             = 3650
 )
@@ -35,9 +35,9 @@ type officialIssuedCode struct {
 	Value json.Number `json:"value"`
 }
 
-// handleRedeemIssue migrates redeem code generation and verification from
-// internal/issuer/issue.go, comparing amounts in exact integer cents via
-// json.Number + big.Rat instead of floating-point equality.
+// handleRedeemIssue generates and verifies redeem codes on the site, comparing
+// amounts in exact integer cents via json.Number + big.Rat instead of
+// floating-point equality.
 // Plaintext code is returned strictly once and never logged or cached.
 func (rt *runtime) handleRedeemIssue(ctx context.Context, cmd fleetproto.CommandEnvelope) (json.RawMessage, json.RawMessage, error) {
 	var in redeemIssuePayload

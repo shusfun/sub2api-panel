@@ -64,6 +64,7 @@ func (tr previewSiteCallTransport) RoundTrip(req *http.Request) (*http.Response,
 		}
 		r.Header.Del("X-API-Key")
 		r.Header.Set("Authorization", "Bearer admin-token")
+		r.Header.Set("X-Preview-Auth-Kind", "admin-api-key")
 	}
 	if tr.siteKey != "" {
 		r.Header.Set("X-Preview-Site-Key", tr.siteKey)

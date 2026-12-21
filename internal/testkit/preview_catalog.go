@@ -330,7 +330,7 @@ func (f *fixture) previewUser(id int64) map[string]any {
 	groups := f.previewUserGroups[id]
 	f.previewMu.Unlock()
 	return map[string]any{
-		"id": id, "email": email, "username": name, "role": role, "status": "active", "balance": 12.5, "concurrency": 5, "allowed_groups": groups,
+		"id": id, "email": email, "username": name, "role": role, "status": "active", "balance": f.userBalanceDecimal(id), "concurrency": 5, "allowed_groups": groups,
 		"created_at": "2026-11-01T08:00:00Z",
 	}
 }

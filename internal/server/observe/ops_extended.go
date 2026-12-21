@@ -355,19 +355,7 @@ func getOpsSystemLogHealth(s *core.Server) core.Task {
 }
 
 func maskClientIPForDisplay(raw string) string {
-	trimmed := strings.TrimSpace(raw)
-	if trimmed == "" {
-		return ""
-	}
-	addr, err := netip.ParseAddr(trimmed)
-	if err != nil {
-		return sanitizeDiagnosticText(trimmed, 64)
-	}
-	addr = addr.Unmap()
-	if addr.Is6() {
-		return netip.PrefixFrom(addr, 64).Masked().String()
-	}
-	return addr.String()
+	return platform.MaskClientIP(raw)
 }
 
 func listOpsIngressRejections(s *core.Server) core.Task {

@@ -198,3 +198,62 @@ func TestClientRefreshAndTOTP(t *testing.T) {
 		assertProblem(t, c.DoJSON(ctx, http.MethodGet, badPath, "", nil, nil), http.StatusBadRequest, "invalid_input")
 	}
 }
+
+func TestPluginCallsPropagateTraceHeaders(t *testing.T) {
+	var seen []struct {
+		path        string
+		requestID   string
+		traceparent string
+		auth        string
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, struct {
+			path        string
+			requestID   string
+			traceparent string
+			auth        string
+		}{
+			path:        r.URL.Path,
+			requestID:   r.Header.Get("X-Request-ID"),
+			traceparent: r.Header.Get("traceparent"),
+			auth:        r.Header.Get("Authorization"),
+		})
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/v1/admin/plugins/upload" {
+			w.WriteHeader(http.StatusCreated)
+			_, _ = w.Write([]byte(`{"code":0,"data":{"id":9}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"code":0,"data":{"url":"/api/v1/plugin-ui/abc/index.html"}}`))
+	}))
+	defer srv.Close()
+
+	c, err := NewClient(srv.URL)
+	if err != nil {
+		t.Fatalf("NewClient: %v", err)
+	}
+	traceID := "0123456789abcdef0123456789abcdef"
+	ctx := platform.WithMeta(context.Background(), platform.CallMeta{Trace: traceID, Span: "0123456789abcdef"})
+
+	if _, err := c.UploadPluginMultipart(ctx, "adm-jwt", "demo.s2plugin", []byte{'P', 'K', 0x03, 0x04, 0x00}); err != nil {
+		t.Fatalf("UploadPluginMultipart: %v", err)
+	}
+	if _, err := c.CreatePluginUISession(ctx, "adm-jwt", "1"); err != nil {
+		t.Fatalf("CreatePluginUISession: %v", err)
+	}
+	if len(seen) != 2 {
+		t.Fatalf("expected 2 upstream calls, got %d", len(seen))
+	}
+	for _, call := range seen {
+		if call.auth != "Bearer adm-jwt" {
+			t.Fatalf("%s: unexpected auth header %q", call.path, call.auth)
+		}
+		if call.requestID != traceID {
+			t.Fatalf("%s: X-Request-ID=%q, want %q", call.path, call.requestID, traceID)
+		}
+		m := platform.SpanHex.FindStringSubmatch(call.traceparent)
+		if len(m) != 3 || m[1] != traceID {
+			t.Fatalf("%s: invalid traceparent %q for trace %q", call.path, call.traceparent, traceID)
+		}
+	}
+}

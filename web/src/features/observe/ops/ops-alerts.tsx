@@ -198,7 +198,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                   const tpl = ruleTemplates.find(t => t.key === e.target.value);
                   if (tpl) void action.run(async () => { await api(withSiteKey("/admin/ops/alert-rules", siteKey), opsAlertRuleSchema, "POST", {...tpl.rule, enabled: false}); onChanged(); });
                 }}>
-                  <option value="">从模板创建（默认停用）</option>
+                  <option value="">从模板创建</option>
                   {ruleTemplates.map(t => <option key={t.key} value={t.key}>{t.label}</option>)}
                 </Select>
               </FilterSlot>

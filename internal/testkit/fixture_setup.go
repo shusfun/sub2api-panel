@@ -120,16 +120,88 @@ func (s fixtureIngestSink) HandleReport(ctx context.Context, siteKey, _ string, 
 	return s.ingestor.HandleReport(ctx, siteRec.ID, report)
 }
 
+func (f *fixture) servePreviewStepUpGuard(w http.ResponseWriter, r *http.Request, path string) bool {
+	if r.Header.Get("X-Preview-Site-Key") != "site-hk-01" || r.Header.Get("X-Preview-Auth-Kind") != "admin-api-key" {
+		return false
+	}
+	if !isOfficialStepUpProtectedWrite(r.Method, path) {
+		return false
+	}
+	platform.WriteJSON(w, http.StatusForbidden, map[string]any{
+		"code":    "STEP_UP_ADMIN_API_KEY_FORBIDDEN",
+		"reason":  "STEP_UP_ADMIN_API_KEY_FORBIDDEN",
+		"message": "step-up verification forbids admin api key",
+	})
+	return true
+}
+
+func isOfficialStepUpProtectedWrite(method, path string) bool {
+	switch {
+	// Gateway plugin writes.
+	case path == "/admin/plugins/upload" && method == http.MethodPost:
+		return true
+	case strings.HasPrefix(path, "/admin/plugins/"):
+		rest := strings.TrimPrefix(path, "/admin/plugins/")
+		idPart, sub, hasSub := strings.Cut(rest, "/")
+		if idPart == "" {
+			return false
+		}
+		if !hasSub {
+			return method == http.MethodDelete
+		}
+		switch sub {
+		case "enable", "disable", "test":
+			return method == http.MethodPost
+		case "config":
+			return method == http.MethodPut
+		}
+	// Data management writes protected by official stepUpAuth.
+	case path == "/admin/data-management/s3/profiles" && method == http.MethodPost:
+		return true
+	case strings.HasPrefix(path, "/admin/data-management/s3/profiles/"):
+		rest := strings.TrimPrefix(path, "/admin/data-management/s3/profiles/")
+		idPart, sub, hasSub := strings.Cut(rest, "/")
+		if idPart == "" {
+			return false
+		}
+		if !hasSub {
+			return method == http.MethodPut
+		}
+		return sub == "activate" && method == http.MethodPost
+	case path == "/admin/data-management/backups" && method == http.MethodPost:
+		return true
+	// Backup writes protected by official stepUpAuth.
+	case path == "/admin/backups" && method == http.MethodPost:
+		return true
+	case path == "/admin/backups/s3-config" && method == http.MethodPut:
+		return true
+	case path == "/admin/backups/image-storage" && method == http.MethodPut:
+		return true
+	case strings.HasPrefix(path, "/admin/backups/"):
+		rest := strings.TrimPrefix(path, "/admin/backups/")
+		idPart, sub, hasSub := strings.Cut(rest, "/")
+		if idPart == "" || !hasSub {
+			return false
+		}
+		return (sub == "download-url" && method == http.MethodGet) || (sub == "restore" && method == http.MethodPost)
+	}
+	return false
+}
+
 func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Request) {
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 	role := "user"
 	user := int64(2)
-	switch token {
-	case "admin-token":
-		role, user = "admin", 1
-	case "other-token":
-		user = 3
+	if id, ok := standaloneIdentityFromContext(r.Context()); ok {
+		role, user = id.role, id.userID
+	} else {
+		switch token {
+		case "admin-token":
+			role, user = "admin", 1
+		case "other-token":
+			user = 3
+		}
 	}
 	if f.previewKeys != nil {
 		if id := f.previewUserID(strings.TrimSuffix(token, "-token") + "@example.test"); id > 3 && strings.HasSuffix(token, "-token") {
@@ -145,6 +217,9 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 	span := platform.SpanHex.FindStringSubmatch(r.Header.Get("traceparent"))
 	if !platform.TraceHex.MatchString(trace) || len(span) != 3 || span[1] != trace {
 		t.Errorf("uncorrelated upstream %s", path)
+	}
+	if r.Header.Get("X-API-Key") == "" && f.servePreviewStepUpGuard(w, r, path) {
+		return
 	}
 	if r.Header.Get("X-API-Key") == "" && (f.servePreview(w, r, path, role, user) ||
 		f.serveAdminExtended(w, r, path, role) || f.serveCleanupAndImage(w, r, path, role) || f.serveWhitelistSamples(w, r, path, role) || f.servePreviewGaps(w, r, path, role) || f.servePreviewLedger(w, r, path, role) ||
@@ -353,7 +428,7 @@ func (f *fixture) serveUpstream(t testing.TB, w http.ResponseWriter, r *http.Req
 		if strings.HasPrefix(path, "/admin/users/3") {
 			id = 3
 		}
-		row := map[string]any{"id": id, "role": "user", "email": "user@example.test", "balance": 12.5, "status": "active", "internal_notes": fixtureLeak}
+		row := map[string]any{"id": id, "role": "user", "email": "user@example.test", "balance": f.userBalanceDecimal(int64(id)), "status": "active", "internal_notes": fixtureLeak}
 		if strings.HasSuffix(path, "/api-keys") {
 			officialSuccess(w, map[string]any{"items": f.keys(int64(id)), "pages": 1})
 		} else if path == "/admin/users" {

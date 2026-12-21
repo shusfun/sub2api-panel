@@ -46,7 +46,7 @@ func auditEntryFromView(v platform.AuditEventView) AuditEntry {
 		Method:        v.Method,
 		Path:          p,
 		RequestID:     v.RequestID,
-		IP:            v.IP,
+		IP:            platform.MaskClientIP(v.IP),
 		Status:        v.StatusCode,
 		Reason:        v.Reason,
 	}
@@ -159,7 +159,7 @@ func (h *handler) auditLogDetail(w http.ResponseWriter, r *http.Request, a core.
 		Method:        row.Method,
 		Path:          p,
 		RequestID:     row.RequestID,
-		IP:            row.IP,
+		IP:            platform.MaskClientIP(row.IP),
 		Status:        row.StatusCode,
 		Reason:        row.Reason,
 	})

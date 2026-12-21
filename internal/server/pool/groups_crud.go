@@ -420,12 +420,12 @@ func (h *handler) adminGroupKeys(w http.ResponseWriter, r *http.Request, a core.
 			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
 		items = append(items, adminGroupKeyView{
-			ID:        k.ID,
-			Name:      k.Name,
-			Masked:    k.Masked,
-			Status:    k.Status,
-			UserID:    k.UserID,
-			UserEmail: k.UserEmail,
+			ID:              k.ID,
+			Name:            k.Name,
+			Masked:          k.Masked,
+			Status:          k.Status,
+			UserID:          k.UserID,
+			UserEmail:       k.UserEmail,
 			QuotaMicros:     k.QuotaMicros,
 			QuotaUsedMicros: k.QuotaUsedMicros,
 		})

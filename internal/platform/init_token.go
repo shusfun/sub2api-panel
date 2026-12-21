@@ -11,9 +11,9 @@ import (
 )
 
 const (
-	InitTokenTTL         = 30 * time.Minute
-	initTokenKeyPrefix   = "init:bootstrap:"
-	maxMemInitTokens     = 16
+	InitTokenTTL       = 30 * time.Minute
+	initTokenKeyPrefix = "init:bootstrap:"
+	maxMemInitTokens   = 16
 )
 
 type initTokenRecord struct {

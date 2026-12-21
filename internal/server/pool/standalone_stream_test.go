@@ -29,7 +29,7 @@ type fakeStreamRows struct {
 	idx  int
 }
 
-func (r *fakeStreamRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeStreamRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeStreamRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeStreamRows) NextResultSet() bool                     { return false }
 func (r *fakeStreamRows) Close() error                            { return nil }
@@ -67,9 +67,11 @@ type fakeStandalonePoolDriver struct {
 	siteKey string
 }
 
-func (d *fakeStandalonePoolDriver) Close() error                       { return nil }
-func (d *fakeStandalonePoolDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeStandalonePoolDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeStandalonePoolDriver) Close() error    { return nil }
+func (d *fakeStandalonePoolDriver) Dialect() string { return dialect.Postgres }
+func (d *fakeStandalonePoolDriver) Tx(context.Context) (dialect.Tx, error) {
+	return nil, errors.New("no tx")
+}
 func (d *fakeStandalonePoolDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeStandalonePoolDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

@@ -54,8 +54,8 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 				"error_count_sla": 6, "request_count_total": 859, "request_count_sla": 856,
 				"token_consumed": 368000, "sla": 99.53, "error_rate": 0.47, "upstream_error_rate": 0.24,
 				"upstream_error_count_excl_429_529": 2, "upstream_429_count": 7, "upstream_529_count": 0,
-				"qps": map[string]any{"current": 3.4, "peak": 9.2, "avg": 2.4},
-				"tps": map[string]any{"current": 1420, "peak": 4800, "avg": 1080},
+				"qps":      map[string]any{"current": 3.4, "peak": 9.2, "avg": 2.4},
+				"tps":      map[string]any{"current": 1420, "peak": 4800, "avg": 1080},
 				"duration": map[string]any{"p50_ms": 540, "p90_ms": 1350, "p95_ms": 1950, "p99_ms": 3200, "avg_ms": 680, "max_ms": 4100},
 				"ttft":     map[string]any{"p50_ms": 240, "p90_ms": 580, "p95_ms": 790, "p99_ms": 1150, "avg_ms": 310, "max_ms": 1520},
 				"system_metrics": map[string]any{
@@ -310,16 +310,16 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		}
 		officialSuccess(w, map[string]any{
 			"id": 25, "name": name, "platform": plat, "type": in["type"], "status": "active", "schedulable": true,
-			"credentials": map[string]any{"access_token": fixtureLeak, "api_key": fixtureLeak},
+			"credentials":        map[string]any{"access_token": fixtureLeak, "api_key": fixtureLeak},
 			"credentials_status": map[string]bool{"has_access_token": true},
-			"group_ids": []int64{8}, "concurrency": 5, "priority": 10, "rate_multiplier": 1.0,
+			"group_ids":          []int64{8}, "concurrency": 5, "priority": 10, "rate_multiplier": 1.0,
 		})
 		return true
 	case path == "/admin/accounts/5/recover-state" || path == "/admin/accounts/5/clear-error" || path == "/admin/accounts/5/clear-rate-limit" || path == "/admin/accounts/5/reset-quota" || path == "/admin/accounts/5/refresh" || path == "/admin/accounts/5/apply-oauth-credentials":
 		officialSuccess(w, map[string]any{
 			"id": 5, "name": "Demo upstream", "platform": "openai", "type": "oauth", "status": "active", "schedulable": f.scheduled.Load(),
 			"credentials": map[string]any{"access_token": fixtureLeak},
-			"extra": map[string]any{"codex_5h_used_percent": 10, "private": fixtureLeak},
+			"extra":       map[string]any{"codex_5h_used_percent": 10, "private": fixtureLeak},
 		})
 		return true
 	case strings.HasPrefix(path, "/admin/accounts/") && strings.HasSuffix(path, "/temp-unschedulable"):
@@ -516,7 +516,7 @@ func sampleOpsErrorWire() map[string]any {
 		"stream": true, "auth_latency_ms": 4, "routing_latency_ms": 7, "upstream_latency_ms": 390, "time_to_first_token_ms": 390,
 		"upstream_error_message": "Rate limit exceeded for model gpt-5.2",
 		"upstream_error_detail":  `{"code":"rate_limit_exceeded","message":"Rate limit exceeded for model gpt-5.2"}`,
-		"error_body": fixtureLeak, "message": fixtureLeak, "upstream_errors": fixtureLeak, "api_key_prefix": fixtureLeak,
+		"error_body":             fixtureLeak, "message": fixtureLeak, "upstream_errors": fixtureLeak, "api_key_prefix": fixtureLeak,
 	}
 }
 
@@ -528,7 +528,7 @@ func sampleGroupWire(id int64, name, plat, subType string) map[string]any {
 		"rate_limited_account_count": 0, "sort_order": 1,
 		"model_allowlist": map[string]any{"enabled": true, "models": []string{"claude-sonnet-4-5", "gpt-5.2"}},
 		"model_pricing":   []any{},
-		"created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-21T00:00:00Z",
+		"created_at":      "2026-11-01T00:00:00Z", "updated_at": "2026-11-21T00:00:00Z",
 		"profit_min_margin": fixtureLeak,
 	}
 }

@@ -95,9 +95,9 @@ type fakeLedgerDriver struct {
 }
 
 func (d *fakeLedgerDriver) Exec(context.Context, string, any, any) error { return nil }
-func (d *fakeLedgerDriver) Tx(context.Context) (dialect.Tx, error)     { return nil, errors.New("no tx") }
-func (d *fakeLedgerDriver) Close() error                               { return nil }
-func (d *fakeLedgerDriver) Dialect() string                            { return dialect.Postgres }
+func (d *fakeLedgerDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
+func (d *fakeLedgerDriver) Close() error                                 { return nil }
+func (d *fakeLedgerDriver) Dialect() string                              { return dialect.Postgres }
 func (d *fakeLedgerDriver) Query(_ context.Context, query string, args, v any) error {
 	cols, rows, err := d.queryFn(query, args)
 	if err != nil {

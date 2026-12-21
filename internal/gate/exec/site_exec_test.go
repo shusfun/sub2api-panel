@@ -14,10 +14,10 @@ import (
 )
 
 type fakeSettingsClient struct {
-	root       map[string]any
-	subs       map[string]any
-	failSub    string
-	updateLog  []string
+	root      map[string]any
+	subs      map[string]any
+	failSub   string
+	updateLog []string
 }
 
 func newFakeSettingsClient() *fakeSettingsClient {
@@ -29,7 +29,7 @@ func newFakeSettingsClient() *fakeSettingsClient {
 			"tls_fingerprint_enabled": false,
 		},
 		subs: map[string]any{
-			"/panel-rate-limit": map[string]any{"enabled": true, "user_rpm": float64(60)},
+			"/panel-rate-limit":  map[string]any{"enabled": true, "user_rpm": float64(60)},
 			"/overload-cooldown": map[string]any{"enabled": true, "cooldown_minutes": float64(5)},
 		},
 	}
@@ -146,9 +146,14 @@ type fakeFileInfo struct {
 	dir  bool
 }
 
-func (fi fakeFileInfo) Name() string       { return fi.name }
-func (fi fakeFileInfo) Size() int64        { return 0 }
-func (fi fakeFileInfo) Mode() fs.FileMode  { if fi.dir { return fs.ModeDir | 0o755 }; return 0o644 }
+func (fi fakeFileInfo) Name() string { return fi.name }
+func (fi fakeFileInfo) Size() int64  { return 0 }
+func (fi fakeFileInfo) Mode() fs.FileMode {
+	if fi.dir {
+		return fs.ModeDir | 0o755
+	}
+	return 0o644
+}
 func (fi fakeFileInfo) ModTime() time.Time { return time.Time{} }
 func (fi fakeFileInfo) IsDir() bool        { return fi.dir }
 func (fi fakeFileInfo) Sys() any           { return nil }
@@ -205,7 +210,7 @@ func TestDetectDeploymentModes(t *testing.T) {
 	// 1Panel
 	fs1Panel := fakeFS{
 		files: map[string]string{
-			"/opt/1panel/db/core.db":                        "sqlite",
+			"/opt/1panel/db/core.db":                            "sqlite",
 			"/opt/1panel/apps/local/sub2api/docker-compose.yml": "services:\n  sub2api:\n",
 		},
 		dirs: map[string][]string{

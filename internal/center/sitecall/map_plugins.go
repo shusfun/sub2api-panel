@@ -13,15 +13,15 @@ func init() {
 // GatewayPluginManifestView is the allowlisted manifest summary exposed to the panel.
 // Internal packaging fields (runtimes, files) are intentionally omitted.
 type GatewayPluginManifestView struct {
-	SchemaVersion int                        `json:"schema_version"`
-	ID            string                     `json:"id"`
-	Name          string                     `json:"name"`
-	Version       string                     `json:"version"`
-	Description   string                     `json:"description,omitempty"`
-	Author        string                     `json:"author,omitempty"`
-	Requires      GatewayPluginRequiresView  `json:"requires"`
-	Capabilities  []GatewayPluginCapView     `json:"capabilities"`
-	HasUI         bool                       `json:"has_ui"`
+	SchemaVersion int                       `json:"schema_version"`
+	ID            string                    `json:"id"`
+	Name          string                    `json:"name"`
+	Version       string                    `json:"version"`
+	Description   string                    `json:"description,omitempty"`
+	Author        string                    `json:"author,omitempty"`
+	Requires      GatewayPluginRequiresView `json:"requires"`
+	Capabilities  []GatewayPluginCapView    `json:"capabilities"`
+	HasUI         bool                      `json:"has_ui"`
 }
 
 // GatewayPluginRequiresView summarizes plugin compatibility declarations.
@@ -127,24 +127,24 @@ type GatewayPluginAckView struct {
 }
 
 type officialPluginInstallation struct {
-	ID              int64                 `json:"id"`
-	PluginKey       string                `json:"plugin_key"`
-	Name            string                `json:"name"`
-	Version         string                `json:"version"`
-	Description     string                `json:"description"`
-	Author          string                `json:"author"`
-	BinarySHA256    string                `json:"binary_sha256"`
-	SignatureStatus string                `json:"signature_status"`
-	State           string                `json:"state"`
-	LastError       string                `json:"last_error"`
-	InstalledAt     string                `json:"installed_at"`
-	EnabledAt       *string               `json:"enabled_at"`
-	UpdatedAt       string                `json:"updated_at"`
-	Manifest        officialPluginManifest `json:"manifest"`
+	ID              int64                   `json:"id"`
+	PluginKey       string                  `json:"plugin_key"`
+	Name            string                  `json:"name"`
+	Version         string                  `json:"version"`
+	Description     string                  `json:"description"`
+	Author          string                  `json:"author"`
+	BinarySHA256    string                  `json:"binary_sha256"`
+	SignatureStatus string                  `json:"signature_status"`
+	State           string                  `json:"state"`
+	LastError       string                  `json:"last_error"`
+	InstalledAt     string                  `json:"installed_at"`
+	EnabledAt       *string                 `json:"enabled_at"`
+	UpdatedAt       string                  `json:"updated_at"`
+	Manifest        officialPluginManifest  `json:"manifest"`
 	Bindings        []officialPluginBinding `json:"bindings"`
 	Compatibility   GatewayPluginCompatView `json:"compatibility"`
-	RuntimeHealthy  bool                  `json:"runtime_healthy"`
-	RuntimeMessage  string                `json:"runtime_message"`
+	RuntimeHealthy  bool                    `json:"runtime_healthy"`
+	RuntimeMessage  string                  `json:"runtime_message"`
 }
 
 type officialPluginManifest struct {

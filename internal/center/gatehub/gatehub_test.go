@@ -93,7 +93,6 @@ func (m *memStore) GetSiteByID(_ context.Context, siteID int64) (*SiteRecord, er
 	return &s, nil
 }
 
-
 func (m *memStore) ListActiveDevicesBySiteKey(_ context.Context, siteKey string) ([]DeviceRecord, error) {
 	if siteKey == "" {
 		return nil, nil

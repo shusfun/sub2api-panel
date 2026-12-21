@@ -70,7 +70,7 @@ func (k *recordingPrefixedKV) Del(ctx context.Context, keys ...string) error {
 }
 
 func (k *recordingPrefixedKV) Ping(ctx context.Context) error { return k.inner.Ping(ctx) }
-func (k *recordingPrefixedKV) Close() error                  { return k.inner.Close() }
+func (k *recordingPrefixedKV) Close() error                   { return k.inner.Close() }
 
 func newPresenceTestHub(t *testing.T, kv platform.KV) (*Hub, *memStore, *testClock, *httptest.Server) {
 	t.Helper()

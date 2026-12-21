@@ -51,7 +51,7 @@ func TestPublicKeyUsageAndModelPlaza(t *testing.T) {
 		case "/v1/usage":
 			if got := r.Header.Get("Authorization"); got != "Bearer "+secretKey {
 				w.WriteHeader(http.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":{"type":"INVALID_API_KEY","message":"bad key `+secretKey+`"}}`))
+				_, _ = w.Write([]byte(`{"error":{"type":"INVALID_API_KEY","message":"bad key ` + secretKey + `"}}`))
 				return
 			}
 			if usageMode == "disabled" {

@@ -353,24 +353,24 @@ type officialAccountWire struct {
 	Proxy             *struct {
 		Name string `json:"name"`
 	} `json:"proxy"`
-	GroupIDs               []int64              `json:"group_ids"`
-	Groups                 []PoolNamedItem      `json:"groups"`
-	Concurrency            int                  `json:"concurrency"`
-	CurrentConcurrency     int                  `json:"current_concurrency"`
-	Priority               int                  `json:"priority"`
-	RateMultiplier         float64              `json:"rate_multiplier"`
-	Status                 string               `json:"status"`
-	Schedulable            *bool                `json:"schedulable"`
-	RateLimitedAt          *string              `json:"rate_limited_at"`
-	RateLimitResetAt       *string              `json:"rate_limit_reset_at"`
-	OverloadUntil          *string              `json:"overload_until"`
-	TempUnschedulableUntil *string              `json:"temp_unschedulable_until"`
-	LastErrorCode          string               `json:"last_error_code"`
-	LastErrorKind          string               `json:"last_error_kind"`
-	ErrorMessage           *string              `json:"error_message"`
-	LastUsedAt             *string              `json:"last_used_at"`
-	ExpiresAt              *int64               `json:"expires_at"`
-	AutoPauseOnExpired     bool                 `json:"auto_pause_on_expired"`
+	GroupIDs               []int64                  `json:"group_ids"`
+	Groups                 []PoolNamedItem          `json:"groups"`
+	Concurrency            int                      `json:"concurrency"`
+	CurrentConcurrency     int                      `json:"current_concurrency"`
+	Priority               int                      `json:"priority"`
+	RateMultiplier         float64                  `json:"rate_multiplier"`
+	Status                 string                   `json:"status"`
+	Schedulable            *bool                    `json:"schedulable"`
+	RateLimitedAt          *string                  `json:"rate_limited_at"`
+	RateLimitResetAt       *string                  `json:"rate_limit_reset_at"`
+	OverloadUntil          *string                  `json:"overload_until"`
+	TempUnschedulableUntil *string                  `json:"temp_unschedulable_until"`
+	LastErrorCode          string                   `json:"last_error_code"`
+	LastErrorKind          string                   `json:"last_error_kind"`
+	ErrorMessage           *string                  `json:"error_message"`
+	LastUsedAt             *string                  `json:"last_used_at"`
+	ExpiresAt              *int64                   `json:"expires_at"`
+	AutoPauseOnExpired     bool                     `json:"auto_pause_on_expired"`
 	CreatedAt              string                   `json:"created_at"`
 	UpdatedAt              string                   `json:"updated_at"`
 	Extra                  officialPoolAccountExtra `json:"extra"`

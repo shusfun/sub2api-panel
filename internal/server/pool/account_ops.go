@@ -12,8 +12,8 @@ import (
 )
 
 type quotaView struct {
-	Usage *float64   `json:"percent_used"`
-	Reset *string    `json:"resets_at"`
+	Usage *float64 `json:"percent_used"`
+	Reset *string  `json:"resets_at"`
 }
 
 type accountQuotaView struct {

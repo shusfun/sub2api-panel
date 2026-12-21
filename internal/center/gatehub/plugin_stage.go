@@ -32,10 +32,10 @@ const (
 )
 
 var (
-	ErrPluginStageLimit    = errors.New("plugin stage quota exceeded")
-	ErrPluginStageInvalid  = errors.New("invalid plugin package")
-	ErrPluginStageNotFound = errors.New("plugin stage not found")
-	ErrPluginStageConsumed = errors.New("plugin stage already consumed")
+	ErrPluginStageLimit     = errors.New("plugin stage quota exceeded")
+	ErrPluginStageInvalid   = errors.New("invalid plugin package")
+	ErrPluginStageNotFound  = errors.New("plugin stage not found")
+	ErrPluginStageConsumed  = errors.New("plugin stage already consumed")
 	ErrPluginStageForbidden = errors.New("plugin stage device or op mismatch")
 )
 

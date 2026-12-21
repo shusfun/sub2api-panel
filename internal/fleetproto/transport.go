@@ -198,15 +198,15 @@ type ReleaseTarget struct {
 // (plus optional ephemeral Host and Report) is transmitted; if the center lacks
 // that digest it responds with NeedFull=true so the next heartbeat sends full state.
 type Heartbeat struct {
-	Protocol       int               `json:"protocol"`
-	Digest         string            `json:"digest"`
-	Full           bool              `json:"full"`
-	Version        string            `json:"version,omitempty"`
-	Arch           string            `json:"arch,omitempty"`
-	Hostname       string            `json:"hostname,omitempty"`
-	CenterURL      string            `json:"center_url,omitempty"`
-	DeployMode     string            `json:"deploy_mode,omitempty"`
-	Sub2APIVersion string            `json:"sub2api_version,omitempty"`
+	Protocol       int                `json:"protocol"`
+	Digest         string             `json:"digest"`
+	Full           bool               `json:"full"`
+	Version        string             `json:"version,omitempty"`
+	Arch           string             `json:"arch,omitempty"`
+	Hostname       string             `json:"hostname,omitempty"`
+	CenterURL      string             `json:"center_url,omitempty"`
+	DeployMode     string             `json:"deploy_mode,omitempty"`
+	Sub2APIVersion string             `json:"sub2api_version,omitempty"`
 	Health         *HealthSnapshot    `json:"health,omitempty"`
 	Host           *HostSample        `json:"host,omitempty"`
 	Ops            *OpsRealtimeSample `json:"ops,omitempty"`

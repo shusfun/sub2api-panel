@@ -34,7 +34,7 @@ type fakeObsRows struct {
 	idx  int
 }
 
-func (r *fakeObsRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeObsRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeObsRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeObsRows) NextResultSet() bool                     { return false }
 func (r *fakeObsRows) Close() error                            { return nil }
@@ -68,9 +68,9 @@ func (r *fakeObsRows) Scan(dest ...any) error {
 
 type fakeObsSiteDriver struct{ sites map[string]int64 }
 
-func (d *fakeObsSiteDriver) Close() error                       { return nil }
-func (d *fakeObsSiteDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeObsSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeObsSiteDriver) Close() error                                 { return nil }
+func (d *fakeObsSiteDriver) Dialect() string                              { return dialect.Postgres }
+func (d *fakeObsSiteDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
 func (d *fakeObsSiteDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeObsSiteDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)
@@ -282,7 +282,9 @@ func (s *fakePatrolGateStore) ListActiveDevicesBySiteKey(_ context.Context, site
 	}
 	return out, nil
 }
-func (s *fakePatrolGateStore) UpdateSiteSnapshot(context.Context, gatehub.SiteRecord) error { return nil }
+func (s *fakePatrolGateStore) UpdateSiteSnapshot(context.Context, gatehub.SiteRecord) error {
+	return nil
+}
 func (s *fakePatrolGateStore) GetDevice(_ context.Context, id string) (*gatehub.DeviceRecord, error) {
 	d, ok := s.devices[id]
 	if !ok {
@@ -291,8 +293,12 @@ func (s *fakePatrolGateStore) GetDevice(_ context.Context, id string) (*gatehub.
 	cp := *d
 	return &cp, nil
 }
-func (s *fakePatrolGateStore) ListActiveDevices(context.Context) ([]gatehub.DeviceRecord, error) { return nil, nil }
-func (s *fakePatrolGateStore) UpdateDeviceSnapshot(context.Context, gatehub.DeviceRecord) error   { return nil }
+func (s *fakePatrolGateStore) ListActiveDevices(context.Context) ([]gatehub.DeviceRecord, error) {
+	return nil, nil
+}
+func (s *fakePatrolGateStore) UpdateDeviceSnapshot(context.Context, gatehub.DeviceRecord) error {
+	return nil
+}
 func (s *fakePatrolGateStore) UpdateDeviceLastSeenIfOlder(context.Context, string, int64) (bool, error) {
 	return false, nil
 }

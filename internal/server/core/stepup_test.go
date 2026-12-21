@@ -26,10 +26,10 @@ type fakeStepUpRows struct {
 	idx  int
 }
 
-func (r *fakeStepUpRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeStepUpRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeStepUpRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeStepUpRows) NextResultSet() bool                     { return false }
-func (r *fakeStepUpRows) Close() error               { return nil }
+func (r *fakeStepUpRows) Close() error                            { return nil }
 func (r *fakeStepUpRows) Next() bool {
 	if r.idx >= len(r.data) {
 		return false
@@ -86,8 +86,8 @@ type fakeStepUpDriver struct {
 	email       string
 }
 
-func (d *fakeStepUpDriver) Close() error      { return nil }
-func (d *fakeStepUpDriver) Dialect() string   { return dialect.Postgres }
+func (d *fakeStepUpDriver) Close() error    { return nil }
+func (d *fakeStepUpDriver) Dialect() string { return dialect.Postgres }
 func (d *fakeStepUpDriver) Tx(context.Context) (dialect.Tx, error) {
 	return nil, errors.New("no tx")
 }

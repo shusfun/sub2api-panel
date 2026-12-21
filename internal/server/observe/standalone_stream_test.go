@@ -28,9 +28,11 @@ type fakeStandaloneObsDriver struct {
 	siteKey string
 }
 
-func (d *fakeStandaloneObsDriver) Close() error                       { return nil }
-func (d *fakeStandaloneObsDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeStandaloneObsDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeStandaloneObsDriver) Close() error    { return nil }
+func (d *fakeStandaloneObsDriver) Dialect() string { return dialect.Postgres }
+func (d *fakeStandaloneObsDriver) Tx(context.Context) (dialect.Tx, error) {
+	return nil, errors.New("no tx")
+}
 func (d *fakeStandaloneObsDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeStandaloneObsDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

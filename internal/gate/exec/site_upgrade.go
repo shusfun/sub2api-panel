@@ -50,9 +50,9 @@ type DeploymentFS interface {
 // OSDeploymentFS implements DeploymentFS against the real local filesystem.
 type OSDeploymentFS struct{}
 
-func (OSDeploymentFS) Stat(path string) (fs.FileInfo, error)       { return os.Stat(path) }
-func (OSDeploymentFS) ReadFile(path string) ([]byte, error)        { return os.ReadFile(path) }
-func (OSDeploymentFS) ReadDir(path string) ([]fs.DirEntry, error)  { return os.ReadDir(path) }
+func (OSDeploymentFS) Stat(path string) (fs.FileInfo, error)      { return os.Stat(path) }
+func (OSDeploymentFS) ReadFile(path string) ([]byte, error)       { return os.ReadFile(path) }
+func (OSDeploymentFS) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(path) }
 
 // DetectOptions lets deployments or tests provide custom search locations.
 type DetectOptions struct {
@@ -225,12 +225,12 @@ type UpgradeRunner interface {
 
 // SiteUpgradePayload is the signed command payload for site.upgrade.
 type SiteUpgradePayload struct {
-	PlanID             string   `json:"plan_id"`
-	WaveIndex          int      `json:"wave_index"`
-	Version            string   `json:"version"`
-	AssetSHA256        string   `json:"asset_sha256"`
-	URLs               []string `json:"urls"`
-	HealthTimeoutSec   int      `json:"health_timeout_sec,omitempty"`
+	PlanID           string   `json:"plan_id"`
+	WaveIndex        int      `json:"wave_index"`
+	Version          string   `json:"version"`
+	AssetSHA256      string   `json:"asset_sha256"`
+	URLs             []string `json:"urls"`
+	HealthTimeoutSec int      `json:"health_timeout_sec,omitempty"`
 }
 
 // SiteUpgradeResult is returned by site.upgrade.

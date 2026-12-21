@@ -17,9 +17,9 @@ func registerObserveEndpoints(r *Registry) {
 		MaxResponseBytes:  128 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:     "system.risk.config.update",
-		Kind:   fleetproto.CommandSiteMutate,
-		Method: http.MethodPut,
+		ID:           "system.risk.config.update",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPut,
 		PathTemplate: "/api/v1/admin/risk-control/config",
 		AllowedBody: []string{
 			"enabled", "sample_rate", "all_groups", "group_ids", "auto_ban_enabled",
@@ -380,9 +380,9 @@ func registerObserveEndpoints(r *Registry) {
 		MaxResponseBytes: 64 << 10,
 	})
 	r.MustRegister(Endpoint{
-		ID:     "observe.ops.advanced.update",
-		Kind:   fleetproto.CommandSiteMutate,
-		Method: http.MethodPut,
+		ID:           "observe.ops.advanced.update",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPut,
 		PathTemplate: "/api/v1/admin/ops/advanced-settings",
 		AllowedBody: []string{
 			"data_retention", "aggregation", "openai_account_quota_auto_pause",

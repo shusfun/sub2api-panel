@@ -26,7 +26,7 @@ type fakeTOTPRows struct {
 	idx  int
 }
 
-func (r *fakeTOTPRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeTOTPRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeTOTPRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeTOTPRows) NextResultSet() bool                     { return false }
 func (r *fakeTOTPRows) Close() error                            { return nil }

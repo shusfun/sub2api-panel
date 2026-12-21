@@ -102,7 +102,7 @@ func (k *fakeKV) IncrWindow(_ context.Context, key string, _ time.Duration) (int
 }
 
 func (k *fakeKV) Ping(context.Context) error { return nil }
-func (k *fakeKV) Close() error              { return nil }
+func (k *fakeKV) Close() error               { return nil }
 
 type testEnv struct {
 	origin     string

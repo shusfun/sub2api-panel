@@ -8,9 +8,9 @@ import (
 	"time"
 )
 
-func int64Ptr(v int64) *int64   { return &v }
-func intPtr(v int) *int         { return &v }
-func strPtr(v string) *string   { return &v }
+func int64Ptr(v int64) *int64 { return &v }
+func intPtr(v int) *int       { return &v }
+func strPtr(v string) *string { return &v }
 func utcHour(y int, m time.Month, d, h int) int64 {
 	return time.Date(y, m, d, h, 0, 0, 0, time.UTC).Unix()
 }
@@ -138,10 +138,10 @@ func TestSealedCorrectionAndDailyRollupIdempotent(t *testing.T) {
 	}
 
 	// 2026-12-20 in Asia/Shanghai spans [2026-12-19 16:00Z, 2026-12-20 16:00Z).
-	hPrevDay := utcHour(2026, 12, 19, 15)  // 2026-12-19 23:00+08 (excluded)
-	hStart := utcHour(2026, 12, 19, 16)    // 2026-12-20 00:00+08 (included)
-	hMid := utcHour(2026, 12, 20, 15)      // 2026-12-20 23:00+08 (included)
-	hNextDay := utcHour(2026, 12, 20, 16)  // 2026-12-21 00:00+08 (excluded)
+	hPrevDay := utcHour(2026, 12, 19, 15) // 2026-12-19 23:00+08 (excluded)
+	hStart := utcHour(2026, 12, 19, 16)   // 2026-12-20 00:00+08 (included)
+	hMid := utcHour(2026, 12, 20, 15)     // 2026-12-20 23:00+08 (included)
+	hNextDay := utcHour(2026, 12, 20, 16) // 2026-12-21 00:00+08 (excluded)
 
 	res, err := s.UpsertUsageHours(ctx, 1, []UsageHourRecord{
 		{Hour: hPrevDay, GroupID: 1, AccountID: 10, Model: "gpt-4", Requests: 9, ActualMicros: 900, AccountCostMicros: 400, Sealed: true},

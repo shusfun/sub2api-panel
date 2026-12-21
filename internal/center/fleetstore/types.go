@@ -256,21 +256,21 @@ type DayRangeQuery struct {
 
 // ProfitSummary holds exact int64 micro-unit revenue, cost, and profit totals.
 type ProfitSummary struct {
-	UsersMicros       int64
-	DownstreamMicros  int64
-	SelfMicros        int64
-	RevenueMicros     int64
-	CostMicros        int64
-	SelfCostMicros    int64
-	TotalCostMicros   int64
-	ProfitMicros      int64
-	Requests          int64
-	InputTokens       int64
-	OutputTokens      int64
-	CacheReadTokens   int64
-	CacheWriteTokens  int64
-	StdMicros         int64
-	IncludeSelfCost   bool
+	UsersMicros      int64
+	DownstreamMicros int64
+	SelfMicros       int64
+	RevenueMicros    int64
+	CostMicros       int64
+	SelfCostMicros   int64
+	TotalCostMicros  int64
+	ProfitMicros     int64
+	Requests         int64
+	InputTokens      int64
+	OutputTokens     int64
+	CacheReadTokens  int64
+	CacheWriteTokens int64
+	StdMicros        int64
+	IncludeSelfCost  bool
 }
 
 // Store defines the persistence contract for center catalog snapshots, usage

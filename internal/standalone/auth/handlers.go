@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	pathAuthLogin        = "/api/v1/auth/login"
-	pathAuthLogin2FA     = "/api/v1/auth/login/2fa"
-	pathAuthLogout       = "/api/v1/auth/logout"
-	pathAuthSendCode     = "/api/v1/auth/send-verify-code"
-	pathAuthRegister     = "/api/v1/auth/register"
-	pathAuthForgotPass   = "/api/v1/auth/forgot-password"
-	pathAuthResetPass    = "/api/v1/auth/reset-password"
+	pathAuthLogin      = "/api/v1/auth/login"
+	pathAuthLogin2FA   = "/api/v1/auth/login/2fa"
+	pathAuthLogout     = "/api/v1/auth/logout"
+	pathAuthSendCode   = "/api/v1/auth/send-verify-code"
+	pathAuthRegister   = "/api/v1/auth/register"
+	pathAuthForgotPass = "/api/v1/auth/forgot-password"
+	pathAuthResetPass  = "/api/v1/auth/reset-password"
 )
 
 type captchaFields struct {

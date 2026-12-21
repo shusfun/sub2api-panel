@@ -48,9 +48,9 @@ type fakeSiteDriver struct {
 	queryErr error
 }
 
-func (d *fakeSiteDriver) Close() error                       { return nil }
-func (d *fakeSiteDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeSiteDriver) Close() error                                 { return nil }
+func (d *fakeSiteDriver) Dialect() string                              { return dialect.Postgres }
+func (d *fakeSiteDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
 func (d *fakeSiteDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeSiteDriver) Query(_ context.Context, query string, args, v any) error {
 	if d.queryErr != nil {

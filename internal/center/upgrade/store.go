@@ -44,18 +44,18 @@ type PlanRecord struct {
 
 // WaveSiteState tracks one site's baseline metrics, command reference, and outcome within a wave.
 type WaveSiteState struct {
-	SiteID              int64  `json:"site_id"`
-	SiteKey             string `json:"site_key"`
-	SiteName            string `json:"site_name"`
-	DeviceID            string `json:"device_id,omitempty"`
-	OpID                string `json:"op_id,omitempty"`
-	CommandID           string `json:"command_id,omitempty"`
-	RollbackCommandID   string `json:"rollback_command_id,omitempty"`
-	BackupRef           string `json:"backup_ref,omitempty"`
-	Status              string `json:"status"` // pending, waiting_gate, running, succeeded, failed, rolled_back
-	Error               string `json:"error,omitempty"`
-	BaselineErrorPPM    int64  `json:"baseline_error_ppm"`
-	BaselineLatencyMS   int64  `json:"baseline_latency_ms"`
+	SiteID            int64  `json:"site_id"`
+	SiteKey           string `json:"site_key"`
+	SiteName          string `json:"site_name"`
+	DeviceID          string `json:"device_id,omitempty"`
+	OpID              string `json:"op_id,omitempty"`
+	CommandID         string `json:"command_id,omitempty"`
+	RollbackCommandID string `json:"rollback_command_id,omitempty"`
+	BackupRef         string `json:"backup_ref,omitempty"`
+	Status            string `json:"status"` // pending, waiting_gate, running, succeeded, failed, rolled_back
+	Error             string `json:"error,omitempty"`
+	BaselineErrorPPM  int64  `json:"baseline_error_ppm"`
+	BaselineLatencyMS int64  `json:"baseline_latency_ms"`
 }
 
 // WaveRecord is the persistence view of UpgradeWave.

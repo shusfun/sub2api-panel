@@ -16,6 +16,7 @@ import (
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 )
@@ -119,6 +120,20 @@ func RunBrowserFixture(t *testing.T) {
 		t.Fatalf("PANEL_PREVIEW_MODE must be center or standalone, got %q", previewMode)
 	}
 	standaloneMode := previewMode == "standalone"
+	upstreamMode, err := resolvePreviewUpstreamMode()
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshotMode := upstreamMode == "snapshot"
+	var snapshotEnv *snapshotPreviewEnv
+	if snapshotMode {
+		snapshotEnv, err = loadSnapshotPreviewEnv(t)
+		if err != nil {
+			t.Fatalf("snapshot upstream unavailable: %v", err)
+		}
+		t.Logf("snapshot upstream verified (official=%s ro_role=%s runtime_dir=%s)",
+			snapshotEnv.cfg.officialURL, snapshotEnv.cfg.roRole, snapshotEnv.cfg.runtimeDir)
+	}
 
 	files := router.SPAFileServer(os.DirFS(distDir))
 	isDocRoute := router.IsPanelDocumentRoute
@@ -145,7 +160,14 @@ func RunBrowserFixture(t *testing.T) {
 		t.Cleanup(func() { _ = kv.Close() })
 		previewKV = kv
 	}
-	f := setupFixtureWithKV(t, frontend, previewKV, "http://"+listener.Addr().String())
+	var f *fixture
+	if snapshotMode {
+		scopedURL, schemaName := pgtest.IsolatedSchema(t, "preview_snapshot")
+		f = setupFixtureWithURL(t, frontend, previewKV, scopedURL, "http://"+listener.Addr().String())
+		t.Logf("snapshot preview using isolated panel schema %s", schemaName)
+	} else {
+		f = setupFixtureWithKV(t, frontend, previewKV, "http://"+listener.Addr().String())
+	}
 	devSecret := strings.TrimSpace(os.Getenv("PANEL_TEST_SESSION_SECRET"))
 	if devSecret == "" {
 		devSecret = "sub2api-panel-dev-browser-fixture-session-secret-v1"
@@ -170,42 +192,77 @@ func RunBrowserFixture(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Logf("loaded anonymized preview catalog")
-	} else {
+	} else if !(snapshotMode && standaloneMode) {
 		f.applyDefaultPreviewSeed(os.Getenv("PANEL_TEST_BROWSER_USAGE_FILE") == "")
 		t.Logf("loaded default preview catalog")
 	}
 	var standaloneMock *standaloneOfficialMock
 	if standaloneMode {
-		standaloneMock, err = configureStandalonePreview(t, f, frontend, previewKV, "http://"+listener.Addr().String(), devSecret)
-		if err != nil {
-			t.Fatalf("configure standalone preview: %v", err)
+		if snapshotMode {
+			if err := configureSnapshotStandalonePreview(t, f, snapshotEnv, frontend, previewKV, "http://"+listener.Addr().String(), devSecret); err != nil {
+				t.Fatalf("configure snapshot standalone preview: %v", err)
+			}
+			t.Logf("configured snapshot standalone preview official=%s site=%s", f.panel.Official, previewSnapshotSiteKey)
+		} else {
+			standaloneMock, err = configureStandalonePreview(t, f, frontend, previewKV, "http://"+listener.Addr().String(), devSecret)
+			if err != nil {
+				t.Fatalf("configure standalone preview: %v", err)
+			}
+			t.Logf("configured standalone preview official mock at %s (site=%s)", f.panel.Official, previewSingleSiteKey)
 		}
-		t.Logf("configured standalone preview official mock at %s (site=%s)", f.panel.Official, previewSingleSiteKey)
 	} else if f.panel != nil && f.panel.Database != nil {
 		if err := seedFleetPreview(context.Background(), f.panel.Database, f.panel.EnsureSecretBox()); err != nil {
 			t.Fatalf("seed fleet preview: %v", err)
 		}
-		t.Logf("seeded multi-site fleet preview data")
+		if snapshotMode {
+			if err := seedSnapshotSite(context.Background(), f.panel.Database, "gate"); err != nil {
+				t.Fatalf("seed snapshot site: %v", err)
+			}
+			t.Logf("seeded multi-site fleet preview data + snapshot site %s", previewSnapshotSiteKey)
+		} else {
+			t.Logf("seeded multi-site fleet preview data")
+		}
 		f.panel.DevAccounts = previewOperatorDevAccounts()
 	}
-	seedPreviewPatrol(t, f.panel)
-	seedPreviewLedger(t, f)
+	if !(snapshotMode && standaloneMode) {
+		seedPreviewPatrol(t, f.panel)
+		seedPreviewLedger(t, f)
+	}
 	var (
 		onlineCount  int
 		offlineCount int
 	)
-	if standaloneMode {
+	if standaloneMode && !snapshotMode {
 		onlineCount, offlineCount, err = f.startPreviewGateSpecs(t, context.Background(), previewSiteSpecs()[:1])
-	} else {
+	} else if !standaloneMode {
 		onlineCount, offlineCount, err = f.startPreviewGates(t, context.Background())
 	}
 	if err != nil {
 		t.Fatalf("start preview gates: %v", err)
 	}
+	if snapshotMode {
+		deployMode := "gate"
+		if standaloneMode {
+			deployMode = "standalone"
+		}
+		if err := startSnapshotPreviewGate(t, context.Background(), f, snapshotEnv, deployMode); err != nil {
+			t.Fatalf("start snapshot preview gate: %v", err)
+		}
+		onlineCount++
+	}
 	t.Logf("started %d in-process preview gate agents (%d intentionally offline: %s)", onlineCount, offlineCount, previewOfflineSiteKey)
 	previewMux := newPreviewMux(f, standaloneMock)
+	if snapshotMode && standaloneMode {
+		usageProxy, err := newSnapshotUsageProxy(snapshotEnv.cfg.officialURL)
+		if err != nil {
+			t.Fatalf("init snapshot usage proxy: %v", err)
+		}
+		previewMux = http.NewServeMux()
+		previewMux.Handle("/", f.app)
+		previewMux.Handle("GET /v1/usage", usageProxy)
+	}
 	server := &http.Server{Handler: previewMux, ReadHeaderTimeout: 5 * time.Second}
-	t.Logf("browser fixture ready at http://%s (mode=%s)", listener.Addr(), previewMode)
+	t.Logf("browser fixture ready at http://%s (mode=%s upstream=%s)", listener.Addr(), previewMode, upstreamMode)
 	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 		t.Fatal(err)
 	}

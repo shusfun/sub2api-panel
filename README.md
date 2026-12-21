@@ -285,6 +285,24 @@ $env:PANEL_TEST_DATABASE_URL = 'postgres://panel:panel-dev-only@127.0.0.1:28743/
 go test -run '^TestBrowserFixture$' -v -timeout 0
 ```
 
+### 接入真实快照上游（`PANEL_PREVIEW_UPSTREAM=snapshot`）
+
+在已按下方「真实快照环境」启动本地 Sub2API `0.2.30` 快照后，设置 `PANEL_PREVIEW_UPSTREAM=snapshot`（默认 `mock`）即可让预览夹具的进程内真实 Gate 改连本地快照（官方 HTTP `127.0.0.1:28747`、只读库 `127.0.0.1:28745` 角色 `panel_official_ro`、管理密钥来自 `deploy/dev-snapshot/.runtime/admin-api-key.txt`）。缺 runtime 文件、缺 `SNAPSHOT_RO_PASSWORD` 或无法连接快照服务时直接失败退出，不会静默回落到模拟上游。快照模式自动使用独立的临时 PostgreSQL schema（退出即清理），不污染开发库 `public` 中默认 mock 数据。
+
+- `center` + `snapshot`：保留模拟站点，同时新增 `site-snapshot` 在线接入真实快照数据。
+- `standalone` + `snapshot`：整站接管快照实例，用户端白名单代理到 `http://127.0.0.1:28747`，可用快照用户邮箱与本地测试密码登录。
+
+```powershell
+$env:PANEL_TEST_BROWSER_ADDR = '127.0.0.1:28741'
+$env:PANEL_PREVIEW_UPSTREAM = 'snapshot'
+# center 或 standalone：
+$env:PANEL_PREVIEW_MODE = 'center'
+$env:PANEL_TEST_DATABASE_URL = 'postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable'
+# 可选：显式指定 runtime 目录（默认 deploy/dev-snapshot/.runtime）
+# $env:PANEL_PREVIEW_SNAPSHOT_DIR = 'C:\develop\sub2api-panel\deploy\dev-snapshot\.runtime'
+go test -run '^TestBrowserFixture$' -v -timeout 0
+```
+
 验收面板更新交互时，可为同一预览夹具设置 `PANEL_TEST_BROWSER_UPDATE=1`，以模拟发布、TOTP 提交和任务结果。
 
 开发面板页面时，在宿主机用 `pnpm --dir web dev` 启动 Vite，再给同一个预览夹具设置 `PANEL_TEST_BROWSER_VITE=local`。在 Docker 里的夹具用 `PANEL_TEST_BROWSER_VITE=docker`。仍从 `http://127.0.0.1:28741` 打开面板。夹具转发前端模块和热更新连接，Vite 固定监听宿主机的 `127.0.0.1:28742`。Vite 停止后，重新加载页面即可使用已构建的前端。独立的验证码页面使用构建产物。
@@ -325,7 +343,7 @@ docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapsho
 docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapshot/.runtime/snapshot.env down -v   # 清理容器与数据卷
 ```
 
-数据库与 Redis 口令首次重建时随机生成并保存在已忽略的 `deploy/dev-snapshot/.runtime/snapshot.env`。默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
+数据库、Redis 与只读角色（`panel_official_ro`）口令首次重建时随机生成并保存在已忽略的 `deploy/dev-snapshot/.runtime/snapshot.env`。清洗与零敏感值校验通过后，脚本通过 `deploy/dev-snapshot/grants-ro.sql` 启用 `panel_official_ro` 登录并仅授予 `official/schema/*.go` 对应的 8 张表 `SELECT` 权限（同时启用 `default_transaction_read_only = on`）。默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
 
 ### 清洗清单
 

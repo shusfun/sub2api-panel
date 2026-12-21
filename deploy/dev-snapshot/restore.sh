@@ -16,7 +16,8 @@
 #   SNAPSHOT_REDIS_IMAGE      (default: redis:8-alpine)
 #   SNAPSHOT_APP_IMAGE        (default: ghcr.io/wei-shaw/sub2api:0.2.30)
 #   SNAPSHOT_NGINX_IMAGE      (default: nginx:1.27-alpine)
-#   SNAPSHOT_RO_ROLE          (default: panel_official_ro; created NOLOGIN before import to avoid GRANT errors)
+#   SNAPSHOT_RO_ROLE          (default: panel_official_ro; pre-created NOLOGIN before import, then enabled LOGIN read-only via grants-ro.sql)
+#   SNAPSHOT_RO_PASSWORD      (default: random, persisted in <runtime>/snapshot.env)
 #   SNAPSHOT_GENERATE_KEY     (default: 1; calls official POST /api/v1/admin/settings/admin-api-keys and writes runtime/admin-api-key.txt)
 
 set -euo pipefail
@@ -37,6 +38,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 COMPOSE_FILE="$(to_docker_path "${SCRIPT_DIR}/compose.yaml")"
 TMPL_FILE="${SCRIPT_DIR}/config.yaml.tmpl"
 SANITIZE_SQL="${SCRIPT_DIR}/sanitize.sql"
+GRANTS_RO_SQL="${SCRIPT_DIR}/grants-ro.sql"
 
 : "${SNAPSHOT_FILE:?SNAPSHOT_FILE is required (path to .sql.gz or .sql snapshot)}"
 : "${SNAPSHOT_ADMIN_PASSWORD:?SNAPSHOT_ADMIN_PASSWORD is required (local test password)}"
@@ -59,10 +61,18 @@ mkdir -p "$RAW_RUNTIME_DIR"
 # Local-only random passwords, generated once and reused by `docker compose --env-file`.
 ENV_FILE="${RAW_RUNTIME_DIR}/snapshot.env"
 if [[ ! -f "$ENV_FILE" ]]; then
-  printf 'SNAPSHOT_PG_PASSWORD=%s\nSNAPSHOT_REDIS_PASSWORD=%s\n' \
-    "${SNAPSHOT_PG_PASSWORD:-$(openssl rand -hex 24)}" "${SNAPSHOT_REDIS_PASSWORD:-$(openssl rand -hex 24)}" >"$ENV_FILE"
+  printf 'SNAPSHOT_PG_PASSWORD=%s\nSNAPSHOT_REDIS_PASSWORD=%s\nSNAPSHOT_RO_PASSWORD=%s\n' \
+    "${SNAPSHOT_PG_PASSWORD:-$(openssl rand -hex 24)}" \
+    "${SNAPSHOT_REDIS_PASSWORD:-$(openssl rand -hex 24)}" \
+    "${SNAPSHOT_RO_PASSWORD:-$(openssl rand -hex 24)}" >"$ENV_FILE"
 fi
 set -a; . "$ENV_FILE"; set +a
+if [[ -z "${SNAPSHOT_RO_PASSWORD:-}" ]]; then
+  SNAPSHOT_RO_PASSWORD="$(openssl rand -hex 24)"
+  printf 'SNAPSHOT_RO_PASSWORD=%s\n' "$SNAPSHOT_RO_PASSWORD" >>"$ENV_FILE"
+  export SNAPSHOT_RO_PASSWORD
+fi
+chmod 600 "$ENV_FILE" 2>/dev/null || true
 export SNAPSHOT_RUNTIME_DIR="$(to_docker_path "$RAW_RUNTIME_DIR")"
 
 rand_hex32() {
@@ -202,6 +212,15 @@ if [[ -n "$VERIFY_ERR" ]]; then
   exit 1
 fi
 echo "      Verification passed (all sensitive checks = 0)."
+
+echo "      Enabling read-only Gate role (${SNAPSHOT_RO_ROLE}) with SELECT whitelist..."
+docker run --rm --network sub2api-snapshot_internal \
+  -e PGPASSWORD="$SNAPSHOT_PG_PASSWORD" \
+  -e RO_ROLE="$SNAPSHOT_RO_ROLE" \
+  -e RO_PASSWORD="$SNAPSHOT_RO_PASSWORD" \
+  -v "${SANITIZE_DIR}:/work:ro" \
+  "$SNAPSHOT_PG_IMAGE" \
+  psql -v ON_ERROR_STOP=1 -h sub2api-snapshot-pg -U "$SNAPSHOT_PG_USER" -d "$SNAPSHOT_PG_DB" -f /work/grants-ro.sql
 
 echo "[7/7] Flushing Redis and starting offline app + ingress proxy..."
 docker exec -e REDISCLI_AUTH="$SNAPSHOT_REDIS_PASSWORD" sub2api-snapshot-redis redis-cli FLUSHALL >/dev/null

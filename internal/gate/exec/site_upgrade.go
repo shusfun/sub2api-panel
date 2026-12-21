@@ -309,7 +309,7 @@ func validBackupRef(ref string) bool {
 func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 	return func(ctx context.Context, cmd fleetproto.CommandEnvelope) (json.RawMessage, error) {
 		if deps.UpgradeRunner == nil {
-			return nil, errors.New("upgrade runner unavailable")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "site upgrade runner is not configured on this gate host", false)
 		}
 		var payload SiteUpgradePayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {
@@ -320,7 +320,7 @@ func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 		}
 		deploy := DetectDeployment(deps.DeployFS, deps.DetectOptions)
 		if deploy.Mode == DeployModeUnknown {
-			return nil, errors.New("unable to detect supported deployment mode (1panel/docker_compose/systemd)")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "unable to detect supported deployment mode (1panel/docker_compose/systemd)", false)
 		}
 		prevVer := ""
 		if deps.CurrentVersion != nil {
@@ -379,7 +379,7 @@ func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 	return func(ctx context.Context, cmd fleetproto.CommandEnvelope) (json.RawMessage, error) {
 		if deps.UpgradeRunner == nil {
-			return nil, errors.New("upgrade runner unavailable")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "site upgrade runner is not configured on this gate host", false)
 		}
 		var payload SiteRollbackPayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {
@@ -390,7 +390,7 @@ func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 		}
 		deploy := DetectDeployment(deps.DeployFS, deps.DetectOptions)
 		if deploy.Mode == DeployModeUnknown {
-			return nil, errors.New("unable to detect supported deployment mode")
+			return nil, newCmdError(errCodeCapabilityUnavailable, "unable to detect supported deployment mode", false)
 		}
 		if err := deps.UpgradeRunner.Rollback(ctx, deploy, payload.BackupRef); err != nil {
 			return nil, fmt.Errorf("rollback failed: %w", err)

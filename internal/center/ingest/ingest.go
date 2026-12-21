@@ -29,6 +29,8 @@ type SiteState struct {
 	HealthError          string
 	CollectorState       string
 	CollectorReason      string
+	UsageCursor          int64
+	DBCursorAt           int64
 	LastHealthAt         int64
 	UpdatedAt            int64
 }
@@ -126,8 +128,8 @@ func (in *Ingestor) HandleReport(ctx context.Context, siteID int64, report fleet
 		nowUnix = time.Now().UTC().Unix()
 	}
 
-	if report.Status != nil {
-		if err := in.applyStatus(ctx, siteID, *report.Status, nowUnix); err != nil {
+	if report.Status != nil || report.Cursor != nil {
+		if err := in.applyStatusAndCursor(ctx, siteID, report.Status, report.Cursor, report.GeneratedAt, nowUnix); err != nil {
 			return err
 		}
 	}
@@ -149,7 +151,7 @@ func (in *Ingestor) HandleReport(ctx context.Context, siteID int64, report fleet
 	return in.applyUsageAndRollup(ctx, siteID, report, nowUnix)
 }
 
-func (in *Ingestor) applyStatus(ctx context.Context, siteID int64, status fleetproto.SiteStatus, nowUnix int64) error {
+func (in *Ingestor) applyStatusAndCursor(ctx context.Context, siteID int64, status *fleetproto.SiteStatus, cursor *fleetproto.ReportCursor, generatedAt time.Time, nowUnix int64) error {
 	if in.sites == nil {
 		return nil
 	}
@@ -162,50 +164,74 @@ func (in *Ingestor) applyStatus(ctx context.Context, siteID int64, status fleetp
 	}
 	next := *cur
 	changed := false
+	statusChanged := false
 
-	if v := strings.TrimSpace(status.OfficialVersion); v != "" && next.Sub2APIVersion != v {
-		next.Sub2APIVersion = v
-		changed = true
+	if status != nil {
+		if v := strings.TrimSpace(status.OfficialVersion); v != "" && next.Sub2APIVersion != v {
+			next.Sub2APIVersion = v
+			statusChanged = true
+		}
+		if src := strings.TrimSpace(status.OfficialVersionSource); src != "" && next.Sub2APIVersionSource != src {
+			next.Sub2APIVersionSource = src
+			statusChanged = true
+		}
+		if d := strings.TrimSpace(status.DeployMode); d != "" && next.DeployMode != d {
+			next.DeployMode = d
+			statusChanged = true
+		}
+		health := strings.TrimSpace(status.Health)
+		if health != "" && next.HealthStatus != health {
+			next.HealthStatus = health
+			statusChanged = true
+		}
+		reason := strings.TrimSpace(status.RejectReason)
+		collectorState := strings.TrimSpace(status.CollectorState)
+		if collectorState != "" {
+			if next.CollectorState != collectorState {
+				next.CollectorState = collectorState
+				statusChanged = true
+			}
+			if next.CollectorReason != reason {
+				next.CollectorReason = reason
+				statusChanged = true
+			}
+		}
+		// Do not overwrite site health_error when unconfigured collector leaves health empty.
+		if health != "" || collectorState != fleetproto.CollectorStateUnconfigured {
+			if next.HealthError != reason {
+				next.HealthError = reason
+				statusChanged = true
+			}
+		}
+		if statusChanged {
+			changed = true
+			if !status.ObservedAt.IsZero() && status.ObservedAt.Unix() > 0 {
+				next.LastHealthAt = status.ObservedAt.UTC().Unix()
+			} else if next.LastHealthAt <= 0 {
+				next.LastHealthAt = nowUnix
+			}
+		}
 	}
-	if src := strings.TrimSpace(status.OfficialVersionSource); src != "" && next.Sub2APIVersionSource != src {
-		next.Sub2APIVersionSource = src
-		changed = true
-	}
-	if d := strings.TrimSpace(status.DeployMode); d != "" && next.DeployMode != d {
-		next.DeployMode = d
-		changed = true
-	}
-	health := strings.TrimSpace(status.Health)
-	if health != "" && next.HealthStatus != health {
-		next.HealthStatus = health
-		changed = true
-	}
-	reason := strings.TrimSpace(status.RejectReason)
-	collectorState := strings.TrimSpace(status.CollectorState)
-	if collectorState != "" {
-		if next.CollectorState != collectorState {
-			next.CollectorState = collectorState
+
+	if cursor != nil {
+		cursorAdvanced := false
+		if cursor.UsageLogID > next.UsageCursor {
+			next.UsageCursor = cursor.UsageLogID
+			cursorAdvanced = true
 			changed = true
 		}
-		if next.CollectorReason != reason {
-			next.CollectorReason = reason
+		cursorAt := nowUnix
+		if !generatedAt.IsZero() && generatedAt.Unix() > 0 {
+			cursorAt = generatedAt.UTC().Unix()
+		}
+		if (cursorAdvanced || cursor.UsageLogID > 0 || !cursor.UsersUpdatedAt.IsZero() || !cursor.APIKeysUpdatedAt.IsZero() || !cursor.AccountsUpdatedAt.IsZero() || !cursor.GroupsUpdatedAt.IsZero() || !cursor.RedeemUsedAt.IsZero() || !cursor.PromoUsedAt.IsZero() || !cursor.PaymentUpdatedAt.IsZero()) && cursorAt > next.DBCursorAt {
+			next.DBCursorAt = cursorAt
 			changed = true
 		}
 	}
-	// Do not overwrite site health_error when unconfigured collector leaves health empty.
-	if health != "" || collectorState != fleetproto.CollectorStateUnconfigured {
-		if next.HealthError != reason {
-			next.HealthError = reason
-			changed = true
-		}
-	}
+
 	if !changed {
 		return nil
-	}
-	if !status.ObservedAt.IsZero() && status.ObservedAt.Unix() > 0 {
-		next.LastHealthAt = status.ObservedAt.UTC().Unix()
-	} else if next.LastHealthAt <= 0 {
-		next.LastHealthAt = nowUnix
 	}
 	next.UpdatedAt = nowUnix
 	return in.sites.UpdateSiteState(ctx, next)
@@ -452,6 +478,8 @@ func (s *EntSiteStore) GetSiteState(ctx context.Context, siteID int64) (*SiteSta
 		HealthError:          row.HealthError,
 		CollectorState:       row.CollectorState,
 		CollectorReason:      row.CollectorReason,
+		UsageCursor:          row.UsageCursor,
+		DBCursorAt:           row.DbCursorAt,
 		LastHealthAt:         row.LastHealthAt,
 		UpdatedAt:            row.UpdatedAt,
 	}, nil
@@ -469,6 +497,8 @@ func (s *EntSiteStore) UpdateSiteState(ctx context.Context, state SiteState) err
 		SetHealthError(state.HealthError).
 		SetCollectorState(state.CollectorState).
 		SetCollectorReason(state.CollectorReason).
+		SetUsageCursor(state.UsageCursor).
+		SetDbCursorAt(state.DBCursorAt).
 		SetLastHealthAt(state.LastHealthAt).
 		SetUpdatedAt(state.UpdatedAt).
 		Save(ctx)

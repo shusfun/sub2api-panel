@@ -20,6 +20,10 @@ const (
 	envSiteOfficialPort        = "GATE_SITE_OFFICIAL_PORT"
 	envOfficialDatabaseURL     = "GATE_OFFICIAL_DATABASE_URL"
 	envOfficialDatabaseURLFile = "GATE_OFFICIAL_DATABASE_URL_FILE"
+	envSiteOnePanelDB          = "GATE_SITE_ONEPANEL_DB"
+	envSiteOnePanelAppsDir     = "GATE_SITE_ONEPANEL_APPS_DIR"
+	envSiteComposeDirs         = "GATE_SITE_COMPOSE_DIRS"
+	envSiteSystemdUnits        = "GATE_SITE_SYSTEMD_UNITS"
 	maxAdminKeyFileBytes       = 4096
 	maxDSNFileBytes            = 4096
 )
@@ -76,6 +80,10 @@ type LocalConfig struct {
 	AdminKey                SecretString
 	OfficialDatabaseURLFile string
 	OfficialDatabaseURL     SecretString
+	SiteOnePanelDB          string
+	SiteOnePanelAppsDir     string
+	SiteComposeDirs         []string
+	SiteSystemdUnits        []string
 }
 
 // LoadLocalConfig resolves host-local official API URL, read-only database DSN,
@@ -120,13 +128,53 @@ func loadLocalConfig(cfg Config, getenv func(string) string, enforceUnixPerm boo
 	} else if rawCfg := strings.TrimSpace(cfg.OfficialDatabaseURL); rawCfg != "" {
 		dbURL = NewSecretString(rawCfg)
 	}
+	onePanelDB := strings.TrimSpace(getenv(envSiteOnePanelDB))
+	if onePanelDB == "" {
+		onePanelDB = strings.TrimSpace(cfg.SiteOnePanelDB)
+	}
+	onePanelAppsDir := strings.TrimSpace(getenv(envSiteOnePanelAppsDir))
+	if onePanelAppsDir == "" {
+		onePanelAppsDir = strings.TrimSpace(cfg.SiteOnePanelAppsDir)
+	}
+	composeDirs := splitCSVEnv(getenv(envSiteComposeDirs))
+	if len(composeDirs) == 0 {
+		composeDirs = cleanNonEmptyStrings(cfg.SiteComposeDirs)
+	}
+	systemdUnits := splitCSVEnv(getenv(envSiteSystemdUnits))
+	if len(systemdUnits) == 0 {
+		systemdUnits = cleanNonEmptyStrings(cfg.SiteSystemdUnits)
+	}
 	return LocalConfig{
 		SiteOfficialURL:         officialURL,
 		SiteAdminKeyFile:        keyFile,
 		AdminKey:                adminKey,
 		OfficialDatabaseURLFile: dbURLFile,
 		OfficialDatabaseURL:     dbURL,
+		SiteOnePanelDB:          onePanelDB,
+		SiteOnePanelAppsDir:     onePanelAppsDir,
+		SiteComposeDirs:         composeDirs,
+		SiteSystemdUnits:        systemdUnits,
 	}, nil
+}
+
+func splitCSVEnv(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	return cleanNonEmptyStrings(strings.Split(raw, ","))
+}
+
+func cleanNonEmptyStrings(items []string) []string {
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if trimmed := strings.TrimSpace(item); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func resolveOfficialURL(cfg Config, getenv func(string) string) (string, error) {

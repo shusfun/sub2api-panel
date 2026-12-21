@@ -29,6 +29,8 @@ type SiteRow struct {
 	HealthError          string
 	CollectorState       string
 	CollectorReason      string
+	UsageCursor          int64
+	DBCursorAt           int64
 	LastHealthAt         int64
 	GatewayErrorRatePPM  int64
 	GatewayLatencyMS     int64

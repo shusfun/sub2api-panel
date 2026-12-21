@@ -66,7 +66,7 @@ type Report struct {
 // HasChanges reports whether the report contains any state, usage, catalog,
 // balance-source, or payment-summary updates to transmit or persist.
 func (r Report) HasChanges() bool {
-	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 ||
+	if r.Status != nil || r.Cursor != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 ||
 		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 || len(r.PaymentHours) > 0 {
 		return true
 	}

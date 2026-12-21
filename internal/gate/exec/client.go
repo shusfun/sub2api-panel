@@ -78,7 +78,10 @@ func (c *officialClient) withTimeout(d time.Duration) *officialClient {
 
 func (c *officialClient) open(ctx context.Context, method, fullPath, opID string, body any) (*http.Response, error) {
 	if c.baseURL == "" {
-		return nil, newCmdError(errCodeUnreachable, "official base url not configured", false)
+		return nil, newCmdError(errCodeCapabilityUnavailable, "official base url not configured", false)
+	}
+	if strings.HasPrefix(fullPath, "/admin/") && c.adminKey == "" {
+		return nil, newCmdError(errCodeCapabilityUnavailable, "site admin api key not configured", false)
 	}
 	var reader io.Reader
 	if body != nil {

@@ -35,6 +35,10 @@ const (
 	FieldCollectorState = "collector_state"
 	// FieldCollectorReason holds the string denoting the collector_reason field in the database.
 	FieldCollectorReason = "collector_reason"
+	// FieldUsageCursor holds the string denoting the usage_cursor field in the database.
+	FieldUsageCursor = "usage_cursor"
+	// FieldDbCursorAt holds the string denoting the db_cursor_at field in the database.
+	FieldDbCursorAt = "db_cursor_at"
 	// FieldLastHealthAt holds the string denoting the last_health_at field in the database.
 	FieldLastHealthAt = "last_health_at"
 	// FieldGatewayErrorRatePpm holds the string denoting the gateway_error_rate_ppm field in the database.
@@ -66,6 +70,8 @@ var Columns = []string{
 	FieldHealthError,
 	FieldCollectorState,
 	FieldCollectorReason,
+	FieldUsageCursor,
+	FieldDbCursorAt,
 	FieldLastHealthAt,
 	FieldGatewayErrorRatePpm,
 	FieldGatewayLatencyMs,
@@ -107,6 +113,10 @@ var (
 	DefaultCollectorState string
 	// DefaultCollectorReason holds the default value on creation for the "collector_reason" field.
 	DefaultCollectorReason string
+	// DefaultUsageCursor holds the default value on creation for the "usage_cursor" field.
+	DefaultUsageCursor int64
+	// DefaultDbCursorAt holds the default value on creation for the "db_cursor_at" field.
+	DefaultDbCursorAt int64
 	// DefaultLastHealthAt holds the default value on creation for the "last_health_at" field.
 	DefaultLastHealthAt int64
 	// DefaultGatewayErrorRatePpm holds the default value on creation for the "gateway_error_rate_ppm" field.
@@ -182,6 +192,16 @@ func ByCollectorState(opts ...sql.OrderTermOption) OrderOption {
 // ByCollectorReason orders the results by the collector_reason field.
 func ByCollectorReason(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldCollectorReason, opts...).ToFunc()
+}
+
+// ByUsageCursor orders the results by the usage_cursor field.
+func ByUsageCursor(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUsageCursor, opts...).ToFunc()
+}
+
+// ByDbCursorAt orders the results by the db_cursor_at field.
+func ByDbCursorAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldDbCursorAt, opts...).ToFunc()
 }
 
 // ByLastHealthAt orders the results by the last_health_at field.

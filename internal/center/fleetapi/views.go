@@ -159,6 +159,7 @@ type SiteGateDetailView struct {
 	CollectorState  string       `json:"collector_state"`
 	CollectorReason string       `json:"collector_reason"`
 	DBCursorAt      *string      `json:"db_cursor_at"`
+	UsageCursor     int64        `json:"usage_cursor"`
 	ExitProbe       *string      `json:"exit_probe"`
 	Host            SiteHostView `json:"host"`
 }

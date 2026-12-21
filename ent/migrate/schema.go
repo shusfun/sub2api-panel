@@ -1009,6 +1009,8 @@ var (
 		{Name: "health_error", Type: field.TypeString, Default: ""},
 		{Name: "collector_state", Type: field.TypeString, Default: ""},
 		{Name: "collector_reason", Type: field.TypeString, Default: ""},
+		{Name: "usage_cursor", Type: field.TypeInt64, Default: 0},
+		{Name: "db_cursor_at", Type: field.TypeInt64, Default: 0},
 		{Name: "last_health_at", Type: field.TypeInt64, Default: 0},
 		{Name: "gateway_error_rate_ppm", Type: field.TypeInt64, Default: 0},
 		{Name: "gateway_latency_ms", Type: field.TypeInt64, Default: 0},

@@ -163,6 +163,34 @@ func (_c *SiteCreate) SetNillableCollectorReason(v *string) *SiteCreate {
 	return _c
 }
 
+// SetUsageCursor sets the "usage_cursor" field.
+func (_c *SiteCreate) SetUsageCursor(v int64) *SiteCreate {
+	_c.mutation.SetUsageCursor(v)
+	return _c
+}
+
+// SetNillableUsageCursor sets the "usage_cursor" field if the given value is not nil.
+func (_c *SiteCreate) SetNillableUsageCursor(v *int64) *SiteCreate {
+	if v != nil {
+		_c.SetUsageCursor(*v)
+	}
+	return _c
+}
+
+// SetDbCursorAt sets the "db_cursor_at" field.
+func (_c *SiteCreate) SetDbCursorAt(v int64) *SiteCreate {
+	_c.mutation.SetDbCursorAt(v)
+	return _c
+}
+
+// SetNillableDbCursorAt sets the "db_cursor_at" field if the given value is not nil.
+func (_c *SiteCreate) SetNillableDbCursorAt(v *int64) *SiteCreate {
+	if v != nil {
+		_c.SetDbCursorAt(*v)
+	}
+	return _c
+}
+
 // SetLastHealthAt sets the "last_health_at" field.
 func (_c *SiteCreate) SetLastHealthAt(v int64) *SiteCreate {
 	_c.mutation.SetLastHealthAt(v)
@@ -302,6 +330,14 @@ func (_c *SiteCreate) defaults() {
 		v := site.DefaultCollectorReason
 		_c.mutation.SetCollectorReason(v)
 	}
+	if _, ok := _c.mutation.UsageCursor(); !ok {
+		v := site.DefaultUsageCursor
+		_c.mutation.SetUsageCursor(v)
+	}
+	if _, ok := _c.mutation.DbCursorAt(); !ok {
+		v := site.DefaultDbCursorAt
+		_c.mutation.SetDbCursorAt(v)
+	}
 	if _, ok := _c.mutation.LastHealthAt(); !ok {
 		v := site.DefaultLastHealthAt
 		_c.mutation.SetLastHealthAt(v)
@@ -364,6 +400,12 @@ func (_c *SiteCreate) check() error {
 	}
 	if _, ok := _c.mutation.CollectorReason(); !ok {
 		return &ValidationError{Name: "collector_reason", err: errors.New(`ent: missing required field "Site.collector_reason"`)}
+	}
+	if _, ok := _c.mutation.UsageCursor(); !ok {
+		return &ValidationError{Name: "usage_cursor", err: errors.New(`ent: missing required field "Site.usage_cursor"`)}
+	}
+	if _, ok := _c.mutation.DbCursorAt(); !ok {
+		return &ValidationError{Name: "db_cursor_at", err: errors.New(`ent: missing required field "Site.db_cursor_at"`)}
 	}
 	if _, ok := _c.mutation.LastHealthAt(); !ok {
 		return &ValidationError{Name: "last_health_at", err: errors.New(`ent: missing required field "Site.last_health_at"`)}
@@ -466,6 +508,14 @@ func (_c *SiteCreate) createSpec() (*Site, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.CollectorReason(); ok {
 		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
 		_node.CollectorReason = value
+	}
+	if value, ok := _c.mutation.UsageCursor(); ok {
+		_spec.SetField(site.FieldUsageCursor, field.TypeInt64, value)
+		_node.UsageCursor = value
+	}
+	if value, ok := _c.mutation.DbCursorAt(); ok {
+		_spec.SetField(site.FieldDbCursorAt, field.TypeInt64, value)
+		_node.DbCursorAt = value
 	}
 	if value, ok := _c.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)

@@ -241,11 +241,11 @@ func TestStandaloneLocalGateAutoPair(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("enqueue failed: created=%v err=%v", created, err)
 	}
-	// Gate has no executor registered for health check yet, so it should report unsupported_command cleanly.
+	// Production wiring registers site.health_check, so standalone Gate executes it instead of returning unsupported_command.
 	deadline = time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		cur, err := store.GetCommand(context.Background(), cmd.CommandID)
-		if err == nil && cur.Status == fleetproto.CommandStatusFailed && cur.ErrorCode == "unsupported_command" {
+		if err == nil && cur.Status == fleetproto.CommandStatusSucceeded {
 			cancel()
 			<-done
 			return
@@ -255,7 +255,7 @@ func TestStandaloneLocalGateAutoPair(t *testing.T) {
 	cancel()
 	<-done
 	cur, _ := store.GetCommand(context.Background(), cmd.CommandID)
-	t.Fatalf("expected standalone gate to process and report unsupported_command, got status=%s code=%s", cur.Status, cur.ErrorCode)
+	t.Fatalf("expected standalone gate to execute site.health_check and succeed, got status=%s code=%s", cur.Status, cur.ErrorCode)
 }
 
 func TestAttachGateLocalServicesSetsCollectorAndReportsUnconfigured(t *testing.T) {

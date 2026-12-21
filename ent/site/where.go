@@ -108,6 +108,16 @@ func CollectorReason(v string) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldCollectorReason, v))
 }
 
+// UsageCursor applies equality check predicate on the "usage_cursor" field. It's identical to UsageCursorEQ.
+func UsageCursor(v int64) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldUsageCursor, v))
+}
+
+// DbCursorAt applies equality check predicate on the "db_cursor_at" field. It's identical to DbCursorAtEQ.
+func DbCursorAt(v int64) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldDbCursorAt, v))
+}
+
 // LastHealthAt applies equality check predicate on the "last_health_at" field. It's identical to LastHealthAtEQ.
 func LastHealthAt(v int64) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldLastHealthAt, v))
@@ -861,6 +871,86 @@ func CollectorReasonEqualFold(v string) predicate.Site {
 // CollectorReasonContainsFold applies the ContainsFold predicate on the "collector_reason" field.
 func CollectorReasonContainsFold(v string) predicate.Site {
 	return predicate.Site(sql.FieldContainsFold(FieldCollectorReason, v))
+}
+
+// UsageCursorEQ applies the EQ predicate on the "usage_cursor" field.
+func UsageCursorEQ(v int64) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldUsageCursor, v))
+}
+
+// UsageCursorNEQ applies the NEQ predicate on the "usage_cursor" field.
+func UsageCursorNEQ(v int64) predicate.Site {
+	return predicate.Site(sql.FieldNEQ(FieldUsageCursor, v))
+}
+
+// UsageCursorIn applies the In predicate on the "usage_cursor" field.
+func UsageCursorIn(vs ...int64) predicate.Site {
+	return predicate.Site(sql.FieldIn(FieldUsageCursor, vs...))
+}
+
+// UsageCursorNotIn applies the NotIn predicate on the "usage_cursor" field.
+func UsageCursorNotIn(vs ...int64) predicate.Site {
+	return predicate.Site(sql.FieldNotIn(FieldUsageCursor, vs...))
+}
+
+// UsageCursorGT applies the GT predicate on the "usage_cursor" field.
+func UsageCursorGT(v int64) predicate.Site {
+	return predicate.Site(sql.FieldGT(FieldUsageCursor, v))
+}
+
+// UsageCursorGTE applies the GTE predicate on the "usage_cursor" field.
+func UsageCursorGTE(v int64) predicate.Site {
+	return predicate.Site(sql.FieldGTE(FieldUsageCursor, v))
+}
+
+// UsageCursorLT applies the LT predicate on the "usage_cursor" field.
+func UsageCursorLT(v int64) predicate.Site {
+	return predicate.Site(sql.FieldLT(FieldUsageCursor, v))
+}
+
+// UsageCursorLTE applies the LTE predicate on the "usage_cursor" field.
+func UsageCursorLTE(v int64) predicate.Site {
+	return predicate.Site(sql.FieldLTE(FieldUsageCursor, v))
+}
+
+// DbCursorAtEQ applies the EQ predicate on the "db_cursor_at" field.
+func DbCursorAtEQ(v int64) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldDbCursorAt, v))
+}
+
+// DbCursorAtNEQ applies the NEQ predicate on the "db_cursor_at" field.
+func DbCursorAtNEQ(v int64) predicate.Site {
+	return predicate.Site(sql.FieldNEQ(FieldDbCursorAt, v))
+}
+
+// DbCursorAtIn applies the In predicate on the "db_cursor_at" field.
+func DbCursorAtIn(vs ...int64) predicate.Site {
+	return predicate.Site(sql.FieldIn(FieldDbCursorAt, vs...))
+}
+
+// DbCursorAtNotIn applies the NotIn predicate on the "db_cursor_at" field.
+func DbCursorAtNotIn(vs ...int64) predicate.Site {
+	return predicate.Site(sql.FieldNotIn(FieldDbCursorAt, vs...))
+}
+
+// DbCursorAtGT applies the GT predicate on the "db_cursor_at" field.
+func DbCursorAtGT(v int64) predicate.Site {
+	return predicate.Site(sql.FieldGT(FieldDbCursorAt, v))
+}
+
+// DbCursorAtGTE applies the GTE predicate on the "db_cursor_at" field.
+func DbCursorAtGTE(v int64) predicate.Site {
+	return predicate.Site(sql.FieldGTE(FieldDbCursorAt, v))
+}
+
+// DbCursorAtLT applies the LT predicate on the "db_cursor_at" field.
+func DbCursorAtLT(v int64) predicate.Site {
+	return predicate.Site(sql.FieldLT(FieldDbCursorAt, v))
+}
+
+// DbCursorAtLTE applies the LTE predicate on the "db_cursor_at" field.
+func DbCursorAtLTE(v int64) predicate.Site {
+	return predicate.Site(sql.FieldLTE(FieldDbCursorAt, v))
 }
 
 // LastHealthAtEQ applies the EQ predicate on the "last_health_at" field.

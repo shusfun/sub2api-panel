@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"sub2api-panel/internal/center/gatehub"
-	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate"
+	gateexec "sub2api-panel/internal/gate/exec"
 )
 
 func resolveGateDataDir() string {
@@ -113,44 +113,22 @@ func attachGateLocalServices(ctx context.Context, agent *gate.Agent, paths gate.
 	if agent == nil {
 		return gate.CollectorStatus{}, func() {}
 	}
+	var localCfg gate.LocalConfig
 	cfg, err := gate.LoadConfig(paths.Config)
 	if err != nil {
-		return gate.CollectorStatus{}, func() {}
-	}
-	localCfg, err := gate.LoadLocalConfig(cfg)
-	if err != nil {
-		slog.Warn("gate local config load failed", "error", err)
-		status, cleanup, _ := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
-			DataDir:    paths.DataDir,
-			DeployMode: deployMode,
-		})
-		return status, cleanup
-	}
-	if localCfg.SiteOfficialURL != "" && !localCfg.AdminKey.IsEmpty() {
-		sampler := &gate.OpsSampler{
-			BaseURL:     localCfg.SiteOfficialURL,
-			AdminAPIKey: localCfg.AdminKey.Reveal(),
-		}
-		prev := agent.SnapshotFn
-		agent.SnapshotFn = func(sctx context.Context) fleetproto.Heartbeat {
-			var hb fleetproto.Heartbeat
-			if prev != nil {
-				hb = prev(sctx)
-			}
-			hb.Ops = sampler.Sample(sctx)
-			return hb
+		slog.Warn("gate config load failed; attaching services with degraded capabilities", "error", err)
+	} else {
+		loaded, lcErr := gate.LoadLocalConfig(cfg)
+		if lcErr != nil {
+			slog.Warn("gate local config load failed; attaching services with degraded capabilities", "error", lcErr)
+		} else {
+			localCfg = loaded
 		}
 	}
-	status, cleanup, colErr := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
-		OfficialDatabaseURL: localCfg.OfficialDatabaseURL,
-		OfficialURL:         localCfg.SiteOfficialURL,
-		DataDir:             paths.DataDir,
-		DeployMode:          deployMode,
+	res := gateexec.AttachLocalServices(ctx, agent, paths, localCfg, gateexec.LocalServiceOptions{
+		DeployMode: deployMode,
 	})
-	if colErr != nil {
-		slog.Warn("gate collector attach completed with warning", "state", status.State, "reason", status.Reason)
-	}
-	return status, cleanup
+	return res.Collector, res.Cleanup
 }
 
 func listenAndServeRole(ctx context.Context, address, role string, handler http.Handler, onReady func(boundAddr string)) {

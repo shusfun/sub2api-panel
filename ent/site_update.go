@@ -200,6 +200,48 @@ func (_u *SiteUpdate) SetNillableCollectorReason(v *string) *SiteUpdate {
 	return _u
 }
 
+// SetUsageCursor sets the "usage_cursor" field.
+func (_u *SiteUpdate) SetUsageCursor(v int64) *SiteUpdate {
+	_u.mutation.ResetUsageCursor()
+	_u.mutation.SetUsageCursor(v)
+	return _u
+}
+
+// SetNillableUsageCursor sets the "usage_cursor" field if the given value is not nil.
+func (_u *SiteUpdate) SetNillableUsageCursor(v *int64) *SiteUpdate {
+	if v != nil {
+		_u.SetUsageCursor(*v)
+	}
+	return _u
+}
+
+// AddUsageCursor adds value to the "usage_cursor" field.
+func (_u *SiteUpdate) AddUsageCursor(v int64) *SiteUpdate {
+	_u.mutation.AddUsageCursor(v)
+	return _u
+}
+
+// SetDbCursorAt sets the "db_cursor_at" field.
+func (_u *SiteUpdate) SetDbCursorAt(v int64) *SiteUpdate {
+	_u.mutation.ResetDbCursorAt()
+	_u.mutation.SetDbCursorAt(v)
+	return _u
+}
+
+// SetNillableDbCursorAt sets the "db_cursor_at" field if the given value is not nil.
+func (_u *SiteUpdate) SetNillableDbCursorAt(v *int64) *SiteUpdate {
+	if v != nil {
+		_u.SetDbCursorAt(*v)
+	}
+	return _u
+}
+
+// AddDbCursorAt adds value to the "db_cursor_at" field.
+func (_u *SiteUpdate) AddDbCursorAt(v int64) *SiteUpdate {
+	_u.mutation.AddDbCursorAt(v)
+	return _u
+}
+
 // SetLastHealthAt sets the "last_health_at" field.
 func (_u *SiteUpdate) SetLastHealthAt(v int64) *SiteUpdate {
 	_u.mutation.ResetLastHealthAt()
@@ -439,6 +481,18 @@ func (_u *SiteUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.CollectorReason(); ok {
 		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.UsageCursor(); ok {
+		_spec.SetField(site.FieldUsageCursor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedUsageCursor(); ok {
+		_spec.AddField(site.FieldUsageCursor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.DbCursorAt(); ok {
+		_spec.SetField(site.FieldDbCursorAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedDbCursorAt(); ok {
+		_spec.AddField(site.FieldDbCursorAt, field.TypeInt64, value)
+	}
 	if value, ok := _u.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)
 	}
@@ -664,6 +718,48 @@ func (_u *SiteUpdateOne) SetNillableCollectorReason(v *string) *SiteUpdateOne {
 	if v != nil {
 		_u.SetCollectorReason(*v)
 	}
+	return _u
+}
+
+// SetUsageCursor sets the "usage_cursor" field.
+func (_u *SiteUpdateOne) SetUsageCursor(v int64) *SiteUpdateOne {
+	_u.mutation.ResetUsageCursor()
+	_u.mutation.SetUsageCursor(v)
+	return _u
+}
+
+// SetNillableUsageCursor sets the "usage_cursor" field if the given value is not nil.
+func (_u *SiteUpdateOne) SetNillableUsageCursor(v *int64) *SiteUpdateOne {
+	if v != nil {
+		_u.SetUsageCursor(*v)
+	}
+	return _u
+}
+
+// AddUsageCursor adds value to the "usage_cursor" field.
+func (_u *SiteUpdateOne) AddUsageCursor(v int64) *SiteUpdateOne {
+	_u.mutation.AddUsageCursor(v)
+	return _u
+}
+
+// SetDbCursorAt sets the "db_cursor_at" field.
+func (_u *SiteUpdateOne) SetDbCursorAt(v int64) *SiteUpdateOne {
+	_u.mutation.ResetDbCursorAt()
+	_u.mutation.SetDbCursorAt(v)
+	return _u
+}
+
+// SetNillableDbCursorAt sets the "db_cursor_at" field if the given value is not nil.
+func (_u *SiteUpdateOne) SetNillableDbCursorAt(v *int64) *SiteUpdateOne {
+	if v != nil {
+		_u.SetDbCursorAt(*v)
+	}
+	return _u
+}
+
+// AddDbCursorAt adds value to the "db_cursor_at" field.
+func (_u *SiteUpdateOne) AddDbCursorAt(v int64) *SiteUpdateOne {
+	_u.mutation.AddDbCursorAt(v)
 	return _u
 }
 
@@ -935,6 +1031,18 @@ func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
 	}
 	if value, ok := _u.mutation.CollectorReason(); ok {
 		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.UsageCursor(); ok {
+		_spec.SetField(site.FieldUsageCursor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedUsageCursor(); ok {
+		_spec.AddField(site.FieldUsageCursor, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.DbCursorAt(); ok {
+		_spec.SetField(site.FieldDbCursorAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedDbCursorAt(); ok {
+		_spec.AddField(site.FieldDbCursorAt, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)

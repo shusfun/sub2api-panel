@@ -562,6 +562,8 @@ func toSiteRow(row *ent.Site) SiteRow {
 		HealthError:          row.HealthError,
 		CollectorState:       row.CollectorState,
 		CollectorReason:      row.CollectorReason,
+		UsageCursor:          row.UsageCursor,
+		DBCursorAt:           row.DbCursorAt,
 		LastHealthAt:         row.LastHealthAt,
 		GatewayErrorRatePPM:  row.GatewayErrorRatePpm,
 		GatewayLatencyMS:     row.GatewayLatencyMs,

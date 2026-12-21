@@ -481,7 +481,7 @@ func RegisterUsersBilling(r *Registry) {
 	})
 	paymentPlanBody := []string{
 		"group_id", "name", "description", "price_micros", "original_price_micros",
-		"currency", "validity_days", "validity_unit", "features",
+		"validity_days", "validity_unit", "features",
 		"product_name", "for_sale", "sort_order",
 	}
 	r.MustRegister(Endpoint{

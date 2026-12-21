@@ -79,11 +79,24 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: siteID + 99}},
 	}}
 
-	// Dashboard
+	// Dashboard: verify flat credited micros and zero currency buckets
 	dReq := httptest.NewRequest(http.MethodGet, "/api/admin/payment/dashboard?site_key="+siteKey+"&days=30", nil)
 	dRec := httptest.NewRecorder()
 	if err := h.adminPaymentDashboard(dRec, dReq, owner); err != nil {
 		t.Fatalf("dashboard error: %v", err)
+	}
+	if strings.Contains(dRec.Body.String(), `"USD"`) || strings.Contains(dRec.Body.String(), `"currency"`) {
+		t.Fatalf("expected dashboard response without currency keys, got: %s", dRec.Body.String())
+	}
+	var dashView sitecall.PaymentDashboardView
+	if err := json.Unmarshal(dRec.Body.Bytes(), &dashView); err != nil {
+		t.Fatalf("decode dashboard view: %v (%s)", err, dRec.Body.String())
+	}
+	if dashView.TodayAmountMicros != 25_000_000 || dashView.TotalAmountMicros != 100_000_000 || dashView.AvgAmountMicros != 25_000_000 {
+		t.Fatalf("unexpected dashboard micros: %+v", dashView)
+	}
+	if len(dashView.TopUsers) != 1 || dashView.TopUsers[0].AmountMicros != 100_000_000 {
+		t.Fatalf("unexpected dashboard top_users: %+v", dashView.TopUsers)
 	}
 	assertProblemStatus(t, h.adminPaymentDashboard(httptest.NewRecorder(), dReq, otherOp), http.StatusForbidden, "forbidden")
 	assertProblemStatus(t, h.adminPaymentDashboard(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/dashboard?site_key="+siteKey+"&days=0", nil), owner), http.StatusBadRequest, "invalid_input")
@@ -107,22 +120,41 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 	legacyCfg.Header.Set("Content-Type", "application/json")
 	assertProblemStatus(t, h.adminPaymentConfigUpdate(httptest.NewRecorder(), legacyCfg, owner), http.StatusBadRequest, "invalid_input")
 
-	// Plans
-	if err := h.adminPaymentPlansList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/plans?site_key="+siteKey, nil), owner); err != nil {
+	// Plans: responses must omit currency, and writes must reject currency with 400 invalid_input
+	plListRec := httptest.NewRecorder()
+	if err := h.adminPaymentPlansList(plListRec, httptest.NewRequest(http.MethodGet, "/api/admin/payment/plans?site_key="+siteKey, nil), owner); err != nil {
 		t.Fatalf("plans list error: %v", err)
+	}
+	if strings.Contains(plListRec.Body.String(), `"currency"`) {
+		t.Fatalf("plans list unexpectedly exposed currency: %s", plListRec.Body.String())
 	}
 	pcReq := httptest.NewRequest(http.MethodPost, "/api/admin/payment/plans?site_key="+siteKey, strings.NewReader(`{"group_id":2,"name":"Team","price_micros":49000000,"validity_days":30,"for_sale":true}`))
 	pcReq.Header.Set("Content-Type", "application/json")
-	if err := h.adminPaymentPlansCreate(httptest.NewRecorder(), pcReq, owner); err != nil {
+	pcRec := httptest.NewRecorder()
+	if err := h.adminPaymentPlansCreate(pcRec, pcReq, owner); err != nil {
 		t.Fatalf("plans create error: %v", err)
 	}
+	if strings.Contains(pcRec.Body.String(), `"currency"`) {
+		t.Fatalf("plans create unexpectedly exposed currency: %s", pcRec.Body.String())
+	}
+	pcBadCur := httptest.NewRequest(http.MethodPost, "/api/admin/payment/plans?site_key="+siteKey, strings.NewReader(`{"group_id":2,"name":"Team","price_micros":49000000,"currency":"CNY","validity_days":30,"for_sale":true}`))
+	pcBadCur.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.adminPaymentPlansCreate(httptest.NewRecorder(), pcBadCur, owner), http.StatusBadRequest, "invalid_input")
 	assertProblemStatus(t, h.adminPaymentPlansCreate(httptest.NewRecorder(), pcReq, viewer), http.StatusForbidden, "not_allowed")
 	puReq := httptest.NewRequest(http.MethodPut, "/api/admin/payment/plans/2?site_key="+siteKey, strings.NewReader(`{"name":"Team Pro"}`))
 	puReq.Header.Set("Content-Type", "application/json")
 	puReq.SetPathValue("id", "2")
-	if err := h.adminPaymentPlansUpdate(httptest.NewRecorder(), puReq, owner); err != nil {
+	puRec := httptest.NewRecorder()
+	if err := h.adminPaymentPlansUpdate(puRec, puReq, owner); err != nil {
 		t.Fatalf("plans update error: %v", err)
 	}
+	if strings.Contains(puRec.Body.String(), `"currency"`) {
+		t.Fatalf("plans update unexpectedly exposed currency: %s", puRec.Body.String())
+	}
+	puBadCur := httptest.NewRequest(http.MethodPut, "/api/admin/payment/plans/2?site_key="+siteKey, strings.NewReader(`{"name":"Team Pro","currency":"USD"}`))
+	puBadCur.Header.Set("Content-Type", "application/json")
+	puBadCur.SetPathValue("id", "2")
+	assertProblemStatus(t, h.adminPaymentPlansUpdate(httptest.NewRecorder(), puBadCur, owner), http.StatusBadRequest, "invalid_input")
 	pdReq := httptest.NewRequest(http.MethodDelete, "/api/admin/payment/plans/2?site_key="+siteKey, nil)
 	pdReq.SetPathValue("id", "2")
 	if err := h.adminPaymentPlansDelete(httptest.NewRecorder(), pdReq, owner); err != nil {

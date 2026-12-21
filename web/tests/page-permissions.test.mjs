@@ -68,9 +68,6 @@ test.before(async () => {
   writeFileSync(join(tmpRoot, "jsx-stub.mjs"), "export const jsx = () => null; export const jsxs = () => null; export const Fragment = Symbol('Fragment');\n", "utf8");
   const formatUrl = pathToFileURL(transpile(join(webDir, "src", "lib", "format.ts"), "format.mjs")).href;
   const moneyUrl = pathToFileURL(transpile(join(webDir, "src", "lib", "money.ts"), "money.mjs")).href;
-  const currencyUrl = pathToFileURL(transpile(join(webDir, "src", "features", "billing", "currency-display.ts"), "currency-display.mjs", {
-    '"@/lib/money"': JSON.stringify(moneyUrl),
-  })).href;
   const uiStub = pathToFileURL(join(tmpRoot, "ui-stub.mjs")).href;
   writeFileSync(join(tmpRoot, "ui-stub.mjs"), "export const Badge = () => null; export const EntityLink = () => null;\n", "utf8");
   const affiliatesSchemaUrl = pathToFileURL(transpile(join(webDir, "src", "schemas", "affiliates.ts"), "affiliates.mjs", {
@@ -80,7 +77,6 @@ test.before(async () => {
   const affTablesPath = transpile(join(webDir, "src", "features", "users", "affiliates", "affiliate-tables.tsx"), "affiliate-tables.mjs", {
     '"react/jsx-runtime"': JSON.stringify(jsxStub),
     '"zod"': JSON.stringify(zodUrl),
-    '"@/features/billing/currency-display"': JSON.stringify(currencyUrl),
     '"@/lib/format"': JSON.stringify(formatUrl),
     '"@/lib/money"': JSON.stringify(moneyUrl),
     '"@/ui"': JSON.stringify(uiStub),
@@ -419,11 +415,9 @@ test("affiliate order status and transfer action formatters translate known valu
   assert.equal(formatAffiliateTransferAction("constructor"), "未知");
 
   const {formatAffiliatePayAmount} = affTablesMod;
-  assert.equal(formatAffiliatePayAmount(32_500_000, "USD"), "$32.50");
-  assert.equal(formatAffiliatePayAmount(0, "usd"), "$0.00");
-  assert.equal(formatAffiliatePayAmount(32_500_000, "CNY"), "未知");
-  assert.equal(formatAffiliatePayAmount(32_500_000, undefined), "未知");
-  assert.equal(formatAffiliatePayAmount(32_500_000, ""), "未知");
-  assert.equal(formatAffiliatePayAmount(null, "USD"), "未知");
-  assert.equal(formatAffiliatePayAmount(Number.NaN, "USD"), "未知");
+  assert.equal(formatAffiliatePayAmount(32_500_000), "$32.50");
+  assert.equal(formatAffiliatePayAmount(0), "$0.00");
+  assert.equal(formatAffiliatePayAmount(null), "未知");
+  assert.equal(formatAffiliatePayAmount(undefined), "未知");
+  assert.equal(formatAffiliatePayAmount(Number.NaN), "未知");
 });

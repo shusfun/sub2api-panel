@@ -196,7 +196,6 @@ func (f *fixture) ensurePreviewPaymentPlansLocked() {
 			"description":    "30 天高频编码订阅额度",
 			"price":          19.9,
 			"original_price": orig,
-			"currency":       "USD",
 			"validity_days":  30,
 			"validity_unit":  "day",
 			"features":       "低倍率直连,优先调度",
@@ -214,7 +213,6 @@ func (f *fixture) ensurePreviewPaymentPlansLocked() {
 			"name":           "体验周卡",
 			"description":    "7 天标准测试订阅",
 			"price":          6.9,
-			"currency":       "USD",
 			"validity_days":  7,
 			"validity_unit":  "day",
 			"features":       "全模型可用",
@@ -266,9 +264,9 @@ func (f *fixture) servePreviewPaymentDashboardLocked(w http.ResponseWriter, r *h
 		if cur == "" {
 			cur = "USD"
 		}
-		amt := order.Paid
+		amt := order.Amount
 		if amt <= 0 {
-			amt = order.Amount
+			amt = order.Paid
 		}
 		totalCount++
 		totalAmt[cur] += amt
@@ -375,7 +373,6 @@ func (f *fixture) servePreviewPaymentPlansLocked(w http.ResponseWriter, r *http.
 				"name":          "",
 				"description":   "",
 				"price":         0.0,
-				"currency":      "USD",
 				"validity_days": 30,
 				"validity_unit": "day",
 				"features":      "",

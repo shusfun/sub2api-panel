@@ -486,24 +486,16 @@ try {
   }
   const rebateFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_affiliates_rebates.json"), "utf8"));
   const rebateSample = rebateFixture.items[0];
-  if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: 123}).success) {
-    failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted numeric currency");
+  for (const badCur of ["USD", "CNY", 123, null]) {
+    if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: badCur}).success) {
+      failures.push(`admin_affiliates_rebates.json: strict schema unexpectedly accepted currency=${JSON.stringify(badCur)}`);
+    }
+    negativeCases++;
   }
-  negativeCases++;
-  if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: null}).success) {
-    failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted null currency");
-  }
-  negativeCases++;
   if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, extra: "leak"}).success) {
     failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted unknown field");
   }
   negativeCases++;
-  if (!mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: "USD"}).success) {
-    failures.push("admin_affiliates_rebates.json: affiliateRebateRow rejected valid currency USD");
-  }
-  if (!mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: "CNY"}).success) {
-    failures.push("admin_affiliates_rebates.json: affiliateRebateRow rejected valid currency CNY");
-  }
 
   // Strict rejection checks for mode-discriminated config/session schemas and token leakage.
   const centerCfg = JSON.parse(readFileSync(join(staticFixturesDir, "center_config.json"), "utf8"));
@@ -686,12 +678,17 @@ try {
     ["admin_affiliates_rebates legacy order_amount", mods["affiliates"].affiliateRebateRow, {...rebateSample, order_amount: 32.5}],
     ["admin_affiliates_rebates float rebate_amount_micros", mods["affiliates"].affiliateRebateRow, {...rebateSample, rebate_amount_micros: 3.25}],
     ["admin_payment_orders legacy pay_amount", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], pay_amount: 9.9}],
+    ["admin_payment_orders currency rejected", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], currency: "CNY"}],
     ["admin_payment_orders float amount_micros", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], amount_micros: 9.9}],
-    ["admin_payment_dashboard legacy today_amount", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount: {USD: 10}}],
-    ["admin_payment_dashboard float today_amount_micros", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount_micros: {USD: 10.5}}],
+    ["admin_payment_orders float bonus_amount_micros", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], bonus_amount_micros: 1.5}],
+    ["admin_payment_dashboard legacy today_amount", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount: 10}],
+    ["admin_payment_dashboard currency map rejected", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount_micros: {USD: 10}}],
+    ["admin_payment_dashboard float today_amount_micros", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount_micros: 10.5}],
+    ["admin_payment_dashboard currency top_users map rejected", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, top_users: {CNY: []}}],
     ["admin_payment_config legacy min_amount", mods["billing"].paymentConfigSchema, {...adminPayCfgFixture, min_amount: 5}],
     ["admin_payment_config float min_amount_micros", mods["billing"].paymentConfigSchema, {...adminPayCfgFixture, min_amount_micros: 5.5}],
     ["admin_payment_plans legacy price", mods["billing"].paymentPlanSchema, {...adminPayPlansFixture[0], price: 49}],
+    ["admin_payment_plans currency rejected", mods["billing"].paymentPlanSchema, {...adminPayPlansFixture[0], currency: "USD"}],
     ["admin_payment_plans float price_micros", mods["billing"].paymentPlanSchema, {...adminPayPlansFixture[0], price_micros: 49.5}],
     ["admin_redeem_codes legacy value", mods["billing"].redeemCodeRow, {...adminRedeemFixture.items[0], value: 10}],
     ["admin_redeem_codes float value_micros", mods["billing"].redeemCodeRow, {...adminRedeemFixture.items[0], value_micros: 10.5}],

@@ -129,18 +129,39 @@ func TestPreviewPaymentAndAffiliateWithdrawMocks(t *testing.T) {
 		t.Fatalf("expected over-withdraw to fail, got 200: %s", overRes.Body.String())
 	}
 
-	// 4. Payment dashboard maps top_users amounts accurately in integer micros (including CNY currency keys).
-	dash := admin.expect(http.MethodGet, withSiteKey("/admin/payment/dashboard?days=30", previewSingleSiteKey), "", http.StatusOK)
-	topUsers, ok := dash["top_users"].(map[string]any)
-	if !ok {
-		t.Fatalf("expected top_users map in payment dashboard, got %#v", dash["top_users"])
+	// 4. Payment dashboard maps top_users as a flat credited-wallet micros array even when upstream orders are CNY.
+	dashRes := admin.request(http.MethodGet, withSiteKey("/admin/payment/dashboard?days=30", previewSingleSiteKey), "")
+	checkResponse(t, dashRes, http.StatusOK)
+	if strings.Contains(dashRes.Body.String(), `"CNY"`) || strings.Contains(dashRes.Body.String(), `"currency"`) {
+		t.Fatalf("payment dashboard leaked currency key: %s", dashRes.Body.String())
 	}
-	cnyRows, ok := topUsers["CNY"].([]any)
-	if !ok || len(cnyRows) == 0 {
-		t.Fatalf("expected CNY top_users entry for seeded PAID order #101, got %#v", topUsers)
+	var dash map[string]any
+	if err := json.Unmarshal(dashRes.Body.Bytes(), &dash); err != nil {
+		t.Fatalf("decode dashboard: %v (%s)", err, dashRes.Body.String())
 	}
-	firstTop, _ := cnyRows[0].(map[string]any)
+	if dash["total_amount_micros"] != float64(19_900_000) || dash["avg_amount_micros"] != float64(19_900_000) {
+		t.Fatalf("expected credited total/avg=19900000, got %#v", dash)
+	}
+	topUsers, ok := dash["top_users"].([]any)
+	if !ok || len(topUsers) == 0 {
+		t.Fatalf("expected flat top_users array for seeded PAID order #101, got %#v", dash["top_users"])
+	}
+	firstTop, _ := topUsers[0].(map[string]any)
 	if firstTop["amount_micros"] != float64(19_900_000) {
-		t.Fatalf("expected CNY top user amount_micros=19900000, got %#v", firstTop)
+		t.Fatalf("expected top user credited amount_micros=19900000, got %#v", firstTop)
+	}
+
+	// 5. Payment order detail omits currency and exposes credited amount, bonus, and gateway pay amount in micros.
+	orderRes := admin.request(http.MethodGet, withSiteKey("/admin/payment/orders/101", previewSingleSiteKey), "")
+	checkResponse(t, orderRes, http.StatusOK)
+	if strings.Contains(orderRes.Body.String(), `"currency"`) {
+		t.Fatalf("payment order detail leaked currency: %s", orderRes.Body.String())
+	}
+	var order map[string]any
+	if err := json.Unmarshal(orderRes.Body.Bytes(), &order); err != nil {
+		t.Fatalf("decode order detail: %v (%s)", err, orderRes.Body.String())
+	}
+	if order["amount_micros"] != float64(19_900_000) || order["bonus_amount_micros"] != float64(2_000_000) || order["pay_amount_micros"] != float64(17_900_000) {
+		t.Fatalf("unexpected order micros breakdown: %#v", order)
 	}
 }

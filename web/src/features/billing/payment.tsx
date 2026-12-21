@@ -12,7 +12,6 @@ import {
   Tabs, WorkspaceContent, WorkspaceStage, toast, useSiteKey, validateMoneyMicros, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
-import {formatUsdPaymentAmount} from "./currency-display";
 import {PaymentDashboardPanel} from "./payment-dashboard";
 import {PaymentPlansPanel} from "./payment-plans";
 import {PaymentProvidersPanel} from "./payment-providers";
@@ -68,7 +67,7 @@ export function PaymentOrders() {
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
-    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => formatUsdPaymentAmount(row.pay_amount_micros, row.currency)},
+    {id: "amount", title: "到账金额", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.amount_micros)}</span>},
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {id: "created", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {id: "actions", title: "操作", width: "action", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
@@ -156,13 +155,14 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
       const available: OrderAction | undefined = row.status === "PENDING" ? "cancel" : row.status === "FAILED" ? "retry" :
         row.status === "REFUND_PENDING" ? "refund/query" :
         ["REFUND_REQUESTED", "COMPLETED", "REFUND_FAILED"].includes(row.status) ? "refund" : undefined;
-      const amount = formatUsdPaymentAmount(row.pay_amount_micros, row.currency);
       return <>
         <InsetGroup>
           <InsetRow label="用户"><OrderUser row={row} /></InsetRow>
           <InsetRow label="类型" hint={row.order_type === "subscription" ? "订阅" : "充值"} />
           <InsetRow label="支付方式" hint={methodNames[row.payment_type] ?? enumLabel(row.payment_type)} />
-          <InsetRow label="已付金额" hint={amount} />
+          <InsetRow label="到账金额" hint={moneyMicros(row.amount_micros)} />
+          {row.bonus_amount_micros > 0 && <InsetRow label="其中赠送" hint={moneyMicros(row.bonus_amount_micros)} />}
+          <InsetRow label="实付（网关）" hint={moneyMicros(row.pay_amount_micros)} />
           <InsetRow label="状态"><Status value={row.status} /></InsetRow>
           <InsetRow label="创建时间" hint={date(row.created_at)} />
           {row.refund_amount_micros > 0 && <InsetRow label="退款金额" hint={moneyMicros(row.refund_amount_micros)} />}
@@ -188,7 +188,7 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
           });
         }}>
           {operation === "refund" && <>
-            <Field label="退款原订单金额" hint="按订单入账金额填写，实际退回金额由官方按支付汇率换算。">
+            <Field label="退款金额" hint="按订单到账金额口径填写。">
               <MoneyInput name="amount" allowZero={false} minMicros={1} maxMicros={row.amount_micros}
                 defaultMicros={row.status === "REFUND_REQUESTED" ? row.refund_amount_micros || row.amount_micros : row.amount_micros} required />
             </Field>

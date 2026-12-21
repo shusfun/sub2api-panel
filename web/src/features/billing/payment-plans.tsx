@@ -181,7 +181,6 @@ function PlanFormDialog({
               description: String(fd.get("description") ?? ""),
               price_micros: priceCheck.micros,
               original_price_micros: origCheck.micros,
-              currency: String(fd.get("currency") ?? "USD").trim() || "USD",
               validity_days: validityDays,
               for_sale: forSale,
               sort_order: Number(fd.get("sort_order") ?? 0) || 0,
@@ -193,7 +192,6 @@ function PlanFormDialog({
             <Field label="绑定订阅分组"><GroupSelect value={groupID} subscriptionOnly onChange={setGroupID} /></Field>
             <Field label="售价"><MoneyInput name="price" defaultMicros={plan ? plan.price_micros : 10_000_000} required /></Field>
             <Field label="原价（选填）"><MoneyInput name="original_price" defaultMicros={plan?.original_price_micros ?? null} placeholder="留空无原价" /></Field>
-            <Field label="币种"><Input name="currency" defaultValue={plan?.currency || "USD"} maxLength={10} /></Field>
             <Field label="有效期（天）"><Input name="validity_days" type="number" min="1" max="36500" defaultValue={plan ? String(plan.validity_days) : "30"} required /></Field>
             <Field label="排序值"><Input name="sort_order" type="number" defaultValue={plan ? String(plan.sort_order) : "0"} /></Field>
           </FormGrid>

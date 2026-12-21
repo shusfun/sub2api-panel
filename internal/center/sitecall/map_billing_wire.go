@@ -90,7 +90,6 @@ type officialAffiliateRebate struct {
 	InviteeUsername string    `json:"invitee_username"`
 	OrderAmount     *float64  `json:"order_amount"`
 	PayAmount       *float64  `json:"pay_amount"`
-	Currency        string    `json:"currency,omitempty"`
 	RebateAmount    float64   `json:"rebate_amount"`
 	PaymentType     string    `json:"payment_type"`
 	OrderStatus     string    `json:"order_status"`
@@ -121,7 +120,6 @@ func mapAffiliateRebate(src officialAffiliateRebate) (AffiliateRebateView, error
 		InviteeUsername:    src.InviteeUsername,
 		OrderAmountMicros:  orderMicros,
 		PayAmountMicros:    payMicros,
-		Currency:           src.Currency,
 		RebateAmountMicros: rebateMicros,
 		PaymentType:        src.PaymentType,
 		OrderStatus:        src.OrderStatus,
@@ -222,8 +220,8 @@ func mapAffiliateWithdrawResult(src officialAffiliateWithdrawResult) (AffiliateW
 type officialPaymentOrder struct {
 	ID           int64      `json:"id"`
 	Amount       float64    `json:"amount"`
+	BonusAmount  float64    `json:"bonus_amount"`
 	Paid         float64    `json:"pay_amount"`
-	Currency     string     `json:"currency"`
 	Method       string     `json:"payment_type"`
 	Type         string     `json:"order_type"`
 	Status       string     `json:"status"`
@@ -240,6 +238,10 @@ func mapPaymentOrderItem(src officialPaymentOrder) (PaymentOrderView, error) {
 	if err != nil {
 		return PaymentOrderView{}, err
 	}
+	bonus, err := FloatToMicros(src.BonusAmount)
+	if err != nil {
+		return PaymentOrderView{}, err
+	}
 	paid, err := FloatToMicros(src.Paid)
 	if err != nil {
 		return PaymentOrderView{}, err
@@ -251,8 +253,8 @@ func mapPaymentOrderItem(src officialPaymentOrder) (PaymentOrderView, error) {
 	return PaymentOrderView{
 		ID:                 src.ID,
 		AmountMicros:       amt,
+		BonusAmountMicros:  bonus,
 		PaidMicros:         paid,
-		Currency:           src.Currency,
 		Method:             src.Method,
 		Type:               src.Type,
 		Status:             src.Status,

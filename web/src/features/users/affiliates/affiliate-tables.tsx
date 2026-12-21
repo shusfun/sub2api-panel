@@ -1,5 +1,4 @@
 import {z} from "zod";
-import {formatUsdPaymentAmount} from "@/features/billing/currency-display";
 import {date} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {Badge, EntityLink, type Column} from "@/ui";
@@ -75,10 +74,8 @@ export function buildInviteColumns(onInspectUser: (target: AffUserTarget) => voi
   ];
 }
 
-export function formatAffiliatePayAmount(amount: number | null | undefined, currency: string | null | undefined): string {
-  // Official sub2api GET /api/v1/admin/affiliates/rebates omits currency, while pay_amount
-  // is denominated in the payment gateway currency (may be CNY). Missing or non-USD renders "未知".
-  return amount != null && Number.isFinite(amount) ? formatUsdPaymentAmount(amount, currency) : "未知";
+export function formatAffiliatePayAmount(amount: number | null | undefined): string {
+  return moneyMicros(amount);
 }
 
 export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => void): Column<AffRebate>[] {
@@ -97,8 +94,7 @@ export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => voi
         </div>
       ),
     },
-    // order_amount_micros and rebate_amount_micros are credited USD/quota units; pay_amount_micros uses gateway currency.
-    {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${formatAffiliatePayAmount(row.pay_amount_micros, row.currency)} / ${moneyMicros(row.order_amount_micros)}`}</span>},
+    {id: "pay", title: "实付（网关） / 到账额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${formatAffiliatePayAmount(row.pay_amount_micros)} / ${moneyMicros(row.order_amount_micros)}`}</span>},
     {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.rebate_amount_micros)}</span>},
     {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{formatAffiliateOrderStatus(row.order_status)}</Badge>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},

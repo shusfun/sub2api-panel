@@ -26,6 +26,7 @@ import {
   StandaloneEmailVerifyPage,
   StandaloneForgotPasswordPage,
   StandaloneLoginPage,
+  StandaloneMCPAuthorizePage,
   StandaloneOAuthCallbackPage,
   StandaloneRegisterPage,
   StandaloneResetPasswordPage,
@@ -408,6 +409,9 @@ function StandaloneEntry({
     }
   }
 
+  if (matched.page === "mcp-authorize") {
+    return <StandaloneMCPAuthorizePage config={config} session={standaloneSession} search={search} />;
+  }
   if (matched.area === "admin") {
     if (standaloneSession.official_role !== "admin") {
       return <StandaloneForbiddenView siteName={config.site_name || "Sub2API"} />;

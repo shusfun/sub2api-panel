@@ -201,6 +201,7 @@ test("standalone user nav gates entries by official config switches and fails cl
       model_plaza_require_auth: false,
       channel_monitor: false,
       channel_monitor_mode: "",
+      mcp: false,
       allow_user_view_error_requests: false,
     },
     custom_menu_items: [],

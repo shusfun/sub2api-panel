@@ -60,6 +60,7 @@ type StandaloneFeaturesView struct {
 	ModelPlazaRequireAuth      bool   `json:"model_plaza_require_auth"`
 	ChannelMonitor             bool   `json:"channel_monitor"`
 	ChannelMonitorMode         string `json:"channel_monitor_mode"`
+	MCP                        bool   `json:"mcp"`
 	AllowUserViewErrorRequests bool   `json:"allow_user_view_error_requests"`
 }
 
@@ -212,6 +213,7 @@ func (h *handler) buildStandaloneConfig(ctx context.Context) StandaloneConfigRes
 			ModelPlazaRequireAuth:      raw.PlazaRequireAuth,
 			ChannelMonitor:             raw.ChannelMonitor,
 			ChannelMonitorMode:         raw.MonitorMode,
+			MCP:                        raw.MCPEnabled,
 			AllowUserViewErrorRequests: raw.AllowUserViewErrorRequests,
 		},
 		APIBaseURL:      raw.APIBaseURL,

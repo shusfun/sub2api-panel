@@ -76,6 +76,9 @@ func TestStandalonePreviewFixture(t *testing.T) {
 	if features["subscription"] != true {
 		t.Fatalf("expected features.subscription=true, got %#v", features)
 	}
+	if features["mcp"] != true {
+		t.Fatalf("expected features.mcp=true, got %#v", features)
+	}
 	agreement, _ := cfg["agreement"].(map[string]any)
 	docs, _ := agreement["docs"].([]any)
 	if agreement["enabled"] != true || len(docs) == 0 {
@@ -292,5 +295,96 @@ func TestStandalonePreviewFixture(t *testing.T) {
 	}
 	if rr := doReq(http.MethodPost, "/api/session/logout", nil, adminCookie, adminSess["csrf"].(string), nil); rr.Code != http.StatusOK {
 		t.Fatalf("POST /api/session/logout: got %d (%s)", rr.Code, rr.Body.String())
+	}
+}
+
+func TestStandalonePreviewMCPFlow(t *testing.T) {
+	origin := "http://" + browserFixtureAddr
+	static := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><body>standalone</body></html>")}}
+	f := setupFixtureWithKV(t, http.FileServerFS(static), nil, origin)
+	f.applyDefaultPreviewSeed(true)
+	if _, err := configureStandalonePreview(t, f, http.FileServerFS(static), nil, origin, "standalone-preview-test-mcp-key-32b"); err != nil {
+		t.Fatalf("configureStandalonePreview: %v", err)
+	}
+	doReq := func(method, target string, body any, cookie *http.Cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		var buf bytes.Reader
+		if body != nil {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			buf = *bytes.NewReader(raw)
+		}
+		req := httptest.NewRequest(method, origin+target, &buf)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if method != http.MethodGet && method != http.MethodHead {
+			req.Header.Set("Origin", origin)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		rr := httptest.NewRecorder()
+		f.app.ServeHTTP(rr, req)
+		return rr
+	}
+	// Login as admin (with TOTP).
+	rrChal := doReq(http.MethodPost, "/api/session/login", map[string]any{"email": standalonePreviewAdminEmail, "password": fixturePassword}, nil, "")
+	chal := object(t, rrChal.Body.Bytes())
+	rrAdmin := doReq(http.MethodPost, "/api/session/login/2fa", map[string]any{"challenge_id": chal["challenge_id"], "totp_code": standalonePreviewTOTPCode}, nil, "")
+	adminSess := object(t, rrAdmin.Body.Bytes())
+	adminCSRF, _ := adminSess["csrf"].(string)
+	var adminCookie *http.Cookie
+	for _, ck := range rrAdmin.Result().Cookies() {
+		if ck.Name == standalone.CookieName {
+			adminCookie = ck
+		}
+	}
+	// Config uses /api/v1/mcp (not legacy /mcp/sse).
+	rrCfg := doReq(http.MethodGet, "/api/user/mcp/config", nil, adminCookie, "")
+	if rrCfg.Code != http.StatusOK || !strings.Contains(rrCfg.Body.String(), "/api/v1/mcp") || strings.Contains(rrCfg.Body.String(), "/mcp/sse") {
+		t.Fatalf("GET /api/user/mcp/config unexpected: %d %s", rrCfg.Code, rrCfg.Body.String())
+	}
+	// Grants list includes client_id.
+	rrGrants := doReq(http.MethodGet, "/api/user/mcp/grants", nil, adminCookie, "")
+	if rrGrants.Code != http.StatusOK || !strings.Contains(rrGrants.Body.String(), `"client_id":"mcp_client_demo_01"`) {
+		t.Fatalf("GET /api/user/mcp/grants unexpected: %d %s", rrGrants.Code, rrGrants.Body.String())
+	}
+	// Preview returns client_id and scope.
+	const challenge = "abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG"
+	const redirectURI = "http://127.0.0.1:54123/callback"
+	rrPrev := doReq(http.MethodGet, "/api/user/mcp/authorize?response_type=code&client_id=mcp_client_demo_01&redirect_uri="+redirectURI+"&code_challenge="+challenge+"&code_challenge_method=S256&resource="+previewMCPResource+"&scope=mcp&state=s1", nil, adminCookie, "")
+	if rrPrev.Code != http.StatusOK || !strings.Contains(rrPrev.Body.String(), `"client_id":"mcp_client_demo_01"`) || !strings.Contains(rrPrev.Body.String(), `"scope":"mcp"`) {
+		t.Fatalf("GET /api/user/mcp/authorize unexpected: %d %s", rrPrev.Code, rrPrev.Body.String())
+	}
+	authObj := map[string]any{
+		"response_type":         "code",
+		"client_id":             "mcp_client_demo_01",
+		"redirect_uri":          redirectURI,
+		"code_challenge":        challenge,
+		"code_challenge_method": "S256",
+		"resource":              previewMCPResource,
+		"scope":                 "mcp",
+		"state":                 "s1",
+	}
+	// Admin write without TOTP -> 403 totp_required.
+	rrNeedTOTP := doReq(http.MethodPost, "/api/user/mcp/authorize", map[string]any{"authorization": authObj, "approved": true, "scope": "admin", "read_only": false}, adminCookie, adminCSRF)
+	if rrNeedTOTP.Code != http.StatusForbidden || !strings.Contains(rrNeedTOTP.Body.String(), `"totp_required"`) {
+		t.Fatalf("admin write without TOTP expected 403 totp_required, got %d %s", rrNeedTOTP.Code, rrNeedTOTP.Body.String())
+	}
+	// Admin write with TOTP -> 200 redirect_url matching origin+path with state.
+	rrApprove := doReq(http.MethodPost, "/api/user/mcp/authorize", map[string]any{"authorization": authObj, "approved": true, "scope": "admin", "read_only": false, "totp": standalonePreviewTOTPCode}, adminCookie, adminCSRF)
+	if rrApprove.Code != http.StatusOK || !strings.Contains(rrApprove.Body.String(), redirectURI) || !strings.Contains(rrApprove.Body.String(), "state=s1") {
+		t.Fatalf("admin write approve unexpected: %d %s", rrApprove.Code, rrApprove.Body.String())
+	}
+	// Revoke returns {revoked:true}.
+	rrRev := doReq(http.MethodDelete, "/api/user/mcp/grants/mcp_grant_demo_01", nil, adminCookie, adminCSRF)
+	if rrRev.Code != http.StatusOK || !strings.Contains(rrRev.Body.String(), `"revoked":true`) {
+		t.Fatalf("DELETE grant unexpected: %d %s", rrRev.Code, rrRev.Body.String())
 	}
 }

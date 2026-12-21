@@ -65,6 +65,9 @@ site.example.com {
         /realtime \
         /web_search /x_search \
         /api/event_logging/batch \
+        /api/v1/mcp /api/v1/mcp/* \
+        /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* \
+        /.well-known/oauth-authorization-server \
         /setup/status
     reverse_proxy @gateway 127.0.0.1:8080 {
         flush_interval -1
@@ -123,6 +126,31 @@ server {
     # 精确匹配 /models 与 /models/*，避免误拦截面板 /model-plaza
     location = /models { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
     location ^~ /models/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+
+    # 官方 MCP 协议与 OAuth 发现端点直达本机官方 Sub2API，不经过面板
+    location = /api/v1/mcp {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+    location ^~ /api/v1/mcp/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 600s;
+    }
+    location = /.well-known/oauth-protected-resource { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+    location ^~ /.well-known/oauth-protected-resource/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+    location = /.well-known/oauth-authorization-server { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
 
     # 其余页面与 /api/* 全部交给面板（SSE 需关闭缓冲）
     location / {

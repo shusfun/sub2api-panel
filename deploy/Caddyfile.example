@@ -35,6 +35,9 @@ site.example.com {
         /realtime \
         /web_search /x_search \
         /api/event_logging/batch \
+        /api/v1/mcp /api/v1/mcp/* \
+        /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* \
+        /.well-known/oauth-authorization-server \
         /setup/status
     reverse_proxy @gateway 127.0.0.1:8080 {
         flush_interval -1

@@ -32,6 +32,7 @@ export type StandaloneNavIconKey =
   | "available-channels"
   | "purchase"
   | "profile"
+  | "mcp"
   | "custom";
 
 export type StandaloneNavItem = {
@@ -178,6 +179,13 @@ export function buildStandaloneUserNav(
           visible: Boolean(features?.affiliate),
         },
         {id: "profile", label: "个人资料与安全", href: STANDALONE_USER_PATHS.profile, icon: "profile", visible: true},
+        {
+          id: "mcp-settings",
+          label: "MCP 连接",
+          href: STANDALONE_USER_PATHS["mcp-settings"],
+          icon: "mcp",
+          visible: Boolean(features?.mcp),
+        },
       ],
     },
   ];

@@ -110,6 +110,8 @@ type standaloneOfficialMock struct {
 	usedCodes     map[string]bool
 	announcements []standaloneMockAnnouncement
 	readByUser    map[int64]map[int64]string
+	mcpGrants     []mockMCPGrant
+	mcpSeq        int
 	nextUserID    int64
 	nextKeyID     int64
 	nextRedeemID  int64
@@ -432,6 +434,9 @@ func (m *standaloneOfficialMock) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if m.serveUserTOTPLocked(w, r, u, path) {
+		return
+	}
+	if servePreviewMCPLocked(w, r, path, u.role, &m.mcpGrants, &m.mcpSeq) {
 		return
 	}
 

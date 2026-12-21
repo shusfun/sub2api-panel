@@ -10,6 +10,7 @@ import (
 const (
 	FlagAvailableChannels = "available_channels_enabled"
 	FlagModelPlaza        = "model_plaza_enabled"
+	FlagMCP               = "mcp_enabled"
 	// forbiddenAdminPrefix is used solely to panic if any route entry targets official admin endpoints.
 	forbiddenAdminPrefix = "/api/v1/admin"
 )
@@ -327,6 +328,49 @@ func defaultRouteSpecs() []RouteSpec {
 			OfficialPath: "/api/v1/model-plaza",
 			FeatureFlag:  FlagModelPlaza,
 			Project:      projectModelPlaza,
+		},
+
+		// MCP OAuth connection management and authorization (standalone only).
+		{
+			Method:       http.MethodGet,
+			PanelPath:    "/api/user/mcp/config",
+			OfficialPath: "/api/v1/user/mcp/config",
+			FeatureFlag:  FlagMCP,
+			Project:      projectMCPConfig,
+		},
+		{
+			Method:       http.MethodGet,
+			PanelPath:    "/api/user/mcp/grants",
+			OfficialPath: "/api/v1/user/mcp/grants",
+			FeatureFlag:  FlagMCP,
+			Project:      projectMCPGrants,
+		},
+		{
+			Method:         http.MethodDelete,
+			PanelPath:      "/api/user/mcp/grants/{grant_id}",
+			OfficialPath:   "/api/v1/user/mcp/grants/{grant_id}",
+			PathParam:      "grant_id",
+			RequireCSRF:    true,
+			AllowEmptyBody: true,
+			FeatureFlag:    FlagMCP,
+			Project:        projectMCPRevoke,
+		},
+		{
+			Method:       http.MethodGet,
+			PanelPath:    "/api/user/mcp/authorize",
+			OfficialPath: "/api/v1/user/mcp/authorize",
+			QueryFields:  mcpAllowedQueryKeys,
+			FeatureFlag:  FlagMCP,
+			Project:      projectMCPConsent,
+		},
+		{
+			Method:       http.MethodPost,
+			PanelPath:    "/api/user/mcp/authorize",
+			OfficialPath: "/api/v1/user/mcp/authorize",
+			RequireCSRF:  true,
+			ReqFields:    []string{"authorization", "approved", "scope", "read_only", "totp"},
+			FeatureFlag:  FlagMCP,
+			Project:      projectMCPAuthorizeResult,
 		},
 	}
 }

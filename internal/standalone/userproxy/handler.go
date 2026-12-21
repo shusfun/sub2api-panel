@@ -105,6 +105,8 @@ func (p *proxy) featureEnabled(ctx context.Context, flag string) bool {
 		return snap.AvailableChannelsEnabled
 	case FlagModelPlaza:
 		return snap.ModelPlazaEnabled
+	case FlagMCP:
+		return snap.MCPEnabled
 	default:
 		return false
 	}
@@ -121,9 +123,23 @@ func (p *proxy) handle(w http.ResponseWriter, r *http.Request, spec RouteSpec) {
 		platform.WriteError(w, r, err)
 		return
 	}
+	if strings.HasPrefix(spec.PanelPath, "/api/user/mcp/") {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Pragma", "no-cache")
+	}
 	if spec.FeatureFlag != "" {
 		if !p.featureEnabled(r.Context(), spec.FeatureFlag) {
 			platform.WriteError(w, r, platform.Fail(http.StatusForbidden, "not_allowed"))
+			return
+		}
+	}
+	if spec.PanelPath == "/api/user/mcp/authorize" {
+		if spec.Method == http.MethodGet {
+			p.handleMCPAuthorizePreview(w, r, spec, sess, now)
+			return
+		}
+		if spec.Method == http.MethodPost {
+			p.handleMCPAuthorizeDecide(w, r, spec, sess, now)
 			return
 		}
 	}
@@ -203,10 +219,17 @@ func buildOfficialPath(spec RouteSpec, r *http.Request) (string, error) {
 	path := spec.OfficialPath
 	if spec.PathParam != "" {
 		rawID := strings.TrimSpace(r.PathValue(spec.PathParam))
-		if _, err := parseIDString(rawID, false); err != nil {
-			return "", platform.Fail(http.StatusBadRequest, "invalid_request")
+		if spec.PathParam == "grant_id" {
+			if !mcpGrantIDPattern.MatchString(rawID) {
+				return "", platform.Fail(http.StatusBadRequest, "invalid_request")
+			}
+			path = strings.ReplaceAll(path, "{"+spec.PathParam+"}", url.PathEscape(rawID))
+		} else {
+			if _, err := parseIDString(rawID, false); err != nil {
+				return "", platform.Fail(http.StatusBadRequest, "invalid_request")
+			}
+			path = strings.ReplaceAll(path, "{"+spec.PathParam+"}", rawID)
 		}
-		path = strings.ReplaceAll(path, "{"+spec.PathParam+"}", rawID)
 	}
 	if len(spec.QueryFields) == 0 {
 		return path, nil

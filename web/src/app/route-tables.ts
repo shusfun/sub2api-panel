@@ -105,7 +105,9 @@ export type StandaloneUserPageID =
   | "payment-stripe"
   | "payment-airwallex"
   | "payment-stripe-popup"
-  | "monitor";
+  | "monitor"
+  | "mcp-settings"
+  | "mcp-authorize";
 
 export type StandaloneAdminPageID =
   | "admin-root"
@@ -183,6 +185,8 @@ export const STANDALONE_USER_PATHS: Record<StandaloneUserPageID, string> = {
   "payment-airwallex": "/payment/airwallex",
   "payment-stripe-popup": "/payment/stripe-popup",
   monitor: "/monitor",
+  "mcp-settings": "/settings/mcp",
+  "mcp-authorize": "/oauth/mcp/authorize",
 };
 
 export const STANDALONE_ADMIN_PATHS: Record<StandaloneAdminPageID, string> = {
@@ -263,6 +267,8 @@ export const STANDALONE_PAGE_TITLES: Record<StandalonePageID, string> = {
   "payment-stripe-popup": "Stripe 支付窗口",
   custom: "自定义页面",
   monitor: "渠道监控",
+  "mcp-settings": "MCP 连接",
+  "mcp-authorize": "MCP 授权确认",
   "admin-root": "仪表盘",
   "admin-dashboard": "仪表盘",
   "admin-ops": "运维监控",

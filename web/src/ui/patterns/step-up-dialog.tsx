@@ -66,6 +66,7 @@ export function resolveStepUpState({
   totpLoading,
   totpError,
   totpValue,
+  forceTotp = false,
 }: {
   fallbackMode: NavigationMode;
   sessionLoading: boolean;
@@ -74,14 +75,15 @@ export function resolveStepUpState({
   totpLoading: boolean;
   totpError?: string;
   totpValue?: {enabled: boolean; feature_enabled: boolean};
+  forceTotp?: boolean;
 }): StepUpResolvedState {
   const sessionFailed = Boolean(sessionError) || (!sessionLoading && sessionValue === undefined);
   const resolvedSession = !sessionLoading && !sessionFailed ? sessionValue : undefined;
   const sessionReady = resolvedSession !== undefined;
   const targetMode: NavigationMode = resolvedSession?.mode ?? fallbackMode;
   const target = resolveStepUpTotpTarget(targetMode);
-  // Strictly fail-closed: only skip TOTP when /session succeeded with step_up_enabled === false.
-  const needTotp = resolvedSession ? resolvedSession.step_up_enabled : true;
+  // Strictly fail-closed: only skip TOTP when /session succeeded with step_up_enabled === false and forceTotp is false.
+  const needTotp = forceTotp || (resolvedSession ? resolvedSession.step_up_enabled : true);
 
   const isTotpLoading = sessionReady && needTotp && totpLoading;
   const totpFailed = sessionReady && needTotp && (Boolean(totpError) || (!isTotpLoading && totpValue === undefined));
@@ -134,6 +136,7 @@ export function StepUpDialog({
   actionLabel,
   confirmLabel,
   requirePassword = false,
+  forceTotp = false,
   critical = false,
   busy,
   error,
@@ -149,6 +152,7 @@ export function StepUpDialog({
   actionLabel?: string;
   confirmLabel?: string;
   requirePassword?: boolean;
+  forceTotp?: boolean;
   critical?: boolean;
   busy: boolean;
   error: string;
@@ -171,7 +175,7 @@ export function StepUpDialog({
   const initialSessionValue = !initialSessionLoading && !initialSessionFailed ? sessionStepUp?.value : undefined;
   const initialSessionReady = initialSessionValue !== undefined;
   const initialTargetMode: NavigationMode = initialSessionValue?.mode ?? fallbackMode;
-  const initialNeedTotp = initialSessionValue ? initialSessionValue.step_up_enabled : true;
+  const initialNeedTotp = forceTotp || (initialSessionValue ? initialSessionValue.step_up_enabled : true);
 
   const status = useTotpStatus(totpRev, open && initialSessionReady && initialNeedTotp, initialTargetMode);
   const {
@@ -192,6 +196,7 @@ export function StepUpDialog({
     totpLoading: !status || status.loading,
     totpError: status?.error,
     totpValue: status?.value,
+    forceTotp,
   });
 
   const formID = useId();

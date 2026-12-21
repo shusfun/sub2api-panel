@@ -6,6 +6,7 @@ import {ModelPlazaContent} from "@/features/standalone/public";
 import {StandaloneUserAvailableChannelsPage} from "./available-channels-page";
 import {StandaloneUserDashboardPage} from "./dashboard-page";
 import {StandaloneUserKeysPage} from "./keys-page";
+import {StandaloneUserMCPPage} from "./mcp-page";
 import {checkUserRouteAccess} from "./logic";
 import {StandaloneUserProfilePage} from "./profile-page";
 import {StandaloneUserRedeemPage} from "./redeem-page";
@@ -67,6 +68,8 @@ export function StandaloneUserRouter({
       return <StandaloneUserProfilePage />;
     case "available-channels":
       return <StandaloneUserAvailableChannelsPage />;
+    case "mcp-settings":
+      return <StandaloneUserMCPPage />;
     case "model-plaza":
       return <ModelPlazaContent config={config} session={session} embedded />;
     default:

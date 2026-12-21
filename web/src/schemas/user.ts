@@ -409,6 +409,43 @@ export const userModelPlazaSchema = z.object({
   groups: z.array(userModelPlazaGroupSchema),
 }).strict();
 
+export const userMCPConfigSchema = z.object({
+  resource: z.string().min(1),
+}).strict();
+
+export const userMCPGrantSchema = z.object({
+  id: z.string().min(1),
+  client_id: z.string(),
+  client_name: z.string(),
+  scope: z.enum(["user", "admin"]),
+  read_only: z.boolean(),
+  created_at: z.string(),
+  expires_at: z.string(),
+  last_used_at: z.string().nullable(),
+  revoked_at: z.string().nullable(),
+  invalidated: z.boolean(),
+}).strict();
+
+export const userMCPGrantsListSchema = z.object({
+  items: z.array(userMCPGrantSchema),
+}).strict();
+
+export const userMCPRevokeSchema = z.object({
+  revoked: z.boolean(),
+}).strict();
+
+export const userMCPConsentSchema = z.object({
+  client_id: z.string().min(1),
+  client_name: z.string().min(1),
+  redirect_uri: z.string().min(1),
+  resource: z.string().min(1),
+  scope: z.literal("mcp"),
+}).strict();
+
+export const userMCPAuthorizeResultSchema = z.object({
+  redirect_url: z.string().min(1),
+}).strict();
+
 export type UserProfile = z.infer<typeof userProfileSchema>;
 export type UserKey = z.infer<typeof userKeySchema>;
 export type UserKeyCreated = z.infer<typeof userKeyCreatedSchema>;
@@ -427,3 +464,9 @@ export type UserTOTPVerificationMethod = z.infer<typeof userTOTPVerificationMeth
 export type UserTOTPSetup = z.infer<typeof userTOTPSetupSchema>;
 export type UserChannel = z.infer<typeof userChannelSchema>;
 export type UserModelPlaza = z.infer<typeof userModelPlazaSchema>;
+export type UserMCPConfig = z.infer<typeof userMCPConfigSchema>;
+export type UserMCPGrant = z.infer<typeof userMCPGrantSchema>;
+export type UserMCPGrantsList = z.infer<typeof userMCPGrantsListSchema>;
+export type UserMCPRevoke = z.infer<typeof userMCPRevokeSchema>;
+export type UserMCPConsent = z.infer<typeof userMCPConsentSchema>;
+export type UserMCPAuthorizeResult = z.infer<typeof userMCPAuthorizeResultSchema>;

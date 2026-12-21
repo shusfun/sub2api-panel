@@ -37,6 +37,7 @@ type PublicSettings struct {
 	AvailableChannelsEnabled bool
 	ModelPlazaEnabled        bool
 	ModelPlazaRequireAuth    bool
+	MCPEnabled               bool
 	HomeContent              string
 }
 
@@ -78,6 +79,7 @@ func (c *Client) GetPublicSettings(ctx context.Context) (PublicSettings, bool) {
 			AvailableChannels bool   `json:"available_channels_enabled"`
 			ModelPlaza        bool   `json:"model_plaza_enabled"`
 			PlazaRequireAuth  bool   `json:"model_plaza_require_auth"`
+			MCPEnabled        bool   `json:"mcp_enabled"`
 			HomeContent       string `json:"home_content"`
 		}
 		if json.Unmarshal(res.Data, &summary) == nil {
@@ -86,6 +88,7 @@ func (c *Client) GetPublicSettings(ctx context.Context) (PublicSettings, bool) {
 				AvailableChannelsEnabled: summary.AvailableChannels,
 				ModelPlazaEnabled:        summary.ModelPlaza,
 				ModelPlazaRequireAuth:    summary.PlazaRequireAuth,
+				MCPEnabled:               summary.MCPEnabled,
 				HomeContent:              summary.HomeContent,
 			}
 			ok = true

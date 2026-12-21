@@ -182,10 +182,17 @@ func TestStandalonePreviewFixture(t *testing.T) {
 		}
 	}
 
-	// Key list must mask key, while POST create returns plaintext key once.
+	// Key list must mask key and last_used_ip, while POST create returns plaintext key once.
 	rrKeysList := doReq(http.MethodGet, "/api/user/keys", nil, userCookie, "", nil)
 	if strings.Contains(rrKeysList.Body.String(), standalonePreviewSampleKey) {
 		t.Fatalf("GET /api/user/keys leaked plaintext key")
+	}
+	if !strings.Contains(rrKeysList.Body.String(), `"last_used_ip":"203.0.113.0/24"`) || strings.Contains(rrKeysList.Body.String(), "203.0.113.57") {
+		t.Fatalf("GET /api/user/keys did not mask IPv4 last_used_ip: %s", rrKeysList.Body.String())
+	}
+	rrAdminKeys := doReq(http.MethodGet, "/api/user/keys", nil, adminCookie, "", nil)
+	if !strings.Contains(rrAdminKeys.Body.String(), `"last_used_ip":"2001:db8:1:2::/64"`) || strings.Contains(rrAdminKeys.Body.String(), "2001:db8:1:2:3:4:5:6") {
+		t.Fatalf("GET /api/user/keys (admin) did not mask IPv6 last_used_ip: %s", rrAdminKeys.Body.String())
 	}
 	rrKeyCreate := doReq(http.MethodPost, "/api/user/keys", map[string]any{
 		"name": "CI Key", "group_id": 8, "quota_micros": 5_000_000,

@@ -71,6 +71,7 @@ type standaloneMockKey struct {
 	status      string
 	ipWhitelist []string
 	ipBlacklist []string
+	lastUsedIP  *string
 	quota       float64
 	quotaUsed   float64
 	rate5h      float64
@@ -175,6 +176,8 @@ func newStandaloneOfficialMock(fallback func(http.ResponseWriter, *http.Request)
 		updatedAt:      nowStr,
 	}
 	usedAt := time.Now().UTC().Add(-24 * time.Hour).Format(time.RFC3339)
+	sampleIPv4 := "203.0.113.57"
+	sampleIPv6 := "2001:db8:1:2:3:4:5:6"
 	return &standaloneOfficialMock{
 		usersByID: map[int64]*standaloneMockUser{
 			admin.id: admin,
@@ -197,6 +200,7 @@ func newStandaloneOfficialMock(fallback func(http.ResponseWriter, *http.Request)
 				status:      "active",
 				ipWhitelist: []string{},
 				ipBlacklist: []string{},
+				lastUsedIP:  &sampleIPv4,
 				quota:       50.0,
 				quotaUsed:   12.35,
 				rate5h:      10.0,
@@ -218,6 +222,7 @@ func newStandaloneOfficialMock(fallback func(http.ResponseWriter, *http.Request)
 				status:      "active",
 				ipWhitelist: []string{},
 				ipBlacklist: []string{},
+				lastUsedIP:  &sampleIPv6,
 				quota:       200.0,
 				quotaUsed:   8.40,
 				createdAt:   nowStr,
@@ -361,6 +366,7 @@ func standaloneKeyJSON(k *standaloneMockKey) map[string]any {
 		"status":              k.status,
 		"ip_whitelist":        nonNilStrings(k.ipWhitelist),
 		"ip_blacklist":        nonNilStrings(k.ipBlacklist),
+		"last_used_ip":        k.lastUsedIP,
 		"quota":               k.quota,
 		"quota_used":          k.quotaUsed,
 		"expires_at":          k.expiresAt,

@@ -12,16 +12,20 @@ import (
 )
 
 func fixtureKeys(user int64) []map[string]any {
-	key := func(id int64, name string) map[string]any {
-		return map[string]any{"id": id, "name": name, "key": fixtureLeak + "abcd", "status": "active", "user_id": user, "secret": fixtureLeak}
+	key := func(id int64, name, lastUsedIP string) map[string]any {
+		row := map[string]any{"id": id, "name": name, "key": fixtureLeak + "abcd", "status": "active", "user_id": user, "secret": fixtureLeak}
+		if lastUsedIP != "" {
+			row["last_used_ip"] = lastUsedIP
+		}
+		return row
 	}
 	switch user {
 	case 2:
-		return []map[string]any{key(4, "Demo"), key(6, "Automation"), key(8, "Unused")}
+		return []map[string]any{key(4, "Demo", "203.0.113.57"), key(6, "Automation", "2001:db8:1:2:3:4:5:6"), key(8, "Unused", "")}
 	case 3:
-		return []map[string]any{key(9, "Other key")}
+		return []map[string]any{key(9, "Other key", "203.0.113.57")}
 	default:
-		return []map[string]any{key(10, "Admin key")}
+		return []map[string]any{key(10, "Admin key", "2001:db8:1:2:3:4:5:6")}
 	}
 }
 

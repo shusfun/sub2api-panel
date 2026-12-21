@@ -371,3 +371,92 @@ func TestAdminUserMicrosEndpointsAndValidation(t *testing.T) {
 		t.Fatalf("unexpected adminUserBalanceHistory response: %s", histRec.Body.String())
 	}
 }
+
+func TestAdminUserGroupOptionsAuthAndProjection(t *testing.T) {
+	mode := "ok"
+	s, siteID, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		switch p.EndpointID {
+		case "groups.all":
+			switch mode {
+			case "dup":
+				return true, json.RawMessage(`{"code":0,"data":[{"id":2,"name":"A","platform":"openai","status":"active","is_exclusive":false},{"id":2,"name":"B","platform":"openai","status":"active","is_exclusive":true}]}`), nil
+			case "zero":
+				return true, json.RawMessage(`{"code":0,"data":[{"id":0,"name":"Bad","platform":"openai","status":"active","is_exclusive":false}]}`), nil
+			default:
+				return true, json.RawMessage(`{"code":0,"data":[{"id":2,"name":"Pro Exclusive","platform":"anthropic","status":"active","is_exclusive":true,"rate_multiplier":1.5,"account_count":4,"secret":"drop"}]}`), nil
+			}
+		case "users.replace_group":
+			return true, json.RawMessage(`{"code":0,"data":{"migrated_keys":3}}`), nil
+		default:
+			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
+		}
+	})
+	defer cleanup()
+	h := &handler{s: s}
+
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
+	}}
+	issuer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 3, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: siteID}},
+	}}
+	op := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 4, RoleCode: platform.RoleOperator, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleOperator, SiteID: siteID}},
+	}}
+
+	// Roles without user.write (even viewer with pool.read + user.read) must receive exact 403 not_allowed.
+	for _, tc := range []struct {
+		name string
+		auth core.SessionAuth
+	}{
+		{"viewer", viewer},
+		{"issuer", issuer},
+	} {
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/users/group-options?site_key="+siteKey, nil)
+		assertProblemStatus(t, h.adminUserGroupOptions(httptest.NewRecorder(), req, tc.auth), http.StatusForbidden, "not_allowed")
+	}
+
+	// Operator with user.write gets strictly projected options (no pool-only fields).
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/users/group-options?site_key="+siteKey, nil)
+	if err := h.adminUserGroupOptions(rec, req, op); err != nil {
+		t.Fatalf("adminUserGroupOptions error: %v", err)
+	}
+	raw := rec.Body.String()
+	for _, forbidden := range []string{`"rate_multiplier"`, `"account_count"`, `"secret"`, `"site_id"`} {
+		if strings.Contains(raw, forbidden) {
+			t.Fatalf("adminUserGroupOptions leaked %s: %s", forbidden, raw)
+		}
+	}
+	var got []adminGroupFlag
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode group options: %v", err)
+	}
+	if len(got) != 1 || got[0].ID != 2 || got[0].Name != "Pro Exclusive" || !got[0].IsExclusive {
+		t.Fatalf("unexpected group options: %+v", got)
+	}
+
+	// Replace-group write succeeds for the same user.write operator.
+	repRec := httptest.NewRecorder()
+	repReq := httptest.NewRequest(http.MethodPost, "/api/admin/users/7/replace-group?site_key="+siteKey, strings.NewReader(`{"old_group_id":2,"new_group_id":3}`))
+	repReq.Header.Set("Content-Type", "application/json")
+	repReq.SetPathValue("user", "7")
+	if err := h.replaceUserGroup(repRec, repReq, op); err != nil {
+		t.Fatalf("replaceUserGroup error: %v", err)
+	}
+	if !strings.Contains(repRec.Body.String(), `"migrated_keys":3`) {
+		t.Fatalf("unexpected replaceUserGroup response: %s", repRec.Body.String())
+	}
+
+	// Upstream duplicate or zero IDs fail closed with 502 invalid_upstream.
+	for _, badMode := range []string{"dup", "zero"} {
+		mode = badMode
+		badReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/group-options?site_key="+siteKey, nil)
+		assertProblemStatus(t, h.adminUserGroupOptions(httptest.NewRecorder(), badReq, op), http.StatusBadGateway, "invalid_upstream")
+	}
+}

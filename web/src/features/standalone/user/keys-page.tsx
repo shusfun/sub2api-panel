@@ -122,6 +122,7 @@ export function StandaloneUserKeysPage() {
       id: "actions",
       title: "操作",
       width: "action",
+      align: "end",
       render: row => (
         <RowActions>
           <Button variant="ghost" size="sm" onClick={() => setEditing(row)}>编辑</Button>

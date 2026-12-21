@@ -157,11 +157,14 @@ func mockOfficialAll(t *testing.T, channelsEnabled, plazaEnabled bool, publicHit
 		case r.Method == http.MethodPut && r.URL.Path == "/api/v1/user/password":
 			writeOfficialOK(w, map[string]any{"message": "Password changed successfully", "extra": "drop"})
 		case r.Method == http.MethodGet && r.URL.Path == "/api/v1/keys":
+			v6 := sampleOfficialKey(103, "sk-live-secret-ipv6-7890")
+			v6["last_used_ip"] = "2001:db8:1:2:3:4:5:6"
 			writeOfficialOK(w, map[string]any{
 				"items": []map[string]any{
 					sampleOfficialKey(101, "sk-live-secret-abcdef123456"),
+					v6,
 				},
-				"total":     1,
+				"total":     2,
 				"page":      1,
 				"page_size": 20,
 				"pages":     1,
@@ -582,19 +585,28 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			}
 		}},
 		{http.MethodGet, "/api/user/keys?page=1&page_size=20&ignored=1", "", false, func(t *testing.T, s string) {
-			if strings.Contains(s, "sk-live-secret-abcdef123456") || strings.Contains(s, `"key":`) || !strings.Contains(s, `"key_masked":"••••••••3456"`) {
+			if strings.Contains(s, "sk-live-secret-abcdef123456") || strings.Contains(s, "sk-live-secret-ipv6-7890") || strings.Contains(s, `"key":`) || !strings.Contains(s, `"key_masked":"••••••••3456"`) {
 				t.Fatalf("list keys leaked plaintext or missed mask: %s", s)
+			}
+			if !strings.Contains(s, `"last_used_ip":"1.2.3.0/24"`) || strings.Contains(s, `"last_used_ip":"1.2.3.4"`) {
+				t.Fatalf("list keys failed to mask IPv4 last_used_ip: %s", s)
+			}
+			if !strings.Contains(s, `"last_used_ip":"2001:db8:1:2::/64"`) || strings.Contains(s, "2001:db8:1:2:3:4:5:6") {
+				t.Fatalf("list keys failed to mask IPv6 last_used_ip: %s", s)
 			}
 			if !strings.Contains(s, `"id":"101"`) || strings.Contains(s, "extra_secret") {
 				t.Fatalf("list keys projection invalid: %s", s)
 			}
-			if !strings.Contains(s, `"more":false`) || !strings.Contains(s, `"total":1`) || !strings.Contains(s, `"pages":1`) || strings.Contains(s, `"page_size"`) {
+			if !strings.Contains(s, `"more":false`) || !strings.Contains(s, `"total":2`) || !strings.Contains(s, `"pages":1`) || strings.Contains(s, `"page_size"`) {
 				t.Fatalf("list keys must use platform.PageResult shape: %s", s)
 			}
 		}},
 		{http.MethodGet, "/api/user/keys/101", "", false, func(t *testing.T, s string) {
 			if strings.Contains(s, "sk-live-secret-abcdef123456") || strings.Contains(s, `"key":`) {
 				t.Fatalf("key detail leaked plaintext: %s", s)
+			}
+			if !strings.Contains(s, `"last_used_ip":"1.2.3.0/24"`) || strings.Contains(s, `"last_used_ip":"1.2.3.4"`) {
+				t.Fatalf("key detail failed to mask IPv4 last_used_ip: %s", s)
 			}
 		}},
 		{http.MethodPost, "/api/user/keys", `{"name":"primary","group_id":"2"}`, true, func(t *testing.T, s string) {

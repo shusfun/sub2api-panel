@@ -2,6 +2,8 @@ module sub2api-panel
 
 go 1.26.0
 
+toolchain go1.26.11
+
 require (
 	entgo.io/ent v0.14.6
 	github.com/jackc/pgx/v5 v5.7.4

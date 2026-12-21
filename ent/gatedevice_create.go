@@ -175,6 +175,12 @@ func (_c *GateDeviceCreate) SetSelfUpdate(v map[string]interface{}) *GateDeviceC
 	return _c
 }
 
+// SetMissingCapabilities sets the "missing_capabilities" field.
+func (_c *GateDeviceCreate) SetMissingCapabilities(v []string) *GateDeviceCreate {
+	_c.mutation.SetMissingCapabilities(v)
+	return _c
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (_c *GateDeviceCreate) SetRevokedAt(v int64) *GateDeviceCreate {
 	_c.mutation.SetRevokedAt(v)
@@ -444,6 +450,10 @@ func (_c *GateDeviceCreate) createSpec() (*GateDevice, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.SelfUpdate(); ok {
 		_spec.SetField(gatedevice.FieldSelfUpdate, field.TypeJSON, value)
 		_node.SelfUpdate = value
+	}
+	if value, ok := _c.mutation.MissingCapabilities(); ok {
+		_spec.SetField(gatedevice.FieldMissingCapabilities, field.TypeJSON, value)
+		_node.MissingCapabilities = value
 	}
 	if value, ok := _c.mutation.RevokedAt(); ok {
 		_spec.SetField(gatedevice.FieldRevokedAt, field.TypeInt64, value)

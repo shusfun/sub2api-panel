@@ -155,13 +155,15 @@ func TestAttachLocalServicesMissingCapabilitiesAndControlledErrors(t *testing.T)
 
 	wantMissing := []string{
 		"admin_api_key",
+		"gate.uninstall",
 		"official_url",
 		"patrol.run",
-		"gate.uninstall",
 		"site.config_apply",
 		"site.config_check",
 		"site.rollback",
 		"site.upgrade",
+		UpgradeReasonDeployUnknown,
+		UpgradeReasonOfficialURLMissing,
 	}
 	sort.Strings(wantMissing)
 	if !reflect.DeepEqual(res.MissingCapabilities, wantMissing) {

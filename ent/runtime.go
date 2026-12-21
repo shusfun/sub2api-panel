@@ -448,15 +448,15 @@ func init() {
 	// gatedevice.DefaultLastSeenAt holds the default value on creation for the last_seen_at field.
 	gatedevice.DefaultLastSeenAt = gatedeviceDescLastSeenAt.Default.(int64)
 	// gatedeviceDescRevokedAt is the schema descriptor for revoked_at field.
-	gatedeviceDescRevokedAt := gatedeviceFields[14].Descriptor()
+	gatedeviceDescRevokedAt := gatedeviceFields[15].Descriptor()
 	// gatedevice.DefaultRevokedAt holds the default value on creation for the revoked_at field.
 	gatedevice.DefaultRevokedAt = gatedeviceDescRevokedAt.Default.(int64)
 	// gatedeviceDescCreatedAt is the schema descriptor for created_at field.
-	gatedeviceDescCreatedAt := gatedeviceFields[15].Descriptor()
+	gatedeviceDescCreatedAt := gatedeviceFields[16].Descriptor()
 	// gatedevice.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	gatedevice.CreatedAtValidator = gatedeviceDescCreatedAt.Validators[0].(func(int64) error)
 	// gatedeviceDescUpdatedAt is the schema descriptor for updated_at field.
-	gatedeviceDescUpdatedAt := gatedeviceFields[16].Descriptor()
+	gatedeviceDescUpdatedAt := gatedeviceFields[17].Descriptor()
 	// gatedevice.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	gatedevice.UpdatedAtValidator = gatedeviceDescUpdatedAt.Validators[0].(func(int64) error)
 	grantFields := schema.Grant{}.Fields()

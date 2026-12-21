@@ -316,6 +316,7 @@ var (
 		{Name: "last_digest", Type: field.TypeString, Default: ""},
 		{Name: "last_seen_at", Type: field.TypeInt64, Default: 0},
 		{Name: "self_update", Type: field.TypeJSON, Nullable: true},
+		{Name: "missing_capabilities", Type: field.TypeJSON, Nullable: true},
 		{Name: "revoked_at", Type: field.TypeInt64, Default: 0},
 		{Name: "created_at", Type: field.TypeInt64},
 		{Name: "updated_at", Type: field.TypeInt64},

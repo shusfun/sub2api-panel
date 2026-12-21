@@ -15,6 +15,7 @@ import {
 import {
   buildFleetApiUrl, FleetPageHeader, FleetSectionHead, scopeQueryEntries,
 } from "../shared";
+import {describeMissingUpgradeReason, hasMissingUpgradeCapability} from "../gate-capabilities";
 import {compareVersions} from "../version";
 import {
   buildDefaultWaves, UpgradeWavesPlanner, UpgradeWavesStatus,
@@ -100,9 +101,16 @@ export function UpgradePage({
   );
 
   const unsupportedSitesCount = distribution.filter(d => !d.supported).reduce((sum, d) => sum + d.count, 0);
+  const blockedGraySite = useMemo(() => {
+    if (!graySiteId) return undefined;
+    const match = allSites.find(s => s.site_key === graySiteId);
+    if (!match || !hasMissingUpgradeCapability(match.gate.missing_capabilities)) return undefined;
+    return match;
+  }, [allSites, graySiteId]);
   const upgradableCount = remoteAvailable && targetVersion
     ? allSites.filter(s => {
         if (!s.supported) return false;
+        if (hasMissingUpgradeCapability(s.gate.missing_capabilities)) return false;
         const cmp = compareVersions(s.version, targetVersion);
         return cmp !== null && cmp < 0;
       }).length
@@ -189,6 +197,11 @@ export function UpgradePage({
       />
 
       <ErrorLine value={sitesRes?.error || detailRes?.error || action.error} />
+      {blockedGraySite && (
+        <Feedback>
+          站点「{blockedGraySite.name}」无法升级：{describeMissingUpgradeReason(blockedGraySite.gate.missing_capabilities)}，已拦截加入升级计划。
+        </Feedback>
+      )}
 
       <div className="fleet-card fleet-card-pad">
         <div className="fleet-sec-head">

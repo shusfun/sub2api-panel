@@ -30,6 +30,7 @@ func (GateDevice) Fields() []ent.Field {
 		field.String("last_digest").Default(""),
 		field.Int64("last_seen_at").Default(0),
 		field.JSON("self_update", map[string]any{}).Optional(),
+		field.Strings("missing_capabilities").Optional(),
 		field.Int64("revoked_at").Default(0),
 		field.Int64("created_at").Positive(),
 		field.Int64("updated_at").Positive(),

@@ -29,6 +29,26 @@ const (
 	defaultOnePanelDB       = "/opt/1panel/db/core.db"
 	defaultOnePanelAppsDir  = "/opt/1panel/apps"
 	defaultHealthWaitWindow = 90 * time.Second
+
+	// Controlled upgrade/rollback command error codes sent to center.
+	errCodeUpgradeUnsupportedVersion = "upgrade_unsupported_version"
+	errCodeUpgradeInvalidChecksum    = "upgrade_invalid_checksum"
+	errCodeUpgradeDownloadFailed     = "upgrade_download_failed"
+	errCodeUpgradeBackupFailed       = "upgrade_backup_failed"
+	errCodeUpgradeApplyFailed        = "upgrade_apply_failed"
+	errCodeUpgradeHealthTimeout      = "upgrade_health_timeout"
+	errCodeUpgradeRollbackFailed     = "upgrade_rollback_failed"
+	errCodeUpgradeDeployUnknown      = "upgrade_deploy_unknown"
+
+	// Controlled capability reason tokens reported in heartbeat missing_capabilities.
+	UpgradeReasonDeployUnknown        = "upgrade_reason:deploy_unknown"
+	UpgradeReasonBackupDirUnwritable  = "upgrade_reason:backup_dir_unwritable"
+	UpgradeReasonDockerUnavailable    = "upgrade_reason:docker_unavailable"
+	UpgradeReasonSystemctlUnavailable = "upgrade_reason:systemctl_unavailable"
+	UpgradeReasonBinaryUnwritable     = "upgrade_reason:binary_unwritable"
+	UpgradeReasonComposeUnwritable    = "upgrade_reason:compose_unwritable"
+	UpgradeReasonPgDumpUnavailable    = "upgrade_reason:pg_dump_unavailable"
+	UpgradeReasonOfficialURLMissing   = "upgrade_reason:official_url_missing"
 )
 
 // DeploymentInfo describes the detected local Sub2API deployment topology.
@@ -223,6 +243,30 @@ type UpgradeRunner interface {
 	WaitHealthy(ctx context.Context, expectedVersion string, timeout time.Duration) (HealthReport, error)
 }
 
+// UpgradeStepResult records one step of a site.upgrade or site.rollback execution
+// using controlled codes and sanitized summaries (no raw OS/stderr/credential leaks).
+type UpgradeStepResult struct {
+	Step      string `json:"step"`
+	Status    string `json:"status"` // ok, failed, skipped
+	Code      string `json:"code,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+	StartedAt int64  `json:"started_at"`
+	EndedAt   int64  `json:"ended_at"`
+}
+
+// RollbackOutcome reports database restoration decisions and step details for rollback.
+type RollbackOutcome struct {
+	DBRestored      bool                `json:"db_restored"`
+	DBRestoreReason string              `json:"db_restore_reason,omitempty"`
+	Steps           []UpgradeStepResult `json:"steps,omitempty"`
+}
+
+// RollbackReporter is an optional extension of UpgradeRunner returning structured
+// rollback outcome (including whether DB restore ran after confirming migrations).
+type RollbackReporter interface {
+	RollbackWithOutcome(ctx context.Context, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error)
+}
+
 // SiteUpgradePayload is the signed command payload for site.upgrade.
 type SiteUpgradePayload struct {
 	PlanID           string   `json:"plan_id"`
@@ -235,15 +279,19 @@ type SiteUpgradePayload struct {
 
 // SiteUpgradeResult is returned by site.upgrade.
 type SiteUpgradeResult struct {
-	PlanID          string       `json:"plan_id"`
-	DeployMode      string       `json:"deploy_mode"`
-	PreviousVersion string       `json:"previous_version,omitempty"`
-	TargetVersion   string       `json:"target_version"`
-	BackupRef       string       `json:"backup_ref,omitempty"`
-	Health          HealthReport `json:"health"`
-	RolledBack      bool         `json:"rolled_back"`
-	RollbackError   string       `json:"rollback_error,omitempty"`
-	Error           string       `json:"error,omitempty"`
+	PlanID          string              `json:"plan_id"`
+	DeployMode      string              `json:"deploy_mode"`
+	PreviousVersion string              `json:"previous_version,omitempty"`
+	TargetVersion   string              `json:"target_version"`
+	BackupRef       string              `json:"backup_ref,omitempty"`
+	Health          HealthReport        `json:"health"`
+	RolledBack      bool                `json:"rolled_back"`
+	RollbackError   string              `json:"rollback_error,omitempty"`
+	DBRestored      bool                `json:"db_restored,omitempty"`
+	DBRestoreReason string              `json:"db_restore_reason,omitempty"`
+	ErrorCode       string              `json:"error_code,omitempty"`
+	Error           string              `json:"error,omitempty"`
+	Steps           []UpgradeStepResult `json:"steps,omitempty"`
 }
 
 // SiteRollbackPayload is the signed command payload for site.rollback.
@@ -256,10 +304,13 @@ type SiteRollbackPayload struct {
 
 // SiteRollbackResult is returned by site.rollback.
 type SiteRollbackResult struct {
-	PlanID     string       `json:"plan_id"`
-	DeployMode string       `json:"deploy_mode"`
-	BackupRef  string       `json:"backup_ref"`
-	Health     HealthReport `json:"health"`
+	PlanID          string              `json:"plan_id"`
+	DeployMode      string              `json:"deploy_mode"`
+	BackupRef       string              `json:"backup_ref"`
+	Health          HealthReport        `json:"health"`
+	DBRestored      bool                `json:"db_restored,omitempty"`
+	DBRestoreReason string              `json:"db_restore_reason,omitempty"`
+	Steps           []UpgradeStepResult `json:"steps,omitempty"`
 }
 
 // ValidateUpgradePayload enforces version compatibility, valid SHA-256 digest, and HTTPS URLs.
@@ -300,7 +351,7 @@ func validBackupRef(ref string) bool {
 	if ref == "" || len(ref) > 256 {
 		return false
 	}
-	if strings.Contains(ref, "..") || strings.ContainsAny(ref, "\r\n\x00") {
+	if strings.Contains(ref, "..") || strings.ContainsAny(ref, "/\\\r\n\x00") {
 		return false
 	}
 	return true
@@ -313,67 +364,135 @@ func newSiteUpgradeExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 		}
 		var payload SiteUpgradePayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {
-			return nil, fmt.Errorf("invalid site.upgrade payload: %w", err)
+			return nil, newCmdError(errCodeInvalidInput, "invalid site.upgrade payload", false)
 		}
+		res := SiteUpgradeResult{
+			PlanID:        payload.PlanID,
+			TargetVersion: payload.Version,
+		}
+		recordStep := func(step, status, code, detail string, started time.Time) {
+			res.Steps = append(res.Steps, UpgradeStepResult{
+				Step:      step,
+				Status:    status,
+				Code:      code,
+				Detail:    detail,
+				StartedAt: started.Unix(),
+				EndedAt:   time.Now().UTC().Unix(),
+			})
+		}
+
+		t0 := time.Now().UTC()
 		if err := ValidateUpgradePayload(payload); err != nil {
-			return nil, err
+			ce := validateUpgradePayloadCmdError(payload, err)
+			recordStep("validate", "failed", ce.Code, ce.Message, t0)
+			res.ErrorCode = ce.Code
+			res.Error = ce.Message
+			raw, _ := json.Marshal(res)
+			return raw, ce
 		}
+		recordStep("validate", "ok", "", "payload validated", t0)
+
+		t0 = time.Now().UTC()
 		deploy := DetectDeployment(deps.DeployFS, deps.DetectOptions)
 		if deploy.Mode == DeployModeUnknown {
-			return nil, newCmdError(errCodeCapabilityUnavailable, "unable to detect supported deployment mode (1panel/docker_compose/systemd)", false)
+			ce := newCmdError(errCodeUpgradeDeployUnknown, "unable to detect supported deployment mode (1panel/docker_compose/systemd)", false)
+			recordStep("detect_deploy", "failed", ce.Code, ce.Message, t0)
+			res.ErrorCode = ce.Code
+			res.Error = ce.Message
+			raw, _ := json.Marshal(res)
+			return raw, ce
 		}
-		prevVer := ""
+		res.DeployMode = deploy.Mode
+		recordStep("detect_deploy", "ok", "", deploy.Mode, t0)
+
 		if deps.CurrentVersion != nil {
-			prevVer = deps.CurrentVersion()
+			res.PreviousVersion = deps.CurrentVersion()
 		}
+
+		t0 = time.Now().UTC()
 		backupRef, err := deps.UpgradeRunner.Backup(ctx, deploy)
 		if err != nil {
-			return nil, fmt.Errorf("pre-upgrade backup failed: %w", err)
+			ce := controlledUpgradeError(err, errCodeUpgradeBackupFailed, "pre-upgrade backup failed")
+			recordStep("backup", "failed", ce.Code, ce.Message, t0)
+			res.ErrorCode = ce.Code
+			res.Error = ce.Message
+			raw, _ := json.Marshal(res)
+			return raw, ce
 		}
+		res.BackupRef = backupRef
+		recordStep("backup", "ok", "", "backup completed", t0)
+
+		t0 = time.Now().UTC()
 		artifact, err := deps.UpgradeRunner.DownloadAndVerify(ctx, payload.Version, payload.URLs, payload.AssetSHA256)
 		if err != nil {
-			return nil, fmt.Errorf("download and digest verify failed: %w", err)
+			ce := controlledUpgradeError(err, errCodeUpgradeDownloadFailed, "download and digest verify failed")
+			recordStep("download_verify", "failed", ce.Code, ce.Message, t0)
+			res.ErrorCode = ce.Code
+			res.Error = ce.Message
+			raw, _ := json.Marshal(res)
+			return raw, ce
 		}
+		recordStep("download_verify", "ok", "", "artifact verified", t0)
 
-		res := SiteUpgradeResult{
-			PlanID:          payload.PlanID,
-			DeployMode:      deploy.Mode,
-			PreviousVersion: prevVer,
-			TargetVersion:   payload.Version,
-			BackupRef:       backupRef,
-		}
-
-		applyErr := deps.UpgradeRunner.ApplyUpgrade(ctx, deploy, payload.Version, artifact)
-		if applyErr == nil {
+		var applyCE *fleetproto.CommandError
+		t0 = time.Now().UTC()
+		if err := deps.UpgradeRunner.ApplyUpgrade(ctx, deploy, payload.Version, artifact); err != nil {
+			applyCE = controlledUpgradeError(err, errCodeUpgradeApplyFailed, "upgrade apply failed")
+			recordStep("apply_upgrade", "failed", applyCE.Code, applyCE.Message, t0)
+		} else {
+			recordStep("apply_upgrade", "ok", "", "upgrade applied", t0)
 			timeout := defaultHealthWaitWindow
 			if payload.HealthTimeoutSec > 0 && payload.HealthTimeoutSec <= 600 {
 				timeout = time.Duration(payload.HealthTimeoutSec) * time.Second
 			}
+			t0 = time.Now().UTC()
 			hr, herr := deps.UpgradeRunner.WaitHealthy(ctx, payload.Version, timeout)
 			res.Health = hr
 			if herr != nil {
-				applyErr = fmt.Errorf("post-upgrade health check failed: %w", herr)
+				applyCE = controlledUpgradeError(herr, errCodeUpgradeHealthTimeout, "post-upgrade health check failed")
+				recordStep("health_wait", "failed", applyCE.Code, applyCE.Message, t0)
 			} else if !hr.Healthy {
-				applyErr = errors.New("post-upgrade health check reported unhealthy")
+				applyCE = newCmdError(errCodeUpgradeHealthTimeout, "post-upgrade health check reported unhealthy", false)
+				recordStep("health_wait", "failed", applyCE.Code, applyCE.Message, t0)
+			} else {
+				recordStep("health_wait", "ok", "", "service healthy at target version", t0)
 			}
 		}
 
-		if applyErr != nil {
-			res.Error = applyErr.Error()
+		if applyCE != nil {
+			res.ErrorCode = applyCE.Code
+			res.Error = applyCE.Message
 			rbCtx, rbCancel := context.WithTimeout(context.WithoutCancel(ctx), 60*time.Second)
 			defer rbCancel()
-			if rbErr := deps.UpgradeRunner.Rollback(rbCtx, deploy, backupRef); rbErr != nil {
+			t0 = time.Now().UTC()
+			outcome, rbErr := runRollbackWithOptionalOutcome(rbCtx, deps.UpgradeRunner, deploy, backupRef)
+			res.DBRestored = outcome.DBRestored
+			res.DBRestoreReason = outcome.DBRestoreReason
+			if len(outcome.Steps) > 0 {
+				res.Steps = append(res.Steps, outcome.Steps...)
+			}
+			if rbErr != nil {
+				rbCE := controlledUpgradeError(rbErr, errCodeUpgradeRollbackFailed, "rollback failed")
 				res.RolledBack = false
-				res.RollbackError = rbErr.Error()
+				res.RollbackError = rbCE.Message
+				recordStep("rollback", "failed", rbCE.Code, rbCE.Message, t0)
 			} else {
 				res.RolledBack = true
+				recordStep("rollback", "ok", "", "rolled back to backup", t0)
 			}
 			raw, _ := json.Marshal(res)
-			return raw, applyErr
+			return raw, applyCE
 		}
 
 		return json.Marshal(res)
 	}
+}
+
+func runRollbackWithOptionalOutcome(ctx context.Context, runner UpgradeRunner, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error) {
+	if rr, ok := runner.(RollbackReporter); ok {
+		return rr.RollbackWithOutcome(ctx, deploy, backupRef)
+	}
+	return RollbackOutcome{}, runner.Rollback(ctx, deploy, backupRef)
 }
 
 func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
@@ -383,34 +502,56 @@ func newSiteRollbackExecutor(deps SiteExecutorDeps) gate.ExecutorFunc {
 		}
 		var payload SiteRollbackPayload
 		if err := strictUnmarshal(cmd.Payload, &payload); err != nil {
-			return nil, fmt.Errorf("invalid site.rollback payload: %w", err)
+			return nil, newCmdError(errCodeInvalidInput, "invalid site.rollback payload", false)
 		}
 		if !validBackupRef(payload.BackupRef) {
-			return nil, errors.New("invalid backup_ref")
+			return nil, newCmdError(errCodeInvalidInput, "invalid backup_ref", false)
 		}
 		deploy := DetectDeployment(deps.DeployFS, deps.DetectOptions)
 		if deploy.Mode == DeployModeUnknown {
-			return nil, newCmdError(errCodeCapabilityUnavailable, "unable to detect supported deployment mode", false)
+			return nil, newCmdError(errCodeUpgradeDeployUnknown, "unable to detect supported deployment mode", false)
 		}
-		if err := deps.UpgradeRunner.Rollback(ctx, deploy, payload.BackupRef); err != nil {
-			return nil, fmt.Errorf("rollback failed: %w", err)
+		var steps []UpgradeStepResult
+		t0 := time.Now().UTC()
+		outcome, err := runRollbackWithOptionalOutcome(ctx, deps.UpgradeRunner, deploy, payload.BackupRef)
+		steps = append(steps, outcome.Steps...)
+		if err != nil {
+			return nil, controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "rollback failed")
 		}
+		steps = append(steps, UpgradeStepResult{
+			Step:      "rollback",
+			Status:    "ok",
+			Detail:    "rollback applied",
+			StartedAt: t0.Unix(),
+			EndedAt:   time.Now().UTC().Unix(),
+		})
 		timeout := defaultHealthWaitWindow
 		if payload.HealthTimeoutSec > 0 && payload.HealthTimeoutSec <= 600 {
 			timeout = time.Duration(payload.HealthTimeoutSec) * time.Second
 		}
+		t0 = time.Now().UTC()
 		hr, err := deps.UpgradeRunner.WaitHealthy(ctx, payload.TargetVersion, timeout)
 		if err != nil {
-			return nil, fmt.Errorf("post-rollback health check failed: %w", err)
+			return nil, controlledUpgradeError(err, errCodeUpgradeHealthTimeout, "post-rollback health check failed")
 		}
 		if !hr.Healthy {
-			return nil, errors.New("post-rollback health check reported unhealthy")
+			return nil, newCmdError(errCodeUpgradeHealthTimeout, "post-rollback health check reported unhealthy", false)
 		}
+		steps = append(steps, UpgradeStepResult{
+			Step:      "health_wait",
+			Status:    "ok",
+			Detail:    "service healthy after rollback",
+			StartedAt: t0.Unix(),
+			EndedAt:   time.Now().UTC().Unix(),
+		})
 		return json.Marshal(SiteRollbackResult{
-			PlanID:     payload.PlanID,
-			DeployMode: deploy.Mode,
-			BackupRef:  payload.BackupRef,
-			Health:     hr,
+			PlanID:          payload.PlanID,
+			DeployMode:      deploy.Mode,
+			BackupRef:       payload.BackupRef,
+			Health:          hr,
+			DBRestored:      outcome.DBRestored,
+			DBRestoreReason: outcome.DBRestoreReason,
+			Steps:           steps,
 		})
 	}
 }

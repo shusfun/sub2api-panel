@@ -7,6 +7,9 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
+	"sort"
+	"strings"
 	"time"
 
 	"sub2api-panel/internal/fleetproto"
@@ -124,6 +127,7 @@ func (h *Hub) HandleHeartbeat(w http.ResponseWriter, r *http.Request) {
 
 func (h *Hub) applyFullSnapshot(ctx context.Context, dev *DeviceRecord, hb fleetproto.Heartbeat, nowUnix int64) error {
 	suMap := selfUpdateToMap(hb.SelfUpdate)
+	nextMissing := canonicalCaps(hb.MissingCapabilities)
 	devChanged := dev.Version != hb.Version ||
 		dev.Arch != hb.Arch ||
 		dev.Hostname != hb.Hostname ||
@@ -132,7 +136,8 @@ func (h *Hub) applyFullSnapshot(ctx context.Context, dev *DeviceRecord, hb fleet
 		dev.Sub2APIVersion != hb.Sub2APIVersion ||
 		dev.LastDigest != hb.Digest ||
 		dev.LastSeenAt == 0 ||
-		!equalJSONIgnoringTime(dev.SelfUpdate, suMap)
+		!equalJSONIgnoringTime(dev.SelfUpdate, suMap) ||
+		!slices.Equal(canonicalCaps(dev.MissingCapabilities), nextMissing)
 
 	if devChanged {
 		upd := *dev
@@ -147,6 +152,7 @@ func (h *Hub) applyFullSnapshot(ctx context.Context, dev *DeviceRecord, hb fleet
 			upd.LastSeenAt = nowUnix
 		}
 		upd.SelfUpdate = suMap
+		upd.MissingCapabilities = nextMissing
 		upd.UpdatedAt = nowUnix
 		if err := h.store.UpdateDeviceSnapshot(ctx, upd); err != nil {
 			return err
@@ -279,4 +285,28 @@ func equalJSONIgnoringTime(a, b map[string]any) bool {
 		return string(raw)
 	}
 	return strip(a) == strip(b)
+}
+
+func canonicalCaps(in []string) []string {
+	if len(in) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(in))
+	out := make([]string, 0, len(in))
+	for _, item := range in {
+		trimmed := strings.TrimSpace(item)
+		if trimmed == "" {
+			continue
+		}
+		if _, dup := seen[trimmed]; dup {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		out = append(out, trimmed)
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	sort.Strings(out)
+	return out
 }

@@ -15,6 +15,7 @@ export const fleetSiteTrendPointSchema = z.object({
 export const fleetSiteGateSummarySchema = z.object({
   online: z.boolean(),
   last_seen: z.string().nullable(),
+  missing_capabilities: z.array(z.string()).default([]),
 }).strict();
 
 export const fleetSiteItemSchema = z.object({

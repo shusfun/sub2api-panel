@@ -1,0 +1,165 @@
+# Offline, sanitized Sub2API 0.2.30 snapshot environment for local Gate & preview testing.
+# Fixed loopback ports:
+#   - 127.0.0.1:28745  PostgreSQL 18 (snapshot DB)
+#   - 127.0.0.1:28746  Redis 8 (dedicated instance; never reuse 28744)
+#   - 127.0.0.1:28747  Official Sub2API 0.2.30 HTTP (via ingress proxy container)
+#
+# Network isolation:
+#   - `app` is attached ONLY to the `internal: true` network (zero outbound routing).
+#   - `proxy` bridges `host-access` <-> `internal` and only forwards 127.0.0.1:28747 -> app:8080.
+#   - Always run `restore.sh` so `sanitize.sql` completes BEFORE `app` starts for the first time.
+
+name: sub2api-snapshot
+
+services:
+  postgres:
+    image: ${SNAPSHOT_PG_IMAGE:-postgres:18-alpine}
+    container_name: sub2api-snapshot-pg
+    restart: "no"
+    command:
+      - postgres
+      - -c
+      - max_connections=100
+      - -c
+      - shared_buffers=256MB
+      - -c
+      - maintenance_work_mem=256MB
+      - -c
+      - synchronous_commit=off
+    environment:
+      # postgres:18-alpine defaults PGDATA to /var/lib/postgresql/18/docker (anonymous volume).
+      PGDATA: /var/lib/postgresql/data
+      POSTGRES_USER: ${SNAPSHOT_PG_USER:-sub2api}
+      POSTGRES_PASSWORD: ${SNAPSHOT_PG_PASSWORD:-snapshot-pg-dev-only}
+      POSTGRES_DB: ${SNAPSHOT_PG_DB:-sub2api}
+      TZ: ${TZ:-Asia/Shanghai}
+    ports:
+      - "127.0.0.1:28745:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - internal
+      - host-access
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${SNAPSHOT_PG_USER:-sub2api} -d ${SNAPSHOT_PG_DB:-sub2api} && psql -U ${SNAPSHOT_PG_USER:-sub2api} -d ${SNAPSHOT_PG_DB:-sub2api} -Atqc 'SELECT 1' >/dev/null",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+      start_period: 15s
+
+  redis:
+    image: ${SNAPSHOT_REDIS_IMAGE:-redis:8-alpine}
+    container_name: sub2api-snapshot-redis
+    restart: "no"
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --requirepass
+      - ${SNAPSHOT_REDIS_PASSWORD:-snapshot-redis-dev-only}
+    environment:
+      TZ: ${TZ:-Asia/Shanghai}
+      REDISCLI_AUTH: ${SNAPSHOT_REDIS_PASSWORD:-snapshot-redis-dev-only}
+    ports:
+      - "127.0.0.1:28746:6379"
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+      - host-access
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  app:
+    image: ${SNAPSHOT_APP_IMAGE:-ghcr.io/wei-shaw/sub2api:0.2.30}
+    container_name: sub2api-snapshot-app
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      AUTO_SETUP: "false"
+      TZ: ${TZ:-Asia/Shanghai}
+      DATA_DIR: /app/data
+      CONFIG_FILE: /app/data/config.yaml
+    volumes:
+      - app_data:/app/data
+      - ${SNAPSHOT_RUNTIME_DIR:-./.runtime}/config.yaml:/app/data/config.yaml:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # CRITICAL: internal-only network; no outbound routing, no published ports.
+    networks:
+      - internal
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-T",
+          "5",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/health",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
+
+  proxy:
+    image: ${SNAPSHOT_NGINX_IMAGE:-nginx:1.27-alpine}
+    container_name: sub2api-snapshot-proxy
+    restart: "no"
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:28747:8080"
+    volumes:
+      - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - internal
+      - host-access
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "wget",
+          "-q",
+          "-T",
+          "5",
+          "-O",
+          "/dev/null",
+          "http://127.0.0.1:8080/health",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  pg_data:
+  redis_data:
+  app_data:
+
+networks:
+  internal:
+    driver: bridge
+    internal: true
+  host-access:
+    driver: bridge

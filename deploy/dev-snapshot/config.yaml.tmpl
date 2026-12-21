@@ -1,0 +1,140 @@
+# Official Sub2API 0.2.30 config template for the offline dev snapshot.
+# Rendered by restore.sh into SNAPSHOT_RUNTIME_DIR/config.yaml (never commit rendered output).
+
+server:
+  host: "0.0.0.0"
+  port: 8080
+  mode: "release"
+  enable_server_timing: false
+  frontend_url: "http://127.0.0.1:28747"
+  read_header_timeout: 10
+  max_header_bytes: 65536
+  idle_timeout: 120
+  trusted_proxies:
+    - 127.0.0.1/32
+    - ::1/128
+  max_request_body_size: 67108864
+
+webauthn:
+  enabled: false
+  rp_display_name: "Sub2API Snapshot"
+  rp_id: ""
+  rp_origins: []
+
+run_mode: "standard"
+
+cors:
+  allowed_origins:
+    - "http://127.0.0.1:28747"
+    - "http://127.0.0.1:28741"
+  allow_credentials: true
+
+mcp:
+  public_url: ""
+
+security:
+  trust_forwarded_ip_for_api_key_acl: false
+  url_allowlist:
+    enabled: false
+    allow_private_hosts: true
+    allow_insecure_http: true
+  response_headers:
+    enabled: true
+  proxy_fallback:
+    allow_direct_on_error: false
+
+token_refresh:
+  candidate_page_size: 50
+  provider_concurrency: 1
+  provider_qps: 1
+  provider_failure_threshold: 1
+  attempt_timeout_seconds: 5
+  cycle_timeout_seconds: 15
+
+dashboard_cache:
+  enabled: true
+  key_prefix: "sub2api:"
+  stats_fresh_ttl_seconds: 15
+  stats_ttl_seconds: 30
+  stats_refresh_timeout_seconds: 30
+
+dashboard_aggregation:
+  enabled: true
+  interval_seconds: 60
+  lookback_seconds: 120
+  backfill_enabled: false
+  backfill_max_days: 31
+  recompute_days: 0
+  retention:
+    usage_logs_days: 3650
+    usage_billing_dedup_days: 3650
+    hourly_days: 3650
+    daily_days: 3650
+
+usage_cleanup:
+  enabled: false
+
+idempotency:
+  observe_only: true
+
+database:
+  host: "postgres"
+  port: 5432
+  user: "__PG_USER__"
+  password: "__PG_PASSWORD__"
+  dbname: "__PG_DB__"
+  sslmode: "disable"
+  max_open_conns: 50
+  max_idle_conns: 10
+  conn_max_lifetime_minutes: 30
+  conn_max_idle_time_minutes: 5
+
+redis:
+  host: "redis"
+  port: 6379
+  username: ""
+  password: "__REDIS_PASSWORD__"
+  db: 0
+  pool_size: 64
+  min_idle_conns: 4
+  enable_tls: false
+
+ops:
+  enabled: true
+
+jwt:
+  secret: "__JWT_SECRET__"
+  expire_hour: 24
+  access_token_expire_minutes: 0
+
+totp:
+  encryption_key: "__TOTP_ENCRYPTION_KEY__"
+
+linuxdo_connect:
+  enabled: false
+
+oidc_connect:
+  enabled: false
+
+plugins:
+  allow_unsigned: false
+
+pricing:
+  data_dir: "./data"
+  fallback_file: "./resources/model-pricing/model_prices_and_context_window.json"
+  update_interval_hours: 24
+  hash_check_interval_minutes: 60
+
+turnstile:
+  required: false
+
+gemini:
+  oauth:
+    client_id: ""
+    client_secret: ""
+
+update:
+  proxy_url: ""
+
+image_storage:
+  enabled: false

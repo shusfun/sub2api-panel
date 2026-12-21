@@ -293,6 +293,58 @@ go test -run '^TestBrowserFixture$' -v -timeout 0
 
 可将 `PANEL_TEST_BROWSER_CATALOG_FILE` 指向脱敏管理样本 JSON。其数组字段为 `keys`、`groups`、`accounts`、`codes`、`announcements`，条目只接收 `status`、`platform`、`type`、`rate`、`priority` 和 `value`。预览生成本地名称和标识。两个样本文件均放在仓库之外。
 
+## 真实快照环境
+
+`deploy/dev-snapshot/` 提供一套可重建、断网、凭证已清洗的官方 Sub2API `0.2.30` 本地实例，用于面板 Gate 与预览针对真实数据量级的复测。
+
+### 固定端口（仅绑定 `127.0.0.1`）
+
+| 端口 | 服务 | 说明 |
+| --- | --- | --- |
+| `28745` | PostgreSQL 18 | 快照库容器（`sub2api-snapshot-pg`），供 Gate 只读直连 |
+| `28746` | Redis 8 | 独立快照 Redis（`sub2api-snapshot-redis`），禁止复用 `28744` |
+| `28747` | Sub2API 0.2.30 HTTP | 经转发容器 `sub2api-snapshot-proxy` 暴露；官方应用容器仅接入 `internal: true` 网络，无任何出网路由 |
+
+所有容器均设置 `restart: "no"`。
+
+### 重建与启停
+
+快照文件与测试密码均通过环境变量传入，不得放入仓库。重建脚本严格保证「删卷 → 仅启 PG/Redis → `psql 18` 导入 → `sanitize.sql` 清洗 → 零敏感值校验 → 启动官方应用与转发容器」顺序：
+
+```bash
+export SNAPSHOT_FILE="/path/to/sub2api_snapshot.sql.gz"
+export SNAPSHOT_ADMIN_PASSWORD="your-local-test-password"
+bash deploy/dev-snapshot/restore.sh
+```
+
+启停已有环境（不再重新导入）：
+
+```bash
+docker compose -f deploy/dev-snapshot/compose.yaml stop
+docker compose -f deploy/dev-snapshot/compose.yaml start
+docker compose -f deploy/dev-snapshot/compose.yaml down -v   # 清理容器与数据卷
+```
+
+默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
+
+### 清洗清单
+
+`deploy/dev-snapshot/sanitize.sql` 在官方应用首次启动前于单事务内执行：
+
+- 清空表：`identity_adoption_decisions`、`auth_identity_channels`、`auth_identities`、`pending_auth_sessions`、`mcp_oauth_codes`、`mcp_oauth_credentials`、`mcp_oauth_grants`、`passkey_credentials`、`passkey_user_handles`、`payment_provider_instances`、`security_secrets`、`scoped_admin_api_keys`、`auth_cache_invalidation_outbox`、`idempotency_records`。
+- `users`：密码统一改为 `SNAPSHOT_ADMIN_PASSWORD` 的 bcrypt（cost 10）哈希；清空并关闭 TOTP；关闭余额通知与额外邮箱。保留邮箱字段（环境已断网且 SMTP 已关闭）。
+- `accounts`：`credentials` 中的凭证、令牌、客户端标识、邮箱与 `base_url`/`api_base_urls` 全部替换为 `SAN_*` 假值或空对象；`extra` 中邮箱、`crs_account_id` 替换并关闭自动重置与上游计费探测/同步开关；`schedulable=false`、`auto_pause_on_expired=false`。
+- `proxies`：清空/替换账号密码并设为 `disabled`。
+- `api_keys`、`deleted_api_key_audits`、`redeem_codes`、`promo_codes`：替换为唯一随机假值（`sk-san-*`、`SAN_DELKEY_*`、`SAN-*`、`SANP-*`），保留状态、面值与时间戳。
+- `channel_monitors`、`channel_monitor_request_templates`、`sub2api_plugin_installations`、`gemini_cached_contents`、`scheduled_test_plans`、`ops_alert_rules`：密钥/请求头/令牌替换或清空并关闭启用开关。
+- `payment_orders`、`audit_logs`、`ops_error_logs`：替换外部支付链接/二维码/快照、脱敏 `request_body` 与错误详情中的 `sk-*` / `Bearer *` 片段。
+- `settings`：关闭支付、SMTP、Turnstile/验证码、第三方 OAuth/SSO、邮件通知、渠道监控与自动同步开关；清空对应密钥/地址/收件人；关闭 `ops_email_notification_config`、`web_search_emulation_config`、`upstream_billing_probe_settings`；删除 `notification_email_locale:email:*` 与旧 `admin_api_key`；将 `frontend_url`、`api_base_url` 指向 `http://127.0.0.1:28747`。
+
+### 红线
+
+- 真实快照文件、未脱敏导出、生成的 `config.yaml` / `admin-api-key.txt`、真实用户邮箱、Key、令牌与截图**严禁进入仓库、工作树、夹具、提交记录或报告正文**。
+- 禁止复用或写入 `28744` 等其他已有开发容器（`sub2api-panel-dev-*`、`go-admin-*`、`kamal-*`）。
+
 ## 上游版本与源码来源
 
 当前 API 基线为官方 `v0.2.23`。接口、权限和升级复验项见 [Sub2API 兼容性调查](docs/sub2api-compatibility.md)。

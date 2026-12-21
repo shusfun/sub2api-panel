@@ -53,6 +53,15 @@ type metaKey struct{}
 
 func RandomHex(size int) string { return hex.EncodeToString(RandomBytes(size)) }
 
+// NewOperationID returns a random UUIDv4 accepted by OperationPattern.
+func NewOperationID() string {
+	b := RandomBytes(16)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	h := hex.EncodeToString(b)
+	return h[0:8] + "-" + h[8:12] + "-" + h[12:16] + "-" + h[16:20] + "-" + h[20:32]
+}
+
 func RandomBytes(size int) []byte {
 	data := make([]byte, size)
 	_, _ = rand.Read(data)

@@ -240,14 +240,10 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 	}
 	// Register center issues rows for balance and invitation codes only.
 	if h.s != nil && h.s.Database != nil && (input.Type == "balance" || input.Type == "invitation") {
-		baseOp := strings.TrimSpace(input.Operation)
-		if baseOp == "" {
-			baseOp = "gen_" + platform.RandomHex(8)
-		}
 		nowUnix := time.Now().UTC().Unix()
 		traceID := platform.Meta(r.Context()).Trace
 		for _, item := range created {
-			opKey := baseOp + "_" + strconv.FormatInt(item.ID, 10)
+			opKey := platform.NewOperationID()
 			builder := h.s.Database.Issue.Create().
 				SetOp(opKey).
 				SetActor(a.Operator.ID).

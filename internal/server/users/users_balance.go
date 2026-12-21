@@ -1,6 +1,7 @@
 package users
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -112,7 +113,9 @@ func (h *handler) adjustAdminUserBalance(w http.ResponseWriter, r *http.Request,
 		if a.Operator.ID > 0 {
 			create.SetActorID(a.Operator.ID)
 		}
-		_ = create.Exec(r.Context())
+		if err := create.Exec(r.Context()); err != nil {
+			slog.Error("balance source ledger write failed after upstream adjust", "site_id", siteID, "op_id", opID, "error", err)
+		}
 	}
 	return platform.Send(w, http.StatusOK, view, err)
 }

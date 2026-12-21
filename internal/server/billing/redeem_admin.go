@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -273,7 +274,9 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 					builder.SetBonusStatus(fleetstore.BonusStatusInactive)
 				}
 			}
-			_ = builder.Exec(r.Context())
+			if err := builder.Exec(r.Context()); err != nil {
+				slog.Error("issue record write failed after upstream generate; activation will land as unregistered", "site_id", siteID, "error", err)
+			}
 		}
 	}
 	platform.WriteJSON(w, http.StatusCreated, struct {

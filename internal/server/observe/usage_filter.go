@@ -263,20 +263,27 @@ type UsageUserRank struct {
 	CostMicros int64  `json:"actual_cost_micros"`
 }
 
+type UsageUserTotals struct {
+	Requests   int64 `json:"requests"`
+	Tokens     int64 `json:"total_tokens"`
+	CostMicros int64 `json:"actual_cost_micros"`
+}
+
 type UsageSummary struct {
-	Timezone        string                          `json:"timezone"`
-	Start           string                          `json:"start_date"`
-	End             string                          `json:"end_date"`
-	Totals          UsageTotals                     `json:"totals"`
-	Days            []UsageDay                      `json:"days"`
-	Models          platform.PageResult[UsageModel] `json:"models"`
-	Granularity     string                          `json:"granularity"`
-	Buckets         []UsageBucket                   `json:"buckets"`
-	Ranking         []UsageModel                    `json:"ranking"`
-	ModelSeries     UsageModelSeries                `json:"model_series"`
-	UserRanking     []UsageUserRank                 `json:"user_ranking,omitempty"`
-	FilteredKeyName string                          `json:"filtered_key_name,omitempty"`
-	expected        map[string]UsageTotals
+	Timezone         string                          `json:"timezone"`
+	Start            string                          `json:"start_date"`
+	End              string                          `json:"end_date"`
+	Totals           UsageTotals                     `json:"totals"`
+	Days             []UsageDay                      `json:"days"`
+	Models           platform.PageResult[UsageModel] `json:"models"`
+	Granularity      string                          `json:"granularity"`
+	Buckets          []UsageBucket                   `json:"buckets"`
+	Ranking          []UsageModel                    `json:"ranking"`
+	ModelSeries      UsageModelSeries                `json:"model_series"`
+	UserRanking      []UsageUserRank                 `json:"user_ranking,omitempty"`
+	UserRankingTotal *UsageUserTotals                `json:"user_ranking_total,omitempty"`
+	FilteredKeyName  string                          `json:"filtered_key_name,omitempty"`
+	expected         map[string]UsageTotals
 }
 
 func UsageWindows(filter UsageFilter) []UsageBucket {

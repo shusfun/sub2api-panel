@@ -1,7 +1,6 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
-import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {
   userRedeemCodeSchema,
@@ -24,19 +23,11 @@ import {
   type Column,
 } from "@/ui";
 import {
+  formatRedeemAmount,
   formatRedeemTypeLabel,
   formatUserError,
   formatUserStatusLabel,
 } from "./logic";
-
-function formatRedeemValue(item: UserRedeemCode): string {
-  if (item.type === "balance") return moneyMicros(item.value_micros);
-  if (item.type === "concurrency") return `+${item.quantity ?? 0} 并发`;
-  if (item.type === "subscription") {
-    return item.validity_days ? `${item.validity_days} 天` : String(item.quantity ?? 0);
-  }
-  return String(item.quantity ?? 0);
-}
 
 export function StandaloneUserRedeemPage() {
   const [code, setCode] = useState("");
@@ -67,7 +58,7 @@ export function StandaloneUserRedeemPage() {
       id: "value",
       title: "面额 / 时长",
       width: "number",
-      render: row => formatRedeemValue(row),
+      render: row => formatRedeemAmount(row),
     },
     {
       id: "group",
@@ -98,7 +89,7 @@ export function StandaloneUserRedeemPage() {
         setCode("");
         setRevision(v => v + 1);
         window.dispatchEvent(new Event("panel-session-updated"));
-        toast(`兑换成功：${formatRedeemTypeLabel(result.type)} ${formatRedeemValue(result)}`, "success");
+        toast(`兑换成功：${formatRedeemTypeLabel(result.type)} ${formatRedeemAmount(result)}`, "success");
       } catch (err) {
         throw new Error(formatUserError(err));
       }

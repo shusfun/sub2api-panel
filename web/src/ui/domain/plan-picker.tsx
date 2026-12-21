@@ -447,7 +447,7 @@ function GroupTrigger({
         >
           {item?.platform && <span className="obs-combobox-icon" aria-hidden><PlatformMark platform={item.platform} colored /></span>}
           <span className="obs-combobox-value">
-            {value.length > 1 ? `已选 ${value.length} 个分组` : item ? item.name : value.length ? `分组 #${value[0]}` : placeholder}
+            {value.length > 1 ? `已选 ${value.length} 个分组` : item ? item.name : value.length ? "未知" : placeholder}
           </span>
           {item && item.rate_multiplier !== undefined && <span className="obs-group-rate weir-digits">×{item.rate_multiplier}</span>}
           <ChevronsUpDown className="obs-combobox-chevron" aria-hidden />

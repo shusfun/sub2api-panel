@@ -370,6 +370,11 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 }
 
 func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, startDay, endDay string, limit int) ([]overviewUserRank, error) {
+	rows, _, err := computeUserRankingAndTotals(ctx, s, allSites, siteIDs, startDay, endDay, limit)
+	return rows, err
+}
+
+func computeUserRankingAndTotals(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, startDay, endDay string, limit int) ([]overviewUserRank, UsageUserTotals, error) {
 	dq := s.Database.UsageDay.Query().Where(
 		usageday.DimensionEQ(usageday.DimensionKey),
 		usageday.DayGTE(startDay),
@@ -380,7 +385,7 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	}
 	keyDays, err := dq.Limit(50000).All(ctx)
 	if err != nil || len(keyDays) == 0 {
-		return []overviewUserRank{}, err
+		return []overviewUserRank{}, UsageUserTotals{}, err
 	}
 	// catalog:history
 	kq := s.Database.SiteAPIKey.Query()
@@ -389,7 +394,7 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	}
 	keys, err := kq.Select(siteapikey.FieldSiteID, siteapikey.FieldKeyID, siteapikey.FieldUserID).Limit(20000).All(ctx)
 	if err != nil {
-		return []overviewUserRank{}, err
+		return []overviewUserRank{}, UsageUserTotals{}, err
 	}
 	keyOwner := make(map[fleetstore.KeyRef]int64, len(keys))
 	for _, k := range keys {
@@ -402,7 +407,7 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	}
 	users, err := uq.Select(siteuser.FieldSiteID, siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername, siteuser.FieldDeleted).Limit(20000).All(ctx)
 	if err != nil {
-		return []overviewUserRank{}, err
+		return []overviewUserRank{}, UsageUserTotals{}, err
 	}
 	userLabels := make(map[fleetstore.KeyRef]string, len(users))
 	for _, u := range users {
@@ -420,12 +425,14 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 		userLabels[fleetstore.KeyRef{SiteID: u.SiteID, KeyID: u.UserID}] = label
 	}
 
+	var totals UsageUserTotals
 	byUser := make(map[fleetstore.KeyRef]*overviewUserRank)
 	for _, d := range keyDays {
 		uid := keyOwner[fleetstore.KeyRef{SiteID: d.SiteID, KeyID: d.RefID}]
 		if uid < 1 {
 			continue
 		}
+		tokens := d.InputTokens + d.OutputTokens + d.CacheReadTokens + d.CacheWriteTokens
 		uref := fleetstore.KeyRef{SiteID: d.SiteID, KeyID: uid}
 		item := byUser[uref]
 		if item == nil {
@@ -436,8 +443,11 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 			byUser[uref] = item
 		}
 		item.Requests += d.Requests
-		item.Tokens += d.InputTokens + d.OutputTokens + d.CacheReadTokens + d.CacheWriteTokens
+		item.Tokens += tokens
 		item.CostMicros += d.ActualMicros
+		totals.Requests += d.Requests
+		totals.Tokens += tokens
+		totals.CostMicros += d.ActualMicros
 	}
 	out := make([]overviewUserRank, 0, len(byUser))
 	for _, item := range byUser {
@@ -452,5 +462,5 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}
-	return out, nil
+	return out, totals, nil
 }

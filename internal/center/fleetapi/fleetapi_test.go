@@ -959,7 +959,7 @@ func TestSuppliersAccountsGroupsSitesFiltersAndNulls(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &gv); err != nil {
 		t.Fatal(err)
 	}
-	if len(gv.Items) != 1 || gv.Items[0].SiteKey != "s1" || gv.Items[0].GroupID != "100" || gv.Items[0].Health != "ok" || gv.Items[0].ConcurrencyCap != 5 || gv.Items[0].TodayRevenueMicros != 8_000_000 {
+	if len(gv.Items) != 1 || gv.Items[0].SiteKey != "s1" || gv.Items[0].GroupID != "100" || gv.Items[0].Health != "ok" || gv.Items[0].ConcurrencyCap != 5 || gv.Items[0].TodayRevenueMicros == nil || *gv.Items[0].TodayRevenueMicros != 8_000_000 {
 		t.Fatalf("unexpected groups view: %+v", gv.Items)
 	}
 
@@ -1232,5 +1232,74 @@ func TestFleetPresenceThreeStates(t *testing.T) {
 	}
 	if nilOv.Sites.GateOnline != 0 {
 		t.Fatalf("expected 0 online when presence reader is nil, got %d", nilOv.Sites.GateOnline)
+	}
+}
+
+func TestTodayRevenueZeroVsUnknownConsistency(t *testing.T) {
+	now := time.Date(2026, 12, 20, 4, 0, 0, 0, time.UTC)
+	repo := &fakeRepo{
+		sites: []SiteRow{
+			{ID: 1, SiteKey: "s-active-zero", Name: "ActiveZero", Sub2APIVersion: "0.2.30", HealthStatus: "healthy", CollectorState: fleetproto.CollectorStateActive},
+			{ID: 2, SiteKey: "s-unready", Name: "Unready", Sub2APIVersion: "0.2.30", HealthStatus: "healthy", CollectorState: fleetproto.CollectorStateUnconfigured},
+			{ID: 3, SiteKey: "s-offline", Name: "Offline", Sub2APIVersion: "0.2.30", HealthStatus: "healthy", CollectorState: fleetproto.CollectorStateActive},
+		},
+		devices: []GateDeviceRow{
+			{DeviceID: "d1", SiteKey: "s-active-zero", Status: "active", LastSeenAt: now.Add(-5 * time.Second).Unix()},
+			{DeviceID: "d2", SiteKey: "s-unready", Status: "active", LastSeenAt: now.Add(-5 * time.Second).Unix()},
+			{DeviceID: "d3", SiteKey: "s-offline", Status: "active", LastSeenAt: now.Add(-10 * time.Minute).Unix()},
+		},
+		groups: []fleetstore.SiteGroupRecord{
+			{SiteID: 1, GroupID: 10, Name: "G-ActiveZero", Platform: "openai", RateMicros: 1_000_000, Status: "active"},
+			{SiteID: 2, GroupID: 20, Name: "G-Unready", Platform: "openai", RateMicros: 1_000_000, Status: "active"},
+			{SiteID: 3, GroupID: 30, Name: "G-Offline", Platform: "openai", RateMicros: 1_000_000, Status: "active"},
+		},
+	}
+	env := newTestEnv(repo)
+	env.now = now
+	env.presence.states["d1"] = GatePresence{Online: true, LastSeenAt: now.Add(-5 * time.Second).Unix()}
+	env.presence.states["d2"] = GatePresence{Online: true, LastSeenAt: now.Add(-5 * time.Second).Unix()}
+	env.presence.states["d3"] = GatePresence{Online: false, LastSeenAt: now.Add(-10 * time.Minute).Unix()}
+
+	sRec := env.do(http.MethodGet, "/api/fleet/sites", nil)
+	if sRec.Code != http.StatusOK {
+		t.Fatalf("sites status=%d body=%s", sRec.Code, sRec.Body.String())
+	}
+	var sl SitesListView
+	if err := json.Unmarshal(sRec.Body.Bytes(), &sl); err != nil {
+		t.Fatal(err)
+	}
+	siteRev := map[string]*int64{}
+	for _, s := range sl.Items {
+		siteRev[s.SiteKey] = s.TodayRevenueMicros
+	}
+
+	gRec := env.do(http.MethodGet, "/api/fleet/groups", nil)
+	if gRec.Code != http.StatusOK {
+		t.Fatalf("groups status=%d body=%s", gRec.Code, gRec.Body.String())
+	}
+	var gl GroupsListView
+	if err := json.Unmarshal(gRec.Body.Bytes(), &gl); err != nil {
+		t.Fatal(err)
+	}
+	groupRev := map[string]*int64{}
+	for _, g := range gl.Items {
+		groupRev[g.SiteKey] = g.TodayRevenueMicros
+	}
+
+	// Online + active collector + zero traffic => $0.00 (0) on both endpoints.
+	if siteRev["s-active-zero"] == nil || *siteRev["s-active-zero"] != 0 {
+		t.Fatalf("sites s-active-zero expected 0, got %v", siteRev["s-active-zero"])
+	}
+	if groupRev["s-active-zero"] == nil || *groupRev["s-active-zero"] != 0 {
+		t.Fatalf("groups s-active-zero expected 0, got %v", groupRev["s-active-zero"])
+	}
+	// Collector not ready or Gate offline => null ("未知") on both endpoints.
+	for _, key := range []string{"s-unready", "s-offline"} {
+		if siteRev[key] != nil {
+			t.Fatalf("sites %s expected nil, got %v", key, *siteRev[key])
+		}
+		if groupRev[key] != nil {
+			t.Fatalf("groups %s expected nil, got %v", key, *groupRev[key])
+		}
 	}
 }

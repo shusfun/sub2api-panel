@@ -6,6 +6,7 @@ import {
   useChartPalette, type HeroChartTab,
 } from "@/ui";
 import type {ModelUsage, UsageBucket, UsageData, UserUsage} from "./index";
+import {buildUserRankingSlices, type UsageUserRankTotal} from "./usage-ranking";
 
 const metrics = [["actual_cost_micros", "按扣费"], ["total_tokens", "按 Token"], ["requests", "按请求数"]] as const;
 const leftHeroOptions = [["cost", "实际扣费"], ["requests", "请求次数"]] as const;
@@ -13,7 +14,6 @@ const rightHeroOptions = [["tokens", "输入/输出"], ["cache-tokens", "缓存�
 const modelViewOptions = [["rank", "排行"], ["donut", "占比"]] as const;
 
 const other = "其他模型";
-const otherUsers = "其他用户";
 type Metric = (typeof metrics)[number][0];
 
 const formatCount = (value: number) => compact.format(value);
@@ -300,10 +300,12 @@ export const UsageModels = memo(function UsageModels({
 
 export const UsageUsers = memo(function UsageUsers({
   ranking,
+  rankingTotal,
   scoped,
   onUser,
 }: {
   ranking: UserUsage[];
+  rankingTotal?: UsageUserRankTotal;
   scoped: boolean;
   onUser: (userID: number) => void;
 }) {
@@ -311,27 +313,10 @@ export const UsageUsers = memo(function UsageUsers({
   const palette = useChartPalette();
   const format = metric === "actual_cost_micros" ? moneyMicros : formatCount;
 
-  const ranked = useMemo(
-    () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.user_id - b.user_id),
-    [metric, ranking],
-  );
-  const first = ranked.slice(0, 6);
-  const rest = ranked.slice(6).reduce((sum, row) => sum + row[metric], 0);
-  const restRequests = ranked.slice(6).reduce((sum, row) => sum + row.requests, 0);
-  const colors = [palette.c1, palette.c3, palette.c6, palette.c4, palette.c2, palette.c5];
-  const colorIndex = new Map([...ranking].sort((a, b) => a.user_id - b.user_id).map((row, index) => [row.user_id, index]));
-
-  const slices = first.map(row => ({
-    id: String(row.user_id),
-    userID: row.user_id,
-    name: row.email,
-    value: row[metric],
-    requests: row.requests,
-    color: colors[(colorIndex.get(row.user_id) ?? 0) % colors.length],
-  }));
-  if (rest > 0) {
-    slices.push({id: "__other_users__", userID: 0, name: otherUsers, value: rest, requests: restRequests, color: palette.axis});
-  }
+  const slices = useMemo(() => {
+    const colors = [palette.c1, palette.c3, palette.c6, palette.c4, palette.c2, palette.c5];
+    return buildUserRankingSlices(ranking, metric, colors, palette.axis, rankingTotal, 6);
+  }, [metric, palette.axis, palette.c1, palette.c2, palette.c3, palette.c4, palette.c5, palette.c6, ranking, rankingTotal]);
   const subtitle = scoped ? "当前时段全站排行，点击可下钻单用户" : "点击用户可下钻查看其模型与明细";
 
   return (

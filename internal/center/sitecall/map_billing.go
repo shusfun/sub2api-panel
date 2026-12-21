@@ -255,19 +255,27 @@ type officialRedeemCode struct {
 	} `json:"group"`
 }
 
+// IsNonMonetaryRedeemType reports whether a redeem_codes.type value stores a
+// discrete count (concurrency delta, subscription validity, invitation seat)
+// rather than a USD balance amount.
+func IsNonMonetaryRedeemType(kind string) bool {
+	k := strings.ToLower(strings.TrimSpace(kind))
+	return strings.Contains(k, "concurrency") || k == "subscription" || k == "payment_subscription" || k == "invitation"
+}
+
 func splitRedeemValue(kind string, raw float64) (valueMicros *int64, qty *int64, err error) {
-	if kind == "balance" {
-		m, err := FloatToMicros(raw)
+	if IsNonMonetaryRedeemType(kind) {
+		q, err := FloatToInt64Quantity(raw)
 		if err != nil {
 			return nil, nil, err
 		}
-		return &m, nil, nil
+		return nil, &q, nil
 	}
-	q, err := FloatToInt64Quantity(raw)
+	m, err := FloatToMicros(raw)
 	if err != nil {
 		return nil, nil, err
 	}
-	return nil, &q, nil
+	return &m, nil, nil
 }
 
 func mapRedeemItemMasked(row officialRedeemCode) (MaskedRedeemCodeView, error) {

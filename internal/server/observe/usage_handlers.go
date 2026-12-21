@@ -255,7 +255,7 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 	}
 
 	if userID == 0 {
-		if topUsers, uErr := computeTopUsers(ctx, s, allSites, siteIDs, summary.Start, summary.End, 12); uErr == nil {
+		if topUsers, userTotals, uErr := computeUserRankingAndTotals(ctx, s, allSites, siteIDs, summary.Start, summary.End, 12); uErr == nil {
 			users := make([]UsageUserRank, 0, len(topUsers))
 			for _, u := range topUsers {
 				users = append(users, UsageUserRank{
@@ -267,6 +267,7 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 				})
 			}
 			summary.UserRanking = users
+			summary.UserRankingTotal = &userTotals
 		}
 	}
 	return summary, nil

@@ -25,8 +25,8 @@ const cancelResult = z.object({id: z.number(), status: z.string()});
 type Task = z.infer<typeof taskSchema>;
 
 const scopeText = (f: Task["filters"]) => [
-  f.user_id ? `用户 ${f.user_id}` : "", f.api_key_id ? `Key ${f.api_key_id}` : "", f.account_id ? `上游账号 ${f.account_id}` : "",
-  f.group_id ? `渠道分组 ${f.group_id}` : "", f.model ?? "",
+  f.user_id ? "指定用户" : "", f.api_key_id ? "指定 Key" : "", f.account_id ? "指定上游账号" : "",
+  f.group_id ? "指定渠道分组" : "", f.model ?? "",
 ].filter(Boolean).join(" · ") || "全部记录";
 
 export function UsageCleanupPanel({canWrite = true}: {canWrite?: boolean} = {}) {

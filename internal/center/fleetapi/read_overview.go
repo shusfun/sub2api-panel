@@ -389,8 +389,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			v := float64(s.GatewayErrorRatePPM) / 10000
 			errPct = &v
 		}
-		var rev7d, cost7d int64
-		var todayRev *int64
+		var rev7d, cost7d, todaySum int64
 		trend := make([]SiteTrendPointView, 0, len(days7))
 		byDay := perSiteDay[s.ID]
 		for _, day := range days7 {
@@ -401,12 +400,12 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			}
 			rev7d += rMicro
 			cost7d += cMicro
-			if day == today && perSiteHasToday[s.ID] {
-				v := rMicro
-				todayRev = &v
+			if day == today {
+				todaySum = rMicro
 			}
 			trend = append(trend, SiteTrendPointView{RevenueMicros: rMicro, CostMicros: cMicro})
 		}
+		todayRev := resolveTodayRevenue(s, st.online, perSiteHasToday[s.ID], todaySum)
 		tags := s.Tags
 		if tags == nil {
 			tags = []string{}

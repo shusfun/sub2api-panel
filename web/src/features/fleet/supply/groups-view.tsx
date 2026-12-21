@@ -68,7 +68,11 @@ export function GroupsView({
       title: "今日收入",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{moneyMicros(row.today_revenue_micros)}</span>,
+      render: row => (
+        row.today_revenue_micros === null
+          ? <span className="muted">未知</span>
+          : <span className="weir-digits">{moneyMicros(row.today_revenue_micros)}</span>
+      ),
     },
     {
       id: "concurrency",

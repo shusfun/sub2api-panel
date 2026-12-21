@@ -238,7 +238,7 @@ export function GenerateRedeemDialog({
         {mode === "direct" && (
           <Field label="目标用户"><UserSelect value={targetUser} clearable={false} placeholder="搜索用户邮箱…" onChange={v => setTargetUser(v)} /></Field>
         )}
-        <FormGrid key={kind}>
+        <FormGrid>
           <Field label="类型">
             <Select value={kind} onChange={e => setKind(e.target.value as "balance" | "subscription" | "concurrency" | "invitation")}>
               <option value="balance">余额充值码</option>

@@ -7,7 +7,7 @@ import {
   filterStandaloneNavSections,
   type StandaloneNavSection,
 } from "../../../app/standalone-nav";
-import {parseUsdToMicros} from "../../../lib/money";
+import {moneyMicros, parseUsdToMicros} from "../../../lib/money";
 
 export const IMPLEMENTED_USER_NAV_IDS: ReadonlySet<string> = new Set([
   "dashboard",
@@ -165,15 +165,50 @@ export function formatUserStatusLabel(status: string | null | undefined): string
 
 const REDEEM_TYPE_TEXT: Readonly<Record<string, string>> = {
   balance: "余额",
+  admin_balance: "管理员调整余额",
+  affiliate_balance: "返利转入余额",
   concurrency: "并发额度",
+  admin_concurrency: "管理员调整并发",
   subscription: "订阅",
   invitation: "邀请码",
+  payment: "支付履约",
+  payment_balance: "支付充值",
+  payment_subscription: "支付订阅",
 };
 
 export function formatRedeemTypeLabel(type: string | null | undefined): string {
   if (typeof type !== "string" || !type.trim()) return "未知";
   const key = type.trim().toLowerCase();
   return Object.hasOwn(REDEEM_TYPE_TEXT, key) ? REDEEM_TYPE_TEXT[key] : "未知";
+}
+
+export function formatRedeemAmount(item: {
+  type: string;
+  value_micros?: number | null;
+  quantity?: number | null;
+  validity_days?: number | null;
+}): string {
+  const key = typeof item.type === "string" ? item.type.trim().toLowerCase() : "";
+  if (key === "concurrency" || key === "admin_concurrency") {
+    if (item.quantity == null || !Number.isFinite(item.quantity)) return "未知";
+    const qty = Math.trunc(item.quantity);
+    return qty >= 0 ? `+${qty} 并发` : `${qty} 并发`;
+  }
+  if (key === "subscription" || key === "payment_subscription") {
+    if (item.validity_days != null && item.validity_days > 0) return `${item.validity_days} 天`;
+    if (item.quantity != null && Number.isFinite(item.quantity) && item.quantity > 0) return `${Math.trunc(item.quantity)} 天`;
+    return "未知";
+  }
+  if (key === "invitation") {
+    return "注册资格";
+  }
+  if (item.value_micros != null) {
+    return moneyMicros(item.value_micros);
+  }
+  if (item.quantity != null && Number.isFinite(item.quantity)) {
+    return String(Math.trunc(item.quantity));
+  }
+  return "未知";
 }
 
 const SUBSCRIPTION_TYPE_TEXT: Readonly<Record<string, string>> = {

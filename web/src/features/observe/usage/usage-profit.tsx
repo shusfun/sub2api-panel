@@ -95,7 +95,7 @@ export function UsageProfitView({
       grow: true,
       render: row => (
         <InlineStack density="compact" wrap>
-          <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} />
+          <EntityLink kind="account" id={row.account_id} label={row.account_name || "未知"} />
           {row.platform && <PlatformBadge platform={row.platform} />}
         </InlineStack>
       ),
@@ -144,7 +144,7 @@ export function UsageProfitView({
       title: "消费用户",
       width: "primary",
       grow: true,
-      render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />,
+      render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || "未知"} />,
     },
     {
       id: "role",

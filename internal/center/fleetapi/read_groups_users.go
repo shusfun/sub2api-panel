@@ -29,6 +29,11 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
+	devices, err := h.repo.ListGateDevices(ctx, scope.siteKeys)
+	if err != nil {
+		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
+	devByKey := h.resolveDeviceStates(ctx, devices)
 	startHour, endHour := h.todayUTCHourWindow()
 	todayHours, err := h.repo.ListUsageHours(ctx, scope.siteIDs, startHour, endHour)
 	if err != nil {
@@ -55,9 +60,11 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 		}
 	}
 	todayRev := make(map[fleetstore.KeyRef]int64)
+	hasToday := make(map[fleetstore.KeyRef]bool)
 	for _, hr := range todayHours {
 		gRef := fleetstore.KeyRef{SiteID: hr.SiteID, KeyID: hr.GroupID}
 		todayRev[gRef] += hr.ActualMicros
+		hasToday[gRef] = true
 	}
 
 	items := make([]GroupView, 0, len(groups))
@@ -68,6 +75,7 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 			health = "bad"
 		}
 		siteRow := scope.siteByID[g.SiteID]
+		st := devByKey[siteRow.SiteKey]
 		items = append(items, GroupView{
 			SiteKey:            siteRow.SiteKey,
 			SiteName:           siteRow.Name,
@@ -77,7 +85,7 @@ func (h *Handler) getGroups(w http.ResponseWriter, r *http.Request, a core.Sessi
 			RateMicros:         g.RateMicros,
 			AccountCount:       groupAccCount[gRef],
 			Health:             health,
-			TodayRevenueMicros: todayRev[gRef],
+			TodayRevenueMicros: resolveTodayRevenue(siteRow, st.online, hasToday[gRef], todayRev[gRef]),
 			Concurrency:        0,
 			ConcurrencyCap:     groupCap[gRef],
 			HourlyConcurrency:  make([]int64, 24),

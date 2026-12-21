@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"sub2api-panel/ent"
+	"sub2api-panel/ent/siteaccount"
 	"sub2api-panel/ent/siteapikey"
+	"sub2api-panel/ent/sitegroup"
 	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/ent/usagekeyhour"
 	"sub2api-panel/internal/center/fleetstore"
@@ -230,7 +232,7 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 			read, write := r.CacheReadTokens, r.CacheWriteTokens
 			keyName := keyLabels[fleetstore.KeyRef{SiteID: r.SiteID, KeyID: r.KeyID}]
 			if keyName == "" {
-				keyName = "Key #" + strconv.FormatInt(r.KeyID, 10)
+				keyName = "未知"
 			}
 			out.Items = append(out.Items, UsageRecord{
 				UsageView: UsageView{
@@ -281,6 +283,10 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 	if out.More {
 		rows = rows[:platform.PageSize]
 	}
+	groupLabels, accountLabels, err := loadUsageEntityLabels(ctx, s, allSites, siteIDs, rows)
+	if err != nil {
+		return out, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
+	}
 	for _, r := range rows {
 		costMicros := r.ActualMicros
 		read, write := r.CacheReadTokens, r.CacheWriteTokens
@@ -294,10 +300,12 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 				Output:     r.OutputTokens,
 				CostMicros: &costMicros,
 			},
-			CacheRead:  &read,
-			CacheWrite: &write,
-			GroupID:    &gid,
-			AccountID:  &aid,
+			CacheRead:   &read,
+			CacheWrite:  &write,
+			GroupID:     &gid,
+			GroupName:   groupLabels[fleetstore.KeyRef{SiteID: r.SiteID, KeyID: gid}],
+			AccountID:   &aid,
+			AccountName: accountLabels[fleetstore.KeyRef{SiteID: r.SiteID, KeyID: aid}],
 		})
 	}
 	t := int64(total)
@@ -350,13 +358,87 @@ func loadUsageKeyLabels(ctx context.Context, s *core.Server, allSites bool, site
 	return labels, nil
 }
 
+// loadUsageEntityLabels resolves display labels for a page of historical UsageHour rows,
+// retaining deleted SiteGroup/SiteAccount tombstones and annotating them with "（已删除）".
+func loadUsageEntityLabels(ctx context.Context, s *core.Server, allSites bool, siteIDs []int64, rows []*ent.UsageHour) (map[fleetstore.KeyRef]string, map[fleetstore.KeyRef]string, error) {
+	groupLabels := make(map[fleetstore.KeyRef]string, len(rows))
+	accountLabels := make(map[fleetstore.KeyRef]string, len(rows))
+	if len(rows) == 0 || s == nil || s.Database == nil {
+		return groupLabels, accountLabels, nil
+	}
+	seenG := make(map[int64]struct{}, len(rows))
+	seenA := make(map[int64]struct{}, len(rows))
+	groupIDs := make([]int64, 0, len(rows))
+	accountIDs := make([]int64, 0, len(rows))
+	for _, r := range rows {
+		if r.GroupID > 0 {
+			if _, ok := seenG[r.GroupID]; !ok {
+				seenG[r.GroupID] = struct{}{}
+				groupIDs = append(groupIDs, r.GroupID)
+			}
+		}
+		if r.AccountID > 0 {
+			if _, ok := seenA[r.AccountID]; !ok {
+				seenA[r.AccountID] = struct{}{}
+				accountIDs = append(accountIDs, r.AccountID)
+			}
+		}
+	}
+	if len(groupIDs) > 0 {
+		// catalog:history
+		gq := s.Database.SiteGroup.Query().Where(sitegroup.GroupIDIn(groupIDs...))
+		if !allSites {
+			gq = gq.Where(sitegroup.SiteIDIn(siteIDs...))
+		}
+		groups, err := gq.Select(sitegroup.FieldSiteID, sitegroup.FieldGroupID, sitegroup.FieldName, sitegroup.FieldStatus).All(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, g := range groups {
+			ref := fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}
+			label := strings.TrimSpace(g.Name)
+			if label == "" {
+				label = "未知"
+			}
+			if g.Status == "deleted" {
+				label += "（已删除）"
+			}
+			groupLabels[ref] = label
+		}
+	}
+	if len(accountIDs) > 0 {
+		// catalog:history
+		aq := s.Database.SiteAccount.Query().Where(siteaccount.AccountIDIn(accountIDs...))
+		if !allSites {
+			aq = aq.Where(siteaccount.SiteIDIn(siteIDs...))
+		}
+		accounts, err := aq.Select(siteaccount.FieldSiteID, siteaccount.FieldAccountID, siteaccount.FieldName, siteaccount.FieldStatus).All(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, a := range accounts {
+			ref := fleetstore.KeyRef{SiteID: a.SiteID, KeyID: a.AccountID}
+			label := strings.TrimSpace(a.Name)
+			if label == "" {
+				label = "未知"
+			}
+			if a.Status == "deleted" {
+				label += "（已删除）"
+			}
+			accountLabels[ref] = label
+		}
+	}
+	return groupLabels, accountLabels, nil
+}
+
 func formatUsageKeyLabel(keyID int64, name, mask, status string) string {
+	_ = keyID
 	label := strings.TrimSpace(name)
 	if label == "" {
 		label = strings.TrimSpace(mask)
 	}
 	if label == "" {
-		label = "Key #" + strconv.FormatInt(keyID, 10)
+		label = "未知"
 	}
 	if status == "deleted" {
 		return label + "（已删除）"

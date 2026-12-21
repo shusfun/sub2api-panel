@@ -53,6 +53,12 @@ const usageUserRank = z.object({
   actual_cost_micros: z.number().int().safe(),
 });
 
+const usageUserTotals = z.object({
+  requests: tokenCount,
+  total_tokens: tokenCount,
+  actual_cost_micros: z.number().int().safe(),
+}).strict();
+
 export const usageSummary = z.object({
   timezone: z.string(),
   start_date: usageDate,
@@ -63,6 +69,7 @@ export const usageSummary = z.object({
   buckets: z.array(usageBucket).max(175),
   ranking: z.array(usageModel),
   user_ranking: z.array(usageUserRank).optional(),
+  user_ranking_total: usageUserTotals.optional(),
   filtered_key_name: z.string().optional(),
   model_series: z.object({
     ready_days: tokenCount,

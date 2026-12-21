@@ -8,13 +8,13 @@ import (
 
 // 可清空的数值限额：请求里显式传 null 表示删除该键（恢复为不限），缺省表示保持原值。
 var clearableExtraKeys = map[string]bool{
-	"window_cost_limit":          true,
-	"window_cost_sticky_reserve": true,
-	"daily_quota":                true,
-	"total_quota":                true,
-	"max_sessions":               true,
-	"rpm_limit":                  true,
-	"tls_fingerprint_profile_id":  true,
+	"window_cost_limit_micros":          true,
+	"window_cost_sticky_reserve_micros": true,
+	"daily_quota_micros":                true,
+	"total_quota_micros":                true,
+	"max_sessions":                      true,
+	"rpm_limit":                         true,
+	"tls_fingerprint_profile_id":        true,
 }
 
 // accountExtraFields 与 AccountExtraInput 字段相同但没有方法，用来在自定义解码里复用默认解码。

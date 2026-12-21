@@ -28,7 +28,19 @@ type wireSubscription struct {
 	Group              *wireGroupSummary `json:"group"`
 }
 
-func mapSubscription(w wireSubscription) SubscriptionView {
+func mapSubscription(w wireSubscription) (SubscriptionView, error) {
+	daily, err := moneyToMicros(w.DailyUsageUSD)
+	if err != nil {
+		return SubscriptionView{}, err
+	}
+	weekly, err := moneyToMicros(w.WeeklyUsageUSD)
+	if err != nil {
+		return SubscriptionView{}, err
+	}
+	monthly, err := moneyToMicros(w.MonthlyUsageUSD)
+	if err != nil {
+		return SubscriptionView{}, err
+	}
 	return SubscriptionView{
 		ID:                 w.ID.String(),
 		UserID:             w.UserID.String(),
@@ -39,14 +51,14 @@ func mapSubscription(w wireSubscription) SubscriptionView {
 		DailyWindowStart:   w.DailyWindowStart,
 		WeeklyWindowStart:  w.WeeklyWindowStart,
 		MonthlyWindowStart: w.MonthlyWindowStart,
-		DailyUsageUSD:      w.DailyUsageUSD,
-		WeeklyUsageUSD:     w.WeeklyUsageUSD,
-		MonthlyUsageUSD:    w.MonthlyUsageUSD,
+		DailyUsageMicros:   daily,
+		WeeklyUsageMicros:  weekly,
+		MonthlyUsageMicros: monthly,
 		CreatedAt:          w.CreatedAt,
 		UpdatedAt:          w.UpdatedAt,
 		RevokedAt:          w.RevokedAt,
 		Group:              mapGroupSummary(w.Group),
-	}
+	}, nil
 }
 
 func projectSubscriptions(raw json.RawMessage) (any, error) {
@@ -56,20 +68,59 @@ func projectSubscriptions(raw json.RawMessage) (any, error) {
 	}
 	items := make([]SubscriptionView, 0, len(rows))
 	for _, r := range rows {
-		items = append(items, mapSubscription(r))
+		mapped, mErr := mapSubscription(r)
+		if mErr != nil {
+			return nil, mErr
+		}
+		items = append(items, mapped)
 	}
 	return SubscriptionsListView{Items: items}, nil
 }
 
 func projectSubscriptionProgress(raw json.RawMessage) (any, error) {
+	type wireWindow struct {
+		LimitUSD        float64 `json:"limit_usd"`
+		UsedUSD         float64 `json:"used_usd"`
+		RemainingUSD    float64 `json:"remaining_usd"`
+		Percentage      float64 `json:"percentage"`
+		WindowStart     string  `json:"window_start"`
+		ResetsAt        string  `json:"resets_at"`
+		ResetsInSeconds int64   `json:"resets_in_seconds"`
+	}
+	mapWin := func(w *wireWindow) (*UsageWindowProgressView, error) {
+		if w == nil {
+			return nil, nil
+		}
+		lim, err := moneyToMicros(w.LimitUSD)
+		if err != nil {
+			return nil, err
+		}
+		used, err := moneyToMicros(w.UsedUSD)
+		if err != nil {
+			return nil, err
+		}
+		rem, err := moneyToMicros(w.RemainingUSD)
+		if err != nil {
+			return nil, err
+		}
+		return &UsageWindowProgressView{
+			LimitMicros:     lim,
+			UsedMicros:      used,
+			RemainingMicros: rem,
+			Percentage:      w.Percentage,
+			WindowStart:     w.WindowStart,
+			ResetsAt:        w.ResetsAt,
+			ResetsInSeconds: w.ResetsInSeconds,
+		}, nil
+	}
 	type wireProgress struct {
-		ID            FlexID                   `json:"id"`
-		GroupName     string                   `json:"group_name"`
-		ExpiresAt     string                   `json:"expires_at"`
-		ExpiresInDays int                      `json:"expires_in_days"`
-		Daily         *UsageWindowProgressView `json:"daily"`
-		Weekly        *UsageWindowProgressView `json:"weekly"`
-		Monthly       *UsageWindowProgressView `json:"monthly"`
+		ID            FlexID      `json:"id"`
+		GroupName     string      `json:"group_name"`
+		ExpiresAt     string      `json:"expires_at"`
+		ExpiresInDays int         `json:"expires_in_days"`
+		Daily         *wireWindow `json:"daily"`
+		Weekly        *wireWindow `json:"weekly"`
+		Monthly       *wireWindow `json:"monthly"`
 	}
 	type wireItem struct {
 		Subscription wireSubscription `json:"subscription"`
@@ -81,16 +132,32 @@ func projectSubscriptionProgress(raw json.RawMessage) (any, error) {
 	}
 	items := make([]SubscriptionProgressItemView, 0, len(rows))
 	for _, r := range rows {
+		sub, err := mapSubscription(r.Subscription)
+		if err != nil {
+			return nil, err
+		}
+		daily, err := mapWin(r.Progress.Daily)
+		if err != nil {
+			return nil, err
+		}
+		weekly, err := mapWin(r.Progress.Weekly)
+		if err != nil {
+			return nil, err
+		}
+		monthly, err := mapWin(r.Progress.Monthly)
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, SubscriptionProgressItemView{
-			Subscription: mapSubscription(r.Subscription),
+			Subscription: sub,
 			Progress: SubscriptionProgressDetailView{
 				ID:            r.Progress.ID.String(),
 				GroupName:     r.Progress.GroupName,
 				ExpiresAt:     r.Progress.ExpiresAt,
 				ExpiresInDays: r.Progress.ExpiresInDays,
-				Daily:         r.Progress.Daily,
-				Weekly:        r.Progress.Weekly,
-				Monthly:       r.Progress.Monthly,
+				Daily:         daily,
+				Weekly:        weekly,
+				Monthly:       monthly,
 			},
 		})
 	}
@@ -133,6 +200,18 @@ func projectGroups(raw json.RawMessage) (any, error) {
 	}
 	items := make([]GroupView, 0, len(rows))
 	for _, g := range rows {
+		daily, err := moneyPtrToMicros(g.DailyLimitUSD)
+		if err != nil {
+			return nil, err
+		}
+		weekly, err := moneyPtrToMicros(g.WeeklyLimitUSD)
+		if err != nil {
+			return nil, err
+		}
+		monthly, err := moneyPtrToMicros(g.MonthlyLimitUSD)
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, GroupView{
 			ID:                        g.ID.String(),
 			Name:                      g.Name,
@@ -142,9 +221,9 @@ func projectGroups(raw json.RawMessage) (any, error) {
 			IsExclusive:               g.IsExclusive,
 			Status:                    g.Status,
 			SubscriptionType:          g.SubscriptionType,
-			DailyLimitUSD:             g.DailyLimitUSD,
-			WeeklyLimitUSD:            g.WeeklyLimitUSD,
-			MonthlyLimitUSD:           g.MonthlyLimitUSD,
+			DailyLimitMicros:          daily,
+			WeeklyLimitMicros:         weekly,
+			MonthlyLimitMicros:        monthly,
 			LongContextPricingEnabled: g.LongContextPricingEnabled,
 			AllowImageGeneration:      g.AllowImageGeneration,
 			AllowBatchImageGeneration: g.AllowBatchImageGeneration,

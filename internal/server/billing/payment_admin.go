@@ -45,6 +45,10 @@ func finiteNonNeg(v *float64) bool {
 	return v == nil || (!math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0)
 }
 
+func nonNegInt64(v *int64) bool {
+	return v == nil || *v >= 0
+}
+
 func nonNegInt(v *int) bool {
 	return v == nil || *v >= 0
 }
@@ -82,9 +86,9 @@ func (h *handler) adminPaymentConfigUpdate(w http.ResponseWriter, r *http.Reques
 	}
 	input, err := platform.DecodeBody[struct {
 		Enabled                       *bool    `json:"enabled,omitempty"`
-		MinAmount                     *float64 `json:"min_amount,omitempty"`
-		MaxAmount                     *float64 `json:"max_amount,omitempty"`
-		DailyLimit                    *float64 `json:"daily_limit,omitempty"`
+		MinAmountMicros               *int64   `json:"min_amount_micros,omitempty"`
+		MaxAmountMicros               *int64   `json:"max_amount_micros,omitempty"`
+		DailyLimitMicros              *int64   `json:"daily_limit_micros,omitempty"`
 		OrderTimeoutMin               *int     `json:"order_timeout_minutes,omitempty"`
 		MaxPendingOrders              *int     `json:"max_pending_orders,omitempty"`
 		EnabledTypes                  []string `json:"enabled_payment_types,omitempty"`
@@ -111,27 +115,27 @@ func (h *handler) adminPaymentConfigUpdate(w http.ResponseWriter, r *http.Reques
 		TOTP                          string   `json:"totp,omitempty"`
 	}](r)
 	if err != nil ||
-		!finiteNonNeg(input.MinAmount) || !finiteNonNeg(input.MaxAmount) || !finiteNonNeg(input.DailyLimit) ||
+		!nonNegInt64(input.MinAmountMicros) || !nonNegInt64(input.MaxAmountMicros) || !nonNegInt64(input.DailyLimitMicros) ||
 		!finiteNonNeg(input.BalanceRechargeMultiplier) || !finiteNonNeg(input.SubscriptionUSDToCNYRate) || !finiteNonNeg(input.RechargeFeeRate) ||
 		!nonNegInt(input.OrderTimeoutMin) || !nonNegInt(input.MaxPendingOrders) ||
 		!nonNegInt(input.CancelRateLimitMax) || !nonNegInt(input.CancelRateLimitWindow) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if input.MinAmount != nil && input.MaxAmount != nil && *input.MaxAmount > 0 && *input.MinAmount > *input.MaxAmount {
+	if input.MinAmountMicros != nil && input.MaxAmountMicros != nil && *input.MaxAmountMicros > 0 && *input.MinAmountMicros > *input.MaxAmountMicros {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	payload := map[string]any{}
 	if input.Enabled != nil {
 		payload["enabled"] = *input.Enabled
 	}
-	if input.MinAmount != nil {
-		payload["min_amount"] = *input.MinAmount
+	if input.MinAmountMicros != nil {
+		payload["min_amount_micros"] = *input.MinAmountMicros
 	}
-	if input.MaxAmount != nil {
-		payload["max_amount"] = *input.MaxAmount
+	if input.MaxAmountMicros != nil {
+		payload["max_amount_micros"] = *input.MaxAmountMicros
 	}
-	if input.DailyLimit != nil {
-		payload["daily_limit"] = *input.DailyLimit
+	if input.DailyLimitMicros != nil {
+		payload["daily_limit_micros"] = *input.DailyLimitMicros
 	}
 	if input.OrderTimeoutMin != nil {
 		payload["order_timeout_minutes"] = *input.OrderTimeoutMin
@@ -229,24 +233,24 @@ func (h *handler) adminPaymentPlansCreate(w http.ResponseWriter, r *http.Request
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		GroupID       int64    `json:"group_id"`
-		Name          string   `json:"name"`
-		Description   string   `json:"description,omitempty"`
-		Price         float64  `json:"price"`
-		OriginalPrice *float64 `json:"original_price,omitempty"`
-		Currency      string   `json:"currency,omitempty"`
-		ValidityDays  int      `json:"validity_days"`
-		ValidityUnit  string   `json:"validity_unit,omitempty"`
-		Features      string   `json:"features,omitempty"`
-		ProductName   string   `json:"product_name,omitempty"`
-		ForSale       bool     `json:"for_sale"`
-		SortOrder     int      `json:"sort_order,omitempty"`
-		TOTP          string   `json:"totp,omitempty"`
+		GroupID             int64  `json:"group_id"`
+		Name                string `json:"name"`
+		Description         string `json:"description,omitempty"`
+		PriceMicros         int64  `json:"price_micros"`
+		OriginalPriceMicros *int64 `json:"original_price_micros,omitempty"`
+		Currency            string `json:"currency,omitempty"`
+		ValidityDays        int    `json:"validity_days"`
+		ValidityUnit        string `json:"validity_unit,omitempty"`
+		Features            string `json:"features,omitempty"`
+		ProductName         string `json:"product_name,omitempty"`
+		ForSale             bool   `json:"for_sale"`
+		SortOrder           int    `json:"sort_order,omitempty"`
+		TOTP                string `json:"totp,omitempty"`
 	}](r)
 	name := strings.TrimSpace(input.Name)
 	if err != nil || input.GroupID < 1 || name == "" || len(name) > 120 ||
-		math.IsNaN(input.Price) || math.IsInf(input.Price, 0) || input.Price < 0 ||
-		!finiteNonNeg(input.OriginalPrice) || input.ValidityDays < 1 || input.ValidityDays > 36500 {
+		input.PriceMicros < 0 || !nonNegInt64(input.OriginalPriceMicros) ||
+		input.ValidityDays < 1 || input.ValidityDays > 36500 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -257,13 +261,13 @@ func (h *handler) adminPaymentPlansCreate(w http.ResponseWriter, r *http.Request
 		"group_id":      input.GroupID,
 		"name":          name,
 		"description":   input.Description,
-		"price":         input.Price,
+		"price_micros":  input.PriceMicros,
 		"validity_days": input.ValidityDays,
 		"for_sale":      input.ForSale,
 		"sort_order":    input.SortOrder,
 	}
-	if input.OriginalPrice != nil {
-		payload["original_price"] = *input.OriginalPrice
+	if input.OriginalPriceMicros != nil {
+		payload["original_price_micros"] = *input.OriginalPriceMicros
 	}
 	if cur := strings.TrimSpace(input.Currency); cur != "" {
 		payload["currency"] = cur
@@ -292,24 +296,24 @@ func (h *handler) adminPaymentPlansUpdate(w http.ResponseWriter, r *http.Request
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		GroupID       *int64   `json:"group_id,omitempty"`
-		Name          *string  `json:"name,omitempty"`
-		Description   *string  `json:"description,omitempty"`
-		Price         *float64 `json:"price,omitempty"`
-		OriginalPrice *float64 `json:"original_price,omitempty"`
-		Currency      *string  `json:"currency,omitempty"`
-		ValidityDays  *int     `json:"validity_days,omitempty"`
-		ValidityUnit  *string  `json:"validity_unit,omitempty"`
-		Features      *string  `json:"features,omitempty"`
-		ProductName   *string  `json:"product_name,omitempty"`
-		ForSale       *bool    `json:"for_sale,omitempty"`
-		SortOrder     *int     `json:"sort_order,omitempty"`
-		TOTP          string   `json:"totp,omitempty"`
+		GroupID             *int64  `json:"group_id,omitempty"`
+		Name                *string `json:"name,omitempty"`
+		Description         *string `json:"description,omitempty"`
+		PriceMicros         *int64  `json:"price_micros,omitempty"`
+		OriginalPriceMicros *int64  `json:"original_price_micros,omitempty"`
+		Currency            *string `json:"currency,omitempty"`
+		ValidityDays        *int    `json:"validity_days,omitempty"`
+		ValidityUnit        *string `json:"validity_unit,omitempty"`
+		Features            *string `json:"features,omitempty"`
+		ProductName         *string `json:"product_name,omitempty"`
+		ForSale             *bool   `json:"for_sale,omitempty"`
+		SortOrder           *int    `json:"sort_order,omitempty"`
+		TOTP                string  `json:"totp,omitempty"`
 	}](r)
 	if err != nil ||
 		(input.GroupID != nil && *input.GroupID < 1) ||
 		(input.Name != nil && (strings.TrimSpace(*input.Name) == "" || len(*input.Name) > 120)) ||
-		!finiteNonNeg(input.Price) || !finiteNonNeg(input.OriginalPrice) ||
+		!nonNegInt64(input.PriceMicros) || !nonNegInt64(input.OriginalPriceMicros) ||
 		(input.ValidityDays != nil && (*input.ValidityDays < 1 || *input.ValidityDays > 36500)) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
@@ -323,11 +327,11 @@ func (h *handler) adminPaymentPlansUpdate(w http.ResponseWriter, r *http.Request
 	if input.Description != nil {
 		payload["description"] = *input.Description
 	}
-	if input.Price != nil {
-		payload["price"] = *input.Price
+	if input.PriceMicros != nil {
+		payload["price_micros"] = *input.PriceMicros
 	}
-	if input.OriginalPrice != nil {
-		payload["original_price"] = *input.OriginalPrice
+	if input.OriginalPriceMicros != nil {
+		payload["original_price_micros"] = *input.OriginalPriceMicros
 	}
 	if input.Currency != nil {
 		payload["currency"] = strings.TrimSpace(*input.Currency)

@@ -214,15 +214,15 @@ func TestConsolidatedWorkspacesAndSecurityBoundaries(t *testing.T) {
 	if code, _ := codeList["code"].(string); code == "" {
 		t.Fatalf("redeem code list missing code: %#v", codeList)
 	}
-	generated := admin.expect("POST", withSiteKey("/admin/redeem-codes/generate", previewSingleSiteKey), `{"count":2,"type":"balance","value":10,"expires_in_days":30}`, 201)
+	generated := admin.expect("POST", withSiteKey("/admin/redeem-codes/generate", previewSingleSiteKey), `{"count":2,"type":"balance","value_micros":10000000,"expires_in_days":30}`, 201)
 	if len(generated["codes"].([]any)) != 2 {
 		t.Fatalf("expected 2 generated codes: %#v", generated)
 	}
-	admin.expect("POST", withSiteKey("/admin/redeem-codes/create-and-redeem", previewSingleSiteKey), `{"user_id":2,"type":"balance","value":15}`, 200)
+	admin.expect("POST", withSiteKey("/admin/redeem-codes/create-and-redeem", previewSingleSiteKey), `{"user_id":2,"type":"balance","value_micros":15000000}`, 200)
 
 	accPage := admin.expect("GET", withSiteKey("/admin/accounts", previewSingleSiteKey), "", 200)["items"].([]any)
 	accRow := accPage[0].(map[string]any)
-	if accRow["today_requests"] != float64(19) || accRow["today_tokens"] != float64(48000) || accRow["today_cost"] != float64(1.45) {
+	if accRow["today_requests"] != float64(19) || accRow["today_tokens"] != float64(48000) || accRow["today_cost_micros"] != float64(1450000) {
 		t.Fatalf("expected today-stats/batch fallback on account list: %#v", accRow)
 	}
 	batchQuota := admin.expect("POST", withSiteKey("/admin/accounts/quota/batch", previewSingleSiteKey), `{"account_ids":[5,9],"force":false}`, 200)
@@ -236,7 +236,7 @@ func TestConsolidatedWorkspacesAndSecurityBoundaries(t *testing.T) {
 	}
 	bal := admin.expect("POST", withSiteKey("/admin/accounts/5/balance", previewSingleSiteKey), `{}`, 200)
 	rawBalBytes, _ := json.Marshal(bal)
-	if strings.Contains(string(rawBalBytes), fixtureLeak) || bal["balance"] != float64(88.5) || bal["currency"] != "CNY" {
+	if strings.Contains(string(rawBalBytes), fixtureLeak) || bal["balance_micros"] != float64(88500000) || bal["currency"] != "CNY" {
 		t.Fatalf("unexpected balance projection: %s", rawBalBytes)
 	}
 }

@@ -13,7 +13,7 @@ func registerPoolInfra(r *Registry) {
 	groupWriteBody := []string{
 		"name", "description", "platform", "rate_multiplier", "rpm_limit",
 		"is_exclusive", "status", "subscription_type",
-		"daily_limit_usd", "weekly_limit_usd", "monthly_limit_usd",
+		"daily_limit_micros", "weekly_limit_micros", "monthly_limit_micros",
 		"long_context_pricing_enabled",
 		"peak_rate_enabled", "peak_start", "peak_end", "peak_rate_multiplier",
 		"fallback_group_id", "fallback_group_id_on_invalid_request",
@@ -108,6 +108,7 @@ func registerPoolInfra(r *Registry) {
 			PathTemplate:     "/api/v1/admin/groups",
 			AllowedBody:      groupWriteBody,
 			MaxResponseBytes: 512 << 10,
+			TransformBody:    transformGroupWriteBody,
 		},
 		{
 			ID:               "pool.group.update",
@@ -117,6 +118,7 @@ func registerPoolInfra(r *Registry) {
 			PathParams:       idParam,
 			AllowedBody:      groupWriteBody,
 			MaxResponseBytes: 512 << 10,
+			TransformBody:    transformGroupWriteBody,
 		},
 		{
 			ID:               "pool.group.delete",

@@ -1,7 +1,7 @@
 import {z} from "zod";
 import {formatUsdPaymentAmount} from "@/features/billing/currency-display";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {Badge, EntityLink, type Column} from "@/ui";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
 
@@ -70,7 +70,7 @@ export function buildInviteColumns(onInspectUser: (target: AffUserTarget) => voi
     {id: "inviter", title: "邀请人", width: "primary", render: row => person(row.inviter_id, row.inviter_email, row.inviter_username, onInspectUser)},
     {id: "invitee", title: "被邀请人", width: "text", render: row => person(row.invitee_id, row.invitee_email, row.invitee_username, onInspectUser)},
     {id: "code", title: "邀请码", width: "short", hideWhenNarrow: true, render: row => <span className="code-mono">{row.aff_code}</span>},
-    {id: "rebate", title: "累计返利", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.total_rebate)}</span>},
+    {id: "rebate", title: "累计返利", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.total_rebate_micros)}</span>},
     {id: "at", title: "绑定时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},
   ];
 }
@@ -97,9 +97,9 @@ export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => voi
         </div>
       ),
     },
-    // order_amount and rebate_amount are credited USD/quota units; pay_amount uses gateway currency.
-    {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${formatAffiliatePayAmount(row.pay_amount, row.currency)} / ${money(row.order_amount)}`}</span>},
-    {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.rebate_amount)}</span>},
+    // order_amount_micros and rebate_amount_micros are credited USD/quota units; pay_amount_micros uses gateway currency.
+    {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${formatAffiliatePayAmount(row.pay_amount_micros, row.currency)} / ${moneyMicros(row.order_amount_micros)}`}</span>},
+    {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.rebate_amount_micros)}</span>},
     {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{formatAffiliateOrderStatus(row.order_status)}</Badge>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},
   ];
@@ -110,8 +110,8 @@ export function buildTransferColumns(onInspectUser: (target: AffUserTarget) => v
     {id: "ledger", title: "流水", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.ledger_id}</span>},
     {id: "user", title: "用户", width: "text", render: row => person(row.user_id, row.user_email, row.username, onInspectUser)},
     {id: "action", title: "动作", width: "status", align: "center", render: row => <Badge variant="tag">{formatAffiliateTransferAction(row.action)}</Badge>},
-    {id: "amount", title: "金额", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.amount)}</span>},
-    {id: "after", title: "转出后可用", width: "number", align: "number", hideWhenNarrow: true, render: row => row.snapshot_available && row.available_quota_after != null ? <span className="weir-digits">{money(row.available_quota_after)}</span> : <span className="muted">无快照</span>},
+    {id: "amount", title: "金额", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.amount_micros)}</span>},
+    {id: "after", title: "转出后可用", width: "number", align: "number", hideWhenNarrow: true, render: row => row.snapshot_available && row.available_quota_after_micros != null ? <span className="weir-digits">{moneyMicros(row.available_quota_after_micros)}</span> : <span className="muted">无快照</span>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},
   ];
 }

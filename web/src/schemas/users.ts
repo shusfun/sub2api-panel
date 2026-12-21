@@ -87,11 +87,11 @@ export const adminSubscriptionRow = z.object({
   platform: z.string().optional().default(""),
   status: z.string(),
   expires_at: z.string(),
-  daily_usage_usd: z.number().optional().default(0),
-  weekly_usage_usd: z.number().optional().default(0),
-  monthly_usage_usd: z.number().optional().default(0),
+  daily_usage_micros: z.number().int().safe().optional().default(0),
+  weekly_usage_micros: z.number().int().safe().optional().default(0),
+  monthly_usage_micros: z.number().int().safe().optional().default(0),
   notes: z.string().optional().default(""),
-});
+}).strict();
 
 export const balanceHistoryRow = z.object({
   id,
@@ -122,9 +122,9 @@ export const userAttributeDefinition = named.extend({
 });
 
 export const subscriptionWindowProgressSchema = z.object({
-  limit_usd: z.number(),
-  used_usd: z.number(),
-  remaining_usd: z.number(),
+  limit_micros: z.number().int().safe(),
+  used_micros: z.number().int().safe(),
+  remaining_micros: z.number().int().safe(),
   percentage: z.number(),
   window_start: z.string(),
   resets_at: z.string(),

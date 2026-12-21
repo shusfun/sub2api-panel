@@ -2,7 +2,7 @@ import {useMemo, useReducer, useState} from "react";
 import {Plus} from "lucide-react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {
   userGroupsListSchema,
@@ -97,9 +97,9 @@ export function StandaloneUserKeysPage() {
       id: "quota",
       title: "已用 / 额度",
       width: "number",
-      render: row => row.quota > 0
-        ? `${money(row.quota_used)} / ${money(row.quota)}`
-        : `${money(row.quota_used)} / 不限`,
+      render: row => row.quota_micros > 0
+        ? `${moneyMicros(row.quota_used_micros)} / ${moneyMicros(row.quota_micros)}`
+        : `${moneyMicros(row.quota_used_micros)} / 不限`,
       card: {slot: "metric", label: "已用额度"},
     },
     {

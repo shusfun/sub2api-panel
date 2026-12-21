@@ -20,6 +20,7 @@ import {
   type TabItem,
 } from "@/ui";
 import {api, describeError} from "@/lib/http";
+import {parseUsdToMicros} from "@/lib/money";
 import {navigatePath, withQuery} from "@/lib/navigation";
 import {useResource} from "@/lib/requests";
 import {centerSessionSchema, type CenterSessionInfo} from "@/schemas/auth";
@@ -29,7 +30,7 @@ import {
   fleetCommandDispatchSchema,
   type FleetAccountDetail,
 } from "@/schemas/fleet-supply";
-import {hasOfficialRateDeviation, healthLabel, healthToStatusValue, parseDecimalToMicros, useUrlSearchParams} from "../supply/supply-helpers";
+import {hasOfficialRateDeviation, healthLabel, healthToStatusValue, useUrlSearchParams} from "../supply/supply-helpers";
 import {AccountAccessTab} from "./account-access-tab";
 import {AccountDispatchTab} from "./account-dispatch-tab";
 import {AccountLedgerTab} from "./account-ledger-tab";
@@ -63,13 +64,13 @@ function buildUpdatePatch(draft: Record<string, string | boolean>, dirtyKeys: st
     const raw = draft[key];
     if (key === "rate") {
       if (typeof raw === "string") {
-        const micros = parseDecimalToMicros(raw, false);
+        const micros = parseUsdToMicros(raw, false);
         if (micros === null) throw new Error("账号倍率必须是大于等于 0 的有效数字（最多 6 位小数）。");
         patch.rate_micros = micros;
       }
     } else if (key === "window_5h_quota") {
       if (typeof raw === "string") {
-        const micros = raw.trim() === "" ? null : parseDecimalToMicros(raw, false);
+        const micros = raw.trim() === "" ? null : parseUsdToMicros(raw, false);
         if (raw.trim() !== "" && micros === null) throw new Error("5 小时窗口额度格式不正确。");
         patch.window_5h_quota_micros = micros;
       }

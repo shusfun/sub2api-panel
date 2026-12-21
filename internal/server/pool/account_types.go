@@ -16,40 +16,40 @@ var validAccountTypes = map[string]bool{
 func validAccountType(t string) bool { return validAccountTypes[t] }
 
 type AccountExtraView struct {
-	WindowCostLimit         *float64 `json:"window_cost_limit,omitempty"`
-	WindowCostStickyReserve *float64 `json:"window_cost_sticky_reserve,omitempty"`
-	DailyQuota              *float64 `json:"daily_quota,omitempty"`
-	TotalQuota              *float64 `json:"total_quota,omitempty"`
-	MaxSessions             *int     `json:"max_sessions,omitempty"`
-	RPMLimit                *int     `json:"rpm_limit,omitempty"`
-	CodexCLIOnly            bool     `json:"codex_cli_only,omitempty"`
-	TLSFingerprint          bool     `json:"tls_fingerprint,omitempty"`
-	TLSProfileID            *int64   `json:"tls_fingerprint_profile_id,omitempty"`
-	InterceptWarmup         bool     `json:"intercept_warmup,omitempty"`
-	ModelAllowlist          []string `json:"model_allowlist,omitempty"`
+	WindowCostLimitMicros         *int64   `json:"window_cost_limit_micros,omitempty"`
+	WindowCostStickyReserveMicros *int64   `json:"window_cost_sticky_reserve_micros,omitempty"`
+	DailyQuotaMicros              *int64   `json:"daily_quota_micros,omitempty"`
+	TotalQuotaMicros              *int64   `json:"total_quota_micros,omitempty"`
+	MaxSessions                   *int     `json:"max_sessions,omitempty"`
+	RPMLimit                      *int     `json:"rpm_limit,omitempty"`
+	CodexCLIOnly                  bool     `json:"codex_cli_only,omitempty"`
+	TLSFingerprint                bool     `json:"tls_fingerprint,omitempty"`
+	TLSProfileID                  *int64   `json:"tls_fingerprint_profile_id,omitempty"`
+	InterceptWarmup               bool     `json:"intercept_warmup,omitempty"`
+	ModelAllowlist                []string `json:"model_allowlist,omitempty"`
 }
 
 type AccountExtraInput struct {
-	WindowCostLimit         *float64  `json:"window_cost_limit,omitempty"`
-	WindowCostStickyReserve *float64  `json:"window_cost_sticky_reserve,omitempty"`
-	DailyQuota              *float64  `json:"daily_quota,omitempty"`
-	TotalQuota              *float64  `json:"total_quota,omitempty"`
-	MaxSessions             *int      `json:"max_sessions,omitempty"`
-	RPMLimit                *int      `json:"rpm_limit,omitempty"`
-	CodexCLIOnly            *bool     `json:"codex_cli_only,omitempty"`
-	TLSFingerprint          *bool     `json:"tls_fingerprint,omitempty"`
-	TLSProfileID            *int64    `json:"tls_fingerprint_profile_id,omitempty"`
-	InterceptWarmup         *bool     `json:"intercept_warmup,omitempty"`
-	ModelAllowlist          *[]string `json:"model_allowlist,omitempty"`
+	WindowCostLimitMicros         *int64    `json:"window_cost_limit_micros,omitempty"`
+	WindowCostStickyReserveMicros *int64    `json:"window_cost_sticky_reserve_micros,omitempty"`
+	DailyQuotaMicros              *int64    `json:"daily_quota_micros,omitempty"`
+	TotalQuotaMicros              *int64    `json:"total_quota_micros,omitempty"`
+	MaxSessions                   *int      `json:"max_sessions,omitempty"`
+	RPMLimit                      *int      `json:"rpm_limit,omitempty"`
+	CodexCLIOnly                  *bool     `json:"codex_cli_only,omitempty"`
+	TLSFingerprint                *bool     `json:"tls_fingerprint,omitempty"`
+	TLSProfileID                  *int64    `json:"tls_fingerprint_profile_id,omitempty"`
+	InterceptWarmup               *bool     `json:"intercept_warmup,omitempty"`
+	ModelAllowlist                *[]string `json:"model_allowlist,omitempty"`
 	// cleared 记录显式传 null 的可清空键，见 account_extra_clear.go。
 	cleared []string `json:"-"`
 }
 
 func (in AccountExtraInput) valid() bool {
-	if in.WindowCostLimit != nil && *in.WindowCostLimit < 0 ||
-		in.WindowCostStickyReserve != nil && *in.WindowCostStickyReserve < 0 ||
-		in.DailyQuota != nil && *in.DailyQuota < 0 ||
-		in.TotalQuota != nil && *in.TotalQuota < 0 ||
+	if in.WindowCostLimitMicros != nil && *in.WindowCostLimitMicros < 0 ||
+		in.WindowCostStickyReserveMicros != nil && *in.WindowCostStickyReserveMicros < 0 ||
+		in.DailyQuotaMicros != nil && *in.DailyQuotaMicros < 0 ||
+		in.TotalQuotaMicros != nil && *in.TotalQuotaMicros < 0 ||
 		in.MaxSessions != nil && *in.MaxSessions < 0 ||
 		in.RPMLimit != nil && *in.RPMLimit < 0 ||
 		in.TLSProfileID != nil && *in.TLSProfileID < 1 {
@@ -62,17 +62,17 @@ func (in AccountExtraInput) applyTo(dst map[string]any) {
 	for _, key := range in.cleared {
 		delete(dst, key)
 	}
-	if in.WindowCostLimit != nil {
-		dst["window_cost_limit"] = *in.WindowCostLimit
+	if in.WindowCostLimitMicros != nil {
+		dst["window_cost_limit_micros"] = *in.WindowCostLimitMicros
 	}
-	if in.WindowCostStickyReserve != nil {
-		dst["window_cost_sticky_reserve"] = *in.WindowCostStickyReserve
+	if in.WindowCostStickyReserveMicros != nil {
+		dst["window_cost_sticky_reserve_micros"] = *in.WindowCostStickyReserveMicros
 	}
-	if in.DailyQuota != nil {
-		dst["daily_quota"] = *in.DailyQuota
+	if in.DailyQuotaMicros != nil {
+		dst["daily_quota_micros"] = *in.DailyQuotaMicros
 	}
-	if in.TotalQuota != nil {
-		dst["total_quota"] = *in.TotalQuota
+	if in.TotalQuotaMicros != nil {
+		dst["total_quota_micros"] = *in.TotalQuotaMicros
 	}
 	if in.MaxSessions != nil {
 		dst["max_sessions"] = *in.MaxSessions
@@ -121,18 +121,18 @@ type AccountExtraWire struct {
 	MiniMax5hReset          *string                   `json:"minimax_5h_reset_at"`
 	MiniMaxWeek             *float64                  `json:"minimax_weekly_used_percent"`
 	MiniMaxWeekReset        *string                   `json:"minimax_weekly_reset_at"`
-	DeepseekBalance         *float64                  `json:"deepseek_balance"`
-	DeepseekCurrency        string                    `json:"deepseek_balance_currency"`
-	DeepseekAvailable       *bool                     `json:"deepseek_balance_available"`
-	DeepseekBalances        []core.AccountBalanceItem `json:"deepseek_balances"`
-	KimiBalance             *float64                  `json:"kimi_balance"`
-	KimiCurrency            string                    `json:"kimi_balance_currency"`
-	KimiAvailable           *bool                     `json:"kimi_balance_available"`
-	KimiBalances            []core.AccountBalanceItem `json:"kimi_balances"`
-	WindowCostLimit         *float64                  `json:"window_cost_limit"`
-	WindowCostStickyReserve *float64                  `json:"window_cost_sticky_reserve"`
-	DailyQuota              *float64                  `json:"daily_quota"`
-	TotalQuota              *float64                  `json:"total_quota"`
+	DeepseekBalanceMicros         *int64                    `json:"deepseek_balance_micros"`
+	DeepseekCurrency              string                    `json:"deepseek_balance_currency"`
+	DeepseekAvailable             *bool                     `json:"deepseek_balance_available"`
+	DeepseekBalances              []core.AccountBalanceItem `json:"deepseek_balances"`
+	KimiBalanceMicros             *int64                    `json:"kimi_balance_micros"`
+	KimiCurrency                  string                    `json:"kimi_balance_currency"`
+	KimiAvailable                 *bool                     `json:"kimi_balance_available"`
+	KimiBalances                  []core.AccountBalanceItem `json:"kimi_balances"`
+	WindowCostLimitMicros         *int64                    `json:"window_cost_limit_micros"`
+	WindowCostStickyReserveMicros *int64                    `json:"window_cost_sticky_reserve_micros"`
+	DailyQuotaMicros              *int64                    `json:"daily_quota_micros"`
+	TotalQuotaMicros              *int64                    `json:"total_quota_micros"`
 	MaxSessions             *int                      `json:"max_sessions"`
 	RPMLimit                *int                      `json:"rpm_limit"`
 	CodexCLIOnly            bool                      `json:"codex_cli_only"`
@@ -228,7 +228,7 @@ type AccountAdminView struct {
 	UpdatedAt              string                   `json:"updated_at"`
 	TodayRequests          *int64                   `json:"today_requests,omitempty"`
 	TodayTokens            *int64                   `json:"today_tokens,omitempty"`
-	TodayCost              *float64                 `json:"today_cost,omitempty"`
+	TodayCostMicros        *int64                   `json:"today_cost_micros,omitempty"`
 	TodayErrors            *int64                   `json:"today_errors,omitempty"`
 	Balance                *core.AccountBalanceView `json:"balance,omitempty"`
 	RPM5m                  *float64                 `json:"rpm_5m,omitempty"`

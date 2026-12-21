@@ -18,10 +18,10 @@ import (
 )
 
 type adminGroupStatsView struct {
-	TotalKeys     int64   `json:"total_api_keys"`
-	ActiveKeys    int64   `json:"active_api_keys"`
-	TotalRequests int64   `json:"total_requests"`
-	TotalCost     float64 `json:"total_cost"`
+	TotalKeys       int64 `json:"total_api_keys"`
+	ActiveKeys      int64 `json:"active_api_keys"`
+	TotalRequests   int64 `json:"total_requests"`
+	TotalCostMicros int64 `json:"total_cost_micros"`
 }
 
 func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -57,7 +57,7 @@ func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core
 				costMicros += row.ActualMicros
 			}
 			stats.TotalRequests = reqSum
-			stats.TotalCost = microsToUSD(costMicros)
+			stats.TotalCostMicros = costMicros
 		}
 	} else {
 		totalKeys, activeKeys, kErr := h.countGroupAPIKeys(r.Context(), siteID, id)
@@ -67,11 +67,11 @@ func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core
 		stats.TotalKeys = totalKeys
 		stats.ActiveKeys = activeKeys
 	}
-	if stats.TotalCost == 0 && h.s.GateHub != nil {
+	if stats.TotalCostMicros == 0 && h.s.GateHub != nil {
 		if usageRows, uErr := siteQueryAs[[]sitecall.PoolGroupUsageView](h, r.Context(), siteID, "pool.groups.usage_summary", nil, nil, poolReadTimeout); uErr == nil {
 			for _, u := range usageRows {
-				if u.GroupID == id && u.TotalCost >= 0 {
-					stats.TotalCost = u.TotalCost
+				if u.GroupID == id && u.TotalCostMicros >= 0 {
+					stats.TotalCostMicros = u.TotalCostMicros
 					break
 				}
 			}

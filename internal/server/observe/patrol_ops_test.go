@@ -224,7 +224,7 @@ func TestObserveAuthorizationAndBoundaries(t *testing.T) {
 			t.Fatalf("unexpected overview with empty DB: %+v", out)
 		}
 		for _, pt := range out.Trend {
-			if pt.Requests != 0 || pt.Cost != 0 {
+			if pt.Requests != 0 || pt.CostMicros != 0 {
 				t.Fatalf("unexpected non-zero trend bucket with empty DB: %+v", pt)
 			}
 		}

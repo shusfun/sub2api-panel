@@ -21,21 +21,19 @@ import (
 )
 
 type overviewGroupStat struct {
-	GroupID    int64   `json:"group_id"`
-	Name       string  `json:"group_name"`
-	Requests   int64   `json:"requests"`
-	Tokens     int64   `json:"total_tokens"`
-	Cost       float64 `json:"actual_cost"`
-	CostMicros int64   `json:"actual_cost_micros"`
+	GroupID    int64  `json:"group_id"`
+	Name       string `json:"group_name"`
+	Requests   int64  `json:"requests"`
+	Tokens     int64  `json:"total_tokens"`
+	CostMicros int64  `json:"actual_cost_micros"`
 }
 
 type overviewUserRank struct {
-	UserID     int64   `json:"user_id"`
-	Email      string  `json:"email"`
-	Requests   int64   `json:"requests"`
-	Tokens     int64   `json:"tokens"`
-	Cost       float64 `json:"actual_cost"`
-	CostMicros int64   `json:"actual_cost_micros"`
+	UserID     int64  `json:"user_id"`
+	Email      string `json:"email"`
+	Requests   int64  `json:"requests"`
+	Tokens     int64  `json:"tokens"`
+	CostMicros int64  `json:"actual_cost_micros"`
 }
 
 type adminOverviewView struct {
@@ -76,8 +74,6 @@ type adminOverviewView struct {
 		TotalRequests   int64   `json:"total_requests"`
 		TodayTokens     int64   `json:"today_tokens"`
 		TotalTokens     int64   `json:"total_tokens"`
-		TodayCost       float64 `json:"today_cost"`
-		TotalCost       float64 `json:"total_cost"`
 		TodayCostMicros int64   `json:"today_cost_micros"`
 		TotalCostMicros int64   `json:"total_cost_micros"`
 		AvgDurationMs   float64 `json:"average_duration_ms"`
@@ -282,7 +278,7 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 			Date:        label,
 			UsageTokens: UsageTokens{Input: da.in, Output: da.out, CacheRead: da.cacheRead, CacheWrite: da.cacheWrite},
 			Requests:    da.reqs,
-			Cost:        microsToUSD(da.actualMicros),
+			CostMicros:  da.actualMicros,
 		})
 	}
 	result.Traffic.TodayRequests = todayReqs
@@ -291,8 +287,6 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 	result.Traffic.TotalTokens = totalTok
 	result.Traffic.TodayCostMicros = todayMicros
 	result.Traffic.TotalCostMicros = totalMicros
-	result.Traffic.TodayCost = microsToUSD(todayMicros)
-	result.Traffic.TotalCost = microsToUSD(totalMicros)
 
 	minutesToday := max(1.0, time.Since(today).Minutes())
 	result.Traffic.RPM = float64(todayReqs) / minutesToday
@@ -300,10 +294,10 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 
 	for model, ma := range byModel {
 		result.TopModels = append(result.TopModels, UsageModel{
-			Model:    model,
-			Requests: ma.reqs,
-			Tokens:   ma.tokens,
-			Cost:     microsToUSD(ma.actualMicros),
+			Model:      model,
+			Requests:   ma.reqs,
+			Tokens:     ma.tokens,
+			CostMicros: ma.actualMicros,
 		})
 	}
 	sort.Slice(result.TopModels, func(i, j int) bool {
@@ -342,7 +336,6 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 			gs.CostMicros += hr.ActualMicros
 		}
 		for _, gs := range byGrp {
-			gs.Cost = microsToUSD(gs.CostMicros)
 			result.TopGroups = append(result.TopGroups, *gs)
 		}
 		sort.Slice(result.TopGroups, func(i, j int) bool {
@@ -427,7 +420,6 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	}
 	out := make([]overviewUserRank, 0, len(byUser))
 	for _, item := range byUser {
-		item.Cost = microsToUSD(item.CostMicros)
 		out = append(out, *item)
 	}
 	sort.Slice(out, func(i, j int) bool {

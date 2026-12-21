@@ -1,7 +1,7 @@
 import {useId, useState} from "react";
 import {api} from "@/lib/http";
 import {count} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {dashboardBackfillResultSchema, dashboardUserBreakdownSchema} from "@/schemas";
 import {
@@ -42,8 +42,8 @@ const breakdownCols: Column<BreakdownRow>[] = [
   {id: "requests", title: "请求数", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.requests)}</span>},
   {id: "tokens", title: "总 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.total_tokens)}</span>},
   {id: "cache", title: "缓存 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.cache_tokens)}</span>},
-  {id: "actual_cost", title: "用户实扣", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.actual_cost)}</span>},
-  {id: "account_cost", title: "账号成本", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.account_cost)}</span>},
+  {id: "actual_cost", title: "用户实扣", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.actual_cost_micros)}</span>},
+  {id: "account_cost", title: "账号成本", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.account_cost_micros)}</span>},
 ];
 
 export function DashboardOpsPanel({start, end}: {start: string; end: string}) {

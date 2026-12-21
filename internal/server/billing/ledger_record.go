@@ -110,8 +110,13 @@ func ledgerEnsureAccount(ctx context.Context, db *ent.Client, accountID, walletI
 func ledgerReadingOf(view core.AccountBalanceView) ledgerReading {
 	var r ledgerReading
 	if view.Currency == "USD" {
-		balance := view.Balance
-		r.Balance = &balance
+		if view.Sample != nil && view.Sample.BalanceUSD != nil {
+			balance := *view.Sample.BalanceUSD
+			r.Balance = &balance
+		} else {
+			balance := microsToUSD(view.BalanceMicros)
+			r.Balance = &balance
+		}
 	}
 	if view.Sample != nil {
 		r.KeyUsed, r.WalletUsed = view.Sample.KeyUsedUSD, view.Sample.WalletUsedUSD

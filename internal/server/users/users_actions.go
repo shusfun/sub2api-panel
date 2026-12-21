@@ -79,7 +79,7 @@ func (h *handler) adminUpdateAPIKey(w http.ResponseWriter, r *http.Request, a co
 	input, err := platform.DecodeBody[struct {
 		GroupID        *int64   `json:"group_id,omitempty"`
 		Status         string   `json:"status,omitempty"`
-		Quota          *float64 `json:"quota,omitempty"`
+		QuotaMicros    *int64   `json:"quota_micros,omitempty"`
 		ResetUsage     bool     `json:"reset_usage,omitempty"`
 		RateMultiplier *float64 `json:"rate_multiplier,omitempty"`
 		AllowedGroups  []int64  `json:"allowed_groups,omitempty"`
@@ -91,7 +91,7 @@ func (h *handler) adminUpdateAPIKey(w http.ResponseWriter, r *http.Request, a co
 	}
 	if input.GroupID != nil && *input.GroupID < 0 ||
 		input.Status != "" && input.Status != "active" && input.Status != "disabled" ||
-		input.Quota != nil && (*input.Quota < 0 || *input.Quota > 1_000_000) ||
+		input.QuotaMicros != nil && (*input.QuotaMicros < 0 || *input.QuotaMicros > 1_000_000*1_000_000) ||
 		input.RateMultiplier != nil && (*input.RateMultiplier <= 0 || *input.RateMultiplier > 100) ||
 		len(input.AllowedGroups) > 200 || len(input.IPWhitelist) > 200 || len(input.IPBlacklist) > 200 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
@@ -103,8 +103,8 @@ func (h *handler) adminUpdateAPIKey(w http.ResponseWriter, r *http.Request, a co
 	if input.Status != "" {
 		body["status"] = input.Status
 	}
-	if input.Quota != nil {
-		body["quota"] = *input.Quota
+	if input.QuotaMicros != nil {
+		body["quota_micros"] = *input.QuotaMicros
 	}
 	if input.ResetUsage {
 		body["reset_usage"] = true

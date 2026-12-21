@@ -1,6 +1,6 @@
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {
   userSubscriptionProgressListSchema,
@@ -28,12 +28,12 @@ function WindowMeter({label, win}: {label: string; win: UserWindowProgressItem})
         <span className="fleet-kv-k">{label}</span>
         <span className="fleet-spacer" />
         <span className="fleet-sec-hint">
-          {money(win.used_usd)} / {money(win.limit_usd)}
+          {moneyMicros(win.used_micros)} / {moneyMicros(win.limit_micros)}
         </span>
       </InlineStack>
       <MeterBar value={win.percentage} label={`${Math.round(win.percentage)}%`} />
       <span className="fleet-sec-hint">
-        剩余 {money(win.remaining_usd)} · 下次重置 {date(win.resets_at)}
+        剩余 {moneyMicros(win.remaining_micros)} · 下次重置 {date(win.resets_at)}
       </span>
     </div>
   );
@@ -130,15 +130,15 @@ export function StandaloneUserSubscriptionsPage() {
                   <div className="fleet-kv-grid">
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">当日已用</span>
-                      <strong>{money(sub.daily_usage_usd)}</strong>
+                      <strong>{moneyMicros(sub.daily_usage_micros)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">本周已用</span>
-                      <strong>{money(sub.weekly_usage_usd)}</strong>
+                      <strong>{moneyMicros(sub.weekly_usage_micros)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">本月已用</span>
-                      <strong>{money(sub.monthly_usage_usd)}</strong>
+                      <strong>{moneyMicros(sub.monthly_usage_micros)}</strong>
                     </div>
                     <div className="fleet-kv-cell">
                       <span className="fleet-kv-k">最近更新</span>

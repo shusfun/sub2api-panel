@@ -492,7 +492,7 @@ func registerSystemEndpoints(r *Registry) {
 		AllowedQuery:     []string{"page", "page_size", "search"},
 		MaxResponseBytes: 256 << 10,
 	})
-	promoBody := []string{"code", "bonus_amount", "max_uses", "status", "expires_at", "notes"}
+	promoBody := []string{"code", "bonus_amount_micros", "max_uses", "status", "expires_at", "notes"}
 	r.MustRegister(Endpoint{
 		ID:                "system.promo_codes.list",
 		Kind:              fleetproto.CommandSiteQuery,
@@ -510,6 +510,7 @@ func registerSystemEndpoints(r *Registry) {
 		AllowedBody:       promoBody,
 		RedactResponseLog: true,
 		MaxResponseBytes:  64 << 10,
+		TransformBody:     transformPromoCreateBody,
 	})
 	r.MustRegister(Endpoint{
 		ID:                "system.promo_codes.update",
@@ -520,6 +521,7 @@ func registerSystemEndpoints(r *Registry) {
 		AllowedBody:       promoBody,
 		RedactResponseLog: true,
 		MaxResponseBytes:  64 << 10,
+		TransformBody:     transformPromoUpdateBody,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.promo_codes.delete",

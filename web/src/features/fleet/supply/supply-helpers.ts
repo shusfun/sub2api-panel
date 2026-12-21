@@ -80,17 +80,6 @@ export function formatCount(value: number | null | undefined): string {
   return value.toLocaleString("zh-CN");
 }
 
-export function parseDecimalToMicros(input: string, allowNegative = false): number | null {
-  const trimmed = input.trim();
-  if (!trimmed) return null;
-  const pattern = allowNegative ? /^-?\d+(\.\d{1,6})?$/ : /^\d+(\.\d{1,6})?$/;
-  if (!pattern.test(trimmed)) return null;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num)) return null;
-  const micros = Math.round(num * MICROS);
-  return Number.isSafeInteger(micros) ? micros : null;
-}
-
 export function microsToEditableString(value: number | null | undefined, maxDigits = 4): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return "";
   return String(Number((value / MICROS).toFixed(maxDigits)));

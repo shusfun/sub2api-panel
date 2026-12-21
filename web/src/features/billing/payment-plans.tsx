@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, paymentPlanSchema} from "@/schemas";
 import {
@@ -43,7 +43,7 @@ export function PaymentPlansPanel() {
   const columns: Column<PlanRow>[] = [
     {id: "name", title: "套餐名称", width: "primary", render: r => <strong>{r.name}</strong>},
     {id: "group", title: "绑定分组", width: "text", render: r => r.group_name || `#${r.group_id}`},
-    {id: "price", title: "售价", width: "number", align: "number", render: r => <span className="weir-digits">{money(r.price)}</span>},
+    {id: "price", title: "售价", width: "number", align: "number", render: r => <span className="weir-digits">{moneyMicros(r.price_micros)}</span>},
     {id: "validity", title: "有效期", width: "short", render: r => `${r.validity_days} ${r.validity_unit || "day"}`},
     {id: "sale", title: "状态", width: "status", align: "center", render: r => <Badge variant="soft" tone={r.for_sale ? "ok" : "neutral"}>{r.for_sale ? "在售" : "下架"}</Badge>},
     {
@@ -150,9 +150,9 @@ function PlanFormDialog({
             const fd = new FormData(e.currentTarget);
             const name = String(fd.get("name") ?? "").trim();
             const gid = Number(groupID);
-            const price = Number(fd.get("price"));
+            const priceMicros = parseUsdToMicros(String(fd.get("price") ?? ""), false);
             const validityDays = Number(fd.get("validity_days"));
-            if (!name || !gid || !Number.isFinite(price) || price < 0 || !Number.isInteger(validityDays) || validityDays < 1) {
+            if (!name || !gid || priceMicros === null || !Number.isInteger(validityDays) || validityDays < 1) {
               toast("请填写完整的套餐信息", "error");
               return;
             }
@@ -161,7 +161,7 @@ function PlanFormDialog({
               group_id: gid,
               name,
               description: String(fd.get("description") ?? ""),
-              price,
+              price_micros: priceMicros,
               currency: String(fd.get("currency") ?? "USD").trim() || "USD",
               validity_days: validityDays,
               for_sale: forSale,
@@ -172,7 +172,7 @@ function PlanFormDialog({
           <FormGrid cols={2}>
             <Field label="套餐名称"><Input name="name" defaultValue={plan?.name ?? ""} required maxLength={120} /></Field>
             <Field label="绑定订阅分组"><GroupSelect value={groupID} subscriptionOnly onChange={setGroupID} /></Field>
-            <Field label="售价"><Input name="price" type="number" min="0" step="0.01" defaultValue={plan ? String(plan.price) : "10"} required /></Field>
+            <Field label="售价"><Input name="price" type="number" min="0" step="0.000001" defaultValue={plan ? String(fromMicros(plan.price_micros) ?? 0) : "10"} required /></Field>
             <Field label="币种"><Input name="currency" defaultValue={plan?.currency || "USD"} maxLength={10} /></Field>
             <Field label="有效期（天）"><Input name="validity_days" type="number" min="1" max="36500" defaultValue={plan ? String(plan.validity_days) : "30"} required /></Field>
             <Field label="排序值"><Input name="sort_order" type="number" defaultValue={plan ? String(plan.sort_order) : "0"} /></Field>

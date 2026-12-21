@@ -1,6 +1,7 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {parseUsdToMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {createdRedeemCode, empty} from "@/schemas";
 import {
@@ -127,11 +128,12 @@ export function GenerateRedeemDialog({
           void op.run(async () => {
             const rawValue = String(fd.get("value") ?? "").trim();
             const parsedValue = Number(rawValue);
+            const parsedValueMicros = kind === "balance" ? parseUsdToMicros(rawValue, false) : null;
             const rawValidity = String(fd.get("validity_days") ?? "").trim();
             const parsedValidity = Number(rawValidity);
             if (kind === "balance") {
-              if (!rawValue || !Number.isFinite(parsedValue) || parsedValue <= 0 || parsedValue > 1_000_000) {
-                throw new Error("单张金额必须为大于 0 且不超过 1,000,000 的数字");
+              if (parsedValueMicros === null || parsedValueMicros <= 0 || parsedValueMicros > 1_000_000 * 1_000_000) {
+                throw new Error("单张金额必须为大于 0 且不超过 1,000,000 的数字（最多 6 位小数）");
               }
             } else if (kind === "concurrency") {
               if (!rawValue || !Number.isInteger(parsedValue) || parsedValue < 1 || parsedValue > 1_000_000) {
@@ -153,7 +155,7 @@ export function GenerateRedeemDialog({
               await api(withSiteKey("/admin/redeem-codes/create-and-redeem", siteKey), empty, "POST", {
                 user_id: uid,
                 type: kind,
-                value: kind === "subscription" ? 1 : parsedValue,
+                ...(kind === "balance" ? {value_micros: parsedValueMicros} : {quantity: kind === "subscription" ? 1 : parsedValue}),
                 ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
                 notes: String(fd.get("notes") ?? "").trim(),
                 operation_id: crypto.randomUUID(),
@@ -174,7 +176,7 @@ export function GenerateRedeemDialog({
             const res = await api(withSiteKey("/admin/redeem-codes/generate", siteKey), z.object({codes: z.array(createdRedeemCode)}), "POST", {
               count: parsedCount,
               type: kind,
-              value: kind === "invitation" ? 0 : kind === "subscription" ? 1 : parsedValue,
+              ...(kind === "balance" ? {value_micros: parsedValueMicros} : {quantity: kind === "invitation" ? 0 : kind === "subscription" ? 1 : parsedValue}),
               ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
               expires_in_days: parsedExpiry,
               operation_id: crypto.randomUUID(),
@@ -203,8 +205,8 @@ export function GenerateRedeemDialog({
               <Input
                 name="value"
                 type="number"
-                min={kind === "balance" ? "0.01" : "1"}
-                step={kind === "balance" ? "0.01" : "1"}
+                min={kind === "balance" ? "0.000001" : "1"}
+                step={kind === "balance" ? "0.000001" : "1"}
                 defaultValue={kind === "balance" ? "10" : "1"}
                 required
               />

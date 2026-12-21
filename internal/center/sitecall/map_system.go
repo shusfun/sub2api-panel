@@ -250,13 +250,13 @@ type AnnouncementReadStatusView struct {
 
 // PromoSummaryView holds non-secret promo code metadata.
 type PromoSummaryView struct {
-	ID          int64      `json:"id"`
-	BonusAmount float64    `json:"bonus_amount"`
-	MaxUses     int        `json:"max_uses"`
-	UsedCount   int        `json:"used_count"`
-	Status      string     `json:"status"`
-	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
-	Notes       string     `json:"notes"`
+	ID                int64      `json:"id"`
+	BonusAmountMicros int64      `json:"bonus_amount_micros"`
+	MaxUses           int        `json:"max_uses"`
+	UsedCount         int        `json:"used_count"`
+	Status            string     `json:"status"`
+	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
+	Notes             string     `json:"notes"`
 }
 
 // PromoListRowView always stores a masked promo code.
@@ -273,11 +273,11 @@ type PromoCreatedView struct {
 
 // PromoUsageRowView is the allowlisted promo usage row.
 type PromoUsageRowView struct {
-	ID          int64     `json:"id"`
-	UserID      int64     `json:"user_id"`
-	UserEmail   string    `json:"user_email,omitempty"`
-	BonusAmount float64   `json:"bonus_amount"`
-	UsedAt      time.Time `json:"used_at"`
+	ID                int64     `json:"id"`
+	UserID            int64     `json:"user_id"`
+	UserEmail         string    `json:"user_email,omitempty"`
+	BonusAmountMicros int64     `json:"bonus_amount_micros"`
+	UsedAt            time.Time `json:"used_at"`
 }
 
 func maskPromoCode(raw string) string {
@@ -397,8 +397,14 @@ func RegisterSystemObserve(r *Registry) {
 	r.MustRegister("system.announcements.read_status", mapOfficialPage[AnnouncementReadStatusView])
 	r.MustRegister("system.promo_codes.list", func(raw json.RawMessage) (any, error) {
 		type promoWire struct {
-			PromoSummaryView
-			Code string `json:"code"`
+			ID          int64      `json:"id"`
+			Code        string     `json:"code"`
+			BonusAmount float64    `json:"bonus_amount"`
+			MaxUses     int        `json:"max_uses"`
+			UsedCount   int        `json:"used_count"`
+			Status      string     `json:"status"`
+			ExpiresAt   *time.Time `json:"expires_at,omitempty"`
+			Notes       string     `json:"notes"`
 		}
 		page, err := DecodeOfficialData[OfficialPageView[promoWire]](raw)
 		if err != nil {
@@ -406,9 +412,21 @@ func RegisterSystemObserve(r *Registry) {
 		}
 		items := make([]PromoListRowView, 0, len(page.Items))
 		for _, item := range page.Items {
+			bonus, bErr := FloatToMicros(item.BonusAmount)
+			if bErr != nil {
+				return nil, bErr
+			}
 			items = append(items, PromoListRowView{
-				PromoSummaryView: item.PromoSummaryView,
-				Code:             maskPromoCode(item.Code),
+				PromoSummaryView: PromoSummaryView{
+					ID:                item.ID,
+					BonusAmountMicros: bonus,
+					MaxUses:           item.MaxUses,
+					UsedCount:         item.UsedCount,
+					Status:            item.Status,
+					ExpiresAt:         item.ExpiresAt,
+					Notes:             item.Notes,
+				},
+				Code: maskPromoCode(item.Code),
 			})
 		}
 		return OfficialPageView[PromoListRowView]{Items: items, Total: page.Total, Pages: page.Pages}, nil
@@ -447,12 +465,16 @@ func RegisterSystemObserve(r *Registry) {
 					email = strings.TrimSpace(item.User.Username)
 				}
 			}
+			bonus, bErr := FloatToMicros(item.BonusAmount)
+			if bErr != nil {
+				return nil, bErr
+			}
 			items = append(items, PromoUsageRowView{
-				ID:          item.ID,
-				UserID:      item.UserID,
-				UserEmail:   email,
-				BonusAmount: item.BonusAmount,
-				UsedAt:      item.UsedAt,
+				ID:                item.ID,
+				UserID:            item.UserID,
+				UserEmail:         email,
+				BonusAmountMicros: bonus,
+				UsedAt:            item.UsedAt,
 			})
 		}
 		return OfficialPageView[PromoUsageRowView]{Items: items, Total: page.Total, Pages: page.Pages}, nil

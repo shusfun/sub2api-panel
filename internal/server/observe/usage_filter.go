@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -123,12 +124,12 @@ func (filter UsageFilter) Query() url.Values {
 }
 
 type UsageView struct {
-	ID      int64     `json:"id"`
-	Model   string    `json:"model"`
-	Created time.Time `json:"created_at"`
-	Input   int64     `json:"input_tokens"`
-	Output  int64     `json:"output_tokens"`
-	Cost    *float64  `json:"actual_cost"`
+	ID         int64     `json:"id"`
+	Model      string    `json:"model"`
+	Created    time.Time `json:"created_at"`
+	Input      int64     `json:"input_tokens"`
+	Output     int64     `json:"output_tokens"`
+	CostMicros *int64    `json:"actual_cost_micros"`
 }
 
 type UsageTokens struct {
@@ -180,15 +181,15 @@ type UsageRecord struct {
 }
 
 type KeyUsageStats struct {
-	Today float64 `json:"today_actual_cost"`
-	Total float64 `json:"total_actual_cost"`
+	TodayMicros int64 `json:"today_actual_cost_micros"`
+	TotalMicros int64 `json:"total_actual_cost_micros"`
 }
 
 type UsageDay struct {
 	Date string `json:"date"`
 	UsageTokens
-	Requests int64   `json:"requests"`
-	Cost     float64 `json:"actual_cost"`
+	Requests   int64 `json:"requests"`
+	CostMicros int64 `json:"actual_cost_micros"`
 }
 
 type UsageBucket struct {
@@ -200,13 +201,13 @@ type UsageBucket struct {
 
 type UsageTotals struct {
 	UsageTokens
-	Requests int64   `json:"requests"`
-	Cost     float64 `json:"actual_cost"`
+	Requests   int64 `json:"requests"`
+	CostMicros int64 `json:"actual_cost_micros"`
 }
 
 func (total *UsageTotals) add(row UsageTotals) {
 	total.Requests += row.Requests
-	total.Cost += row.Cost
+	total.CostMicros += row.CostMicros
 	total.Input += row.Input
 	total.Output += row.Output
 	total.CacheRead += row.CacheRead
@@ -231,10 +232,10 @@ type UsageModelWire struct {
 }
 
 type UsageModel struct {
-	Model    string  `json:"model"`
-	Requests int64   `json:"requests"`
-	Tokens   int64   `json:"total_tokens"`
-	Cost     float64 `json:"actual_cost"`
+	Model      string `json:"model"`
+	Requests   int64  `json:"requests"`
+	Tokens     int64  `json:"total_tokens"`
+	CostMicros int64  `json:"actual_cost_micros"`
 }
 
 type UsageModelBucket struct {
@@ -255,11 +256,11 @@ type UsageSnapshotWire struct {
 }
 
 type UsageUserRank struct {
-	UserID   int64   `json:"user_id"`
-	Email    string  `json:"email"`
-	Requests int64   `json:"requests"`
-	Tokens   int64   `json:"total_tokens"`
-	Cost     float64 `json:"actual_cost"`
+	UserID     int64  `json:"user_id"`
+	Email      string `json:"email"`
+	Requests   int64  `json:"requests"`
+	Tokens     int64  `json:"total_tokens"`
+	CostMicros int64  `json:"actual_cost_micros"`
 }
 
 type UsageSummary struct {
@@ -359,7 +360,11 @@ func ProjectUsageSummary(filter UsageFilter, snapshot UsageSnapshotWire, page in
 		if !tokens.valid() {
 			return result, platform.Fail(502, "invalid_upstream")
 		}
-		point := UsageTotals{tokens, *row.Requests, *row.Cost}
+		costMicros, cErr := fleetproto.FloatToMicros(*row.Cost)
+		if cErr != nil {
+			return result, platform.Fail(502, "invalid_upstream")
+		}
+		point := UsageTotals{tokens, *row.Requests, costMicros}
 		if duplicate {
 			previous.add(point)
 			point = previous
@@ -367,20 +372,20 @@ func ProjectUsageSummary(filter UsageFilter, snapshot UsageSnapshotWire, page in
 		byDate[row.Date] = point
 		day := date.Format(UsageDateLayout)
 		daily := result.expected[day]
-		daily.add(UsageTotals{tokens, *row.Requests, *row.Cost})
+		daily.add(UsageTotals{tokens, *row.Requests, costMicros})
 		result.expected[day] = daily
 		result.Totals.Requests += *row.Requests
 		result.Totals.Input += tokens.Input
 		result.Totals.Output += tokens.Output
 		result.Totals.CacheRead += tokens.CacheRead
 		result.Totals.CacheWrite += tokens.CacheWrite
-		result.Totals.Cost += *row.Cost
+		result.Totals.CostMicros += costMicros
 	}
 	for i, bucket := range result.Buckets {
 		label := bucket.Start.Format(layout)
 		entry := byDate[label]
 		if filter.Granularity != "hour" {
-			result.Days = append(result.Days, UsageDay{label, entry.UsageTokens, entry.Requests, entry.Cost})
+			result.Days = append(result.Days, UsageDay{label, entry.UsageTokens, entry.Requests, entry.CostMicros})
 		} else if shiftedUsageDay(bucket.Start) {
 			result.Buckets[i].Pending = true
 			continue
@@ -392,7 +397,11 @@ func ProjectUsageSummary(filter UsageFilter, snapshot UsageSnapshotWire, page in
 		if row.Model == "" || row.Requests == nil || *row.Requests < 0 || row.Tokens == nil || *row.Tokens < 0 || row.Cost == nil || *row.Cost < 0 {
 			return result, platform.Fail(502, "invalid_upstream")
 		}
-		models = append(models, UsageModel{row.Model, *row.Requests, *row.Tokens, *row.Cost})
+		costMicros, cErr := fleetproto.FloatToMicros(*row.Cost)
+		if cErr != nil {
+			return result, platform.Fail(502, "invalid_upstream")
+		}
+		models = append(models, UsageModel{row.Model, *row.Requests, *row.Tokens, costMicros})
 	}
 	sort.Slice(models, func(left, right int) bool {
 		first, second := models[left], models[right]

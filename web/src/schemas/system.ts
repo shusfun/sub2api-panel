@@ -388,8 +388,8 @@ export const adminImageStorageStateSchema = z.object({
 
 export const adminPaymentOrderSchema = z.object({
   id: z.number(),
-  amount: z.number(),
-  pay_amount: z.number(),
+  amount_micros: z.number().int().safe(),
+  pay_amount_micros: z.number().int().safe(),
   currency: z.string(),
   payment_type: z.string(),
   order_type: z.string(),
@@ -399,7 +399,7 @@ export const adminPaymentOrderSchema = z.object({
   paid_at: z.string().optional(),
   user_id: z.number(),
   user_email: z.string(),
-  refund_amount: z.number(),
+  refund_amount_micros: z.number().int().safe(),
 }).strict();
 
 export const adminAnnouncementSummarySchema = z.object({

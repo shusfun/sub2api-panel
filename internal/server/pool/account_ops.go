@@ -161,7 +161,7 @@ func (h *handler) refreshAccountBalance(w http.ResponseWriter, r *http.Request, 
 		if c == "" {
 			c = currency
 		}
-		cleanBalances = append(cleanBalances, core.AccountBalanceItem{Currency: c, Balance: entry.Balance})
+		cleanBalances = append(cleanBalances, core.AccountBalanceItem{Currency: c, BalanceMicros: entry.BalanceMicros})
 	}
 	available := raw.Available
 	var fetched *int64
@@ -169,11 +169,11 @@ func (h *handler) refreshAccountBalance(w http.ResponseWriter, r *http.Request, 
 		fetched = &raw.FetchedAt
 	}
 	platform.WriteJSON(w, http.StatusOK, core.AccountBalanceView{
-		Currency:  currency,
-		Balance:   raw.Balance,
-		Available: &available,
-		Balances:  cleanBalances,
-		FetchedAt: fetched,
+		Currency:      currency,
+		BalanceMicros: raw.BalanceMicros,
+		Available:     &available,
+		Balances:      cleanBalances,
+		FetchedAt:     fetched,
 	})
 	return nil
 }

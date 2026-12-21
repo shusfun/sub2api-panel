@@ -248,8 +248,8 @@ func TestPreviewDefaultSeedAndWorkspaceRoutes(t *testing.T) {
 	}
 	admin.expect("POST", withSiteKey(adminOrderPath+"/102/cancel", previewSingleSiteKey), "", 200)
 	admin.expect("POST", withSiteKey(adminOrderPath+"/103/retry", previewSingleSiteKey), "", 200)
-	refund := admin.expect("POST", withSiteKey(adminOrderPath+"/101/refund", previewSingleSiteKey), `{"amount":10,"reason":"test","deduct_balance":true,"force":false}`, 200)
-	if refund["success"] != true || refund["balance_deducted"] != float64(10) {
+	refund := admin.expect("POST", withSiteKey(adminOrderPath+"/101/refund", previewSingleSiteKey), `{"amount_micros":10000000,"reason":"test","deduct_balance":true,"force":false}`, 200)
+	if refund["success"] != true || refund["balance_deducted_micros"] != float64(10000000) {
 		t.Fatalf("unexpected refund response: %#v", refund)
 	}
 	admin.expect("POST", withSiteKey(adminOrderPath+"/101/refund/query", previewSingleSiteKey), "", 200)

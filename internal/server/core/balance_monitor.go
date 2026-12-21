@@ -20,6 +20,7 @@ import (
 
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/runtimesetting"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 )
 
@@ -31,25 +32,26 @@ const BalanceConfigLimit = 500
 const defaultQuotaPerUnit = 500000.0
 
 type AccountBalanceItem struct {
-	Currency string  `json:"currency"`
-	Balance  float64 `json:"balance"`
+	Currency      string `json:"currency"`
+	BalanceMicros int64  `json:"balance_micros"`
 }
 
 type AccountBalanceView struct {
-	Kind      string               `json:"kind,omitempty"`
-	Stale     bool                 `json:"stale,omitempty"`
-	Currency  string               `json:"currency"`
-	Balance   float64              `json:"balance"`
-	Available *bool                `json:"available,omitempty"`
-	Balances  []AccountBalanceItem `json:"balances,omitempty"`
-	FetchedAt *int64               `json:"fetched_at,omitempty"`
-	Billing   *AccountBillingView  `json:"billing,omitempty"`
+	Kind          string               `json:"kind,omitempty"`
+	Stale         bool                 `json:"stale,omitempty"`
+	Currency      string               `json:"currency"`
+	BalanceMicros int64                `json:"balance_micros"`
+	Available     *bool                `json:"available,omitempty"`
+	Balances      []AccountBalanceItem `json:"balances,omitempty"`
+	FetchedAt     *int64               `json:"fetched_at,omitempty"`
+	Billing       *AccountBillingView  `json:"billing,omitempty"`
 	// Sample 只给账本模块在服务端内部使用，不进入任何接口响应。
 	Sample *BalanceSample `json:"-"`
 }
 
 // BalanceSample 是一次采样里账本对账需要的附加读数，金额均已折算为美元。
 type BalanceSample struct {
+	BalanceUSD    *float64
 	KeyUsedUSD    *float64
 	WalletUsedUSD *float64
 	QuotaLimitUSD *float64
@@ -415,6 +417,16 @@ func (m *BalanceMonitor) fetch(ctx context.Context, config BalanceConfig) (Accou
 	}
 	if err != nil {
 		return AccountBalanceView{}, err
+	}
+	if err == nil && value.Currency == "USD" {
+		// keep BalanceSample.BalanceUSD initialized even if caller only reads Sample
+		if value.Sample == nil {
+			bal := float64(value.BalanceMicros) / float64(fleetproto.MicroScale)
+			value.Sample = &BalanceSample{BalanceUSD: &bal}
+		} else if value.Sample.BalanceUSD == nil {
+			bal := float64(value.BalanceMicros) / float64(fleetproto.MicroScale)
+			value.Sample.BalanceUSD = &bal
+		}
 	}
 	now := time.Now().Unix()
 	value.FetchedAt = &now

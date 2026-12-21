@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros} from "@/lib/money";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {
   userGroupsListSchema,
@@ -126,7 +126,7 @@ export function StandaloneUserUsagePage() {
       id: "actual_cost",
       title: "实扣费用",
       width: "number",
-      render: row => money(row.actual_cost),
+      render: row => moneyMicros(row.actual_cost_micros),
     },
     {
       id: "duration_ms",
@@ -160,8 +160,8 @@ export function StandaloneUserUsagePage() {
     {
       id: "actual-cost",
       label: "实扣总额",
-      value: statsState?.value ? money(statsState.value.total_actual_cost) : "未知",
-      delta: statsState?.value ? `原价 ${money(statsState.value.total_cost)}` : undefined,
+      value: statsState?.value ? moneyMicros(statsState.value.total_actual_cost_micros) : "未知",
+      delta: statsState?.value ? `原价 ${moneyMicros(statsState.value.total_cost_micros)}` : undefined,
       tone: "accent",
     },
     {
@@ -242,8 +242,8 @@ export function StandaloneUserUsagePage() {
           {() => (
             <Stack>
               <AreaTrend
-                primary={trendPoints.map(p => p.actual_cost)}
-                secondary={trendPoints.map(p => p.cost)}
+                primary={trendPoints.map(p => fromMicros(p.actual_cost_micros) ?? 0)}
+                secondary={trendPoints.map(p => fromMicros(p.cost_micros) ?? 0)}
                 height={85}
                 ariaLabel="区间费用趋势"
               />

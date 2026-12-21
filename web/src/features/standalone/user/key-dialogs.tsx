@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
 import {api} from "@/lib/http";
+import {fromMicros} from "@/lib/money";
 import {dateTimeInputValue} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {
@@ -252,14 +253,14 @@ export function EditKeyDialog({
     setName(item.name);
     setGroupId(item.group_id ?? "");
     setStatus(item.status === "inactive" ? "inactive" : "active");
-    setQuota(String(item.quota));
+    setQuota(String(fromMicros(item.quota_micros) ?? 0));
     setResetQuota(false);
     setExpiresAt(dateTimeInputValue(item.expires_at));
     setIpWhitelist([...item.ip_whitelist]);
     setIpBlacklist([...item.ip_blacklist]);
-    setRateLimit5h(String(item.rate_limit_5h));
-    setRateLimit1d(String(item.rate_limit_1d));
-    setRateLimit7d(String(item.rate_limit_7d));
+    setRateLimit5h(String(fromMicros(item.rate_limit_5h_micros) ?? 0));
+    setRateLimit1d(String(fromMicros(item.rate_limit_1d_micros) ?? 0));
+    setRateLimit7d(String(fromMicros(item.rate_limit_7d_micros) ?? 0));
     setResetRateLimitUsage(false);
     action.clearError();
   }, [item]);

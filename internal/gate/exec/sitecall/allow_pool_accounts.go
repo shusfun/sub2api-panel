@@ -58,6 +58,7 @@ func RegisterPool(r *Registry) {
 			AllowedBody:       accountWriteBody,
 			RedactResponseLog: true,
 			MaxResponseBytes:  512 << 10,
+			TransformBody:     transformAccountWriteBody,
 		},
 		{
 			ID:                "pool.account.update",
@@ -68,6 +69,7 @@ func RegisterPool(r *Registry) {
 			AllowedBody:       accountWriteBody,
 			RedactResponseLog: true,
 			MaxResponseBytes:  512 << 10,
+			TransformBody:     transformAccountWriteBody,
 		},
 		{
 			ID:               "pool.account.delete",

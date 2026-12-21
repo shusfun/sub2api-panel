@@ -4,7 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
 import {count, statusLabel} from "@/lib/format";
-import {money, moneyPerMillion} from "@/lib/money";
+import {moneyMicros, moneyPerMillion} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {navigateTo} from "@/app/route";
@@ -50,8 +50,8 @@ const groupStatsSchema = z.object({
   total_api_keys: z.number(),
   active_api_keys: z.number(),
   total_requests: z.number(),
-  total_cost: z.number(),
-});
+  total_cost_micros: z.number().int().safe(),
+}).strict();
 
 const groupKeyRowSchema = z.object({
   id: z.number(),
@@ -60,9 +60,9 @@ const groupKeyRowSchema = z.object({
   status: z.string(),
   user_id: z.number(),
   user_email: z.string().optional().default(""),
-  quota: z.number(),
-  quota_used: z.number(),
-});
+  quota_micros: z.number().int().safe(),
+  quota_used_micros: z.number().int().safe(),
+}).strict();
 
 type GroupKeyRow = z.infer<typeof groupKeyRowSchema>;
 type GroupTab = "core" | "models" | "composite" | "rates" | "keys";
@@ -169,8 +169,8 @@ export function GroupDetailWorkspace({
                     value: stats?.value ? `${count.format(stats.value.active_api_keys)} / ${count.format(stats.value.total_api_keys)}` : null,
                   },
                   {id: "reqs", label: "累计请求", value: stats?.value ? count.format(stats.value.total_requests) : null},
-                  {id: "today", label: "今日消耗", value: money(grp.today_cost)},
-                  {id: "total", label: "累计消耗", value: money(stats?.value ? stats.value.total_cost : grp.total_cost)},
+                  {id: "today", label: "今日消耗", value: moneyMicros(grp.today_cost_micros)},
+                  {id: "total", label: "累计消耗", value: moneyMicros(stats?.value ? stats.value.total_cost_micros : grp.total_cost_micros)},
                 ]}
               />
 
@@ -374,7 +374,7 @@ function GroupStatsKeysTab({
   const keyCols: Column<GroupKeyRow>[] = [
     {id: "name", title: "密钥名称", width: "primary", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
     {id: "user", title: "归属用户", width: "text", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
-    {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${money(r.quota_used)} / ${r.quota > 0 ? money(r.quota) : "不限"}`},
+    {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${moneyMicros(r.quota_used_micros)} / ${r.quota_micros > 0 ? moneyMicros(r.quota_micros) : "不限"}`},
     {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
   ];
 
@@ -386,7 +386,7 @@ function GroupStatsKeysTab({
             {id: "keys", label: "组内密钥数", value: count.format(stats.total_api_keys)},
             {id: "active-keys", label: "活跃密钥", value: count.format(stats.active_api_keys), tone: "ok"},
             {id: "reqs", label: "累计请求", value: count.format(stats.total_requests)},
-            {id: "cost", label: "累计消耗", value: money(stats.total_cost)},
+            {id: "cost", label: "累计消耗", value: moneyMicros(stats.total_cost_micros)},
           ]}
         />
       )}

@@ -2,7 +2,7 @@ import {type ReactNode} from "react";
 import {ExternalLink} from "lucide-react";
 import {type AccountModelDrift} from "@/schemas";
 import {count, percent} from "@/lib/format";
-import {money} from "@/lib/money";
+import {money, moneyMicros} from "@/lib/money";
 import {
   Badge,
   Button,
@@ -141,12 +141,16 @@ export function buildAccountColumns({
       render: row => {
         const ledger = row.ledger;
         const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
-        const walletBalance = ledger?.balance_usd ?? (bal && bal.kind !== "subscription" ? bal.balance : null);
+        const walletText = ledger?.balance_usd != null
+          ? money(ledger.balance_usd)
+          : bal && bal.kind !== "subscription"
+            ? moneyMicros(bal.balance_micros)
+            : null;
         const runway = runwayShort(ledger?.runway_hours);
-        if (walletBalance != null) {
+        if (walletText != null) {
           return (
             <span className="weir-digits" data-stale={ledger?.stale || bal?.stale || undefined}>
-              {money(walletBalance)}
+              {walletText}
               {runway && <span className="muted"> · {runway}</span>}
             </span>
           );
@@ -180,12 +184,12 @@ export function buildAccountColumns({
       render: row => {
         const ledger = row.ledger;
         const dev = ledger?.reconcile ? ledger.deviation_pct : null;
-        if (row.today_cost === undefined && dev == null) return <span className="muted">—</span>;
+        if (row.today_cost_micros === undefined && dev == null) return <span className="muted">—</span>;
         return (
           <InlineStack density="compact">
             <span className="weir-digits">
               {row.today_requests != null ? `${count.format(row.today_requests)}次 · ` : ""}
-              {money(row.today_cost)}
+              {moneyMicros(row.today_cost_micros)}
             </span>
             {dev != null && (
               <Badge variant="soft" tone={Math.abs(dev) >= 10 ? "bad" : "neutral"}>

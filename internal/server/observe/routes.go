@@ -185,7 +185,3 @@ func siteMutateAs[T any](s *core.Server, ctx context.Context, siteID int64, endp
 	}
 	return out, nil
 }
-
-func microsToUSD(micros int64) float64 {
-	return float64(micros) / 1_000_000.0
-}

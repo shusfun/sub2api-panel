@@ -566,7 +566,7 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 				}
 			}
 		}},
-		{http.MethodPut, "/api/user/profile", `{"username":"alice-updated","balance_notify_enabled":true,"balance_notify_threshold":10}`, true, func(t *testing.T, s string) {
+		{http.MethodPut, "/api/user/profile", `{"username":"alice-updated","balance_notify_enabled":true,"balance_notify_threshold_micros":10000000}`, true, func(t *testing.T, s string) {
 			if !strings.Contains(s, `"username":"alice-updated"`) || strings.Contains(s, "password_hash") {
 				t.Fatalf("unexpected profile update projection: %s", s)
 			}
@@ -654,7 +654,7 @@ func TestAllRoutesSucceedAndProjectStrictly(t *testing.T) {
 			}
 		}},
 		{http.MethodGet, "/api/user/subscriptions/progress", "", false, func(t *testing.T, s string) {
-			if !strings.Contains(s, `"limit_usd":20`) || strings.Contains(s, "extra") {
+			if !strings.Contains(s, `"limit_micros":20000000`) || strings.Contains(s, `"limit_usd"`) || strings.Contains(s, "extra") {
 				t.Fatalf("subscription progress projection invalid: %s", s)
 			}
 		}},

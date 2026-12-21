@@ -494,7 +494,7 @@ func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.TotalKeys != 3 || got.ActiveKeys != 2 || got.TotalRequests != 156 || got.TotalCost != 3.75 {
+	if got.TotalKeys != 3 || got.ActiveKeys != 2 || got.TotalRequests != 156 || got.TotalCostMicros != 3_750_000 {
 		t.Fatalf("unexpected center DB stats: %+v", got)
 	}
 }

@@ -3,7 +3,7 @@ import {Bell} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
 import {compact, count, date, durationText, relativeUntil, uptimeText} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {opsTokenStatsSchema, type adminOverview, type opsAlertEventSchema, type opsConcurrencySchema, type opsOverviewSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -505,8 +505,8 @@ export function OpsLiveOverview({
                   id: `grp-${g.group_id}`,
                   label: g.group_name,
                   sub: `${count.format(g.requests)} 次`,
-                  value: g.actual_cost,
-                  formatted: money(g.actual_cost),
+                  value: g.actual_cost_micros,
+                  formatted: moneyMicros(g.actual_cost_micros),
                   color: palette.c1,
                   onClick: () => navigateTo("usage", {group: g.group_id}),
                 }))}
@@ -518,8 +518,8 @@ export function OpsLiveOverview({
                 id: `usr-${u.user_id}`,
                 label: u.email,
                 sub: `${compact.format(u.tokens)} Tok`,
-                value: u.actual_cost,
-                formatted: money(u.actual_cost),
+                value: u.actual_cost_micros,
+                formatted: moneyMicros(u.actual_cost_micros),
                 color: palette.c3,
                 onClick: () => navigateTo("users", siteKey ? {site: siteKey} : undefined),
               }))}

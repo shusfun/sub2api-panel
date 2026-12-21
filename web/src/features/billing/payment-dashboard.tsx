@@ -48,19 +48,19 @@ export function PaymentDashboardPanel() {
   const dailyCols: Column<DashboardData["daily_series"][number]>[] = [
     {id: "date", title: "日期", width: "time", render: r => <span className="code-mono">{r.date}</span>},
     {id: "count", title: "订单数", width: "number", align: "number", render: r => <span className="weir-digits">{count.format(r.count)}</span>},
-    {id: "amount", title: "金额", width: "primary", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentMap(r.amount)}</span>},
+    {id: "amount", title: "金额", width: "primary", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentMap(r.amount_micros)}</span>},
   ];
 
   const methodCols: Column<DashboardData["payment_methods"][number]>[] = [
     {id: "type", title: "支付方式", width: "primary", render: r => methodLabels[r.type] ?? enumLabel(r.type)},
     {id: "count", title: "订单数", width: "number", align: "number", render: r => <span className="weir-digits">{count.format(r.count)}</span>},
-    {id: "amount", title: "金额", width: "number", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentMap(r.amount)}</span>},
+    {id: "amount", title: "金额", width: "number", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentMap(r.amount_micros)}</span>},
   ];
 
-  const topUserCols: Column<{currency: string; user_id: number; email: string; amount: number}>[] = [
+  const topUserCols: Column<{currency: string; user_id: number; email: string; amount_micros: number}>[] = [
     {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={r.email || `用户 #${r.user_id}`} />},
     {id: "currency", title: "币种", width: "short", render: r => r.currency},
-    {id: "amount", title: "支付总额", width: "number", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentAmount(r.amount, r.currency)}</span>},
+    {id: "amount", title: "支付总额", width: "number", align: "number", render: r => <span className="weir-digits">{formatUsdPaymentAmount(r.amount_micros, r.currency)}</span>},
   ];
 
   return (
@@ -81,9 +81,9 @@ export function PaymentDashboardPanel() {
             <Stack>
               <MetricStrip
                 items={[
-                  {id: "today", label: "今日收入", value: formatUsdPaymentMap(data.today_amount)},
-                  {id: "total", label: `近 ${days} 天收入`, value: formatUsdPaymentMap(data.total_amount)},
-                  {id: "avg", label: "客单均价", value: formatUsdPaymentMap(data.avg_amount)},
+                  {id: "today", label: "今日收入", value: formatUsdPaymentMap(data.today_amount_micros)},
+                  {id: "total", label: `近 ${days} 天收入`, value: formatUsdPaymentMap(data.total_amount_micros)},
+                  {id: "avg", label: "客单均价", value: formatUsdPaymentMap(data.avg_amount_micros)},
                   {id: "counts", label: "今日 / 总单数", value: `${count.format(data.today_count)} / ${count.format(data.total_count)}`},
                   {id: "pending", label: "待支付订单", value: count.format(data.pending_orders)},
                 ]}

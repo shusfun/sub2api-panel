@@ -10,30 +10,30 @@ import (
 )
 
 func projectAccountExtra(e AccountExtraWire) *AccountExtraView {
-	if e.WindowCostLimit == nil && e.WindowCostStickyReserve == nil &&
-		e.DailyQuota == nil && e.TotalQuota == nil &&
+	if e.WindowCostLimitMicros == nil && e.WindowCostStickyReserveMicros == nil &&
+		e.DailyQuotaMicros == nil && e.TotalQuotaMicros == nil &&
 		e.MaxSessions == nil && e.RPMLimit == nil &&
 		!e.CodexCLIOnly && !e.TLSFingerprint && e.TLSProfileID == nil && !e.InterceptWarmup &&
 		len(e.ModelAllowlist) == 0 {
 		return nil
 	}
 	return &AccountExtraView{
-		WindowCostLimit:         e.WindowCostLimit,
-		WindowCostStickyReserve: e.WindowCostStickyReserve,
-		DailyQuota:              e.DailyQuota,
-		TotalQuota:              e.TotalQuota,
-		MaxSessions:             e.MaxSessions,
-		RPMLimit:                e.RPMLimit,
-		CodexCLIOnly:            e.CodexCLIOnly,
-		TLSFingerprint:          e.TLSFingerprint,
-		TLSProfileID:            e.TLSProfileID,
-		InterceptWarmup:         e.InterceptWarmup,
-		ModelAllowlist:          e.ModelAllowlist,
+		WindowCostLimitMicros:         e.WindowCostLimitMicros,
+		WindowCostStickyReserveMicros: e.WindowCostStickyReserveMicros,
+		DailyQuotaMicros:              e.DailyQuotaMicros,
+		TotalQuotaMicros:              e.TotalQuotaMicros,
+		MaxSessions:                   e.MaxSessions,
+		RPMLimit:                      e.RPMLimit,
+		CodexCLIOnly:                  e.CodexCLIOnly,
+		TLSFingerprint:                e.TLSFingerprint,
+		TLSProfileID:                  e.TLSProfileID,
+		InterceptWarmup:               e.InterceptWarmup,
+		ModelAllowlist:                e.ModelAllowlist,
 	}
 }
 
 func projectExtraBalance(plat string, extra AccountExtraWire) *core.AccountBalanceView {
-	project := func(bal *float64, cur string, avail *bool, items []core.AccountBalanceItem) *core.AccountBalanceView {
+	project := func(bal *int64, cur string, avail *bool, items []core.AccountBalanceItem) *core.AccountBalanceView {
 		if bal == nil && len(items) == 0 {
 			return nil
 		}
@@ -42,9 +42,9 @@ func projectExtraBalance(plat string, extra AccountExtraWire) *core.AccountBalan
 			out.Currency = "CNY"
 		}
 		if bal != nil {
-			out.Balance = *bal
+			out.BalanceMicros = *bal
 		} else if len(items) > 0 {
-			out.Balance = items[0].Balance
+			out.BalanceMicros = items[0].BalanceMicros
 			if items[0].Currency != "" {
 				out.Currency = strings.ToUpper(strings.TrimSpace(items[0].Currency))
 			}
@@ -56,7 +56,7 @@ func projectExtraBalance(plat string, extra AccountExtraWire) *core.AccountBalan
 				if c == "" {
 					c = out.Currency
 				}
-				clean = append(clean, core.AccountBalanceItem{Currency: c, Balance: item.Balance})
+				clean = append(clean, core.AccountBalanceItem{Currency: c, BalanceMicros: item.BalanceMicros})
 			}
 			out.Balances = clean
 		}
@@ -64,9 +64,9 @@ func projectExtraBalance(plat string, extra AccountExtraWire) *core.AccountBalan
 	}
 	switch plat {
 	case "deepseek":
-		return project(extra.DeepseekBalance, extra.DeepseekCurrency, extra.DeepseekAvailable, extra.DeepseekBalances)
+		return project(extra.DeepseekBalanceMicros, extra.DeepseekCurrency, extra.DeepseekAvailable, extra.DeepseekBalances)
 	case "kimi":
-		return project(extra.KimiBalance, extra.KimiCurrency, extra.KimiAvailable, extra.KimiBalances)
+		return project(extra.KimiBalanceMicros, extra.KimiCurrency, extra.KimiAvailable, extra.KimiBalances)
 	default:
 		return nil
 	}
@@ -221,18 +221,18 @@ func projectPoolAccount(a sitecall.PoolAccountView) (AccountAdminView, error) {
 		MiniMax5hReset:          a.Extra.MiniMax5hReset,
 		MiniMaxWeek:             a.Extra.MiniMaxWeek,
 		MiniMaxWeekReset:        a.Extra.MiniMaxWeekReset,
-		DeepseekBalance:         a.Extra.DeepseekBalance,
-		DeepseekCurrency:        a.Extra.DeepseekCurrency,
-		DeepseekAvailable:       a.Extra.DeepseekAvailable,
-		DeepseekBalances:        toCoreBalanceItems(a.Extra.DeepseekBalances),
-		KimiBalance:             a.Extra.KimiBalance,
-		KimiCurrency:            a.Extra.KimiCurrency,
-		KimiAvailable:           a.Extra.KimiAvailable,
-		KimiBalances:            toCoreBalanceItems(a.Extra.KimiBalances),
-		WindowCostLimit:         a.Extra.WindowCostLimit,
-		WindowCostStickyReserve: a.Extra.WindowCostStickyReserve,
-		DailyQuota:              a.Extra.DailyQuota,
-		TotalQuota:              a.Extra.TotalQuota,
+		DeepseekBalanceMicros:         a.Extra.DeepseekBalanceMicros,
+		DeepseekCurrency:              a.Extra.DeepseekCurrency,
+		DeepseekAvailable:             a.Extra.DeepseekAvailable,
+		DeepseekBalances:              toCoreBalanceItems(a.Extra.DeepseekBalances),
+		KimiBalanceMicros:             a.Extra.KimiBalanceMicros,
+		KimiCurrency:                  a.Extra.KimiCurrency,
+		KimiAvailable:                 a.Extra.KimiAvailable,
+		KimiBalances:                  toCoreBalanceItems(a.Extra.KimiBalances),
+		WindowCostLimitMicros:         a.Extra.WindowCostLimitMicros,
+		WindowCostStickyReserveMicros: a.Extra.WindowCostStickyReserveMicros,
+		DailyQuotaMicros:              a.Extra.DailyQuotaMicros,
+		TotalQuotaMicros:              a.Extra.TotalQuotaMicros,
 		MaxSessions:             a.Extra.MaxSessions,
 		RPMLimit:                a.Extra.RPMLimit,
 		CodexCLIOnly:            a.Extra.CodexCLIOnly,
@@ -273,7 +273,7 @@ func toCoreBalanceItems(src []sitecall.PoolBalanceItem) []core.AccountBalanceIte
 	}
 	out := make([]core.AccountBalanceItem, len(src))
 	for i, item := range src {
-		out[i] = core.AccountBalanceItem{Currency: item.Currency, Balance: item.Balance}
+		out[i] = core.AccountBalanceItem{Currency: item.Currency, BalanceMicros: item.BalanceMicros}
 	}
 	return out
 }

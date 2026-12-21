@@ -71,7 +71,7 @@ func projectPoolGroup(g sitecall.PoolGroupView) (adminGroupView, error) {
 		ID: g.ID, Name: g.Name, Description: desc, Platform: g.Platform,
 		RateMultiplier: g.RateMultiplier, RPMLimit: g.RPMLimit, IsExclusive: g.IsExclusive,
 		Status: g.Status, SubscriptionType: subType,
-		DailyLimitUSD: g.DailyLimitUSD, WeeklyLimitUSD: g.WeeklyLimitUSD, MonthlyLimitUSD: g.MonthlyLimitUSD,
+		DailyLimitMicros: g.DailyLimitMicros, WeeklyLimitMicros: g.WeeklyLimitMicros, MonthlyLimitMicros: g.MonthlyLimitMicros,
 		LongContextPricing: g.LongContextPricing,
 		PeakRateEnabled:    g.PeakRateEnabled, PeakStart: g.PeakStart, PeakEnd: g.PeakEnd, PeakRateMultiplier: g.PeakRateMultiplier,
 		FallbackGroupID: g.FallbackGroupID, InvalidFallbackGroupID: g.InvalidFallbackGroupID,
@@ -166,7 +166,7 @@ func (h *handler) enrichAdminGroups(r *http.Request, siteID int64, items []admin
 			items[i].RPMUsed, items[i].RPMMax = c.RPMUsed, c.RPMMax
 		}
 		if u, ok := usageMap[id]; ok {
-			items[i].TodayCost, items[i].TotalCost = u.TodayCost, u.TotalCost
+			items[i].TodayCostMicros, items[i].TotalCostMicros = u.TodayCostMicros, u.TotalCostMicros
 		}
 		if hv, ok := healthMap[id]; ok && hv.Health != "" {
 			items[i].Health, items[i].HealthScore = hv.Health, hv.Score
@@ -369,16 +369,16 @@ func (h *handler) updateGroupSortOrder(w http.ResponseWriter, r *http.Request, a
 }
 
 type adminGroupKeyView struct {
-	ID        int64    `json:"id"`
-	Name      string   `json:"name"`
-	Masked    string   `json:"masked"`
-	Status    string   `json:"status"`
-	UserID    int64    `json:"user_id"`
-	UserEmail string   `json:"user_email,omitempty"`
-	Quota     float64  `json:"quota"`
-	QuotaUsed float64  `json:"quota_used"`
-	TodayCost *float64 `json:"today_actual_cost,omitempty"`
-	TotalCost *float64 `json:"total_actual_cost,omitempty"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Masked          string `json:"masked"`
+	Status          string `json:"status"`
+	UserID          int64  `json:"user_id"`
+	UserEmail       string `json:"user_email,omitempty"`
+	QuotaMicros     int64  `json:"quota_micros"`
+	QuotaUsedMicros int64  `json:"quota_used_micros"`
+	TodayCostMicros *int64 `json:"today_actual_cost_micros,omitempty"`
+	TotalCostMicros *int64 `json:"total_actual_cost_micros,omitempty"`
 }
 
 func (h *handler) adminGroupKeys(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -426,8 +426,8 @@ func (h *handler) adminGroupKeys(w http.ResponseWriter, r *http.Request, a core.
 			Status:    k.Status,
 			UserID:    k.UserID,
 			UserEmail: k.UserEmail,
-			Quota:     k.Quota,
-			QuotaUsed: k.QuotaUsed,
+			QuotaMicros:     k.QuotaMicros,
+			QuotaUsedMicros: k.QuotaUsedMicros,
 		})
 	}
 	return platform.Send(w, http.StatusOK, platform.PageResult[adminGroupKeyView]{

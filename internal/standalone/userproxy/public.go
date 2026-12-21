@@ -2,7 +2,6 @@ package userproxy
 
 import (
 	"encoding/json"
-	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -77,21 +76,6 @@ type PublicKeyUsageView struct {
 	RateLimits      []KeyUsageRateLimitView `json:"rate_limits,omitempty"`
 	DailyUsage      []KeyUsageDailyView     `json:"daily_usage,omitempty"`
 	ModelStats      []KeyUsageModelView     `json:"model_stats,omitempty"`
-}
-
-func usdToMicros(usd float64) int64 {
-	if math.IsNaN(usd) || math.IsInf(usd, 0) {
-		return 0
-	}
-	return int64(math.Round(usd * 1e6))
-}
-
-func usdPtrToMicros(usd *float64) *int64 {
-	if usd == nil || math.IsNaN(*usd) || math.IsInf(*usd, 0) {
-		return nil
-	}
-	v := int64(math.Round(*usd * 1e6))
-	return &v
 }
 
 func extractPublicAPIKey(r *http.Request) (string, error) {
@@ -241,61 +225,98 @@ func projectPublicKeyUsage(raw json.RawMessage) (PublicKeyUsageView, error) {
 	if mode != "quota_limited" && mode != "unrestricted" {
 		return PublicKeyUsageView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
+	balMicros, err := moneyPtrToMicros(w.Balance)
+	if err != nil {
+		return PublicKeyUsageView{}, err
+	}
 	out := PublicKeyUsageView{
 		Mode:          mode,
 		IsValid:       w.IsValid,
 		Status:        w.Status,
 		PlanName:      w.PlanName,
-		BalanceMicros: usdPtrToMicros(w.Balance),
+		BalanceMicros: balMicros,
 		ExpiresAt:     w.ExpiresAt,
 	}
 	if out.ExpiresAt == "" && w.Subscription != nil {
 		out.ExpiresAt = w.Subscription.ExpiresAt
 	}
 	if w.Quota != nil {
-		lim := usdToMicros(w.Quota.Limit)
-		used := usdToMicros(w.Quota.Used)
-		rem := usdToMicros(w.Quota.Remaining)
+		lim, err := moneyToMicros(w.Quota.Limit)
+		if err != nil {
+			return PublicKeyUsageView{}, err
+		}
+		used, err := moneyToMicros(w.Quota.Used)
+		if err != nil {
+			return PublicKeyUsageView{}, err
+		}
+		rem, err := moneyToMicros(w.Quota.Remaining)
+		if err != nil {
+			return PublicKeyUsageView{}, err
+		}
 		out.LimitMicros = &lim
 		out.UsedMicros = &used
 		out.RemainingMicros = &rem
 	} else if w.Remaining != nil && *w.Remaining >= 0 {
-		out.RemainingMicros = usdPtrToMicros(w.Remaining)
-	}
-	pickCost := func(actual *float64, fallback float64) int64 {
-		if actual != nil {
-			return usdToMicros(*actual)
+		rem, err := moneyPtrToMicros(w.Remaining)
+		if err != nil {
+			return PublicKeyUsageView{}, err
 		}
-		return usdToMicros(fallback)
+		out.RemainingMicros = rem
+	}
+	pickCost := func(actual *float64, fallback float64) (int64, error) {
+		if actual != nil {
+			return moneyToMicros(*actual)
+		}
+		return moneyToMicros(fallback)
 	}
 	if w.Usage != nil {
 		if w.Usage.Today != nil {
+			cost, err := pickCost(w.Usage.Today.ActualCost, w.Usage.Today.Cost)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
 			out.Today = &KeyUsageTotalsView{
 				Requests:         w.Usage.Today.Requests,
 				InputTokens:      w.Usage.Today.InputTokens,
 				OutputTokens:     w.Usage.Today.OutputTokens,
 				TotalTokens:      w.Usage.Today.TotalTokens,
-				ActualCostMicros: pickCost(w.Usage.Today.ActualCost, w.Usage.Today.Cost),
+				ActualCostMicros: cost,
 			}
 		}
 		if w.Usage.Total != nil {
+			cost, err := pickCost(w.Usage.Total.ActualCost, w.Usage.Total.Cost)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
 			out.Total = &KeyUsageTotalsView{
 				Requests:         w.Usage.Total.Requests,
 				InputTokens:      w.Usage.Total.InputTokens,
 				OutputTokens:     w.Usage.Total.OutputTokens,
 				TotalTokens:      w.Usage.Total.TotalTokens,
-				ActualCostMicros: pickCost(w.Usage.Total.ActualCost, w.Usage.Total.Cost),
+				ActualCostMicros: cost,
 			}
 		}
 	}
 	if len(w.RateLimits) > 0 {
 		out.RateLimits = make([]KeyUsageRateLimitView, 0, len(w.RateLimits))
 		for _, rl := range w.RateLimits {
+			lim, err := moneyToMicros(rl.Limit)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
+			used, err := moneyToMicros(rl.Used)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
+			rem, err := moneyToMicros(rl.Remaining)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
 			out.RateLimits = append(out.RateLimits, KeyUsageRateLimitView{
 				Window:          rl.Window,
-				LimitMicros:     usdToMicros(rl.Limit),
-				UsedMicros:      usdToMicros(rl.Used),
-				RemainingMicros: usdToMicros(rl.Remaining),
+				LimitMicros:     lim,
+				UsedMicros:      used,
+				RemainingMicros: rem,
 				ResetAt:         rl.ResetAt,
 			})
 		}
@@ -303,22 +324,30 @@ func projectPublicKeyUsage(raw json.RawMessage) (PublicKeyUsageView, error) {
 	if len(w.DailyUsage) > 0 {
 		out.DailyUsage = make([]KeyUsageDailyView, 0, len(w.DailyUsage))
 		for _, d := range w.DailyUsage {
+			cost, err := pickCost(d.ActualCost, d.Cost)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
 			out.DailyUsage = append(out.DailyUsage, KeyUsageDailyView{
 				Date:             d.Date,
 				Requests:         d.Requests,
 				TotalTokens:      d.TotalTokens,
-				ActualCostMicros: pickCost(d.ActualCost, d.Cost),
+				ActualCostMicros: cost,
 			})
 		}
 	}
 	if len(w.ModelStats) > 0 {
 		out.ModelStats = make([]KeyUsageModelView, 0, len(w.ModelStats))
 		for _, m := range w.ModelStats {
+			cost, err := pickCost(m.ActualCost, m.Cost)
+			if err != nil {
+				return PublicKeyUsageView{}, err
+			}
 			out.ModelStats = append(out.ModelStats, KeyUsageModelView{
 				Model:            m.Model,
 				Requests:         m.Requests,
 				TotalTokens:      m.TotalTokens,
-				ActualCostMicros: pickCost(m.ActualCost, m.Cost),
+				ActualCostMicros: cost,
 			})
 		}
 	}

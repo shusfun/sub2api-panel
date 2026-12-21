@@ -38,17 +38,17 @@ func TestActivityTieBreak(t *testing.T) {
 func TestBalanceSourceClassification(t *testing.T) {
 	cases := []struct {
 		source, body, kind string
-		amount             float64
+		amountMicros       int64
 	}{
 		{"sub2api", `{"mode":"unrestricted","balance":0,"remaining":0}`, "account", 0},
-		{"sub2api", `{"mode":"quota_limited","remaining":7}`, "key_quota", 7},
-		{"sub2api", `{"mode":"unrestricted","planName":"test","remaining":3}`, "subscription", 3},
+		{"sub2api", `{"mode":"quota_limited","remaining":7}`, "key_quota", 7_000_000},
+		{"sub2api", `{"mode":"unrestricted","planName":"test","remaining":3}`, "subscription", 3_000_000},
 		{"deepseek", `{"balance_infos":[{"currency":"CNY","total_balance":"0"}]}`, "account", 0},
-		{"kimi", `{"data":{"available_balance":1}}`, "account", 1},
+		{"kimi", `{"data":{"available_balance":1}}`, "account", 1_000_000},
 	}
 	for _, tc := range cases {
 		out, err := core.ReadBalanceResponse(strings.NewReader(tc.body), tc.source)
-		if err != nil || out.Kind != tc.kind || out.Balance != tc.amount {
+		if err != nil || out.Kind != tc.kind || out.BalanceMicros != tc.amountMicros {
 			t.Fatalf("%s: %+v %v", tc.source, out, err)
 		}
 	}

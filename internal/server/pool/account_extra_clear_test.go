@@ -24,8 +24,8 @@ func TestAccountExtraNullClearsLimit(t *testing.T) {
 		{
 			name:    "null 删除，缺省保留，数值覆盖",
 			body:    `{"extra":{"rpm_limit":null,"max_sessions":3}}`,
-			current: map[string]any{"rpm_limit": 10, "max_sessions": 1, "daily_quota": 5.0, "private": "keep"},
-			want:    map[string]any{"max_sessions": 3, "daily_quota": 5.0, "private": "keep"},
+			current: map[string]any{"rpm_limit": 10, "max_sessions": 1, "daily_quota_micros": int64(5_000_000), "private": "keep"},
+			want:    map[string]any{"max_sessions": 3, "daily_quota_micros": int64(5_000_000), "private": "keep"},
 		},
 		{
 			name:    "不可清空的键传 null 不删除",
@@ -35,8 +35,8 @@ func TestAccountExtraNullClearsLimit(t *testing.T) {
 		},
 		{
 			name:    "四个限额同时清空",
-			body:    `{"extra":{"window_cost_limit":null,"daily_quota":null,"rpm_limit":null,"max_sessions":null}}`,
-			current: map[string]any{"window_cost_limit": 1.0, "daily_quota": 2.0, "rpm_limit": 3, "max_sessions": 4},
+			body:    `{"extra":{"window_cost_limit_micros":null,"daily_quota_micros":null,"rpm_limit":null,"max_sessions":null}}`,
+			current: map[string]any{"window_cost_limit_micros": int64(1_000_000), "daily_quota_micros": int64(2_000_000), "rpm_limit": 3, "max_sessions": 4},
 			want:    map[string]any{},
 		},
 	}
@@ -61,6 +61,12 @@ func TestAccountExtraStillRejectsUnknownFields(t *testing.T) {
 	var input accountWriteInput
 	if err := decodeStrict(t, `{"extra":{"bogus":1}}`, &input); err == nil {
 		t.Fatal("unknown extra field accepted")
+	}
+	if err := decodeStrict(t, `{"extra":{"window_cost_limit":1.5}}`, &input); err == nil {
+		t.Fatal("legacy float window_cost_limit accepted")
+	}
+	if err := decodeStrict(t, `{"extra":{"window_cost_limit_micros":1.5}}`, &input); err == nil {
+		t.Fatal("float window_cost_limit_micros accepted")
 	}
 }
 

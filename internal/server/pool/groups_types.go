@@ -66,9 +66,9 @@ type adminGroupWire struct {
 	IsExclusive             bool                  `json:"is_exclusive"`
 	Status                  string                `json:"status"`
 	SubscriptionType        string                `json:"subscription_type"`
-	DailyLimitUSD           *float64              `json:"daily_limit_usd"`
-	WeeklyLimitUSD          *float64              `json:"weekly_limit_usd"`
-	MonthlyLimitUSD         *float64              `json:"monthly_limit_usd"`
+	DailyLimitMicros        *int64                `json:"daily_limit_micros"`
+	WeeklyLimitMicros       *int64                `json:"weekly_limit_micros"`
+	MonthlyLimitMicros      *int64                `json:"monthly_limit_micros"`
 	LongContextPricing      bool                  `json:"long_context_pricing_enabled"`
 	PeakRateEnabled         bool                  `json:"peak_rate_enabled"`
 	PeakStart               string                `json:"peak_start"`
@@ -102,9 +102,9 @@ type adminGroupView struct {
 	IsExclusive             bool                  `json:"is_exclusive"`
 	Status                  string                `json:"status"`
 	SubscriptionType        string                `json:"subscription_type"`
-	DailyLimitUSD           *float64              `json:"daily_limit_usd"`
-	WeeklyLimitUSD          *float64              `json:"weekly_limit_usd"`
-	MonthlyLimitUSD         *float64              `json:"monthly_limit_usd"`
+	DailyLimitMicros        *int64                `json:"daily_limit_micros"`
+	WeeklyLimitMicros       *int64                `json:"weekly_limit_micros"`
+	MonthlyLimitMicros      *int64                `json:"monthly_limit_micros"`
 	LongContextPricing      bool                  `json:"long_context_pricing_enabled"`
 	PeakRateEnabled         bool                  `json:"peak_rate_enabled"`
 	PeakStart               string                `json:"peak_start"`
@@ -130,8 +130,8 @@ type adminGroupView struct {
 	RPMMax                  int                   `json:"rpm_max"`
 	Health                  string                `json:"health"`
 	HealthScore             *float64              `json:"health_score"`
-	TodayCost               float64               `json:"today_cost"`
-	TotalCost               float64               `json:"total_cost"`
+	TodayCostMicros         int64                 `json:"today_cost_micros"`
+	TotalCostMicros         int64                 `json:"total_cost_micros"`
 	SortOrder               int                   `json:"sort_order"`
 	CreatedAt               string                `json:"created_at"`
 	UpdatedAt               string                `json:"updated_at"`
@@ -168,7 +168,7 @@ func projectAdminGroup(g adminGroupWire) (adminGroupView, error) {
 		ID: g.ID, Name: g.Name, Description: desc, Platform: g.Platform,
 		RateMultiplier: g.RateMultiplier, RPMLimit: g.RPMLimit, IsExclusive: g.IsExclusive,
 		Status: g.Status, SubscriptionType: subType,
-		DailyLimitUSD: g.DailyLimitUSD, WeeklyLimitUSD: g.WeeklyLimitUSD, MonthlyLimitUSD: g.MonthlyLimitUSD,
+		DailyLimitMicros: g.DailyLimitMicros, WeeklyLimitMicros: g.WeeklyLimitMicros, MonthlyLimitMicros: g.MonthlyLimitMicros,
 		LongContextPricing: g.LongContextPricing,
 		PeakRateEnabled: g.PeakRateEnabled, PeakStart: g.PeakStart, PeakEnd: g.PeakEnd, PeakRateMultiplier: g.PeakRateMultiplier,
 		FallbackGroupID: g.FallbackGroupID, InvalidFallbackGroupID: g.InvalidFallbackGroupID,
@@ -190,9 +190,9 @@ type groupInput struct {
 	IsExclusive              *bool                  `json:"is_exclusive,omitempty"`
 	Status                   string                 `json:"status,omitempty"`
 	SubscriptionType         string                 `json:"subscription_type,omitempty"`
-	DailyLimitUSD            *float64               `json:"daily_limit_usd,omitempty"`
-	WeeklyLimitUSD           *float64               `json:"weekly_limit_usd,omitempty"`
-	MonthlyLimitUSD          *float64               `json:"monthly_limit_usd,omitempty"`
+	DailyLimitMicros         *int64                 `json:"daily_limit_micros,omitempty"`
+	WeeklyLimitMicros        *int64                 `json:"weekly_limit_micros,omitempty"`
+	MonthlyLimitMicros       *int64                 `json:"monthly_limit_micros,omitempty"`
 	ClearDailyLimit          bool                   `json:"clear_daily_limit,omitempty"`
 	ClearWeeklyLimit         bool                   `json:"clear_weekly_limit,omitempty"`
 	ClearMonthlyLimit        bool                   `json:"clear_monthly_limit,omitempty"`
@@ -257,19 +257,28 @@ func (in groupInput) toBody(create bool) (map[string]any, error) {
 		body["subscription_type"] = in.SubscriptionType
 	}
 	if in.ClearDailyLimit {
-		body["daily_limit_usd"] = nil
-	} else if in.DailyLimitUSD != nil {
-		body["daily_limit_usd"] = *in.DailyLimitUSD
+		body["daily_limit_micros"] = nil
+	} else if in.DailyLimitMicros != nil {
+		if *in.DailyLimitMicros < 0 {
+			return nil, platform.Fail(400, "invalid_input")
+		}
+		body["daily_limit_micros"] = *in.DailyLimitMicros
 	}
 	if in.ClearWeeklyLimit {
-		body["weekly_limit_usd"] = nil
-	} else if in.WeeklyLimitUSD != nil {
-		body["weekly_limit_usd"] = *in.WeeklyLimitUSD
+		body["weekly_limit_micros"] = nil
+	} else if in.WeeklyLimitMicros != nil {
+		if *in.WeeklyLimitMicros < 0 {
+			return nil, platform.Fail(400, "invalid_input")
+		}
+		body["weekly_limit_micros"] = *in.WeeklyLimitMicros
 	}
 	if in.ClearMonthlyLimit {
-		body["monthly_limit_usd"] = nil
-	} else if in.MonthlyLimitUSD != nil {
-		body["monthly_limit_usd"] = *in.MonthlyLimitUSD
+		body["monthly_limit_micros"] = nil
+	} else if in.MonthlyLimitMicros != nil {
+		if *in.MonthlyLimitMicros < 0 {
+			return nil, platform.Fail(400, "invalid_input")
+		}
+		body["monthly_limit_micros"] = *in.MonthlyLimitMicros
 	}
 	if in.LongContextPricing != nil {
 		body["long_context_pricing_enabled"] = *in.LongContextPricing

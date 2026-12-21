@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {api} from "@/lib/http";
+import {fromMicros, parseUsdToMicros} from "@/lib/money";
 import {account, page, tlsProfileSchema} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
@@ -25,10 +26,10 @@ type GuardFieldErrors = Partial<Record<
   string
 >>;
 
-function parseNonNegNumber(raw: string): number | null {
+function parseNonNegMicros(raw: string): number | null {
   if (raw.trim() === "") return null;
-  const n = Number(raw);
-  return Number.isFinite(n) && n >= 0 ? n : Number.NaN;
+  const n = parseUsdToMicros(raw, false);
+  return n === null ? Number.NaN : n;
 }
 
 function parseNonNegInt(raw: string): number | null {
@@ -47,10 +48,10 @@ export function AccountGuardForm({
   const siteKey = useSiteKey();
   const save = useAction();
   const extra = acc.extra;
-  const initialWindowCostLimit = extra?.window_cost_limit != null ? String(extra.window_cost_limit) : "";
-  const initialWindowCostStickyReserve = extra?.window_cost_sticky_reserve != null ? String(extra.window_cost_sticky_reserve) : "";
-  const initialDailyQuota = extra?.daily_quota != null ? String(extra.daily_quota) : "";
-  const initialTotalQuota = extra?.total_quota != null ? String(extra.total_quota) : "";
+  const initialWindowCostLimit = extra?.window_cost_limit_micros != null ? String(fromMicros(extra.window_cost_limit_micros) ?? "") : "";
+  const initialWindowCostStickyReserve = extra?.window_cost_sticky_reserve_micros != null ? String(fromMicros(extra.window_cost_sticky_reserve_micros) ?? "") : "";
+  const initialDailyQuota = extra?.daily_quota_micros != null ? String(fromMicros(extra.daily_quota_micros) ?? "") : "";
+  const initialTotalQuota = extra?.total_quota_micros != null ? String(fromMicros(extra.total_quota_micros) ?? "") : "";
   const initialMaxSessions = extra?.max_sessions != null ? String(extra.max_sessions) : "";
   const initialRpmLimit = extra?.rpm_limit != null ? String(extra.rpm_limit) : "";
   const initialCodexCLIOnly = extra?.codex_cli_only ?? false;
@@ -116,19 +117,19 @@ export function AccountGuardForm({
 
   function validateGuard(): GuardFieldErrors {
     const next: GuardFieldErrors = {};
-    const wcl = parseNonNegNumber(windowCostLimit);
-    const wcr = parseNonNegNumber(windowCostStickyReserve);
-    const dq = parseNonNegNumber(dailyQuota);
-    const tq = parseNonNegNumber(totalQuota);
+    const wcl = parseNonNegMicros(windowCostLimit);
+    const wcr = parseNonNegMicros(windowCostStickyReserve);
+    const dq = parseNonNegMicros(dailyQuota);
+    const tq = parseNonNegMicros(totalQuota);
     const ms = parseNonNegInt(maxSessions);
     const rpm = parseNonNegInt(rpmLimit);
-    if (Number.isNaN(wcl)) next.windowCostLimit = "请输入大于等于 0 的金额";
-    if (Number.isNaN(wcr)) next.windowCostStickyReserve = "请输入大于等于 0 的金额";
+    if (Number.isNaN(wcl)) next.windowCostLimit = "请输入大于等于 0 的金额（最多 6 位小数）";
+    if (Number.isNaN(wcr)) next.windowCostStickyReserve = "请输入大于等于 0 的金额（最多 6 位小数）";
     if (wcl != null && !Number.isNaN(wcl) && wcr != null && !Number.isNaN(wcr) && wcl > 0 && wcr > wcl) {
       next.windowCostStickyReserve = "粘性会话预留不能大于窗口成本上限";
     }
-    if (Number.isNaN(dq)) next.dailyQuota = "请输入大于等于 0 的金额";
-    if (Number.isNaN(tq)) next.totalQuota = "请输入大于等于 0 的金额";
+    if (Number.isNaN(dq)) next.dailyQuota = "请输入大于等于 0 的金额（最多 6 位小数）";
+    if (Number.isNaN(tq)) next.totalQuota = "请输入大于等于 0 的金额（最多 6 位小数）";
     if (dq != null && !Number.isNaN(dq) && tq != null && !Number.isNaN(tq) && tq > 0 && dq > tq) {
       next.dailyQuota = "每日配额上限不能大于累计配额上限";
     }
@@ -156,10 +157,10 @@ export function AccountGuardForm({
           auto_pause_on_expired: autoPauseOnExpired,
           extra: {
             // 显式传 null 才会触发后端 clearableExtraKeys 清除旧限额；缺省会被后端视为保持原值。
-            window_cost_limit: windowCostLimit.trim() !== "" ? Number(windowCostLimit) : null,
-            window_cost_sticky_reserve: windowCostStickyReserve.trim() !== "" ? Number(windowCostStickyReserve) : null,
-            daily_quota: dailyQuota.trim() !== "" ? Number(dailyQuota) : null,
-            total_quota: totalQuota.trim() !== "" ? Number(totalQuota) : null,
+            window_cost_limit_micros: windowCostLimit.trim() !== "" ? parseUsdToMicros(windowCostLimit, false) : null,
+            window_cost_sticky_reserve_micros: windowCostStickyReserve.trim() !== "" ? parseUsdToMicros(windowCostStickyReserve, false) : null,
+            daily_quota_micros: dailyQuota.trim() !== "" ? parseUsdToMicros(dailyQuota, false) : null,
+            total_quota_micros: totalQuota.trim() !== "" ? parseUsdToMicros(totalQuota, false) : null,
             max_sessions: maxSessions.trim() !== "" ? Number(maxSessions) : null,
             rpm_limit: rpmLimit.trim() !== "" ? Number(rpmLimit) : null,
             codex_cli_only: codexCLIOnly,
@@ -175,10 +176,10 @@ export function AccountGuardForm({
     >
       <FormSection title="成本限额与会话控量">
         <FormGrid>
-          <Field label="窗口成本上限 ($)" error={fieldErrors.windowCostLimit}><Input type="number" min="0" step="0.01" value={windowCostLimit} onChange={e => { setWindowCostLimit(e.target.value); clearFieldError("windowCostLimit"); }} placeholder="不限" /></Field>
-          <Field label="粘性会话预留 ($)" error={fieldErrors.windowCostStickyReserve}><Input type="number" min="0" step="0.01" value={windowCostStickyReserve} onChange={e => { setWindowCostStickyReserve(e.target.value); clearFieldError("windowCostStickyReserve"); }} placeholder="0" /></Field>
-          <Field label="每日配额上限 ($)" error={fieldErrors.dailyQuota}><Input type="number" min="0" step="0.01" value={dailyQuota} onChange={e => { setDailyQuota(e.target.value); clearFieldError("dailyQuota"); }} placeholder="不限" /></Field>
-          <Field label="累计配额上限 ($)" error={fieldErrors.totalQuota}><Input type="number" min="0" step="0.01" value={totalQuota} onChange={e => { setTotalQuota(e.target.value); clearFieldError("totalQuota"); }} placeholder="不限" /></Field>
+          <Field label="窗口成本上限 ($)" error={fieldErrors.windowCostLimit}><Input type="number" min="0" step="0.000001" value={windowCostLimit} onChange={e => { setWindowCostLimit(e.target.value); clearFieldError("windowCostLimit"); }} placeholder="不限" /></Field>
+          <Field label="粘性会话预留 ($)" error={fieldErrors.windowCostStickyReserve}><Input type="number" min="0" step="0.000001" value={windowCostStickyReserve} onChange={e => { setWindowCostStickyReserve(e.target.value); clearFieldError("windowCostStickyReserve"); }} placeholder="0" /></Field>
+          <Field label="每日配额上限 ($)" error={fieldErrors.dailyQuota}><Input type="number" min="0" step="0.000001" value={dailyQuota} onChange={e => { setDailyQuota(e.target.value); clearFieldError("dailyQuota"); }} placeholder="不限" /></Field>
+          <Field label="累计配额上限 ($)" error={fieldErrors.totalQuota}><Input type="number" min="0" step="0.000001" value={totalQuota} onChange={e => { setTotalQuota(e.target.value); clearFieldError("totalQuota"); }} placeholder="不限" /></Field>
           <Field label="最大并发会话数" error={fieldErrors.maxSessions}><Input type="number" min="0" value={maxSessions} onChange={e => { setMaxSessions(e.target.value); clearFieldError("maxSessions"); }} placeholder="不限" /></Field>
           <Field label="单号 RPM 限制" error={fieldErrors.rpmLimit}><Input type="number" min="0" value={rpmLimit} onChange={e => { setRpmLimit(e.target.value); clearFieldError("rpmLimit"); }} placeholder="不限" /></Field>
         </FormGrid>

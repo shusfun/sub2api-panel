@@ -3,7 +3,7 @@ import {Download, Power, Ticket, TimerOff, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, date, enumLabel, statusLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {empty, redeemCodeRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -114,11 +114,11 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
           <Badge variant="soft" tone="neutral">{typeNames[row.type] ?? enumLabel(row.type)}</Badge>
           <strong className="weir-digits">
             {row.type === "balance" || row.type === "admin_balance"
-              ? money(row.value)
+              ? moneyMicros(row.value_micros)
               : row.type === "subscription"
                 ? `${row.validity_days} 天`
                 : row.type === "concurrency"
-                  ? `+${row.value}`
+                  ? `+${row.quantity ?? 0}`
                   : "注册资格"}
           </strong>
         </InlineStack>
@@ -214,7 +214,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
   function downloadGenerated(ext: "txt" | "csv") {
     const content = ext === "txt"
       ? generatedCodes.map(c => c.code).join("\n")
-      : ["id,code,type,value,group_id,validity_days", ...generatedCodes.map(c => `${c.id},${c.code},${c.type},${c.value},${c.group_id ?? ""},${c.validity_days ?? ""}`)].join("\n");
+      : ["id,code,type,value_micros,quantity,group_id,validity_days", ...generatedCodes.map(c => `${c.id},${c.code},${c.type},${c.value_micros ?? ""},${c.quantity ?? ""},${c.group_id ?? ""},${c.validity_days ?? ""}`)].join("\n");
     const blob = new Blob([content], {type: "text/plain;charset=utf-8"});
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");

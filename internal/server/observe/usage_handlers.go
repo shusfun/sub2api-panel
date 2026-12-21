@@ -65,11 +65,10 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 	byBucketModels := make(map[string]map[string]*modelAgg)
 
 	addEntry := func(bucketLabel, dayLabel, model string, reqs, inTok, outTok, cacheRead, cacheWrite, actualMicros int64) {
-		cost := microsToUSD(actualMicros)
 		pt := UsageTotals{
 			UsageTokens: UsageTokens{Input: inTok, Output: outTok, CacheRead: cacheRead, CacheWrite: cacheWrite},
 			Requests:    reqs,
-			Cost:        cost,
+			CostMicros:  actualMicros,
 		}
 		cur := byBucket[bucketLabel]
 		cur.add(pt)
@@ -200,14 +199,14 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 		label := bucket.Start.Format(layout)
 		entry := byBucket[label]
 		if filter.Granularity != "hour" {
-			summary.Days = append(summary.Days, UsageDay{Date: label, UsageTokens: entry.UsageTokens, Requests: entry.Requests, Cost: entry.Cost})
+			summary.Days = append(summary.Days, UsageDay{Date: label, UsageTokens: entry.UsageTokens, Requests: entry.Requests, CostMicros: entry.CostMicros})
 		}
 		summary.Buckets[i].UsageTotals = entry
 	}
 
 	models := make([]UsageModel, 0, len(byModel))
 	for name, ma := range byModel {
-		models = append(models, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, Cost: microsToUSD(ma.actualMicros)})
+		models = append(models, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, CostMicros: ma.actualMicros})
 	}
 	sort.Slice(models, func(i, j int) bool {
 		if models[i].Tokens == models[j].Tokens {
@@ -233,7 +232,7 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 			bm := byBucketModels[label]
 			list := make([]UsageModel, 0, len(bm))
 			for name, ma := range bm {
-				list = append(list, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, Cost: microsToUSD(ma.actualMicros)})
+				list = append(list, UsageModel{Model: name, Requests: ma.reqs, Tokens: ma.tokens, CostMicros: ma.actualMicros})
 			}
 			sort.Slice(list, func(i, j int) bool { return list[i].Model < list[j].Model })
 			summary.ModelSeries.Buckets = append(summary.ModelSeries.Buckets, UsageModelBucket{Start: bucket.Start, Models: list})
@@ -245,11 +244,11 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 			users := make([]UsageUserRank, 0, len(topUsers))
 			for _, u := range topUsers {
 				users = append(users, UsageUserRank{
-					UserID:   u.UserID,
-					Email:    u.Email,
-					Requests: u.Requests,
-					Tokens:   u.Tokens,
-					Cost:     u.Cost,
+					UserID:     u.UserID,
+					Email:      u.Email,
+					Requests:   u.Requests,
+					Tokens:     u.Tokens,
+					CostMicros: u.CostMicros,
 				})
 			}
 			summary.UserRanking = users

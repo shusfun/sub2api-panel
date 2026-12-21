@@ -3,7 +3,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminPaymentOrderSchema, empty} from "@/schemas";
 import {date, enumLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {
@@ -68,7 +68,7 @@ export function PaymentOrders() {
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
-    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => formatUsdPaymentAmount(row.pay_amount, row.currency)},
+    {id: "amount", title: "支付金额", width: "number", align: "number", render: row => formatUsdPaymentAmount(row.pay_amount_micros, row.currency)},
     {id: "status", title: "状态", width: "status", align: "center", render: row => <Status value={row.status} />},
     {id: "created", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {id: "actions", title: "操作", width: "action", align: "end", render: row => <Button size="sm" variant="ghost" onClick={() => select(row.id)}>查看</Button>},
@@ -156,7 +156,7 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
       const available: OrderAction | undefined = row.status === "PENDING" ? "cancel" : row.status === "FAILED" ? "retry" :
         row.status === "REFUND_PENDING" ? "refund/query" :
         ["REFUND_REQUESTED", "COMPLETED", "REFUND_FAILED"].includes(row.status) ? "refund" : undefined;
-      const amount = formatUsdPaymentAmount(row.pay_amount, row.currency);
+      const amount = formatUsdPaymentAmount(row.pay_amount_micros, row.currency);
       return <>
         <InsetGroup>
           <InsetRow label="用户"><OrderUser row={row} /></InsetRow>
@@ -165,14 +165,16 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
           <InsetRow label="已付金额" hint={amount} />
           <InsetRow label="状态"><Status value={row.status} /></InsetRow>
           <InsetRow label="创建时间" hint={date(row.created_at)} />
-          {row.refund_amount > 0 && <InsetRow label="退款金额" hint={money(row.refund_amount)} />}
+          {row.refund_amount_micros > 0 && <InsetRow label="退款金额" hint={moneyMicros(row.refund_amount_micros)} />}
         </InsetGroup>
         {canWrite && !operation && available && <Button variant="outline" onClick={() => reset(available)}>{orderActions[available]}</Button>}
         {operation && <Form id={formID} busy={action.busy} errors={action.fieldErrors} onSubmit={event => {
           const fields = new FormData(event.currentTarget);
           void action.run(async () => {
             if (operation === "refund") {
-              const result = await api(withSiteKey(path + "/refund", siteKey), refund, "POST", {amount: Number(fields.get("amount")),
+              const amountMicros = parseUsdToMicros(String(fields.get("amount") ?? ""), false);
+              if (amountMicros === null || amountMicros <= 0) throw new Error("请输入大于 0 的退款金额（最多 6 位小数）");
+              const result = await api(withSiteKey(path + "/refund", siteKey), refund, "POST", {amount_micros: amountMicros,
                 reason: String(fields.get("reason")), deduct_balance: deduct, force});
               if (result.require_force) { requireForce(true); return; }
               if (!result.success) { reset(); update("退款尚未完成，已刷新订单状态"); return; }
@@ -187,8 +189,8 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
         }}>
           {operation === "refund" && <>
             <Field label="退款原订单金额" hint="按订单入账金额填写，实际退回金额由官方按支付汇率换算。">
-              <Input type="number" name="amount" prefix="$" min={0.01} max={row.amount} step={0.01}
-                defaultValue={row.status === "REFUND_REQUESTED" ? row.refund_amount || row.amount : row.amount} required />
+              <Input type="number" name="amount" prefix="$" min={0.000001} max={fromMicros(row.amount_micros) ?? undefined} step={0.000001}
+                defaultValue={fromMicros(row.status === "REFUND_REQUESTED" ? row.refund_amount_micros || row.amount_micros : row.amount_micros) ?? 0} required />
             </Field>
             <Field label="退款原因"><Input name="reason" maxLength={500} /></Field>
             <Checkbox label="扣回已入账的余额或订阅" checked={deduct} onChange={setDeduct}>扣回已入账的余额或订阅</Checkbox>

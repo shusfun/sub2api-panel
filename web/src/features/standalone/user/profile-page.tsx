@@ -1,6 +1,7 @@
 import {useMemo, useRef, useState} from "react";
 import {api} from "@/lib/http";
 import {date} from "@/lib/format";
+import {fromMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {
   userMessageSchema,
@@ -58,7 +59,7 @@ function ProfileDetailsForm({
 
   const origUsername = profile.username;
   const origAvatar = profile.avatar_url ?? "";
-  const origThreshold = profile.balance_notify_threshold === null ? "" : String(profile.balance_notify_threshold);
+  const origThreshold = profile.balance_notify_threshold_micros === null ? "" : String(fromMicros(profile.balance_notify_threshold_micros) ?? "");
   const origNotify = profile.balance_notify_enabled;
 
   const resetForm = () => {

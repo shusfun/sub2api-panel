@@ -176,10 +176,10 @@ func (h *handler) userAttributes(w http.ResponseWriter, r *http.Request, a core.
 }
 
 type platformQuotaLimit struct {
-	Platform string   `json:"platform"`
-	Daily    *float64 `json:"daily_limit_usd"`
-	Weekly   *float64 `json:"weekly_limit_usd"`
-	Monthly  *float64 `json:"monthly_limit_usd"`
+	Platform      string `json:"platform"`
+	DailyMicros   *int64 `json:"daily_limit_micros"`
+	WeeklyMicros  *int64 `json:"weekly_limit_micros"`
+	MonthlyMicros *int64 `json:"monthly_limit_micros"`
 }
 
 func (h *handler) userPlatformQuotas(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -210,7 +210,7 @@ func (h *handler) userPlatformQuotas(w http.ResponseWriter, r *http.Request, a c
 				return platform.Fail(http.StatusBadRequest, "invalid_input")
 			}
 			seen[quota.Platform] = true
-			for _, lim := range []*float64{quota.Daily, quota.Weekly, quota.Monthly} {
+			for _, lim := range []*int64{quota.DailyMicros, quota.WeeklyMicros, quota.MonthlyMicros} {
 				if lim != nil && *lim < 0 {
 					return platform.Fail(http.StatusBadRequest, "invalid_input")
 				}

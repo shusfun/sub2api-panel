@@ -208,16 +208,16 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 			rows = rows[:platform.PageSize]
 		}
 		for _, r := range rows {
-			cost := microsToUSD(r.ActualMicros)
+			costMicros := r.ActualMicros
 			read, write := r.CacheReadTokens, r.CacheWriteTokens
 			out.Items = append(out.Items, UsageRecord{
 				UsageView: UsageView{
-					ID:      int64(r.ID),
-					Model:   r.Model,
-					Created: time.Unix(r.Hour, 0).In(loc),
-					Input:   r.InputTokens,
-					Output:  r.OutputTokens,
-					Cost:    &cost,
+					ID:         int64(r.ID),
+					Model:      r.Model,
+					Created:    time.Unix(r.Hour, 0).In(loc),
+					Input:      r.InputTokens,
+					Output:     r.OutputTokens,
+					CostMicros: &costMicros,
 				},
 				CacheRead:  &read,
 				CacheWrite: &write,
@@ -260,17 +260,17 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 		rows = rows[:platform.PageSize]
 	}
 	for _, r := range rows {
-		cost := microsToUSD(r.ActualMicros)
+		costMicros := r.ActualMicros
 		read, write := r.CacheReadTokens, r.CacheWriteTokens
 		gid, aid := r.GroupID, r.AccountID
 		out.Items = append(out.Items, UsageRecord{
 			UsageView: UsageView{
-				ID:      int64(r.ID),
-				Model:   r.Model,
-				Created: time.Unix(r.Hour, 0).In(loc),
-				Input:   r.InputTokens,
-				Output:  r.OutputTokens,
-				Cost:    &cost,
+				ID:         int64(r.ID),
+				Model:      r.Model,
+				Created:    time.Unix(r.Hour, 0).In(loc),
+				Input:      r.InputTokens,
+				Output:     r.OutputTokens,
+				CostMicros: &costMicros,
 			},
 			CacheRead:  &read,
 			CacheWrite: &write,

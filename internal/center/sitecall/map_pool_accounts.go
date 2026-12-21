@@ -31,48 +31,48 @@ type PoolPage[T any] struct {
 
 // PoolBalanceItem is a single currency entry inside an account balance snapshot.
 type PoolBalanceItem struct {
-	Currency string  `json:"currency"`
-	Balance  float64 `json:"balance"`
+	Currency      string `json:"currency"`
+	BalanceMicros int64  `json:"balance_micros"`
 }
 
 // PoolAccountExtraView holds strictly allowlisted non-secret account extra fields.
 type PoolAccountExtraView struct {
-	Codex5h                 *float64          `json:"codex_5h_used_percent,omitempty"`
-	Codex5hReset            *string           `json:"codex_5h_reset_at,omitempty"`
-	Codex7d                 *float64          `json:"codex_7d_used_percent,omitempty"`
-	Codex7dReset            *string           `json:"codex_7d_reset_at,omitempty"`
-	Kimi5h                  *float64          `json:"kimi_5h_used_percent,omitempty"`
-	Kimi5hReset             *string           `json:"kimi_5h_reset_at,omitempty"`
-	KimiWeek                *float64          `json:"kimi_weekly_used_percent,omitempty"`
-	KimiWeekReset           *string           `json:"kimi_weekly_reset_at,omitempty"`
-	Zhipu5h                 *float64          `json:"zhipu_5h_used_percent,omitempty"`
-	Zhipu5hReset            *string           `json:"zhipu_5h_reset_at,omitempty"`
-	ZhipuWeek               *float64          `json:"zhipu_weekly_used_percent,omitempty"`
-	ZhipuWeekReset          *string           `json:"zhipu_weekly_reset_at,omitempty"`
-	MiniMax5h               *float64          `json:"minimax_5h_used_percent,omitempty"`
-	MiniMax5hReset          *string           `json:"minimax_5h_reset_at,omitempty"`
-	MiniMaxWeek             *float64          `json:"minimax_weekly_used_percent,omitempty"`
-	MiniMaxWeekReset        *string           `json:"minimax_weekly_reset_at,omitempty"`
-	DeepseekBalance         *float64          `json:"deepseek_balance,omitempty"`
-	DeepseekCurrency        string            `json:"deepseek_balance_currency,omitempty"`
-	DeepseekAvailable       *bool             `json:"deepseek_balance_available,omitempty"`
-	DeepseekBalances        []PoolBalanceItem `json:"deepseek_balances,omitempty"`
-	KimiBalance             *float64          `json:"kimi_balance,omitempty"`
-	KimiCurrency            string            `json:"kimi_balance_currency,omitempty"`
-	KimiAvailable           *bool             `json:"kimi_balance_available,omitempty"`
-	KimiBalances            []PoolBalanceItem `json:"kimi_balances,omitempty"`
-	WindowCostLimit         *float64          `json:"window_cost_limit,omitempty"`
-	WindowCostStickyReserve *float64          `json:"window_cost_sticky_reserve,omitempty"`
-	DailyQuota              *float64          `json:"daily_quota,omitempty"`
-	TotalQuota              *float64          `json:"total_quota,omitempty"`
-	MaxSessions             *int              `json:"max_sessions,omitempty"`
-	RPMLimit                *int              `json:"rpm_limit,omitempty"`
-	CodexCLIOnly            bool              `json:"codex_cli_only,omitempty"`
-	TLSFingerprint          bool              `json:"tls_fingerprint,omitempty"`
-	TLSProfileID            *int64            `json:"tls_fingerprint_profile_id,omitempty"`
-	InterceptWarmup         bool              `json:"intercept_warmup,omitempty"`
-	ModelAllowlist          []string          `json:"model_allowlist,omitempty"`
-	PrivacyMode             string            `json:"privacy_mode,omitempty"`
+	Codex5h                       *float64          `json:"codex_5h_used_percent,omitempty"`
+	Codex5hReset                  *string           `json:"codex_5h_reset_at,omitempty"`
+	Codex7d                       *float64          `json:"codex_7d_used_percent,omitempty"`
+	Codex7dReset                  *string           `json:"codex_7d_reset_at,omitempty"`
+	Kimi5h                        *float64          `json:"kimi_5h_used_percent,omitempty"`
+	Kimi5hReset                   *string           `json:"kimi_5h_reset_at,omitempty"`
+	KimiWeek                      *float64          `json:"kimi_weekly_used_percent,omitempty"`
+	KimiWeekReset                 *string           `json:"kimi_weekly_reset_at,omitempty"`
+	Zhipu5h                       *float64          `json:"zhipu_5h_used_percent,omitempty"`
+	Zhipu5hReset                  *string           `json:"zhipu_5h_reset_at,omitempty"`
+	ZhipuWeek                     *float64          `json:"zhipu_weekly_used_percent,omitempty"`
+	ZhipuWeekReset                *string           `json:"zhipu_weekly_reset_at,omitempty"`
+	MiniMax5h                     *float64          `json:"minimax_5h_used_percent,omitempty"`
+	MiniMax5hReset                *string           `json:"minimax_5h_reset_at,omitempty"`
+	MiniMaxWeek                   *float64          `json:"minimax_weekly_used_percent,omitempty"`
+	MiniMaxWeekReset              *string           `json:"minimax_weekly_reset_at,omitempty"`
+	DeepseekBalanceMicros         *int64            `json:"deepseek_balance_micros,omitempty"`
+	DeepseekCurrency              string            `json:"deepseek_balance_currency,omitempty"`
+	DeepseekAvailable             *bool             `json:"deepseek_balance_available,omitempty"`
+	DeepseekBalances              []PoolBalanceItem `json:"deepseek_balances,omitempty"`
+	KimiBalanceMicros             *int64            `json:"kimi_balance_micros,omitempty"`
+	KimiCurrency                  string            `json:"kimi_balance_currency,omitempty"`
+	KimiAvailable                 *bool             `json:"kimi_balance_available,omitempty"`
+	KimiBalances                  []PoolBalanceItem `json:"kimi_balances,omitempty"`
+	WindowCostLimitMicros         *int64            `json:"window_cost_limit_micros,omitempty"`
+	WindowCostStickyReserveMicros *int64            `json:"window_cost_sticky_reserve_micros,omitempty"`
+	DailyQuotaMicros              *int64            `json:"daily_quota_micros,omitempty"`
+	TotalQuotaMicros              *int64            `json:"total_quota_micros,omitempty"`
+	MaxSessions                   *int              `json:"max_sessions,omitempty"`
+	RPMLimit                      *int              `json:"rpm_limit,omitempty"`
+	CodexCLIOnly                  bool              `json:"codex_cli_only,omitempty"`
+	TLSFingerprint                bool              `json:"tls_fingerprint,omitempty"`
+	TLSProfileID                  *int64            `json:"tls_fingerprint_profile_id,omitempty"`
+	InterceptWarmup               bool              `json:"intercept_warmup,omitempty"`
+	ModelAllowlist                []string          `json:"model_allowlist,omitempty"`
+	PrivacyMode                   string            `json:"privacy_mode,omitempty"`
 }
 
 // PoolCooldownRule is a non-secret temporary-unschedulable rule stored inside
@@ -162,10 +162,10 @@ type PoolAccountQuotaBatchView struct {
 
 // PoolAccountTodayStat holds one account's today summary from upstream.
 type PoolAccountTodayStat struct {
-	Requests int64   `json:"requests"`
-	Tokens   int64   `json:"tokens"`
-	Cost     float64 `json:"cost"`
-	UserCost float64 `json:"user_cost"`
+	Requests       int64 `json:"requests"`
+	Tokens         int64 `json:"tokens"`
+	CostMicros     int64 `json:"cost_micros"`
+	UserCostMicros int64 `json:"user_cost_micros"`
 }
 
 // PoolAccountTodayStatsBatchView wraps batch today-stats.
@@ -176,9 +176,9 @@ type PoolAccountTodayStatsBatchView struct {
 // PoolAccountStatsView is the allowlisted view for account stats.
 type PoolAccountStatsView struct {
 	Summary struct {
-		TotalRequests int64   `json:"total_requests"`
-		TotalTokens   int64   `json:"total_tokens"`
-		TotalCost     float64 `json:"total_cost"`
+		TotalRequests   int64 `json:"total_requests"`
+		TotalTokens     int64 `json:"total_tokens"`
+		TotalCostMicros int64 `json:"total_cost_micros"`
 	} `json:"summary"`
 }
 
@@ -195,12 +195,12 @@ type PoolModelsListView struct {
 
 // PoolAccountBalanceView is the allowlisted view for CN provider account balance.
 type PoolAccountBalanceView struct {
-	Success   bool              `json:"success"`
-	Balance   float64           `json:"balance"`
-	Currency  string            `json:"currency"`
-	Balances  []PoolBalanceItem `json:"balances"`
-	Available bool              `json:"available"`
-	FetchedAt int64             `json:"fetched_at"`
+	Success       bool              `json:"success"`
+	BalanceMicros int64             `json:"balance_micros"`
+	Currency      string            `json:"currency"`
+	Balances      []PoolBalanceItem `json:"balances"`
+	Available     bool              `json:"available"`
+	FetchedAt     int64             `json:"fetched_at"`
 }
 
 // PoolAccountPrivacyView returns only the final privacy_mode string.
@@ -239,11 +239,11 @@ func RegisterPool(r *Registry) {
 	r.MustRegister("pool.account.clear_temp_unsched", mapPoolEmpty)
 	r.MustRegister("pool.account.usage", mapData[PoolAccountQuotaView])
 	r.MustRegister("pool.account.usage_batch", mapData[PoolAccountQuotaBatchView])
-	r.MustRegister("pool.account.today_stats_batch", mapData[PoolAccountTodayStatsBatchView])
-	r.MustRegister("pool.account.stats", mapData[PoolAccountStatsView])
+	r.MustRegister("pool.account.today_stats_batch", mapPoolAccountTodayStatsBatch)
+	r.MustRegister("pool.account.stats", mapPoolAccountStats)
 	r.MustRegister("pool.account.models", mapData[[]PoolModelOption])
 	r.MustRegister("pool.account.models_sync", mapData[PoolModelsListView])
-	r.MustRegister("pool.account.balance", mapData[PoolAccountBalanceView])
+	r.MustRegister("pool.account.balance", mapPoolAccountBalance)
 	r.MustRegister("pool.account.revert_proxy", mapPoolEmpty)
 	r.MustRegister("pool.account.privacy", mapPoolAccountPrivacy)
 	r.MustRegister("pool.account.shadow", mapData[PoolAccountShadowView])
@@ -371,12 +371,16 @@ type officialAccountWire struct {
 	LastUsedAt             *string              `json:"last_used_at"`
 	ExpiresAt              *int64               `json:"expires_at"`
 	AutoPauseOnExpired     bool                 `json:"auto_pause_on_expired"`
-	CreatedAt              string               `json:"created_at"`
-	UpdatedAt              string               `json:"updated_at"`
-	Extra                  PoolAccountExtraView `json:"extra"`
+	CreatedAt              string                   `json:"created_at"`
+	UpdatedAt              string                   `json:"updated_at"`
+	Extra                  officialPoolAccountExtra `json:"extra"`
 }
 
-func convertOfficialAccount(a officialAccountWire) PoolAccountView {
+func convertOfficialAccount(a officialAccountWire) (PoolAccountView, error) {
+	extra, err := mapPoolAccountExtra(a.Extra)
+	if err != nil {
+		return PoolAccountView{}, err
+	}
 	var baseURL, org, proj, region, accessKeyID, projectID, location string
 	var modelMapping map[string]string
 	var rawHeaders map[string]string
@@ -483,8 +487,8 @@ func convertOfficialAccount(a officialAccountWire) PoolAccountView {
 		AutoPauseOnExpired:       a.AutoPauseOnExpired,
 		CreatedAt:                a.CreatedAt,
 		UpdatedAt:                a.UpdatedAt,
-		Extra:                    a.Extra,
-	}
+		Extra:                    extra,
+	}, nil
 }
 
 func sanitizeBaseURL(raw string) string {
@@ -527,7 +531,7 @@ func mapPoolAccount(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return convertOfficialAccount(src), nil
+	return convertOfficialAccount(src)
 }
 
 func mapPoolAccountsPage(raw json.RawMessage) (any, error) {
@@ -537,7 +541,11 @@ func mapPoolAccountsPage(raw json.RawMessage) (any, error) {
 	}
 	items := make([]PoolAccountView, 0, len(src.Items))
 	for _, item := range src.Items {
-		items = append(items, convertOfficialAccount(item))
+		mapped, mErr := convertOfficialAccount(item)
+		if mErr != nil {
+			return nil, mErr
+		}
+		items = append(items, mapped)
 	}
 	return PoolPage[PoolAccountView]{Items: items, Pages: src.Pages, Total: src.Total}, nil
 }

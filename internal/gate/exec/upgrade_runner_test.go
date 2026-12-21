@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -754,5 +755,74 @@ func TestProbeUpgradeCapabilitiesAndAttachWiring(t *testing.T) {
 		if mc == "site.upgrade" || mc == "site.rollback" {
 			t.Fatalf("expected upgrade runner attached with no upgrade missing caps, got %v", res.MissingCapabilities)
 		}
+	}
+}
+
+func TestRunStreamToFileOverflowNoDeadlock(t *testing.T) {
+	if os.Getenv("PANEL_TEST_STREAM_FLOOD") == "1" {
+		chunk := bytes.Repeat([]byte("A"), 32<<10)
+		for i := 0; i < 64; i++ {
+			if _, err := os.Stdout.Write(chunk); err != nil {
+				return
+			}
+		}
+		return
+	}
+	dst := filepath.Join(t.TempDir(), "overflow.sql")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	_, err := (OSCommandExecutor{}).RunStreamToFile(
+		ctx,
+		[]string{"PANEL_TEST_STREAM_FLOOD=1"},
+		dst,
+		1024,
+		os.Args[0],
+		"-test.run=^TestRunStreamToFileOverflowNoDeadlock$",
+	)
+	if err == nil || !strings.Contains(err.Error(), "exceeds max size") {
+		t.Fatalf("expected max size error without deadlock, got: %v", err)
+	}
+	if _, statErr := os.Stat(dst); !errors.Is(statErr, os.ErrNotExist) {
+		t.Fatalf("expected oversized output file to be removed, statErr=%v", statErr)
+	}
+}
+
+func TestComposeSkipPullPassesPullNever(t *testing.T) {
+	ufs := newMemUpgradeFS()
+	origCompose := "services:\n  app:\n    image: ${SNAPSHOT_APP_IMAGE:-ghcr.io/wei-shaw/sub2api:0.2.30}\n"
+	composePath := filepath.FromSlash("/opt/sub2api/compose.yaml")
+	ufs.setFile(composePath, origCompose)
+	cmd := newFakeCmdExec(ufs)
+	runner := NewHostUpgradeRunner(HostUpgradeRunnerOptions{
+		DataDir:                     "/var/lib/gate",
+		OfficialURL:                 "http://127.0.0.1:18080",
+		UpgradeFS:                   ufs,
+		Cmd:                         cmd,
+		SkipPullForLocalCompose:     true,
+		SkipDownloadForLocalCompose: true,
+	})
+	deploy := DeploymentInfo{Mode: DeployModeDockerCompose, WorkDir: "/opt/sub2api", ComposeFile: composePath}
+	bakRef, err := runner.Backup(context.Background(), deploy)
+	if err != nil {
+		t.Fatalf("backup failed: %v", err)
+	}
+	if err := runner.ApplyUpgrade(context.Background(), deploy, "0.2.30", "local:0.2.30"); err != nil {
+		t.Fatalf("apply failed: %v", err)
+	}
+	if err := runner.Rollback(context.Background(), deploy, bakRef); err != nil {
+		t.Fatalf("rollback failed: %v", err)
+	}
+	if cmd.hasCall("docker pull ") {
+		t.Fatalf("unexpected docker pull when SkipPullForLocalCompose=true: %v", cmd.calls)
+	}
+	wantUp := "docker compose -f " + composePath + " up -d --pull never"
+	count := 0
+	for _, c := range cmd.calls {
+		if c == wantUp {
+			count++
+		}
+	}
+	if count != 2 {
+		t.Fatalf("expected %q for both apply and rollback (got %d): %v", wantUp, count, cmd.calls)
 	}
 }

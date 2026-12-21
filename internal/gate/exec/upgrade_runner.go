@@ -332,7 +332,11 @@ func (r *HostUpgradeRunner) applyComposeUpgrade(ctx context.Context, deploy Depl
 	if err := r.ufs.WriteFileAtomic(deploy.ComposeFile, []byte(updated), 0o644); err != nil {
 		return newUpgradeError(errCodeUpgradeApplyFailed, "failed to update compose file", false, err)
 	}
-	args := r.composeArgs(deploy.ComposeFile, "up", "-d")
+	upArgs := []string{"up", "-d"}
+	if r.skipPullForLocalCompose {
+		upArgs = append(upArgs, "--pull", "never")
+	}
+	args := r.composeArgs(deploy.ComposeFile, upArgs...)
 	if _, _, err := r.cmd.Run(ctx, nil, "docker", args...); err != nil {
 		return newUpgradeError(errCodeUpgradeApplyFailed, "docker compose up failed", false, err)
 	}

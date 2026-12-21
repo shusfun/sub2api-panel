@@ -9,12 +9,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"time"
 )
 
 const (
 	defaultUpgradeRetention   = 5
 	defaultMaxDownloadBytes   = 256 << 20 // 256 MiB
-	defaultMaxDBBackupBytes   = 2 << 30   // 2 GiB
+	defaultMaxDBBackupBytes   = 16 << 30  // 16 GiB (real snapshots with ops_system_logs exceed 4 GiB uncompressed)
 	defaultHealthPollInterval = 2 * timeSecond
 	maxCapturedOutputBytes    = 64 << 10 // 64 KiB
 	maxHealthResponseBytes    = 1 << 20  // 1 MiB
@@ -90,7 +91,10 @@ func (OSCommandExecutor) RunStreamToFile(ctx context.Context, env []string, dstP
 	if err != nil {
 		return 0, err
 	}
-	cmd := exec.CommandContext(ctx, name, args...)
+	cmdCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	cmd := exec.CommandContext(cmdCtx, name, args...)
+	cmd.WaitDelay = 5 * time.Second
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
@@ -108,8 +112,15 @@ func (OSCommandExecutor) RunStreamToFile(ctx context.Context, env []string, dstP
 		return 0, err
 	}
 	n, copyErr := io.Copy(f, io.LimitReader(stdout, maxBytes+1))
-	syncErr := f.Sync()
+	var syncErr error
+	if copyErr == nil && n <= maxBytes {
+		syncErr = f.Sync()
+	}
 	closeErr := f.Close()
+	if copyErr != nil || syncErr != nil || closeErr != nil || n > maxBytes {
+		_ = stdout.Close()
+		cancel()
+	}
 	waitErr := cmd.Wait()
 	if copyErr != nil || syncErr != nil || closeErr != nil || waitErr != nil || n > maxBytes {
 		_ = os.Remove(dstPath)

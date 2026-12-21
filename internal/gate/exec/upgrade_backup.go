@@ -175,7 +175,11 @@ func (r *HostUpgradeRunner) restoreCompose(ctx context.Context, dir string, depl
 		return err
 	}
 	r.restoreConfigs(dir, m.ConfigBackups)
-	args := r.composeArgs(composePath, "up", "-d")
+	upArgs := []string{"up", "-d"}
+	if r.skipPullForLocalCompose {
+		upArgs = append(upArgs, "--pull", "never")
+	}
+	args := r.composeArgs(composePath, upArgs...)
 	if _, _, err := r.cmd.Run(ctx, nil, "docker", args...); err != nil {
 		return err
 	}

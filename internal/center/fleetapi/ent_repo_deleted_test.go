@@ -229,6 +229,18 @@ func TestEntRepoExcludesDeletedCatalogAndPreservesUsageAttribution(t *testing.T)
 	if len(userKeys) != 1 || userKeys[0].KeyID != 101 {
 		t.Fatalf("ListUserAPIKeys must exclude deleted keys, got %+v", userKeys)
 	}
+	// GetAccount must exclude deleted accounts and return ErrNotFound (HTTP 404).
+	if liveAcc, err := repo.GetAccount(ctx, siteID, 1); err != nil || liveAcc == nil || liveAcc.AccountID != 1 {
+		t.Fatalf("GetAccount(live) failed: acc=%+v err=%v", liveAcc, err)
+	}
+	if gotAcc, err := repo.GetAccount(ctx, siteID, 2); err != ErrNotFound || gotAcc != nil {
+		t.Fatalf("GetAccount(deleted) must return ErrNotFound, got acc=%+v err=%v", gotAcc, err)
+	}
+	delRec := httptest.NewRecorder()
+	mux.ServeHTTP(delRec, httptest.NewRequest(http.MethodGet, "/api/fleet/accounts/delfix-site/2", nil))
+	if delRec.Code != http.StatusNotFound {
+		t.Fatalf("GET /api/fleet/accounts/delfix-site/2 status=%d body=%s, want 404", delRec.Code, delRec.Body.String())
+	}
 
 	// 2. Directory endpoints exclude deleted groups/keys/accounts.
 	var gv GroupsListView

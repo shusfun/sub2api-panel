@@ -112,7 +112,22 @@ func BuildAdminUsageSummary(s *core.Server, ctx context.Context, op platform.Ope
 			var kids []int64
 			if filter.Key > 0 {
 				kids = []int64{filter.Key}
+				// catalog:history
+				fkq := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDEQ(filter.Key))
+				if !allSites {
+					fkq = fkq.Where(siteapikey.SiteIDIn(siteIDs...))
+				}
+				if userID > 0 {
+					fkq = fkq.Where(siteapikey.UserIDEQ(userID))
+				}
+				if k, kErr := fkq.
+					Select(siteapikey.FieldKeyID, siteapikey.FieldName, siteapikey.FieldMask, siteapikey.FieldStatus).
+					Order(siteapikey.BySiteID()).
+					First(ctx); kErr == nil {
+					summary.FilteredKeyName = formatUsageKeyLabel(k.KeyID, k.Name, k.Mask, k.Status)
+				}
 			} else if userID > 0 {
+				// catalog:history
 				kq := s.Database.SiteAPIKey.Query().Where(siteapikey.UserIDEQ(userID))
 				if !allSites {
 					kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))

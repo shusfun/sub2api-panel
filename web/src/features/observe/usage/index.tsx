@@ -87,6 +87,7 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
   });
   const [inspected, setInspected] = useState<UsageRow>();
   const [pageRows, setPageRows] = useState<UsageRow[]>([]);
+  const [filteredKeyMeta, setFilteredKeyMeta] = useState<{key: string; name: string}>();
 
   useEffect(() => {
     const params = new URLSearchParams(queryString);
@@ -130,6 +131,9 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
     setTime(nextTime);
     setModel(nextModel);
   }, []);
+  const handleFilteredKeyName = useCallback((name: string) => {
+    setFilteredKeyMeta(name && key ? {key, name} : undefined);
+  }, [key]);
 
   const selectPeriod = (next: Period) => {
     setCustomOpen(next === "custom");
@@ -145,7 +149,8 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
   if (groupID) chips.push({id: "group", label: "分组", value: `分组 ${groupID}`, onRemove: () => setGroupID("")});
   if (accountID) chips.push({id: "account", label: "上游账号", value: `上游账号 ${accountID}`, onRemove: () => setAccountID("")});
   const matchedKeyRow = key ? pageRows.find(r => r.api_key_id !== undefined && String(r.api_key_id) === key) : undefined;
-  if (key) chips.push({id: "key", label: "API Key", value: matchedKeyRow?.key_name || `Key ${key}`, onRemove: () => setKey("")});
+  const filteredKeyLabel = key && filteredKeyMeta?.key === key ? filteredKeyMeta.name : "";
+  if (key) chips.push({id: "key", label: "API Key", value: filteredKeyLabel || matchedKeyRow?.key_name || `Key ${key}`, onRemove: () => { setKey(""); setFilteredKeyMeta(undefined); }});
   if (model) chips.push({id: "model", label: "模型", value: model, onRemove: () => setModel("")});
   if (stream) chips.push({id: "stream", label: "调用方式", value: stream === "true" ? "流式" : "非流式", onRemove: () => setStream("")});
   if (time) chips.push({id: "time", label: "时间下钻", value: time.slice(5, 16).replace("T", " "), onRemove: () => setTime("")});
@@ -307,6 +312,7 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
               onPoint={changePoint}
               onInspect={setInspected}
               onRowsLoaded={setPageRows}
+              onFilteredKeyName={handleFilteredKeyName}
               onFilterGroup={id => setGroupID(String(id))}
               onFilterAccount={id => setAccountID(String(id))}
               onFilterUser={id => { setUser(String(id)); setKey(""); }}

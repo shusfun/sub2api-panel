@@ -191,7 +191,7 @@ func (r *EntRepo) listAccounts(ctx context.Context, siteIDs []int64, includeDele
 
 func (r *EntRepo) GetAccount(ctx context.Context, siteID, accountID int64) (*fleetstore.SiteAccountRecord, error) {
 	a, err := r.db.SiteAccount.Query().
-		Where(siteaccount.SiteIDEQ(siteID), siteaccount.AccountIDEQ(accountID)).
+		Where(siteaccount.SiteIDEQ(siteID), siteaccount.AccountIDEQ(accountID), siteaccount.StatusNEQ("deleted")).
 		Only(ctx)
 	if err != nil {
 		if ent.IsNotFound(err) {

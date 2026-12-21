@@ -63,6 +63,7 @@ export const usageSummary = z.object({
   buckets: z.array(usageBucket).max(175),
   ranking: z.array(usageModel),
   user_ranking: z.array(usageUserRank).optional(),
+  filtered_key_name: z.string().optional(),
   model_series: z.object({
     ready_days: tokenCount,
     total_days: tokenCount,
@@ -70,7 +71,7 @@ export const usageSummary = z.object({
     buckets: z.array(z.object({start: instant, models: z.array(usageModel)})).max(175),
   }),
   models: page(usageModel),
-});
+}).strict();
 
 export const dashboardUserBreakdownItemSchema = z.object({
   user_id: z.number().int().nonnegative(),

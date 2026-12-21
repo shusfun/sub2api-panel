@@ -95,6 +95,7 @@ func ledgerLocalMultipliers(ctx context.Context, db *ent.Client, siteID int64, a
 	if len(uniqueIDs) == 0 {
 		return result, nil
 	}
+	// catalog:history
 	q := db.SiteAccount.Query().Where(siteaccount.AccountIDIn(uniqueIDs...))
 	if siteID > 0 {
 		q = q.Where(siteaccount.SiteIDEQ(siteID))

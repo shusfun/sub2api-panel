@@ -441,6 +441,7 @@ func (s *Server) ResolveUserLabels(ctx context.Context, token string, ids []int6
 		return out
 	}
 	if s.Database != nil {
+		// catalog:history
 		if rows, err := s.Database.SiteUser.Query().
 			Where(siteuser.UserIDIn(unique...)).
 			Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).

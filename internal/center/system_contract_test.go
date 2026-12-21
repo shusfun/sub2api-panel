@@ -204,7 +204,11 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 		}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: paymentday.Columns, data: [][]any{row}}}
 	case strings.Contains(query, `"site_users"`):
-		if strings.Contains(query, `"deleted"`) {
+		wherePart := ""
+		if idx := strings.Index(query, "WHERE"); idx >= 0 {
+			wherePart = query[idx:]
+		}
+		if strings.Contains(wherePart, `"deleted"`) {
 			// Keep admin/users falling through to the live Gate mock in contract tests.
 			if strings.Contains(query, `COUNT`) {
 				*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
@@ -913,6 +917,7 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_affiliates_users.json":         doReq(http.MethodGet, "/api/admin/affiliates/users?site_key=site-alpha", nil),
 		"admin_affiliates_rebates.json":       doReq(http.MethodGet, "/api/admin/affiliates/rebates?site_key=site-alpha", nil),
 		"admin_usage.json":                    doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
+		"admin_usage_summary.json":            doReq(http.MethodGet, "/api/admin/usage/summary?site_key=site-alpha", nil),
 		"admin_subscription_progress.json":    doReq(http.MethodGet, "/api/admin/subscriptions/3/progress?site_key=site-alpha", nil),
 		"admin_group_live_capability.json":    doReq(http.MethodGet, "/api/admin/groups/live-capability?site_key=site-alpha", nil),
 		"admin_users.json":                    doReq(http.MethodGet, "/api/admin/users?site_key=site-alpha", nil),

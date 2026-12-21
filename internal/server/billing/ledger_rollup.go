@@ -173,6 +173,7 @@ func rollupLedgerUsage(ctx context.Context, s *core.Server, window time.Time, lo
 	}
 
 	// Load local multiplier overrides from SiteAccount as fallback when upstream sample multiplier is absent.
+	// catalog:history
 	localRateByAccount := make(map[int64]int64, len(accountIDs))
 	if acctRows, err := s.Database.SiteAccount.Query().
 		Where(siteaccount.AccountIDIn(accountIDs...)).

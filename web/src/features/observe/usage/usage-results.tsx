@@ -77,6 +77,7 @@ export function UsageResults({
   onPoint,
   onInspect,
   onRowsLoaded,
+  onFilteredKeyName,
   onFilterGroup,
   onFilterAccount,
   onFilterUser,
@@ -97,6 +98,7 @@ export function UsageResults({
   onPoint: (model: string, bucket: string) => void;
   onInspect: (row: UsageRow) => void;
   onRowsLoaded: (rows: UsageRow[]) => void;
+  onFilteredKeyName?: (name: string) => void;
   onFilterGroup: (id: number) => void;
   onFilterAccount: (id: number) => void;
   onFilterUser: (id: number) => void;
@@ -134,6 +136,10 @@ export function UsageResults({
 
   const snapshot = live?.scope === scopeKey ? live.data : undefined;
   const data = status === "denied" ? undefined : snapshot ?? summary?.value;
+  useEffect(() => {
+    if (!data) return;
+    onFilteredKeyName?.(data.filtered_key_name ?? "");
+  }, [data, onFilteredKeyName]);
   const selected = data?.buckets.find(bucket => bucket.start === time);
   const recordQuery = new URLSearchParams(filter);
   if (selected) recordQuery.set("bucket_start", selected.start);

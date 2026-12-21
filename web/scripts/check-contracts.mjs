@@ -169,6 +169,7 @@ try {
     ["admin_affiliates_users.json", mods["common"].page(mods["affiliates"].affiliateUserRow)],
     ["admin_affiliates_rebates.json", mods["common"].page(mods["affiliates"].affiliateRebateRow)],
     ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
+    ["admin_usage_summary.json", mods["observe"].usageSummary],
     ["admin_subscription_progress.json", mods["users"].subscriptionProgressSchema],
     ["admin_group_live_capability.json", mods["pool"].groupLiveCapabilitySchema],
     ["admin_users.json", mods["common"].page(mods["users"].userRow)],
@@ -669,6 +670,7 @@ try {
   const adminRedeemFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_redeem_codes.json"), "utf8"));
   const adminGroupsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_groups.json"), "utf8"));
   const adminUsageFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_usage.json"), "utf8"));
+  const adminUsageSummaryFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_usage_summary.json"), "utf8"));
   const adminDashBreakdown = JSON.parse(readFileSync(join(fixturesDir, "admin_dashboard_user_breakdown.json"), "utf8"));
   const u3RejectChecks = [
     ["admin_subscriptions legacy daily_usage_usd", mods["users"].adminSubscriptionRow, {...adminSubsFixture.items[0], daily_usage_usd: 1.5}],
@@ -700,6 +702,7 @@ try {
     ["admin_groups float today_cost_micros", mods["pool"].adminGroupRow, {...adminGroupsFixture.items[0], today_cost_micros: 1.5}],
     ["admin_usage legacy actual_cost", mods["observe"].usageRecord, {...adminUsageFixture.items[0], actual_cost: 0.1}],
     ["admin_usage float actual_cost_micros", mods["observe"].usageRecord, {...adminUsageFixture.items[0], actual_cost_micros: 0.1}],
+    ["admin_usage_summary unknown field", mods["observe"].usageSummary, {...adminUsageSummaryFixture, extra_field: "nope"}],
     ["admin_dashboard_user_breakdown legacy actual_cost", mods["observe"].dashboardUserBreakdownItemSchema, {...adminDashBreakdown.users[0], actual_cost: 1.2}],
     ["admin_dashboard_user_breakdown float account_cost_micros", mods["observe"].dashboardUserBreakdownItemSchema, {...adminDashBreakdown.users[0], account_cost_micros: 1.2}],
     ["user_profile legacy balance_notify_threshold", mods["user"].userProfileSchema, {...userProfile, balance_notify_threshold: 10}],
@@ -720,6 +723,9 @@ try {
     negativeCases++;
   }
 
+  if (!mods["observe"].usageSummary.safeParse({...adminUsageSummaryFixture, filtered_key_name: "Old Key（已删除）"}).success) {
+    failures.push("admin_usage_summary with filtered_key_name was rejected");
+  }
   // SSE usageStreamEvent unavailable reason contract checks.
   const nowISO = "2026-12-21T00:00:00Z";
   for (const reason of ["not_allowed", "sign_in_required", "upstream_error"]) {

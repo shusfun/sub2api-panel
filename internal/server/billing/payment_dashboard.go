@@ -276,14 +276,27 @@ func (h *handler) adminPaymentDashboard(w http.ResponseWriter, r *http.Request, 
 			wantedUsers[r.key.siteID] = append(wantedUsers[r.key.siteID], r.key.userID)
 		}
 		for sid, uids := range wantedUsers {
+			// catalog:history
 			uRows, uErr := db.SiteUser.Query().
 				Where(siteuser.SiteIDEQ(sid), siteuser.UserIDIn(uids...)).
+				Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername, siteuser.FieldDeleted).
 				All(ctx)
 			if uErr != nil && !ent.IsNotFound(uErr) {
 				continue
 			}
 			for _, u := range uRows {
-				emailByKey[userKey{siteID: sid, userID: u.UserID}] = u.Email
+				label := strings.TrimSpace(u.Email)
+				if u.Deleted {
+					if label == "" {
+						label = strings.TrimSpace(u.Username)
+					}
+					if label == "" {
+						label = "未知用户（已删除）"
+					} else {
+						label += "（已删除）"
+					}
+				}
+				emailByKey[userKey{siteID: sid, userID: u.UserID}] = label
 			}
 		}
 	}

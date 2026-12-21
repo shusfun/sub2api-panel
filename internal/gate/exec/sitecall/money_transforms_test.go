@@ -22,6 +22,8 @@ func TestMoneyTransformsExactAndBoundaries(t *testing.T) {
 		{"redeem balance", transformRedeemWriteBody, `{"type":"balance","value_micros":10500000}`, `{"type":"balance","value":10.5}`},
 		{"redeem concurrency", transformRedeemWriteBody, `{"type":"concurrency","quantity":3}`, `{"type":"concurrency","value":3}`},
 		{"redeem invitation zero", transformRedeemWriteBody, `{"type":"invitation","quantity":0}`, `{"type":"invitation","value":0}`},
+		{"redeem invitation omits quantity", transformRedeemWriteBody, `{"type":"invitation","expires_at":"2027-01-01T00:00:00Z"}`, `{"expires_at":"2027-01-01T00:00:00Z","type":"invitation","value":0}`},
+		{"redeem invitation null quantity", transformRedeemWriteBody, `{"type":"invitation","quantity":null}`, `{"type":"invitation","value":0}`},
 		{"promo create", transformPromoCreateBody, `{"bonus_amount_micros":100000}`, `{"bonus_amount":0.1}`},
 		{"promo update zero", transformPromoUpdateBody, `{"bonus_amount_micros":0}`, `{"bonus_amount":0}`},
 		{"account extra null clears", transformAccountWriteBody, `{"extra":{"window_cost_limit_micros":null,"daily_quota_micros":5000000}}`, `{"extra":{"daily_quota":5,"window_cost_limit":null}}`},

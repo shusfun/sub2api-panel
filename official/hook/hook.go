@@ -80,6 +80,30 @@ func (f OpsErrorLogFunc) Mutate(ctx context.Context, m official.Mutation) (offic
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.OpsErrorLogMutation", m)
 }
 
+// The PromoCodeUsageFunc type is an adapter to allow the use of ordinary
+// function as PromoCodeUsage mutator.
+type PromoCodeUsageFunc func(context.Context, *official.PromoCodeUsageMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PromoCodeUsageFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.PromoCodeUsageMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.PromoCodeUsageMutation", m)
+}
+
+// The RedeemCodeFunc type is an adapter to allow the use of ordinary
+// function as RedeemCode mutator.
+type RedeemCodeFunc func(context.Context, *official.RedeemCodeMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f RedeemCodeFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.RedeemCodeMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.RedeemCodeMutation", m)
+}
+
 // The SchemaMigrationFunc type is an adapter to allow the use of ordinary
 // function as SchemaMigration mutator.
 type SchemaMigrationFunc func(context.Context, *official.SchemaMigrationMutation) (official.Value, error)

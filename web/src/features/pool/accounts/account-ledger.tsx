@@ -4,7 +4,7 @@ import {account} from "@/schemas";
 import {ledgerAccountSeries, type LedgerAccountSeries} from "@/schemas/ledger";
 import {useAction, useResource} from "@/lib/requests";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, money, moneyMicros} from "@/lib/money";
 import {Badge, Button, ErrorLine, HeroMetricChart, InlineStack, InsetGroup, InsetRow, Resource, Segmented, toast, useSiteKey, withSiteKey} from "@/ui";
 import {type AccountRow} from "@/features/pool/shared";
 import {AccountLedgerConnect} from "./account-ledger-connect";
@@ -27,23 +27,24 @@ function LedgerCurves({value, granularity}: {value: LedgerAccountSeries; granula
   const estimated = value.summary.estimated;
   const s = value.summary;
   const categories = value.points.map(point => bucketLabel(point.bucket, granularity));
-  const expectedSeries = value.points.map(point => point.expected_balance_cost_usd + point.expected_subscription_cost_usd);
-  const actualSeries = value.points.map(point => point.actual_cost_usd);
+  const expectedSeries = value.points.map(point => fromMicros(point.expected_balance_cost_micros + point.expected_subscription_cost_micros));
+  const actualSeries = value.points.map(point => fromMicros(point.actual_cost_micros));
+  const balanceUsd = fromMicros(s.balance_micros);
 
   const tabs = [
     {
       id: "ledger",
       label: "折算花费对比",
-      value: money(s.expected_today_usd),
+      value: moneyMicros(s.expected_today_micros),
       categories,
       series: [
         {name: "上游倍率折算预计", kind: "line" as const, values: expectedSeries},
         {name: estimated ? "实际花费（估算）" : "实际花费", kind: "line" as const, values: actualSeries},
-        ...(value.show_profit ? [{name: "收入", kind: "line" as const, values: value.points.map(point => point.revenue_usd ?? null)}] : []),
+        ...(value.show_profit ? [{name: "收入", kind: "line" as const, values: value.points.map(point => fromMicros(point.revenue_micros ?? null))}] : []),
       ],
       format: money,
     },
-    ...(s.balance_usd != null
+    ...(balanceUsd != null
       ? [{
           id: "runway",
           label: "真实可撑推算",
@@ -53,11 +54,11 @@ function LedgerCurves({value, granularity}: {value: LedgerAccountSeries; granula
             {
               name: "预计可撑小时",
               kind: "line" as const,
-              values: value.points.map((point, idx) => {
-                const spend = point.actual_cost_usd ?? expectedSeries[idx];
-                if (spend == null || spend <= 0 || s.balance_usd == null) return null;
+              values: value.points.map((_, idx) => {
+                const spend = actualSeries[idx] ?? expectedSeries[idx];
+                if (spend == null || spend <= 0 || balanceUsd == null) return null;
                 const hourlySpend = granularity === "day" ? spend / 24 : spend;
-                return hourlySpend > 0 ? Math.min(8760, Math.round(s.balance_usd / hourlySpend)) : null;
+                return hourlySpend > 0 ? Math.min(8760, Math.round(balanceUsd / hourlySpend)) : null;
               }),
             },
           ],
@@ -117,13 +118,13 @@ export function AccountLedger({
               {!value.tracked && <InsetRow label="状态"><span className="muted">尚未接入上游账本</span></InsetRow>}
               <InsetRow label="上游余额 / 真实可撑">
                 <span className="weir-digits">
-                  {money(s.balance_usd)}
+                  {moneyMicros(s.balance_micros)}
                   {s.runway_hours != null ? ` · ${formatRunway(s.runway_hours)}` : ""}
                 </span>
               </InsetRow>
               <InsetRow label="今日实际 / 折算预计">
                 <span className="weir-digits">
-                  {money(s.actual_today_usd)} / {money(s.expected_today_usd)}
+                  {moneyMicros(s.actual_today_micros)} / {moneyMicros(s.expected_today_micros)}
                   {s.estimated ? " · 估算" : ""}
                 </span>
               </InsetRow>
@@ -131,7 +132,7 @@ export function AccountLedger({
                 <InsetRow label="对账偏差">
                   <InlineStack density="compact">
                     <span className="weir-digits">
-                      {s.deviation_usd != null ? `${money(s.deviation_usd)} · ` : ""}
+                      {s.deviation_micros != null ? `${moneyMicros(s.deviation_micros)} · ` : ""}
                       {(s.deviation_pct > 0 ? "+" : "") + s.deviation_pct.toFixed(1)}%
                     </span>
                     {Math.abs(s.deviation_pct) >= 10 && <Badge variant="soft" tone="bad">偏差偏大</Badge>}
@@ -165,9 +166,9 @@ export function AccountLedger({
                   </InlineStack>
                 </InsetRow>
               )}
-              {value.show_profit && s.revenue_today_usd != null && s.profit_today_usd != null && (
+              {value.show_profit && s.revenue_today_micros != null && s.profit_today_micros != null && (
                 <InsetRow label="今日收入 / 毛利">
-                  <span className="weir-digits">{money(s.revenue_today_usd)} / {money(s.profit_today_usd)}</span>
+                  <span className="weir-digits">{moneyMicros(s.revenue_today_micros)} / {moneyMicros(s.profit_today_micros)}</span>
                 </InsetRow>
               )}
               {s.sampled_at && <InsetRow label="最近采样"><span className="weir-digits">{date(s.sampled_at)}</span></InsetRow>}

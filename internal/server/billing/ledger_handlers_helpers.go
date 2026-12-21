@@ -99,13 +99,13 @@ func ledgerPointsFromUsageHour(ctx context.Context, db *ent.Client, siteIDs []in
 	for _, b := range keys {
 		agg := buckets[b]
 		p := LedgerPointView{
-			Bucket:                 ledgerTime(b, loc),
-			Requests:               agg.reqs,
-			ExpectedBalanceCostUSD: microsToUSD(agg.expMicros),
+			Bucket:                    ledgerTime(b, loc),
+			Requests:                  agg.reqs,
+			ExpectedBalanceCostMicros: agg.expMicros,
 		}
 		if showProfit {
-			rev := microsToUSD(agg.revMicros)
-			p.RevenueUSD = &rev
+			rev := agg.revMicros
+			p.RevenueMicros = &rev
 		}
 		out = append(out, p)
 	}
@@ -158,13 +158,13 @@ func ledgerPointsFromUsageDay(ctx context.Context, db *ent.Client, siteIDs []int
 		}
 		agg := days[d]
 		p := LedgerPointView{
-			Bucket:                 ledgerTime(t.Unix(), loc),
-			Requests:               agg.reqs,
-			ExpectedBalanceCostUSD: microsToUSD(agg.expMicros),
+			Bucket:                    ledgerTime(t.Unix(), loc),
+			Requests:                  agg.reqs,
+			ExpectedBalanceCostMicros: agg.expMicros,
 		}
 		if showProfit {
-			rev := microsToUSD(agg.revMicros)
-			p.RevenueUSD = &rev
+			rev := agg.revMicros
+			p.RevenueMicros = &rev
 		}
 		out = append(out, p)
 	}
@@ -173,7 +173,7 @@ func ledgerPointsFromUsageDay(ctx context.Context, db *ent.Client, siteIDs []int
 
 func validLedgerSettings(s LedgerSettings) bool {
 	return s.DeviationPct >= 0 && s.DeviationPct <= 1000 &&
-		s.DeviationMinUSD >= 0 && s.DeviationMinUSD <= 1_000_000 &&
+		s.DeviationMinMicros >= 0 && s.DeviationMinMicros <= 1_000_000*microScaleInt &&
 		s.RunwayHours >= 0 && s.RunwayHours <= 8760 &&
 		s.FailureThreshold >= 1 && s.FailureThreshold <= 100 &&
 		s.HourRetentionDays >= 7 && s.HourRetentionDays <= 3650 &&

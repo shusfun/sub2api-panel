@@ -555,7 +555,7 @@ func RegisterUsersBilling(r *Registry) {
 		Kind:              fleetproto.CommandSiteMutate,
 		Method:            http.MethodPost,
 		PathTemplate:      "/api/v1/admin/redeem-codes/generate",
-		AllowedBody:       []string{"count", "type", "value_micros", "quantity", "group_id", "validity_days", "expires_in_days"},
+		AllowedBody:       []string{"count", "type", "value_micros", "quantity", "group_id", "validity_days", "expires_in_days", "expires_at"},
 		RedactResponseLog: true,
 		TransformBody:     transformRedeemWriteBody,
 	})

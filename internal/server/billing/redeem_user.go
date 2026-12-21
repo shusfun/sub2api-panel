@@ -9,6 +9,7 @@ import (
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/issue"
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
@@ -46,6 +47,7 @@ func (h *handler) registerRedeemAndGrantRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "PUT /api/admin/grants/{user}", false, h.putOperatorGrant)
 	h.s.Route(mux, "DELETE /api/admin/grants/{user}", false, h.deleteOperatorGrant)
 	h.s.Route(mux, "POST /api/admin/issues/{operation}/resolve", false, h.resolveIssue)
+	h.s.Route(mux, "POST /api/admin/issues/{operation}/retry-bonus", false, h.retryInviteBonus)
 }
 
 func (h *handler) getOwnGrant(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -93,6 +95,13 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 	if more {
 		rows = rows[:platform.PageSize]
 	}
+	siteIDs := make([]int64, 0, len(rows))
+	for _, row := range rows {
+		if row.SiteID != nil && *row.SiteID > 0 {
+			siteIDs = append(siteIDs, *row.SiteID)
+		}
+	}
+	siteKeys, _ := platform.LookupSiteKeysByIDs(r.Context(), h.s.Database, siteIDs)
 	items := make([]platform.IssueEvent, 0, len(rows))
 	for _, row := range rows {
 		delta := int64(1)
@@ -102,16 +111,34 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 		if row.Refunded {
 			delta = 0
 		}
+		sk := ""
+		if row.SiteID != nil {
+			sk = siteKeys[*row.SiteID]
+		}
+		faceMicros := row.FaceValueMicros
+		if faceMicros == 0 && row.Kind == "balance" && row.Amount > 0 {
+			faceMicros = row.Amount * 10_000
+		}
 		items = append(items, platform.IssueEvent{
-			Operation:  row.Op,
-			Actor:      row.Actor,
-			Kind:       row.Kind,
-			Amount:     row.Amount,
-			State:      row.State,
-			CodeID:     row.CodeID,
-			Created:    row.Created,
-			QuotaDelta: delta,
-			RequestID:  row.Trace,
+			Operation:          row.Op,
+			SiteKey:            sk,
+			Actor:              row.Actor,
+			Kind:               row.Kind,
+			Amount:             row.Amount,
+			FaceValueMicros:    faceMicros,
+			BatchType:          row.BatchType,
+			UnitReceivedMicros: row.UnitReceivedMicros,
+			BonusMicros:        row.BonusMicros,
+			BonusStatus:        row.BonusStatus,
+			BonusUsedBy:        row.BonusUsedBy,
+			BonusUsedAt:        row.BonusUsedAt,
+			BonusError:         row.BonusError,
+			BonusCreditedAt:    row.BonusCreditedAt,
+			State:              row.State,
+			CodeID:             row.CodeID,
+			Created:            row.Created,
+			QuotaDelta:         delta,
+			RequestID:          row.Trace,
 		})
 	}
 	tot := int64(total)
@@ -141,13 +168,28 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, a core.Ses
 	if !platform.OperationPattern.MatchString(input.Operation) || (!validBalance && !validInvite) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
+	if input.Kind == "balance" {
+		faceMicros := input.Amount * 10_000
+		rec, ok := fleetstore.ValidateBatchReceived(input.BatchType, input.UnitReceivedMicros, faceMicros)
+		if !ok || (input.BonusMicros != nil && *input.BonusMicros != 0) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		input.UnitReceivedMicros = &rec
+	} else {
+		if input.BatchType != "" || input.UnitReceivedMicros != nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		if input.BonusMicros != nil && (*input.BonusMicros < 0 || *input.BonusMicros > fleetstore.MaxBalanceMicros) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
 
 	ctx := r.Context()
 	traceID := platform.Meta(ctx).Trace
 	nowUnix := time.Now().Unix()
 	isOwner := a.Operator.RoleCode == platform.RoleOwner
 
-	grantEpoch, err := h.reserveIssueQuota(ctx, a.Operator.ID, isOwner, input, traceID, nowUnix)
+	grantEpoch, err := h.reserveIssueQuota(ctx, a.Operator.ID, siteID, isOwner, input, traceID, nowUnix)
 	if err != nil {
 		h.auditWrite(r, a, platform.ActionCodeIssue, siteID, "redeem_issue", input.Operation, err)
 		return err

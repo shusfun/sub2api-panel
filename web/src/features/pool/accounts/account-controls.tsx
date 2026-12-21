@@ -4,7 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {account, empty, type adminOverview} from "@/schemas";
 import {count} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {type LedgerSummary} from "@/schemas/ledger";
 import {navigateTo} from "@/app/route";
 import {
@@ -147,10 +147,10 @@ export function AccountWorkspaceHeader({
             tone: totals && totals.error > 0 ? "bad" : totals && (totals.rate_limited + totals.overloaded) > 0 ? "warn" : "ok",
             onClick: () => onSetStatus(totals && totals.error > 0 ? "error" : "rate_limited"),
           },
-          {id: "balance", label: "已接账本总余额", value: ledgerTotals ? money(ledgerTotals.balance_usd) : null},
-          {id: "upstream-cost", label: "今日上游成本", value: ledgerTotals ? money(ledgerTotals.upstream_cost_today_usd) : null},
-          ...(showProfit && ledgerTotals?.profit_today_usd != null
-            ? [{id: "profit", label: "今日毛利", value: money(ledgerTotals.profit_today_usd), tone: (ledgerTotals.profit_today_usd < 0 ? "bad" : "ok") as "bad" | "ok"}]
+          {id: "balance", label: "已接账本总余额", value: ledgerTotals ? moneyMicros(ledgerTotals.balance_micros) : null},
+          {id: "upstream-cost", label: "今日上游成本", value: ledgerTotals ? moneyMicros(ledgerTotals.upstream_cost_today_micros) : null},
+          ...(showProfit && ledgerTotals?.profit_today_micros != null
+            ? [{id: "profit", label: "今日毛利", value: moneyMicros(ledgerTotals.profit_today_micros), tone: (ledgerTotals.profit_today_micros < 0 ? "bad" : "ok") as "bad" | "ok"}]
             : []),
         ]}
       />

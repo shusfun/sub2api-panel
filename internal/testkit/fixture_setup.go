@@ -16,6 +16,7 @@ import (
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/platform/pgtest"
+	"sub2api-panel/internal/server/billing"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
@@ -79,7 +80,18 @@ func setupFixtureWithURL(t testing.TB, static http.Handler, kv platform.KV, data
 		DevAccounts: previewOperatorDevAccounts(),
 	}
 	gateStore := gatehub.NewEntStore(db)
-	ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db))
+	var creditor *billing.InviteBonusCreditor
+	ingestor := ingest.New(
+		fleetstore.NewEntStore(db),
+		ingest.NewEntSiteStore(db),
+		ingest.WithBalanceSources(ingest.NewEntBalanceSourceStore(db)),
+		ingest.WithInviteBonusHandler(func(bgCtx context.Context, siteID int64, issueOp string) {
+			if creditor == nil {
+				return
+			}
+			_ = creditor.Credit(bgCtx, siteID, issueOp)
+		}),
+	)
 	hub, err := gatehub.NewHub(gatehub.Options{
 		Store:        gateStore,
 		KV:           kv,
@@ -90,6 +102,7 @@ func setupFixtureWithURL(t testing.TB, static http.Handler, kv platform.KV, data
 	if err != nil {
 		t.Fatal(err)
 	}
+	creditor = billing.NewInviteBonusCreditor(db, hub)
 	app.GateHub = hub
 	router.WireHubs(app)
 	f.upstreamURL = up.URL

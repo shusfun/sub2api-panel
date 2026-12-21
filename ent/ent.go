@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"reflect"
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/balancesourceledger"
 	"sub2api-panel/ent/batchjob"
 	"sub2api-panel/ent/batchjobitem"
 	"sub2api-panel/ent/configtemplate"
@@ -117,6 +118,7 @@ func checkColumn(t, c string) error {
 	initCheck.Do(func() {
 		columnCheck = sql.NewColumnCheck(map[string]func(string) bool{
 			auditevent.Table:          auditevent.ValidColumn,
+			balancesourceledger.Table: balancesourceledger.ValidColumn,
 			batchjob.Table:            batchjob.ValidColumn,
 			batchjobitem.Table:        batchjobitem.ValidColumn,
 			configtemplate.Table:      configtemplate.ValidColumn,

@@ -115,7 +115,12 @@ func transformRedeemWriteBody(body []byte) ([]byte, error) {
 			return newErr(ErrCodeInvalidBody)
 		}
 		rawQty, hasQty := obj["quantity"]
-		if !hasQty {
+		if !hasQty || bytes.Equal(bytes.TrimSpace(rawQty), []byte("null")) {
+			if kind == "invitation" {
+				delete(obj, "quantity")
+				obj["value"] = json.RawMessage("0")
+				return nil
+			}
 			return newErr(ErrCodeInvalidBody)
 		}
 		q, err := decodeStrictInt64Micros(rawQty)

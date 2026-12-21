@@ -479,11 +479,10 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		officialSuccess(w, map[string]any{})
 		return true
 	case path == "/admin/redeem-codes":
-		officialPage(w, map[string]any{
-			"id": 51, "code": fixtureLeak + "-9988", "type": "balance", "value": 20.0, "status": "used",
-			"used_by": 2, "used_at": "2026-11-21T09:00:00Z", "created_at": "2026-11-20T09:00:00Z",
-			"user": map[string]any{"id": 2, "email": "user@example.test", "password_hash": fixtureLeak},
-		})
+		officialSuccess(w, previewMockRedeemCodesPage())
+		return true
+	case path == "/admin/redeem-codes/generate" && r.Method == http.MethodPost:
+		servePreviewMockRedeemGenerate(w, r)
 		return true
 	case path == "/admin/redeem-codes/create-and-redeem":
 		officialSuccess(w, map[string]any{"secret": fixtureLeak})

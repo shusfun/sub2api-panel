@@ -12,6 +12,7 @@ import (
 	"sub2api-panel/ent/migrate"
 
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/balancesourceledger"
 	"sub2api-panel/ent/batchjob"
 	"sub2api-panel/ent/batchjobitem"
 	"sub2api-panel/ent/configtemplate"
@@ -68,6 +69,8 @@ type Client struct {
 	Schema *migrate.Schema
 	// AuditEvent is the client for interacting with the AuditEvent builders.
 	AuditEvent *AuditEventClient
+	// BalanceSourceLedger is the client for interacting with the BalanceSourceLedger builders.
+	BalanceSourceLedger *BalanceSourceLedgerClient
 	// BatchJob is the client for interacting with the BatchJob builders.
 	BatchJob *BatchJobClient
 	// BatchJobItem is the client for interacting with the BatchJobItem builders.
@@ -166,6 +169,7 @@ func NewClient(opts ...Option) *Client {
 func (c *Client) init() {
 	c.Schema = migrate.NewSchema(c.driver)
 	c.AuditEvent = NewAuditEventClient(c.config)
+	c.BalanceSourceLedger = NewBalanceSourceLedgerClient(c.config)
 	c.BatchJob = NewBatchJobClient(c.config)
 	c.BatchJobItem = NewBatchJobItemClient(c.config)
 	c.ConfigTemplate = NewConfigTemplateClient(c.config)
@@ -302,6 +306,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		ctx:                 ctx,
 		config:              cfg,
 		AuditEvent:          NewAuditEventClient(cfg),
+		BalanceSourceLedger: NewBalanceSourceLedgerClient(cfg),
 		BatchJob:            NewBatchJobClient(cfg),
 		BatchJobItem:        NewBatchJobItemClient(cfg),
 		ConfigTemplate:      NewConfigTemplateClient(cfg),
@@ -365,6 +370,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		ctx:                 ctx,
 		config:              cfg,
 		AuditEvent:          NewAuditEventClient(cfg),
+		BalanceSourceLedger: NewBalanceSourceLedgerClient(cfg),
 		BatchJob:            NewBatchJobClient(cfg),
 		BatchJobItem:        NewBatchJobItemClient(cfg),
 		ConfigTemplate:      NewConfigTemplateClient(cfg),
@@ -437,16 +443,16 @@ func (c *Client) Close() error {
 // In order to add hooks to a specific client, call: `client.Node.Use(...)`.
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
-		c.AuditEvent, c.BatchJob, c.BatchJobItem, c.ConfigTemplate, c.DriftReport,
-		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.KeyPurpose,
-		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
-		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
-		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
-		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
-		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser,
-		c.StandaloneSession, c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor,
-		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
-		c.UsageVersion,
+		c.AuditEvent, c.BalanceSourceLedger, c.BatchJob, c.BatchJobItem,
+		c.ConfigTemplate, c.DriftReport, c.GateCommand, c.GateDevice, c.Grant,
+		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
+		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
+		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
+		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.Site,
+		c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
+		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
+		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
+		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -456,16 +462,16 @@ func (c *Client) Use(hooks ...Hook) {
 // In order to add interceptors to a specific client, call: `client.Node.Intercept(...)`.
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
-		c.AuditEvent, c.BatchJob, c.BatchJobItem, c.ConfigTemplate, c.DriftReport,
-		c.GateCommand, c.GateDevice, c.Grant, c.GrantAudit, c.Issue, c.KeyPurpose,
-		c.LedgerAccount, c.LedgerAlert, c.LedgerDay, c.LedgerEvent, c.LedgerHour,
-		c.LedgerSample, c.LedgerWallet, c.Operator, c.OperatorRole,
-		c.OperatorSiteGrant, c.PanelSession, c.PatrolPolicy, c.PatrolRun,
-		c.ProbeTemplate, c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount,
-		c.SiteAccountGroup, c.SiteGroup, c.SiteTemplateBinding, c.SiteUser,
-		c.StandaloneSession, c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor,
-		c.UsageDay, c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
-		c.UsageVersion,
+		c.AuditEvent, c.BalanceSourceLedger, c.BatchJob, c.BatchJobItem,
+		c.ConfigTemplate, c.DriftReport, c.GateCommand, c.GateDevice, c.Grant,
+		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
+		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
+		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
+		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.Site,
+		c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
+		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
+		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
+		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -476,6 +482,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 	switch m := m.(type) {
 	case *AuditEventMutation:
 		return c.AuditEvent.mutate(ctx, m)
+	case *BalanceSourceLedgerMutation:
+		return c.BalanceSourceLedger.mutate(ctx, m)
 	case *BatchJobMutation:
 		return c.BatchJob.mutate(ctx, m)
 	case *BatchJobItemMutation:
@@ -697,6 +705,139 @@ func (c *AuditEventClient) mutate(ctx context.Context, m *AuditEventMutation) (V
 		return (&AuditEventDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
 	default:
 		return nil, fmt.Errorf("ent: unknown AuditEvent mutation op: %q", m.Op())
+	}
+}
+
+// BalanceSourceLedgerClient is a client for the BalanceSourceLedger schema.
+type BalanceSourceLedgerClient struct {
+	config
+}
+
+// NewBalanceSourceLedgerClient returns a client for the BalanceSourceLedger from the given config.
+func NewBalanceSourceLedgerClient(c config) *BalanceSourceLedgerClient {
+	return &BalanceSourceLedgerClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `balancesourceledger.Hooks(f(g(h())))`.
+func (c *BalanceSourceLedgerClient) Use(hooks ...Hook) {
+	c.hooks.BalanceSourceLedger = append(c.hooks.BalanceSourceLedger, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `balancesourceledger.Intercept(f(g(h())))`.
+func (c *BalanceSourceLedgerClient) Intercept(interceptors ...Interceptor) {
+	c.inters.BalanceSourceLedger = append(c.inters.BalanceSourceLedger, interceptors...)
+}
+
+// Create returns a builder for creating a BalanceSourceLedger entity.
+func (c *BalanceSourceLedgerClient) Create() *BalanceSourceLedgerCreate {
+	mutation := newBalanceSourceLedgerMutation(c.config, OpCreate)
+	return &BalanceSourceLedgerCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of BalanceSourceLedger entities.
+func (c *BalanceSourceLedgerClient) CreateBulk(builders ...*BalanceSourceLedgerCreate) *BalanceSourceLedgerCreateBulk {
+	return &BalanceSourceLedgerCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *BalanceSourceLedgerClient) MapCreateBulk(slice any, setFunc func(*BalanceSourceLedgerCreate, int)) *BalanceSourceLedgerCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &BalanceSourceLedgerCreateBulk{err: fmt.Errorf("calling to BalanceSourceLedgerClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*BalanceSourceLedgerCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &BalanceSourceLedgerCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for BalanceSourceLedger.
+func (c *BalanceSourceLedgerClient) Update() *BalanceSourceLedgerUpdate {
+	mutation := newBalanceSourceLedgerMutation(c.config, OpUpdate)
+	return &BalanceSourceLedgerUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *BalanceSourceLedgerClient) UpdateOne(_m *BalanceSourceLedger) *BalanceSourceLedgerUpdateOne {
+	mutation := newBalanceSourceLedgerMutation(c.config, OpUpdateOne, withBalanceSourceLedger(_m))
+	return &BalanceSourceLedgerUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *BalanceSourceLedgerClient) UpdateOneID(id int) *BalanceSourceLedgerUpdateOne {
+	mutation := newBalanceSourceLedgerMutation(c.config, OpUpdateOne, withBalanceSourceLedgerID(id))
+	return &BalanceSourceLedgerUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for BalanceSourceLedger.
+func (c *BalanceSourceLedgerClient) Delete() *BalanceSourceLedgerDelete {
+	mutation := newBalanceSourceLedgerMutation(c.config, OpDelete)
+	return &BalanceSourceLedgerDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *BalanceSourceLedgerClient) DeleteOne(_m *BalanceSourceLedger) *BalanceSourceLedgerDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *BalanceSourceLedgerClient) DeleteOneID(id int) *BalanceSourceLedgerDeleteOne {
+	builder := c.Delete().Where(balancesourceledger.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &BalanceSourceLedgerDeleteOne{builder}
+}
+
+// Query returns a query builder for BalanceSourceLedger.
+func (c *BalanceSourceLedgerClient) Query() *BalanceSourceLedgerQuery {
+	return &BalanceSourceLedgerQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeBalanceSourceLedger},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a BalanceSourceLedger entity by its id.
+func (c *BalanceSourceLedgerClient) Get(ctx context.Context, id int) (*BalanceSourceLedger, error) {
+	return c.Query().Where(balancesourceledger.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *BalanceSourceLedgerClient) GetX(ctx context.Context, id int) *BalanceSourceLedger {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *BalanceSourceLedgerClient) Hooks() []Hook {
+	return c.hooks.BalanceSourceLedger
+}
+
+// Interceptors returns the client interceptors.
+func (c *BalanceSourceLedgerClient) Interceptors() []Interceptor {
+	return c.inters.BalanceSourceLedger
+}
+
+func (c *BalanceSourceLedgerClient) mutate(ctx context.Context, m *BalanceSourceLedgerMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&BalanceSourceLedgerCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&BalanceSourceLedgerUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&BalanceSourceLedgerUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&BalanceSourceLedgerDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown BalanceSourceLedger mutation op: %q", m.Op())
 	}
 }
 
@@ -6422,23 +6563,25 @@ func (c *UsageVersionClient) mutate(ctx context.Context, m *UsageVersionMutation
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		AuditEvent, BatchJob, BatchJobItem, ConfigTemplate, DriftReport, GateCommand,
-		GateDevice, Grant, GrantAudit, Issue, KeyPurpose, LedgerAccount, LedgerAlert,
-		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, Operator,
-		OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy, PatrolRun,
-		ProbeTemplate, RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup,
-		SiteGroup, SiteTemplateBinding, SiteUser, StandaloneSession, Supplier,
-		UpgradePlan, UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour,
-		UsageObservation, UsageSnapshot, UsageVersion []ent.Hook
+		AuditEvent, BalanceSourceLedger, BatchJob, BatchJobItem, ConfigTemplate,
+		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
+		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
+		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
+		SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding, SiteUser,
+		StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor, UsageDay,
+		UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		UsageVersion []ent.Hook
 	}
 	inters struct {
-		AuditEvent, BatchJob, BatchJobItem, ConfigTemplate, DriftReport, GateCommand,
-		GateDevice, Grant, GrantAudit, Issue, KeyPurpose, LedgerAccount, LedgerAlert,
-		LedgerDay, LedgerEvent, LedgerHour, LedgerSample, LedgerWallet, Operator,
-		OperatorRole, OperatorSiteGrant, PanelSession, PatrolPolicy, PatrolRun,
-		ProbeTemplate, RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup,
-		SiteGroup, SiteTemplateBinding, SiteUser, StandaloneSession, Supplier,
-		UpgradePlan, UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour,
-		UsageObservation, UsageSnapshot, UsageVersion []ent.Interceptor
+		AuditEvent, BalanceSourceLedger, BatchJob, BatchJobItem, ConfigTemplate,
+		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
+		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
+		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
+		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
+		SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding, SiteUser,
+		StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor, UsageDay,
+		UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		UsageVersion []ent.Interceptor
 	}
 )

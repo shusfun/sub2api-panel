@@ -151,8 +151,8 @@ function AccountDetailPage({
             ...(quota?.value?.gemini_pro_daily ? [{label: "Pro 日", win: quota.value.gemini_pro_daily}] : []),
             ...(quota?.value?.thirty_day ? [{label: "30 天", win: quota.value.thirty_day}] : []),
           ];
-          const balanceValue = acc.ledger?.balance_usd != null
-            ? money(acc.ledger.balance_usd)
+          const balanceValue = acc.ledger?.balance_micros != null
+            ? moneyMicros(acc.ledger.balance_micros)
             : acc.balance
               ? acc.balance.balances && acc.balance.balances.length > 1
                 ? acc.balance.balances.map(b => moneyMicros(b.balance_micros)).join(" · ")
@@ -202,7 +202,7 @@ function AccountDetailPage({
                   },
                   {
                     id: "bal",
-                    label: acc.ledger?.balance_usd != null ? "账本余额" : "渠道余额",
+                    label: acc.ledger?.balance_micros != null ? "账本余额" : "渠道余额",
                     value: balanceValue,
                     hint: acc.ledger?.runway_hours != null ? `可撑约 ${Math.round(acc.ledger.runway_hours)}h` : undefined,
                   },

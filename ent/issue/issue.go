@@ -15,10 +15,32 @@ const (
 	FieldOp = "op"
 	// FieldActor holds the string denoting the actor field in the database.
 	FieldActor = "actor"
+	// FieldSiteID holds the string denoting the site_id field in the database.
+	FieldSiteID = "site_id"
 	// FieldKind holds the string denoting the kind field in the database.
 	FieldKind = "kind"
 	// FieldAmount holds the string denoting the amount field in the database.
 	FieldAmount = "amount"
+	// FieldFaceValueMicros holds the string denoting the face_value_micros field in the database.
+	FieldFaceValueMicros = "face_value_micros"
+	// FieldBatchType holds the string denoting the batch_type field in the database.
+	FieldBatchType = "batch_type"
+	// FieldUnitReceivedMicros holds the string denoting the unit_received_micros field in the database.
+	FieldUnitReceivedMicros = "unit_received_micros"
+	// FieldBonusMicros holds the string denoting the bonus_micros field in the database.
+	FieldBonusMicros = "bonus_micros"
+	// FieldBonusStatus holds the string denoting the bonus_status field in the database.
+	FieldBonusStatus = "bonus_status"
+	// FieldBonusUsedBy holds the string denoting the bonus_used_by field in the database.
+	FieldBonusUsedBy = "bonus_used_by"
+	// FieldBonusUsedAt holds the string denoting the bonus_used_at field in the database.
+	FieldBonusUsedAt = "bonus_used_at"
+	// FieldBonusOpID holds the string denoting the bonus_op_id field in the database.
+	FieldBonusOpID = "bonus_op_id"
+	// FieldBonusError holds the string denoting the bonus_error field in the database.
+	FieldBonusError = "bonus_error"
+	// FieldBonusCreditedAt holds the string denoting the bonus_credited_at field in the database.
+	FieldBonusCreditedAt = "bonus_credited_at"
 	// FieldGrantEpoch holds the string denoting the grant_epoch field in the database.
 	FieldGrantEpoch = "grant_epoch"
 	// FieldState holds the string denoting the state field in the database.
@@ -40,8 +62,19 @@ var Columns = []string{
 	FieldID,
 	FieldOp,
 	FieldActor,
+	FieldSiteID,
 	FieldKind,
 	FieldAmount,
+	FieldFaceValueMicros,
+	FieldBatchType,
+	FieldUnitReceivedMicros,
+	FieldBonusMicros,
+	FieldBonusStatus,
+	FieldBonusUsedBy,
+	FieldBonusUsedAt,
+	FieldBonusOpID,
+	FieldBonusError,
+	FieldBonusCreditedAt,
 	FieldGrantEpoch,
 	FieldState,
 	FieldCodeID,
@@ -63,8 +96,32 @@ func ValidColumn(column string) bool {
 var (
 	// ActorValidator is a validator for the "actor" field. It is called by the builders before save.
 	ActorValidator func(int64) error
+	// SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	SiteIDValidator func(int64) error
 	// AmountValidator is a validator for the "amount" field. It is called by the builders before save.
 	AmountValidator func(int64) error
+	// DefaultFaceValueMicros holds the default value on creation for the "face_value_micros" field.
+	DefaultFaceValueMicros int64
+	// FaceValueMicrosValidator is a validator for the "face_value_micros" field. It is called by the builders before save.
+	FaceValueMicrosValidator func(int64) error
+	// DefaultBatchType holds the default value on creation for the "batch_type" field.
+	DefaultBatchType string
+	// DefaultUnitReceivedMicros holds the default value on creation for the "unit_received_micros" field.
+	DefaultUnitReceivedMicros int64
+	// UnitReceivedMicrosValidator is a validator for the "unit_received_micros" field. It is called by the builders before save.
+	UnitReceivedMicrosValidator func(int64) error
+	// DefaultBonusMicros holds the default value on creation for the "bonus_micros" field.
+	DefaultBonusMicros int64
+	// BonusMicrosValidator is a validator for the "bonus_micros" field. It is called by the builders before save.
+	BonusMicrosValidator func(int64) error
+	// DefaultBonusStatus holds the default value on creation for the "bonus_status" field.
+	DefaultBonusStatus string
+	// BonusUsedByValidator is a validator for the "bonus_used_by" field. It is called by the builders before save.
+	BonusUsedByValidator func(int64) error
+	// DefaultBonusOpID holds the default value on creation for the "bonus_op_id" field.
+	DefaultBonusOpID string
+	// DefaultBonusError holds the default value on creation for the "bonus_error" field.
+	DefaultBonusError string
 	// GrantEpochValidator is a validator for the "grant_epoch" field. It is called by the builders before save.
 	GrantEpochValidator func(int64) error
 	// CodeIDValidator is a validator for the "code_id" field. It is called by the builders before save.
@@ -93,6 +150,11 @@ func ByActor(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldActor, opts...).ToFunc()
 }
 
+// BySiteID orders the results by the site_id field.
+func BySiteID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSiteID, opts...).ToFunc()
+}
+
 // ByKind orders the results by the kind field.
 func ByKind(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldKind, opts...).ToFunc()
@@ -101,6 +163,56 @@ func ByKind(opts ...sql.OrderTermOption) OrderOption {
 // ByAmount orders the results by the amount field.
 func ByAmount(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldAmount, opts...).ToFunc()
+}
+
+// ByFaceValueMicros orders the results by the face_value_micros field.
+func ByFaceValueMicros(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldFaceValueMicros, opts...).ToFunc()
+}
+
+// ByBatchType orders the results by the batch_type field.
+func ByBatchType(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBatchType, opts...).ToFunc()
+}
+
+// ByUnitReceivedMicros orders the results by the unit_received_micros field.
+func ByUnitReceivedMicros(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldUnitReceivedMicros, opts...).ToFunc()
+}
+
+// ByBonusMicros orders the results by the bonus_micros field.
+func ByBonusMicros(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusMicros, opts...).ToFunc()
+}
+
+// ByBonusStatus orders the results by the bonus_status field.
+func ByBonusStatus(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusStatus, opts...).ToFunc()
+}
+
+// ByBonusUsedBy orders the results by the bonus_used_by field.
+func ByBonusUsedBy(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusUsedBy, opts...).ToFunc()
+}
+
+// ByBonusUsedAt orders the results by the bonus_used_at field.
+func ByBonusUsedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusUsedAt, opts...).ToFunc()
+}
+
+// ByBonusOpID orders the results by the bonus_op_id field.
+func ByBonusOpID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusOpID, opts...).ToFunc()
+}
+
+// ByBonusError orders the results by the bonus_error field.
+func ByBonusError(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusError, opts...).ToFunc()
+}
+
+// ByBonusCreditedAt orders the results by the bonus_credited_at field.
+func ByBonusCreditedAt(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldBonusCreditedAt, opts...).ToFunc()
 }
 
 // ByGrantEpoch orders the results by the grant_epoch field.

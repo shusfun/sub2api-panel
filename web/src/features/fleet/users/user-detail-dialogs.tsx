@@ -1,7 +1,6 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api, describeError} from "@/lib/http";
-import {MICROS, moneyMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty} from "@/schemas/common";
 import {userRow, type AdminUserDetail} from "@/schemas/users";
@@ -20,7 +19,6 @@ import {
   FormGrid,
   GroupSelect,
   Input,
-  MoneyInput,
   MultiGroupSelect,
   Overlay,
   Select,
@@ -28,103 +26,10 @@ import {
   Switch,
   Textarea,
   toast,
-  validateMoneyMicros,
   withSiteKey,
 } from "@/ui";
 
-const MAX_BALANCE_MICROS = 1_000_000 * MICROS;
-
-export function UserBalanceDialog({
-  open,
-  siteKey,
-  user,
-  onClose,
-  onDone,
-}: {
-  open: boolean;
-  siteKey: string;
-  user: AdminUserDetail;
-  onClose: () => void;
-  onDone: () => void;
-}) {
-  const op = useAction();
-  const [operation, setOperation] = useState<"add" | "subtract" | "set">("add");
-  const [amount, setAmount] = useState("");
-  const [notes, setNotes] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setOperation("add");
-    setAmount("");
-    setNotes("");
-    op.clearError();
-  }, [open, user.id]);
-
-  if (!open) return null;
-
-  return (
-    <StepUpDialog
-      open
-      title="调整用户余额"
-      description={`当前余额：${moneyMicros(user.balance_micros)}。确认后将经目标站点 Gate 调用官方接口调整。`}
-      labels={[user.email, user.site_key]}
-      actionLabel="调账"
-      busy={op.busy}
-      error={op.error}
-      fieldErrors={op.fieldErrors}
-      onClose={onClose}
-      onConfirm={({totp}) => void op.run(async () => {
-        const check = validateMoneyMicros(amount, {required: true, allowZero: operation === "set", minMicros: operation === "set" ? 0 : 1, maxMicros: MAX_BALANCE_MICROS});
-        if (check.error || check.micros === null) {
-          throw new Error(check.error || (operation === "set" ? "请输入 0 到 1,000,000 之间的金额（最多 6 位小数）。" : "请输入大于 0 且不超过 1,000,000 的金额（最多 6 位小数）。"));
-        }
-        const balanceMicros = check.micros;
-        if (operation === "subtract" && user.balance_micros != null && balanceMicros > user.balance_micros) {
-          throw new Error(`扣减金额超过当前余额（${moneyMicros(user.balance_micros)}），余额不能扣成负数。`);
-        }
-        await api(
-          withSiteKey(`/admin/users/${user.id}/balance`, siteKey),
-          userRow,
-          "POST",
-          {
-            operation,
-            balance_micros: balanceMicros,
-            ...(notes.trim() ? {notes: notes.trim()} : {}),
-            ...(totp.trim() ? {totp: totp.trim()} : {}),
-          },
-        );
-        toast("余额已调整");
-        onDone();
-        onClose();
-      })}
-    >
-      <FormGrid>
-        <Field label="调整方式" name="operation">
-          <Select name="operation" value={operation} onChange={e => setOperation(e.target.value as "add" | "subtract" | "set")}>
-            <option value="add">增加余额</option>
-            <option value="subtract">扣减余额</option>
-            <option value="set">设置为指定金额</option>
-          </Select>
-        </Field>
-        <Field label="金额（USD）" name="balance_micros">
-          <MoneyInput
-            name="balance_micros"
-            allowZero={operation === "set"}
-            minMicros={operation === "set" ? 0 : 1}
-            maxMicros={MAX_BALANCE_MICROS}
-            value={amount}
-            onValueChange={raw => setAmount(raw)}
-            placeholder="例如 10.00"
-            required
-          />
-        </Field>
-      </FormGrid>
-      <Field label="备注（可选）" name="notes">
-        <Input name="notes" maxLength={255} value={notes} onChange={e => setNotes(e.currentTarget.value)} placeholder="调账原因" />
-      </Field>
-    </StepUpDialog>
-  );
-}
+export {UserBalanceDialog} from "./user-balance-dialog";
 
 export function UserEditDialog({
   open,

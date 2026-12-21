@@ -63,6 +63,11 @@ func Actor(v int64) predicate.Issue {
 	return predicate.Issue(sql.FieldEQ(FieldActor, v))
 }
 
+// SiteID applies equality check predicate on the "site_id" field. It's identical to SiteIDEQ.
+func SiteID(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldSiteID, v))
+}
+
 // Kind applies equality check predicate on the "kind" field. It's identical to KindEQ.
 func Kind(v string) predicate.Issue {
 	return predicate.Issue(sql.FieldEQ(FieldKind, v))
@@ -71,6 +76,56 @@ func Kind(v string) predicate.Issue {
 // Amount applies equality check predicate on the "amount" field. It's identical to AmountEQ.
 func Amount(v int64) predicate.Issue {
 	return predicate.Issue(sql.FieldEQ(FieldAmount, v))
+}
+
+// FaceValueMicros applies equality check predicate on the "face_value_micros" field. It's identical to FaceValueMicrosEQ.
+func FaceValueMicros(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldFaceValueMicros, v))
+}
+
+// BatchType applies equality check predicate on the "batch_type" field. It's identical to BatchTypeEQ.
+func BatchType(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBatchType, v))
+}
+
+// UnitReceivedMicros applies equality check predicate on the "unit_received_micros" field. It's identical to UnitReceivedMicrosEQ.
+func UnitReceivedMicros(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldUnitReceivedMicros, v))
+}
+
+// BonusMicros applies equality check predicate on the "bonus_micros" field. It's identical to BonusMicrosEQ.
+func BonusMicros(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusMicros, v))
+}
+
+// BonusStatus applies equality check predicate on the "bonus_status" field. It's identical to BonusStatusEQ.
+func BonusStatus(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusStatus, v))
+}
+
+// BonusUsedBy applies equality check predicate on the "bonus_used_by" field. It's identical to BonusUsedByEQ.
+func BonusUsedBy(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusUsedBy, v))
+}
+
+// BonusUsedAt applies equality check predicate on the "bonus_used_at" field. It's identical to BonusUsedAtEQ.
+func BonusUsedAt(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusUsedAt, v))
+}
+
+// BonusOpID applies equality check predicate on the "bonus_op_id" field. It's identical to BonusOpIDEQ.
+func BonusOpID(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusOpID, v))
+}
+
+// BonusError applies equality check predicate on the "bonus_error" field. It's identical to BonusErrorEQ.
+func BonusError(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusError, v))
+}
+
+// BonusCreditedAt applies equality check predicate on the "bonus_credited_at" field. It's identical to BonusCreditedAtEQ.
+func BonusCreditedAt(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusCreditedAt, v))
 }
 
 // GrantEpoch applies equality check predicate on the "grant_epoch" field. It's identical to GrantEpochEQ.
@@ -208,6 +263,56 @@ func ActorLTE(v int64) predicate.Issue {
 	return predicate.Issue(sql.FieldLTE(FieldActor, v))
 }
 
+// SiteIDEQ applies the EQ predicate on the "site_id" field.
+func SiteIDEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldSiteID, v))
+}
+
+// SiteIDNEQ applies the NEQ predicate on the "site_id" field.
+func SiteIDNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldSiteID, v))
+}
+
+// SiteIDIn applies the In predicate on the "site_id" field.
+func SiteIDIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldSiteID, vs...))
+}
+
+// SiteIDNotIn applies the NotIn predicate on the "site_id" field.
+func SiteIDNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldSiteID, vs...))
+}
+
+// SiteIDGT applies the GT predicate on the "site_id" field.
+func SiteIDGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldSiteID, v))
+}
+
+// SiteIDGTE applies the GTE predicate on the "site_id" field.
+func SiteIDGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldSiteID, v))
+}
+
+// SiteIDLT applies the LT predicate on the "site_id" field.
+func SiteIDLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldSiteID, v))
+}
+
+// SiteIDLTE applies the LTE predicate on the "site_id" field.
+func SiteIDLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldSiteID, v))
+}
+
+// SiteIDIsNil applies the IsNil predicate on the "site_id" field.
+func SiteIDIsNil() predicate.Issue {
+	return predicate.Issue(sql.FieldIsNull(FieldSiteID))
+}
+
+// SiteIDNotNil applies the NotNil predicate on the "site_id" field.
+func SiteIDNotNil() predicate.Issue {
+	return predicate.Issue(sql.FieldNotNull(FieldSiteID))
+}
+
 // KindEQ applies the EQ predicate on the "kind" field.
 func KindEQ(v string) predicate.Issue {
 	return predicate.Issue(sql.FieldEQ(FieldKind, v))
@@ -311,6 +416,536 @@ func AmountLT(v int64) predicate.Issue {
 // AmountLTE applies the LTE predicate on the "amount" field.
 func AmountLTE(v int64) predicate.Issue {
 	return predicate.Issue(sql.FieldLTE(FieldAmount, v))
+}
+
+// FaceValueMicrosEQ applies the EQ predicate on the "face_value_micros" field.
+func FaceValueMicrosEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldFaceValueMicros, v))
+}
+
+// FaceValueMicrosNEQ applies the NEQ predicate on the "face_value_micros" field.
+func FaceValueMicrosNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldFaceValueMicros, v))
+}
+
+// FaceValueMicrosIn applies the In predicate on the "face_value_micros" field.
+func FaceValueMicrosIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldFaceValueMicros, vs...))
+}
+
+// FaceValueMicrosNotIn applies the NotIn predicate on the "face_value_micros" field.
+func FaceValueMicrosNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldFaceValueMicros, vs...))
+}
+
+// FaceValueMicrosGT applies the GT predicate on the "face_value_micros" field.
+func FaceValueMicrosGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldFaceValueMicros, v))
+}
+
+// FaceValueMicrosGTE applies the GTE predicate on the "face_value_micros" field.
+func FaceValueMicrosGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldFaceValueMicros, v))
+}
+
+// FaceValueMicrosLT applies the LT predicate on the "face_value_micros" field.
+func FaceValueMicrosLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldFaceValueMicros, v))
+}
+
+// FaceValueMicrosLTE applies the LTE predicate on the "face_value_micros" field.
+func FaceValueMicrosLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldFaceValueMicros, v))
+}
+
+// BatchTypeEQ applies the EQ predicate on the "batch_type" field.
+func BatchTypeEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBatchType, v))
+}
+
+// BatchTypeNEQ applies the NEQ predicate on the "batch_type" field.
+func BatchTypeNEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBatchType, v))
+}
+
+// BatchTypeIn applies the In predicate on the "batch_type" field.
+func BatchTypeIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBatchType, vs...))
+}
+
+// BatchTypeNotIn applies the NotIn predicate on the "batch_type" field.
+func BatchTypeNotIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBatchType, vs...))
+}
+
+// BatchTypeGT applies the GT predicate on the "batch_type" field.
+func BatchTypeGT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBatchType, v))
+}
+
+// BatchTypeGTE applies the GTE predicate on the "batch_type" field.
+func BatchTypeGTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBatchType, v))
+}
+
+// BatchTypeLT applies the LT predicate on the "batch_type" field.
+func BatchTypeLT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBatchType, v))
+}
+
+// BatchTypeLTE applies the LTE predicate on the "batch_type" field.
+func BatchTypeLTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBatchType, v))
+}
+
+// BatchTypeContains applies the Contains predicate on the "batch_type" field.
+func BatchTypeContains(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContains(FieldBatchType, v))
+}
+
+// BatchTypeHasPrefix applies the HasPrefix predicate on the "batch_type" field.
+func BatchTypeHasPrefix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasPrefix(FieldBatchType, v))
+}
+
+// BatchTypeHasSuffix applies the HasSuffix predicate on the "batch_type" field.
+func BatchTypeHasSuffix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasSuffix(FieldBatchType, v))
+}
+
+// BatchTypeEqualFold applies the EqualFold predicate on the "batch_type" field.
+func BatchTypeEqualFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEqualFold(FieldBatchType, v))
+}
+
+// BatchTypeContainsFold applies the ContainsFold predicate on the "batch_type" field.
+func BatchTypeContainsFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContainsFold(FieldBatchType, v))
+}
+
+// UnitReceivedMicrosEQ applies the EQ predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldUnitReceivedMicros, v))
+}
+
+// UnitReceivedMicrosNEQ applies the NEQ predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldUnitReceivedMicros, v))
+}
+
+// UnitReceivedMicrosIn applies the In predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldUnitReceivedMicros, vs...))
+}
+
+// UnitReceivedMicrosNotIn applies the NotIn predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldUnitReceivedMicros, vs...))
+}
+
+// UnitReceivedMicrosGT applies the GT predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldUnitReceivedMicros, v))
+}
+
+// UnitReceivedMicrosGTE applies the GTE predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldUnitReceivedMicros, v))
+}
+
+// UnitReceivedMicrosLT applies the LT predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldUnitReceivedMicros, v))
+}
+
+// UnitReceivedMicrosLTE applies the LTE predicate on the "unit_received_micros" field.
+func UnitReceivedMicrosLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldUnitReceivedMicros, v))
+}
+
+// BonusMicrosEQ applies the EQ predicate on the "bonus_micros" field.
+func BonusMicrosEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusMicros, v))
+}
+
+// BonusMicrosNEQ applies the NEQ predicate on the "bonus_micros" field.
+func BonusMicrosNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusMicros, v))
+}
+
+// BonusMicrosIn applies the In predicate on the "bonus_micros" field.
+func BonusMicrosIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusMicros, vs...))
+}
+
+// BonusMicrosNotIn applies the NotIn predicate on the "bonus_micros" field.
+func BonusMicrosNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusMicros, vs...))
+}
+
+// BonusMicrosGT applies the GT predicate on the "bonus_micros" field.
+func BonusMicrosGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusMicros, v))
+}
+
+// BonusMicrosGTE applies the GTE predicate on the "bonus_micros" field.
+func BonusMicrosGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusMicros, v))
+}
+
+// BonusMicrosLT applies the LT predicate on the "bonus_micros" field.
+func BonusMicrosLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusMicros, v))
+}
+
+// BonusMicrosLTE applies the LTE predicate on the "bonus_micros" field.
+func BonusMicrosLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusMicros, v))
+}
+
+// BonusStatusEQ applies the EQ predicate on the "bonus_status" field.
+func BonusStatusEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusStatus, v))
+}
+
+// BonusStatusNEQ applies the NEQ predicate on the "bonus_status" field.
+func BonusStatusNEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusStatus, v))
+}
+
+// BonusStatusIn applies the In predicate on the "bonus_status" field.
+func BonusStatusIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusStatus, vs...))
+}
+
+// BonusStatusNotIn applies the NotIn predicate on the "bonus_status" field.
+func BonusStatusNotIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusStatus, vs...))
+}
+
+// BonusStatusGT applies the GT predicate on the "bonus_status" field.
+func BonusStatusGT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusStatus, v))
+}
+
+// BonusStatusGTE applies the GTE predicate on the "bonus_status" field.
+func BonusStatusGTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusStatus, v))
+}
+
+// BonusStatusLT applies the LT predicate on the "bonus_status" field.
+func BonusStatusLT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusStatus, v))
+}
+
+// BonusStatusLTE applies the LTE predicate on the "bonus_status" field.
+func BonusStatusLTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusStatus, v))
+}
+
+// BonusStatusContains applies the Contains predicate on the "bonus_status" field.
+func BonusStatusContains(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContains(FieldBonusStatus, v))
+}
+
+// BonusStatusHasPrefix applies the HasPrefix predicate on the "bonus_status" field.
+func BonusStatusHasPrefix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasPrefix(FieldBonusStatus, v))
+}
+
+// BonusStatusHasSuffix applies the HasSuffix predicate on the "bonus_status" field.
+func BonusStatusHasSuffix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasSuffix(FieldBonusStatus, v))
+}
+
+// BonusStatusEqualFold applies the EqualFold predicate on the "bonus_status" field.
+func BonusStatusEqualFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEqualFold(FieldBonusStatus, v))
+}
+
+// BonusStatusContainsFold applies the ContainsFold predicate on the "bonus_status" field.
+func BonusStatusContainsFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContainsFold(FieldBonusStatus, v))
+}
+
+// BonusUsedByEQ applies the EQ predicate on the "bonus_used_by" field.
+func BonusUsedByEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByNEQ applies the NEQ predicate on the "bonus_used_by" field.
+func BonusUsedByNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByIn applies the In predicate on the "bonus_used_by" field.
+func BonusUsedByIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusUsedBy, vs...))
+}
+
+// BonusUsedByNotIn applies the NotIn predicate on the "bonus_used_by" field.
+func BonusUsedByNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusUsedBy, vs...))
+}
+
+// BonusUsedByGT applies the GT predicate on the "bonus_used_by" field.
+func BonusUsedByGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByGTE applies the GTE predicate on the "bonus_used_by" field.
+func BonusUsedByGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByLT applies the LT predicate on the "bonus_used_by" field.
+func BonusUsedByLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByLTE applies the LTE predicate on the "bonus_used_by" field.
+func BonusUsedByLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusUsedBy, v))
+}
+
+// BonusUsedByIsNil applies the IsNil predicate on the "bonus_used_by" field.
+func BonusUsedByIsNil() predicate.Issue {
+	return predicate.Issue(sql.FieldIsNull(FieldBonusUsedBy))
+}
+
+// BonusUsedByNotNil applies the NotNil predicate on the "bonus_used_by" field.
+func BonusUsedByNotNil() predicate.Issue {
+	return predicate.Issue(sql.FieldNotNull(FieldBonusUsedBy))
+}
+
+// BonusUsedAtEQ applies the EQ predicate on the "bonus_used_at" field.
+func BonusUsedAtEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtNEQ applies the NEQ predicate on the "bonus_used_at" field.
+func BonusUsedAtNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtIn applies the In predicate on the "bonus_used_at" field.
+func BonusUsedAtIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusUsedAt, vs...))
+}
+
+// BonusUsedAtNotIn applies the NotIn predicate on the "bonus_used_at" field.
+func BonusUsedAtNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusUsedAt, vs...))
+}
+
+// BonusUsedAtGT applies the GT predicate on the "bonus_used_at" field.
+func BonusUsedAtGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtGTE applies the GTE predicate on the "bonus_used_at" field.
+func BonusUsedAtGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtLT applies the LT predicate on the "bonus_used_at" field.
+func BonusUsedAtLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtLTE applies the LTE predicate on the "bonus_used_at" field.
+func BonusUsedAtLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusUsedAt, v))
+}
+
+// BonusUsedAtIsNil applies the IsNil predicate on the "bonus_used_at" field.
+func BonusUsedAtIsNil() predicate.Issue {
+	return predicate.Issue(sql.FieldIsNull(FieldBonusUsedAt))
+}
+
+// BonusUsedAtNotNil applies the NotNil predicate on the "bonus_used_at" field.
+func BonusUsedAtNotNil() predicate.Issue {
+	return predicate.Issue(sql.FieldNotNull(FieldBonusUsedAt))
+}
+
+// BonusOpIDEQ applies the EQ predicate on the "bonus_op_id" field.
+func BonusOpIDEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusOpID, v))
+}
+
+// BonusOpIDNEQ applies the NEQ predicate on the "bonus_op_id" field.
+func BonusOpIDNEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusOpID, v))
+}
+
+// BonusOpIDIn applies the In predicate on the "bonus_op_id" field.
+func BonusOpIDIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusOpID, vs...))
+}
+
+// BonusOpIDNotIn applies the NotIn predicate on the "bonus_op_id" field.
+func BonusOpIDNotIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusOpID, vs...))
+}
+
+// BonusOpIDGT applies the GT predicate on the "bonus_op_id" field.
+func BonusOpIDGT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusOpID, v))
+}
+
+// BonusOpIDGTE applies the GTE predicate on the "bonus_op_id" field.
+func BonusOpIDGTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusOpID, v))
+}
+
+// BonusOpIDLT applies the LT predicate on the "bonus_op_id" field.
+func BonusOpIDLT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusOpID, v))
+}
+
+// BonusOpIDLTE applies the LTE predicate on the "bonus_op_id" field.
+func BonusOpIDLTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusOpID, v))
+}
+
+// BonusOpIDContains applies the Contains predicate on the "bonus_op_id" field.
+func BonusOpIDContains(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContains(FieldBonusOpID, v))
+}
+
+// BonusOpIDHasPrefix applies the HasPrefix predicate on the "bonus_op_id" field.
+func BonusOpIDHasPrefix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasPrefix(FieldBonusOpID, v))
+}
+
+// BonusOpIDHasSuffix applies the HasSuffix predicate on the "bonus_op_id" field.
+func BonusOpIDHasSuffix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasSuffix(FieldBonusOpID, v))
+}
+
+// BonusOpIDEqualFold applies the EqualFold predicate on the "bonus_op_id" field.
+func BonusOpIDEqualFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEqualFold(FieldBonusOpID, v))
+}
+
+// BonusOpIDContainsFold applies the ContainsFold predicate on the "bonus_op_id" field.
+func BonusOpIDContainsFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContainsFold(FieldBonusOpID, v))
+}
+
+// BonusErrorEQ applies the EQ predicate on the "bonus_error" field.
+func BonusErrorEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusError, v))
+}
+
+// BonusErrorNEQ applies the NEQ predicate on the "bonus_error" field.
+func BonusErrorNEQ(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusError, v))
+}
+
+// BonusErrorIn applies the In predicate on the "bonus_error" field.
+func BonusErrorIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusError, vs...))
+}
+
+// BonusErrorNotIn applies the NotIn predicate on the "bonus_error" field.
+func BonusErrorNotIn(vs ...string) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusError, vs...))
+}
+
+// BonusErrorGT applies the GT predicate on the "bonus_error" field.
+func BonusErrorGT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusError, v))
+}
+
+// BonusErrorGTE applies the GTE predicate on the "bonus_error" field.
+func BonusErrorGTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusError, v))
+}
+
+// BonusErrorLT applies the LT predicate on the "bonus_error" field.
+func BonusErrorLT(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusError, v))
+}
+
+// BonusErrorLTE applies the LTE predicate on the "bonus_error" field.
+func BonusErrorLTE(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusError, v))
+}
+
+// BonusErrorContains applies the Contains predicate on the "bonus_error" field.
+func BonusErrorContains(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContains(FieldBonusError, v))
+}
+
+// BonusErrorHasPrefix applies the HasPrefix predicate on the "bonus_error" field.
+func BonusErrorHasPrefix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasPrefix(FieldBonusError, v))
+}
+
+// BonusErrorHasSuffix applies the HasSuffix predicate on the "bonus_error" field.
+func BonusErrorHasSuffix(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldHasSuffix(FieldBonusError, v))
+}
+
+// BonusErrorEqualFold applies the EqualFold predicate on the "bonus_error" field.
+func BonusErrorEqualFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldEqualFold(FieldBonusError, v))
+}
+
+// BonusErrorContainsFold applies the ContainsFold predicate on the "bonus_error" field.
+func BonusErrorContainsFold(v string) predicate.Issue {
+	return predicate.Issue(sql.FieldContainsFold(FieldBonusError, v))
+}
+
+// BonusCreditedAtEQ applies the EQ predicate on the "bonus_credited_at" field.
+func BonusCreditedAtEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldEQ(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtNEQ applies the NEQ predicate on the "bonus_credited_at" field.
+func BonusCreditedAtNEQ(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNEQ(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtIn applies the In predicate on the "bonus_credited_at" field.
+func BonusCreditedAtIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldIn(FieldBonusCreditedAt, vs...))
+}
+
+// BonusCreditedAtNotIn applies the NotIn predicate on the "bonus_credited_at" field.
+func BonusCreditedAtNotIn(vs ...int64) predicate.Issue {
+	return predicate.Issue(sql.FieldNotIn(FieldBonusCreditedAt, vs...))
+}
+
+// BonusCreditedAtGT applies the GT predicate on the "bonus_credited_at" field.
+func BonusCreditedAtGT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGT(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtGTE applies the GTE predicate on the "bonus_credited_at" field.
+func BonusCreditedAtGTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldGTE(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtLT applies the LT predicate on the "bonus_credited_at" field.
+func BonusCreditedAtLT(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLT(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtLTE applies the LTE predicate on the "bonus_credited_at" field.
+func BonusCreditedAtLTE(v int64) predicate.Issue {
+	return predicate.Issue(sql.FieldLTE(FieldBonusCreditedAt, v))
+}
+
+// BonusCreditedAtIsNil applies the IsNil predicate on the "bonus_credited_at" field.
+func BonusCreditedAtIsNil() predicate.Issue {
+	return predicate.Issue(sql.FieldIsNull(FieldBonusCreditedAt))
+}
+
+// BonusCreditedAtNotNil applies the NotNil predicate on the "bonus_credited_at" field.
+func BonusCreditedAtNotNil() predicate.Issue {
+	return predicate.Issue(sql.FieldNotNull(FieldBonusCreditedAt))
 }
 
 // GrantEpochEQ applies the EQ predicate on the "grant_epoch" field.

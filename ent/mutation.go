@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/balancesourceledger"
 	"sub2api-panel/ent/batchjob"
 	"sub2api-panel/ent/batchjobitem"
 	"sub2api-panel/ent/configtemplate"
@@ -70,6 +71,7 @@ const (
 
 	// Node types.
 	TypeAuditEvent          = "AuditEvent"
+	TypeBalanceSourceLedger = "BalanceSourceLedger"
 	TypeBatchJob            = "BatchJob"
 	TypeBatchJobItem        = "BatchJobItem"
 	TypeConfigTemplate      = "ConfigTemplate"
@@ -1330,6 +1332,1505 @@ func (m *AuditEventMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *AuditEventMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown AuditEvent edge %s", name)
+}
+
+// BalanceSourceLedgerMutation represents an operation that mutates the BalanceSourceLedger nodes in the graph.
+type BalanceSourceLedgerMutation struct {
+	config
+	op                   Op
+	typ                  string
+	id                   *int
+	event_key            *string
+	site_id              *int64
+	addsite_id           *int64
+	source_kind          *string
+	entry_type           *string
+	ref_table            *string
+	ref_id               *int64
+	addref_id            *int64
+	op_id                *string
+	actor_id             *int64
+	addactor_id          *int64
+	target_user_id       *int64
+	addtarget_user_id    *int64
+	face_value_micros    *int64
+	addface_value_micros *int64
+	received_micros      *int64
+	addreceived_micros   *int64
+	concession_micros    *int64
+	addconcession_micros *int64
+	unregistered         *bool
+	notes                *string
+	occurred_at          *int64
+	addoccurred_at       *int64
+	created_at           *int64
+	addcreated_at        *int64
+	clearedFields        map[string]struct{}
+	done                 bool
+	oldValue             func(context.Context) (*BalanceSourceLedger, error)
+	predicates           []predicate.BalanceSourceLedger
+}
+
+var _ ent.Mutation = (*BalanceSourceLedgerMutation)(nil)
+
+// balancesourceledgerOption allows management of the mutation configuration using functional options.
+type balancesourceledgerOption func(*BalanceSourceLedgerMutation)
+
+// newBalanceSourceLedgerMutation creates new mutation for the BalanceSourceLedger entity.
+func newBalanceSourceLedgerMutation(c config, op Op, opts ...balancesourceledgerOption) *BalanceSourceLedgerMutation {
+	m := &BalanceSourceLedgerMutation{
+		config:        c,
+		op:            op,
+		typ:           TypeBalanceSourceLedger,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withBalanceSourceLedgerID sets the ID field of the mutation.
+func withBalanceSourceLedgerID(id int) balancesourceledgerOption {
+	return func(m *BalanceSourceLedgerMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *BalanceSourceLedger
+		)
+		m.oldValue = func(ctx context.Context) (*BalanceSourceLedger, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().BalanceSourceLedger.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withBalanceSourceLedger sets the old BalanceSourceLedger of the mutation.
+func withBalanceSourceLedger(node *BalanceSourceLedger) balancesourceledgerOption {
+	return func(m *BalanceSourceLedgerMutation) {
+		m.oldValue = func(context.Context) (*BalanceSourceLedger, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m BalanceSourceLedgerMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m BalanceSourceLedgerMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *BalanceSourceLedgerMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *BalanceSourceLedgerMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().BalanceSourceLedger.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetEventKey sets the "event_key" field.
+func (m *BalanceSourceLedgerMutation) SetEventKey(s string) {
+	m.event_key = &s
+}
+
+// EventKey returns the value of the "event_key" field in the mutation.
+func (m *BalanceSourceLedgerMutation) EventKey() (r string, exists bool) {
+	v := m.event_key
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEventKey returns the old "event_key" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldEventKey(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEventKey is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEventKey requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEventKey: %w", err)
+	}
+	return oldValue.EventKey, nil
+}
+
+// ResetEventKey resets all changes to the "event_key" field.
+func (m *BalanceSourceLedgerMutation) ResetEventKey() {
+	m.event_key = nil
+}
+
+// SetSiteID sets the "site_id" field.
+func (m *BalanceSourceLedgerMutation) SetSiteID(i int64) {
+	m.site_id = &i
+	m.addsite_id = nil
+}
+
+// SiteID returns the value of the "site_id" field in the mutation.
+func (m *BalanceSourceLedgerMutation) SiteID() (r int64, exists bool) {
+	v := m.site_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSiteID returns the old "site_id" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldSiteID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSiteID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSiteID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSiteID: %w", err)
+	}
+	return oldValue.SiteID, nil
+}
+
+// AddSiteID adds i to the "site_id" field.
+func (m *BalanceSourceLedgerMutation) AddSiteID(i int64) {
+	if m.addsite_id != nil {
+		*m.addsite_id += i
+	} else {
+		m.addsite_id = &i
+	}
+}
+
+// AddedSiteID returns the value that was added to the "site_id" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedSiteID() (r int64, exists bool) {
+	v := m.addsite_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSiteID resets all changes to the "site_id" field.
+func (m *BalanceSourceLedgerMutation) ResetSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
+}
+
+// SetSourceKind sets the "source_kind" field.
+func (m *BalanceSourceLedgerMutation) SetSourceKind(s string) {
+	m.source_kind = &s
+}
+
+// SourceKind returns the value of the "source_kind" field in the mutation.
+func (m *BalanceSourceLedgerMutation) SourceKind() (r string, exists bool) {
+	v := m.source_kind
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSourceKind returns the old "source_kind" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldSourceKind(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSourceKind is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSourceKind requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSourceKind: %w", err)
+	}
+	return oldValue.SourceKind, nil
+}
+
+// ResetSourceKind resets all changes to the "source_kind" field.
+func (m *BalanceSourceLedgerMutation) ResetSourceKind() {
+	m.source_kind = nil
+}
+
+// SetEntryType sets the "entry_type" field.
+func (m *BalanceSourceLedgerMutation) SetEntryType(s string) {
+	m.entry_type = &s
+}
+
+// EntryType returns the value of the "entry_type" field in the mutation.
+func (m *BalanceSourceLedgerMutation) EntryType() (r string, exists bool) {
+	v := m.entry_type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldEntryType returns the old "entry_type" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldEntryType(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldEntryType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldEntryType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldEntryType: %w", err)
+	}
+	return oldValue.EntryType, nil
+}
+
+// ResetEntryType resets all changes to the "entry_type" field.
+func (m *BalanceSourceLedgerMutation) ResetEntryType() {
+	m.entry_type = nil
+}
+
+// SetRefTable sets the "ref_table" field.
+func (m *BalanceSourceLedgerMutation) SetRefTable(s string) {
+	m.ref_table = &s
+}
+
+// RefTable returns the value of the "ref_table" field in the mutation.
+func (m *BalanceSourceLedgerMutation) RefTable() (r string, exists bool) {
+	v := m.ref_table
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRefTable returns the old "ref_table" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldRefTable(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRefTable is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRefTable requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRefTable: %w", err)
+	}
+	return oldValue.RefTable, nil
+}
+
+// ResetRefTable resets all changes to the "ref_table" field.
+func (m *BalanceSourceLedgerMutation) ResetRefTable() {
+	m.ref_table = nil
+}
+
+// SetRefID sets the "ref_id" field.
+func (m *BalanceSourceLedgerMutation) SetRefID(i int64) {
+	m.ref_id = &i
+	m.addref_id = nil
+}
+
+// RefID returns the value of the "ref_id" field in the mutation.
+func (m *BalanceSourceLedgerMutation) RefID() (r int64, exists bool) {
+	v := m.ref_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRefID returns the old "ref_id" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldRefID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRefID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRefID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRefID: %w", err)
+	}
+	return oldValue.RefID, nil
+}
+
+// AddRefID adds i to the "ref_id" field.
+func (m *BalanceSourceLedgerMutation) AddRefID(i int64) {
+	if m.addref_id != nil {
+		*m.addref_id += i
+	} else {
+		m.addref_id = &i
+	}
+}
+
+// AddedRefID returns the value that was added to the "ref_id" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedRefID() (r int64, exists bool) {
+	v := m.addref_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearRefID clears the value of the "ref_id" field.
+func (m *BalanceSourceLedgerMutation) ClearRefID() {
+	m.ref_id = nil
+	m.addref_id = nil
+	m.clearedFields[balancesourceledger.FieldRefID] = struct{}{}
+}
+
+// RefIDCleared returns if the "ref_id" field was cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) RefIDCleared() bool {
+	_, ok := m.clearedFields[balancesourceledger.FieldRefID]
+	return ok
+}
+
+// ResetRefID resets all changes to the "ref_id" field.
+func (m *BalanceSourceLedgerMutation) ResetRefID() {
+	m.ref_id = nil
+	m.addref_id = nil
+	delete(m.clearedFields, balancesourceledger.FieldRefID)
+}
+
+// SetOpID sets the "op_id" field.
+func (m *BalanceSourceLedgerMutation) SetOpID(s string) {
+	m.op_id = &s
+}
+
+// OpID returns the value of the "op_id" field in the mutation.
+func (m *BalanceSourceLedgerMutation) OpID() (r string, exists bool) {
+	v := m.op_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOpID returns the old "op_id" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldOpID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOpID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOpID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOpID: %w", err)
+	}
+	return oldValue.OpID, nil
+}
+
+// ResetOpID resets all changes to the "op_id" field.
+func (m *BalanceSourceLedgerMutation) ResetOpID() {
+	m.op_id = nil
+}
+
+// SetActorID sets the "actor_id" field.
+func (m *BalanceSourceLedgerMutation) SetActorID(i int64) {
+	m.actor_id = &i
+	m.addactor_id = nil
+}
+
+// ActorID returns the value of the "actor_id" field in the mutation.
+func (m *BalanceSourceLedgerMutation) ActorID() (r int64, exists bool) {
+	v := m.actor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldActorID returns the old "actor_id" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldActorID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldActorID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldActorID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldActorID: %w", err)
+	}
+	return oldValue.ActorID, nil
+}
+
+// AddActorID adds i to the "actor_id" field.
+func (m *BalanceSourceLedgerMutation) AddActorID(i int64) {
+	if m.addactor_id != nil {
+		*m.addactor_id += i
+	} else {
+		m.addactor_id = &i
+	}
+}
+
+// AddedActorID returns the value that was added to the "actor_id" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedActorID() (r int64, exists bool) {
+	v := m.addactor_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearActorID clears the value of the "actor_id" field.
+func (m *BalanceSourceLedgerMutation) ClearActorID() {
+	m.actor_id = nil
+	m.addactor_id = nil
+	m.clearedFields[balancesourceledger.FieldActorID] = struct{}{}
+}
+
+// ActorIDCleared returns if the "actor_id" field was cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) ActorIDCleared() bool {
+	_, ok := m.clearedFields[balancesourceledger.FieldActorID]
+	return ok
+}
+
+// ResetActorID resets all changes to the "actor_id" field.
+func (m *BalanceSourceLedgerMutation) ResetActorID() {
+	m.actor_id = nil
+	m.addactor_id = nil
+	delete(m.clearedFields, balancesourceledger.FieldActorID)
+}
+
+// SetTargetUserID sets the "target_user_id" field.
+func (m *BalanceSourceLedgerMutation) SetTargetUserID(i int64) {
+	m.target_user_id = &i
+	m.addtarget_user_id = nil
+}
+
+// TargetUserID returns the value of the "target_user_id" field in the mutation.
+func (m *BalanceSourceLedgerMutation) TargetUserID() (r int64, exists bool) {
+	v := m.target_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldTargetUserID returns the old "target_user_id" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldTargetUserID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldTargetUserID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldTargetUserID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldTargetUserID: %w", err)
+	}
+	return oldValue.TargetUserID, nil
+}
+
+// AddTargetUserID adds i to the "target_user_id" field.
+func (m *BalanceSourceLedgerMutation) AddTargetUserID(i int64) {
+	if m.addtarget_user_id != nil {
+		*m.addtarget_user_id += i
+	} else {
+		m.addtarget_user_id = &i
+	}
+}
+
+// AddedTargetUserID returns the value that was added to the "target_user_id" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedTargetUserID() (r int64, exists bool) {
+	v := m.addtarget_user_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearTargetUserID clears the value of the "target_user_id" field.
+func (m *BalanceSourceLedgerMutation) ClearTargetUserID() {
+	m.target_user_id = nil
+	m.addtarget_user_id = nil
+	m.clearedFields[balancesourceledger.FieldTargetUserID] = struct{}{}
+}
+
+// TargetUserIDCleared returns if the "target_user_id" field was cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) TargetUserIDCleared() bool {
+	_, ok := m.clearedFields[balancesourceledger.FieldTargetUserID]
+	return ok
+}
+
+// ResetTargetUserID resets all changes to the "target_user_id" field.
+func (m *BalanceSourceLedgerMutation) ResetTargetUserID() {
+	m.target_user_id = nil
+	m.addtarget_user_id = nil
+	delete(m.clearedFields, balancesourceledger.FieldTargetUserID)
+}
+
+// SetFaceValueMicros sets the "face_value_micros" field.
+func (m *BalanceSourceLedgerMutation) SetFaceValueMicros(i int64) {
+	m.face_value_micros = &i
+	m.addface_value_micros = nil
+}
+
+// FaceValueMicros returns the value of the "face_value_micros" field in the mutation.
+func (m *BalanceSourceLedgerMutation) FaceValueMicros() (r int64, exists bool) {
+	v := m.face_value_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFaceValueMicros returns the old "face_value_micros" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldFaceValueMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFaceValueMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFaceValueMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFaceValueMicros: %w", err)
+	}
+	return oldValue.FaceValueMicros, nil
+}
+
+// AddFaceValueMicros adds i to the "face_value_micros" field.
+func (m *BalanceSourceLedgerMutation) AddFaceValueMicros(i int64) {
+	if m.addface_value_micros != nil {
+		*m.addface_value_micros += i
+	} else {
+		m.addface_value_micros = &i
+	}
+}
+
+// AddedFaceValueMicros returns the value that was added to the "face_value_micros" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedFaceValueMicros() (r int64, exists bool) {
+	v := m.addface_value_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFaceValueMicros resets all changes to the "face_value_micros" field.
+func (m *BalanceSourceLedgerMutation) ResetFaceValueMicros() {
+	m.face_value_micros = nil
+	m.addface_value_micros = nil
+}
+
+// SetReceivedMicros sets the "received_micros" field.
+func (m *BalanceSourceLedgerMutation) SetReceivedMicros(i int64) {
+	m.received_micros = &i
+	m.addreceived_micros = nil
+}
+
+// ReceivedMicros returns the value of the "received_micros" field in the mutation.
+func (m *BalanceSourceLedgerMutation) ReceivedMicros() (r int64, exists bool) {
+	v := m.received_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldReceivedMicros returns the old "received_micros" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldReceivedMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldReceivedMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldReceivedMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldReceivedMicros: %w", err)
+	}
+	return oldValue.ReceivedMicros, nil
+}
+
+// AddReceivedMicros adds i to the "received_micros" field.
+func (m *BalanceSourceLedgerMutation) AddReceivedMicros(i int64) {
+	if m.addreceived_micros != nil {
+		*m.addreceived_micros += i
+	} else {
+		m.addreceived_micros = &i
+	}
+}
+
+// AddedReceivedMicros returns the value that was added to the "received_micros" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedReceivedMicros() (r int64, exists bool) {
+	v := m.addreceived_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetReceivedMicros resets all changes to the "received_micros" field.
+func (m *BalanceSourceLedgerMutation) ResetReceivedMicros() {
+	m.received_micros = nil
+	m.addreceived_micros = nil
+}
+
+// SetConcessionMicros sets the "concession_micros" field.
+func (m *BalanceSourceLedgerMutation) SetConcessionMicros(i int64) {
+	m.concession_micros = &i
+	m.addconcession_micros = nil
+}
+
+// ConcessionMicros returns the value of the "concession_micros" field in the mutation.
+func (m *BalanceSourceLedgerMutation) ConcessionMicros() (r int64, exists bool) {
+	v := m.concession_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldConcessionMicros returns the old "concession_micros" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldConcessionMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldConcessionMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldConcessionMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldConcessionMicros: %w", err)
+	}
+	return oldValue.ConcessionMicros, nil
+}
+
+// AddConcessionMicros adds i to the "concession_micros" field.
+func (m *BalanceSourceLedgerMutation) AddConcessionMicros(i int64) {
+	if m.addconcession_micros != nil {
+		*m.addconcession_micros += i
+	} else {
+		m.addconcession_micros = &i
+	}
+}
+
+// AddedConcessionMicros returns the value that was added to the "concession_micros" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedConcessionMicros() (r int64, exists bool) {
+	v := m.addconcession_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetConcessionMicros resets all changes to the "concession_micros" field.
+func (m *BalanceSourceLedgerMutation) ResetConcessionMicros() {
+	m.concession_micros = nil
+	m.addconcession_micros = nil
+}
+
+// SetUnregistered sets the "unregistered" field.
+func (m *BalanceSourceLedgerMutation) SetUnregistered(b bool) {
+	m.unregistered = &b
+}
+
+// Unregistered returns the value of the "unregistered" field in the mutation.
+func (m *BalanceSourceLedgerMutation) Unregistered() (r bool, exists bool) {
+	v := m.unregistered
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUnregistered returns the old "unregistered" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldUnregistered(ctx context.Context) (v bool, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUnregistered is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUnregistered requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUnregistered: %w", err)
+	}
+	return oldValue.Unregistered, nil
+}
+
+// ResetUnregistered resets all changes to the "unregistered" field.
+func (m *BalanceSourceLedgerMutation) ResetUnregistered() {
+	m.unregistered = nil
+}
+
+// SetNotes sets the "notes" field.
+func (m *BalanceSourceLedgerMutation) SetNotes(s string) {
+	m.notes = &s
+}
+
+// Notes returns the value of the "notes" field in the mutation.
+func (m *BalanceSourceLedgerMutation) Notes() (r string, exists bool) {
+	v := m.notes
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldNotes returns the old "notes" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldNotes(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldNotes is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldNotes requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldNotes: %w", err)
+	}
+	return oldValue.Notes, nil
+}
+
+// ResetNotes resets all changes to the "notes" field.
+func (m *BalanceSourceLedgerMutation) ResetNotes() {
+	m.notes = nil
+}
+
+// SetOccurredAt sets the "occurred_at" field.
+func (m *BalanceSourceLedgerMutation) SetOccurredAt(i int64) {
+	m.occurred_at = &i
+	m.addoccurred_at = nil
+}
+
+// OccurredAt returns the value of the "occurred_at" field in the mutation.
+func (m *BalanceSourceLedgerMutation) OccurredAt() (r int64, exists bool) {
+	v := m.occurred_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOccurredAt returns the old "occurred_at" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldOccurredAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOccurredAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOccurredAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOccurredAt: %w", err)
+	}
+	return oldValue.OccurredAt, nil
+}
+
+// AddOccurredAt adds i to the "occurred_at" field.
+func (m *BalanceSourceLedgerMutation) AddOccurredAt(i int64) {
+	if m.addoccurred_at != nil {
+		*m.addoccurred_at += i
+	} else {
+		m.addoccurred_at = &i
+	}
+}
+
+// AddedOccurredAt returns the value that was added to the "occurred_at" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedOccurredAt() (r int64, exists bool) {
+	v := m.addoccurred_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOccurredAt resets all changes to the "occurred_at" field.
+func (m *BalanceSourceLedgerMutation) ResetOccurredAt() {
+	m.occurred_at = nil
+	m.addoccurred_at = nil
+}
+
+// SetCreatedAt sets the "created_at" field.
+func (m *BalanceSourceLedgerMutation) SetCreatedAt(i int64) {
+	m.created_at = &i
+	m.addcreated_at = nil
+}
+
+// CreatedAt returns the value of the "created_at" field in the mutation.
+func (m *BalanceSourceLedgerMutation) CreatedAt() (r int64, exists bool) {
+	v := m.created_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldCreatedAt returns the old "created_at" field's value of the BalanceSourceLedger entity.
+// If the BalanceSourceLedger object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *BalanceSourceLedgerMutation) OldCreatedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldCreatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldCreatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldCreatedAt: %w", err)
+	}
+	return oldValue.CreatedAt, nil
+}
+
+// AddCreatedAt adds i to the "created_at" field.
+func (m *BalanceSourceLedgerMutation) AddCreatedAt(i int64) {
+	if m.addcreated_at != nil {
+		*m.addcreated_at += i
+	} else {
+		m.addcreated_at = &i
+	}
+}
+
+// AddedCreatedAt returns the value that was added to the "created_at" field in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedCreatedAt() (r int64, exists bool) {
+	v := m.addcreated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetCreatedAt resets all changes to the "created_at" field.
+func (m *BalanceSourceLedgerMutation) ResetCreatedAt() {
+	m.created_at = nil
+	m.addcreated_at = nil
+}
+
+// Where appends a list predicates to the BalanceSourceLedgerMutation builder.
+func (m *BalanceSourceLedgerMutation) Where(ps ...predicate.BalanceSourceLedger) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the BalanceSourceLedgerMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *BalanceSourceLedgerMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.BalanceSourceLedger, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *BalanceSourceLedgerMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *BalanceSourceLedgerMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (BalanceSourceLedger).
+func (m *BalanceSourceLedgerMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *BalanceSourceLedgerMutation) Fields() []string {
+	fields := make([]string, 0, 16)
+	if m.event_key != nil {
+		fields = append(fields, balancesourceledger.FieldEventKey)
+	}
+	if m.site_id != nil {
+		fields = append(fields, balancesourceledger.FieldSiteID)
+	}
+	if m.source_kind != nil {
+		fields = append(fields, balancesourceledger.FieldSourceKind)
+	}
+	if m.entry_type != nil {
+		fields = append(fields, balancesourceledger.FieldEntryType)
+	}
+	if m.ref_table != nil {
+		fields = append(fields, balancesourceledger.FieldRefTable)
+	}
+	if m.ref_id != nil {
+		fields = append(fields, balancesourceledger.FieldRefID)
+	}
+	if m.op_id != nil {
+		fields = append(fields, balancesourceledger.FieldOpID)
+	}
+	if m.actor_id != nil {
+		fields = append(fields, balancesourceledger.FieldActorID)
+	}
+	if m.target_user_id != nil {
+		fields = append(fields, balancesourceledger.FieldTargetUserID)
+	}
+	if m.face_value_micros != nil {
+		fields = append(fields, balancesourceledger.FieldFaceValueMicros)
+	}
+	if m.received_micros != nil {
+		fields = append(fields, balancesourceledger.FieldReceivedMicros)
+	}
+	if m.concession_micros != nil {
+		fields = append(fields, balancesourceledger.FieldConcessionMicros)
+	}
+	if m.unregistered != nil {
+		fields = append(fields, balancesourceledger.FieldUnregistered)
+	}
+	if m.notes != nil {
+		fields = append(fields, balancesourceledger.FieldNotes)
+	}
+	if m.occurred_at != nil {
+		fields = append(fields, balancesourceledger.FieldOccurredAt)
+	}
+	if m.created_at != nil {
+		fields = append(fields, balancesourceledger.FieldCreatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *BalanceSourceLedgerMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case balancesourceledger.FieldEventKey:
+		return m.EventKey()
+	case balancesourceledger.FieldSiteID:
+		return m.SiteID()
+	case balancesourceledger.FieldSourceKind:
+		return m.SourceKind()
+	case balancesourceledger.FieldEntryType:
+		return m.EntryType()
+	case balancesourceledger.FieldRefTable:
+		return m.RefTable()
+	case balancesourceledger.FieldRefID:
+		return m.RefID()
+	case balancesourceledger.FieldOpID:
+		return m.OpID()
+	case balancesourceledger.FieldActorID:
+		return m.ActorID()
+	case balancesourceledger.FieldTargetUserID:
+		return m.TargetUserID()
+	case balancesourceledger.FieldFaceValueMicros:
+		return m.FaceValueMicros()
+	case balancesourceledger.FieldReceivedMicros:
+		return m.ReceivedMicros()
+	case balancesourceledger.FieldConcessionMicros:
+		return m.ConcessionMicros()
+	case balancesourceledger.FieldUnregistered:
+		return m.Unregistered()
+	case balancesourceledger.FieldNotes:
+		return m.Notes()
+	case balancesourceledger.FieldOccurredAt:
+		return m.OccurredAt()
+	case balancesourceledger.FieldCreatedAt:
+		return m.CreatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *BalanceSourceLedgerMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case balancesourceledger.FieldEventKey:
+		return m.OldEventKey(ctx)
+	case balancesourceledger.FieldSiteID:
+		return m.OldSiteID(ctx)
+	case balancesourceledger.FieldSourceKind:
+		return m.OldSourceKind(ctx)
+	case balancesourceledger.FieldEntryType:
+		return m.OldEntryType(ctx)
+	case balancesourceledger.FieldRefTable:
+		return m.OldRefTable(ctx)
+	case balancesourceledger.FieldRefID:
+		return m.OldRefID(ctx)
+	case balancesourceledger.FieldOpID:
+		return m.OldOpID(ctx)
+	case balancesourceledger.FieldActorID:
+		return m.OldActorID(ctx)
+	case balancesourceledger.FieldTargetUserID:
+		return m.OldTargetUserID(ctx)
+	case balancesourceledger.FieldFaceValueMicros:
+		return m.OldFaceValueMicros(ctx)
+	case balancesourceledger.FieldReceivedMicros:
+		return m.OldReceivedMicros(ctx)
+	case balancesourceledger.FieldConcessionMicros:
+		return m.OldConcessionMicros(ctx)
+	case balancesourceledger.FieldUnregistered:
+		return m.OldUnregistered(ctx)
+	case balancesourceledger.FieldNotes:
+		return m.OldNotes(ctx)
+	case balancesourceledger.FieldOccurredAt:
+		return m.OldOccurredAt(ctx)
+	case balancesourceledger.FieldCreatedAt:
+		return m.OldCreatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown BalanceSourceLedger field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *BalanceSourceLedgerMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case balancesourceledger.FieldEventKey:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEventKey(v)
+		return nil
+	case balancesourceledger.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSiteID(v)
+		return nil
+	case balancesourceledger.FieldSourceKind:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSourceKind(v)
+		return nil
+	case balancesourceledger.FieldEntryType:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetEntryType(v)
+		return nil
+	case balancesourceledger.FieldRefTable:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRefTable(v)
+		return nil
+	case balancesourceledger.FieldRefID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRefID(v)
+		return nil
+	case balancesourceledger.FieldOpID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOpID(v)
+		return nil
+	case balancesourceledger.FieldActorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetActorID(v)
+		return nil
+	case balancesourceledger.FieldTargetUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetTargetUserID(v)
+		return nil
+	case balancesourceledger.FieldFaceValueMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFaceValueMicros(v)
+		return nil
+	case balancesourceledger.FieldReceivedMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetReceivedMicros(v)
+		return nil
+	case balancesourceledger.FieldConcessionMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetConcessionMicros(v)
+		return nil
+	case balancesourceledger.FieldUnregistered:
+		v, ok := value.(bool)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUnregistered(v)
+		return nil
+	case balancesourceledger.FieldNotes:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetNotes(v)
+		return nil
+	case balancesourceledger.FieldOccurredAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOccurredAt(v)
+		return nil
+	case balancesourceledger.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown BalanceSourceLedger field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *BalanceSourceLedgerMutation) AddedFields() []string {
+	var fields []string
+	if m.addsite_id != nil {
+		fields = append(fields, balancesourceledger.FieldSiteID)
+	}
+	if m.addref_id != nil {
+		fields = append(fields, balancesourceledger.FieldRefID)
+	}
+	if m.addactor_id != nil {
+		fields = append(fields, balancesourceledger.FieldActorID)
+	}
+	if m.addtarget_user_id != nil {
+		fields = append(fields, balancesourceledger.FieldTargetUserID)
+	}
+	if m.addface_value_micros != nil {
+		fields = append(fields, balancesourceledger.FieldFaceValueMicros)
+	}
+	if m.addreceived_micros != nil {
+		fields = append(fields, balancesourceledger.FieldReceivedMicros)
+	}
+	if m.addconcession_micros != nil {
+		fields = append(fields, balancesourceledger.FieldConcessionMicros)
+	}
+	if m.addoccurred_at != nil {
+		fields = append(fields, balancesourceledger.FieldOccurredAt)
+	}
+	if m.addcreated_at != nil {
+		fields = append(fields, balancesourceledger.FieldCreatedAt)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *BalanceSourceLedgerMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case balancesourceledger.FieldSiteID:
+		return m.AddedSiteID()
+	case balancesourceledger.FieldRefID:
+		return m.AddedRefID()
+	case balancesourceledger.FieldActorID:
+		return m.AddedActorID()
+	case balancesourceledger.FieldTargetUserID:
+		return m.AddedTargetUserID()
+	case balancesourceledger.FieldFaceValueMicros:
+		return m.AddedFaceValueMicros()
+	case balancesourceledger.FieldReceivedMicros:
+		return m.AddedReceivedMicros()
+	case balancesourceledger.FieldConcessionMicros:
+		return m.AddedConcessionMicros()
+	case balancesourceledger.FieldOccurredAt:
+		return m.AddedOccurredAt()
+	case balancesourceledger.FieldCreatedAt:
+		return m.AddedCreatedAt()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *BalanceSourceLedgerMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case balancesourceledger.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSiteID(v)
+		return nil
+	case balancesourceledger.FieldRefID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRefID(v)
+		return nil
+	case balancesourceledger.FieldActorID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddActorID(v)
+		return nil
+	case balancesourceledger.FieldTargetUserID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddTargetUserID(v)
+		return nil
+	case balancesourceledger.FieldFaceValueMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFaceValueMicros(v)
+		return nil
+	case balancesourceledger.FieldReceivedMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddReceivedMicros(v)
+		return nil
+	case balancesourceledger.FieldConcessionMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddConcessionMicros(v)
+		return nil
+	case balancesourceledger.FieldOccurredAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOccurredAt(v)
+		return nil
+	case balancesourceledger.FieldCreatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddCreatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown BalanceSourceLedger numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *BalanceSourceLedgerMutation) ClearedFields() []string {
+	var fields []string
+	if m.FieldCleared(balancesourceledger.FieldRefID) {
+		fields = append(fields, balancesourceledger.FieldRefID)
+	}
+	if m.FieldCleared(balancesourceledger.FieldActorID) {
+		fields = append(fields, balancesourceledger.FieldActorID)
+	}
+	if m.FieldCleared(balancesourceledger.FieldTargetUserID) {
+		fields = append(fields, balancesourceledger.FieldTargetUserID)
+	}
+	return fields
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *BalanceSourceLedgerMutation) ClearField(name string) error {
+	switch name {
+	case balancesourceledger.FieldRefID:
+		m.ClearRefID()
+		return nil
+	case balancesourceledger.FieldActorID:
+		m.ClearActorID()
+		return nil
+	case balancesourceledger.FieldTargetUserID:
+		m.ClearTargetUserID()
+		return nil
+	}
+	return fmt.Errorf("unknown BalanceSourceLedger nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *BalanceSourceLedgerMutation) ResetField(name string) error {
+	switch name {
+	case balancesourceledger.FieldEventKey:
+		m.ResetEventKey()
+		return nil
+	case balancesourceledger.FieldSiteID:
+		m.ResetSiteID()
+		return nil
+	case balancesourceledger.FieldSourceKind:
+		m.ResetSourceKind()
+		return nil
+	case balancesourceledger.FieldEntryType:
+		m.ResetEntryType()
+		return nil
+	case balancesourceledger.FieldRefTable:
+		m.ResetRefTable()
+		return nil
+	case balancesourceledger.FieldRefID:
+		m.ResetRefID()
+		return nil
+	case balancesourceledger.FieldOpID:
+		m.ResetOpID()
+		return nil
+	case balancesourceledger.FieldActorID:
+		m.ResetActorID()
+		return nil
+	case balancesourceledger.FieldTargetUserID:
+		m.ResetTargetUserID()
+		return nil
+	case balancesourceledger.FieldFaceValueMicros:
+		m.ResetFaceValueMicros()
+		return nil
+	case balancesourceledger.FieldReceivedMicros:
+		m.ResetReceivedMicros()
+		return nil
+	case balancesourceledger.FieldConcessionMicros:
+		m.ResetConcessionMicros()
+		return nil
+	case balancesourceledger.FieldUnregistered:
+		m.ResetUnregistered()
+		return nil
+	case balancesourceledger.FieldNotes:
+		m.ResetNotes()
+		return nil
+	case balancesourceledger.FieldOccurredAt:
+		m.ResetOccurredAt()
+		return nil
+	case balancesourceledger.FieldCreatedAt:
+		m.ResetCreatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown BalanceSourceLedger field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *BalanceSourceLedgerMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *BalanceSourceLedgerMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *BalanceSourceLedgerMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *BalanceSourceLedgerMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *BalanceSourceLedgerMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown BalanceSourceLedger unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *BalanceSourceLedgerMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown BalanceSourceLedger edge %s", name)
 }
 
 // BatchJobMutation represents an operation that mutates the BatchJob nodes in the graph.
@@ -10236,28 +11737,46 @@ func (m *GrantAuditMutation) ResetEdge(name string) error {
 // IssueMutation represents an operation that mutates the Issue nodes in the graph.
 type IssueMutation struct {
 	config
-	op             Op
-	typ            string
-	id             *int
-	_op            *string
-	actor          *int64
-	addactor       *int64
-	kind           *string
-	amount         *int64
-	addamount      *int64
-	grant_epoch    *int64
-	addgrant_epoch *int64
-	state          *string
-	code_id        *int64
-	addcode_id     *int64
-	created        *int64
-	addcreated     *int64
-	trace          *string
-	refunded       *bool
-	clearedFields  map[string]struct{}
-	done           bool
-	oldValue       func(context.Context) (*Issue, error)
-	predicates     []predicate.Issue
+	op                      Op
+	typ                     string
+	id                      *int
+	_op                     *string
+	actor                   *int64
+	addactor                *int64
+	site_id                 *int64
+	addsite_id              *int64
+	kind                    *string
+	amount                  *int64
+	addamount               *int64
+	face_value_micros       *int64
+	addface_value_micros    *int64
+	batch_type              *string
+	unit_received_micros    *int64
+	addunit_received_micros *int64
+	bonus_micros            *int64
+	addbonus_micros         *int64
+	bonus_status            *string
+	bonus_used_by           *int64
+	addbonus_used_by        *int64
+	bonus_used_at           *int64
+	addbonus_used_at        *int64
+	bonus_op_id             *string
+	bonus_error             *string
+	bonus_credited_at       *int64
+	addbonus_credited_at    *int64
+	grant_epoch             *int64
+	addgrant_epoch          *int64
+	state                   *string
+	code_id                 *int64
+	addcode_id              *int64
+	created                 *int64
+	addcreated              *int64
+	trace                   *string
+	refunded                *bool
+	clearedFields           map[string]struct{}
+	done                    bool
+	oldValue                func(context.Context) (*Issue, error)
+	predicates              []predicate.Issue
 }
 
 var _ ent.Mutation = (*IssueMutation)(nil)
@@ -10450,6 +11969,76 @@ func (m *IssueMutation) ResetActor() {
 	m.addactor = nil
 }
 
+// SetSiteID sets the "site_id" field.
+func (m *IssueMutation) SetSiteID(i int64) {
+	m.site_id = &i
+	m.addsite_id = nil
+}
+
+// SiteID returns the value of the "site_id" field in the mutation.
+func (m *IssueMutation) SiteID() (r int64, exists bool) {
+	v := m.site_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSiteID returns the old "site_id" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldSiteID(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSiteID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSiteID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSiteID: %w", err)
+	}
+	return oldValue.SiteID, nil
+}
+
+// AddSiteID adds i to the "site_id" field.
+func (m *IssueMutation) AddSiteID(i int64) {
+	if m.addsite_id != nil {
+		*m.addsite_id += i
+	} else {
+		m.addsite_id = &i
+	}
+}
+
+// AddedSiteID returns the value that was added to the "site_id" field in this mutation.
+func (m *IssueMutation) AddedSiteID() (r int64, exists bool) {
+	v := m.addsite_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearSiteID clears the value of the "site_id" field.
+func (m *IssueMutation) ClearSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
+	m.clearedFields[issue.FieldSiteID] = struct{}{}
+}
+
+// SiteIDCleared returns if the "site_id" field was cleared in this mutation.
+func (m *IssueMutation) SiteIDCleared() bool {
+	_, ok := m.clearedFields[issue.FieldSiteID]
+	return ok
+}
+
+// ResetSiteID resets all changes to the "site_id" field.
+func (m *IssueMutation) ResetSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
+	delete(m.clearedFields, issue.FieldSiteID)
+}
+
 // SetKind sets the "kind" field.
 func (m *IssueMutation) SetKind(s string) {
 	m.kind = &s
@@ -10540,6 +12129,528 @@ func (m *IssueMutation) AddedAmount() (r int64, exists bool) {
 func (m *IssueMutation) ResetAmount() {
 	m.amount = nil
 	m.addamount = nil
+}
+
+// SetFaceValueMicros sets the "face_value_micros" field.
+func (m *IssueMutation) SetFaceValueMicros(i int64) {
+	m.face_value_micros = &i
+	m.addface_value_micros = nil
+}
+
+// FaceValueMicros returns the value of the "face_value_micros" field in the mutation.
+func (m *IssueMutation) FaceValueMicros() (r int64, exists bool) {
+	v := m.face_value_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldFaceValueMicros returns the old "face_value_micros" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldFaceValueMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldFaceValueMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldFaceValueMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldFaceValueMicros: %w", err)
+	}
+	return oldValue.FaceValueMicros, nil
+}
+
+// AddFaceValueMicros adds i to the "face_value_micros" field.
+func (m *IssueMutation) AddFaceValueMicros(i int64) {
+	if m.addface_value_micros != nil {
+		*m.addface_value_micros += i
+	} else {
+		m.addface_value_micros = &i
+	}
+}
+
+// AddedFaceValueMicros returns the value that was added to the "face_value_micros" field in this mutation.
+func (m *IssueMutation) AddedFaceValueMicros() (r int64, exists bool) {
+	v := m.addface_value_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetFaceValueMicros resets all changes to the "face_value_micros" field.
+func (m *IssueMutation) ResetFaceValueMicros() {
+	m.face_value_micros = nil
+	m.addface_value_micros = nil
+}
+
+// SetBatchType sets the "batch_type" field.
+func (m *IssueMutation) SetBatchType(s string) {
+	m.batch_type = &s
+}
+
+// BatchType returns the value of the "batch_type" field in the mutation.
+func (m *IssueMutation) BatchType() (r string, exists bool) {
+	v := m.batch_type
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBatchType returns the old "batch_type" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBatchType(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBatchType is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBatchType requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBatchType: %w", err)
+	}
+	return oldValue.BatchType, nil
+}
+
+// ResetBatchType resets all changes to the "batch_type" field.
+func (m *IssueMutation) ResetBatchType() {
+	m.batch_type = nil
+}
+
+// SetUnitReceivedMicros sets the "unit_received_micros" field.
+func (m *IssueMutation) SetUnitReceivedMicros(i int64) {
+	m.unit_received_micros = &i
+	m.addunit_received_micros = nil
+}
+
+// UnitReceivedMicros returns the value of the "unit_received_micros" field in the mutation.
+func (m *IssueMutation) UnitReceivedMicros() (r int64, exists bool) {
+	v := m.unit_received_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUnitReceivedMicros returns the old "unit_received_micros" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldUnitReceivedMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUnitReceivedMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUnitReceivedMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUnitReceivedMicros: %w", err)
+	}
+	return oldValue.UnitReceivedMicros, nil
+}
+
+// AddUnitReceivedMicros adds i to the "unit_received_micros" field.
+func (m *IssueMutation) AddUnitReceivedMicros(i int64) {
+	if m.addunit_received_micros != nil {
+		*m.addunit_received_micros += i
+	} else {
+		m.addunit_received_micros = &i
+	}
+}
+
+// AddedUnitReceivedMicros returns the value that was added to the "unit_received_micros" field in this mutation.
+func (m *IssueMutation) AddedUnitReceivedMicros() (r int64, exists bool) {
+	v := m.addunit_received_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUnitReceivedMicros resets all changes to the "unit_received_micros" field.
+func (m *IssueMutation) ResetUnitReceivedMicros() {
+	m.unit_received_micros = nil
+	m.addunit_received_micros = nil
+}
+
+// SetBonusMicros sets the "bonus_micros" field.
+func (m *IssueMutation) SetBonusMicros(i int64) {
+	m.bonus_micros = &i
+	m.addbonus_micros = nil
+}
+
+// BonusMicros returns the value of the "bonus_micros" field in the mutation.
+func (m *IssueMutation) BonusMicros() (r int64, exists bool) {
+	v := m.bonus_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusMicros returns the old "bonus_micros" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusMicros: %w", err)
+	}
+	return oldValue.BonusMicros, nil
+}
+
+// AddBonusMicros adds i to the "bonus_micros" field.
+func (m *IssueMutation) AddBonusMicros(i int64) {
+	if m.addbonus_micros != nil {
+		*m.addbonus_micros += i
+	} else {
+		m.addbonus_micros = &i
+	}
+}
+
+// AddedBonusMicros returns the value that was added to the "bonus_micros" field in this mutation.
+func (m *IssueMutation) AddedBonusMicros() (r int64, exists bool) {
+	v := m.addbonus_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBonusMicros resets all changes to the "bonus_micros" field.
+func (m *IssueMutation) ResetBonusMicros() {
+	m.bonus_micros = nil
+	m.addbonus_micros = nil
+}
+
+// SetBonusStatus sets the "bonus_status" field.
+func (m *IssueMutation) SetBonusStatus(s string) {
+	m.bonus_status = &s
+}
+
+// BonusStatus returns the value of the "bonus_status" field in the mutation.
+func (m *IssueMutation) BonusStatus() (r string, exists bool) {
+	v := m.bonus_status
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusStatus returns the old "bonus_status" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusStatus(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusStatus is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusStatus requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusStatus: %w", err)
+	}
+	return oldValue.BonusStatus, nil
+}
+
+// ResetBonusStatus resets all changes to the "bonus_status" field.
+func (m *IssueMutation) ResetBonusStatus() {
+	m.bonus_status = nil
+}
+
+// SetBonusUsedBy sets the "bonus_used_by" field.
+func (m *IssueMutation) SetBonusUsedBy(i int64) {
+	m.bonus_used_by = &i
+	m.addbonus_used_by = nil
+}
+
+// BonusUsedBy returns the value of the "bonus_used_by" field in the mutation.
+func (m *IssueMutation) BonusUsedBy() (r int64, exists bool) {
+	v := m.bonus_used_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusUsedBy returns the old "bonus_used_by" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusUsedBy(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusUsedBy is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusUsedBy requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusUsedBy: %w", err)
+	}
+	return oldValue.BonusUsedBy, nil
+}
+
+// AddBonusUsedBy adds i to the "bonus_used_by" field.
+func (m *IssueMutation) AddBonusUsedBy(i int64) {
+	if m.addbonus_used_by != nil {
+		*m.addbonus_used_by += i
+	} else {
+		m.addbonus_used_by = &i
+	}
+}
+
+// AddedBonusUsedBy returns the value that was added to the "bonus_used_by" field in this mutation.
+func (m *IssueMutation) AddedBonusUsedBy() (r int64, exists bool) {
+	v := m.addbonus_used_by
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBonusUsedBy clears the value of the "bonus_used_by" field.
+func (m *IssueMutation) ClearBonusUsedBy() {
+	m.bonus_used_by = nil
+	m.addbonus_used_by = nil
+	m.clearedFields[issue.FieldBonusUsedBy] = struct{}{}
+}
+
+// BonusUsedByCleared returns if the "bonus_used_by" field was cleared in this mutation.
+func (m *IssueMutation) BonusUsedByCleared() bool {
+	_, ok := m.clearedFields[issue.FieldBonusUsedBy]
+	return ok
+}
+
+// ResetBonusUsedBy resets all changes to the "bonus_used_by" field.
+func (m *IssueMutation) ResetBonusUsedBy() {
+	m.bonus_used_by = nil
+	m.addbonus_used_by = nil
+	delete(m.clearedFields, issue.FieldBonusUsedBy)
+}
+
+// SetBonusUsedAt sets the "bonus_used_at" field.
+func (m *IssueMutation) SetBonusUsedAt(i int64) {
+	m.bonus_used_at = &i
+	m.addbonus_used_at = nil
+}
+
+// BonusUsedAt returns the value of the "bonus_used_at" field in the mutation.
+func (m *IssueMutation) BonusUsedAt() (r int64, exists bool) {
+	v := m.bonus_used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusUsedAt returns the old "bonus_used_at" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusUsedAt(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusUsedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusUsedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusUsedAt: %w", err)
+	}
+	return oldValue.BonusUsedAt, nil
+}
+
+// AddBonusUsedAt adds i to the "bonus_used_at" field.
+func (m *IssueMutation) AddBonusUsedAt(i int64) {
+	if m.addbonus_used_at != nil {
+		*m.addbonus_used_at += i
+	} else {
+		m.addbonus_used_at = &i
+	}
+}
+
+// AddedBonusUsedAt returns the value that was added to the "bonus_used_at" field in this mutation.
+func (m *IssueMutation) AddedBonusUsedAt() (r int64, exists bool) {
+	v := m.addbonus_used_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBonusUsedAt clears the value of the "bonus_used_at" field.
+func (m *IssueMutation) ClearBonusUsedAt() {
+	m.bonus_used_at = nil
+	m.addbonus_used_at = nil
+	m.clearedFields[issue.FieldBonusUsedAt] = struct{}{}
+}
+
+// BonusUsedAtCleared returns if the "bonus_used_at" field was cleared in this mutation.
+func (m *IssueMutation) BonusUsedAtCleared() bool {
+	_, ok := m.clearedFields[issue.FieldBonusUsedAt]
+	return ok
+}
+
+// ResetBonusUsedAt resets all changes to the "bonus_used_at" field.
+func (m *IssueMutation) ResetBonusUsedAt() {
+	m.bonus_used_at = nil
+	m.addbonus_used_at = nil
+	delete(m.clearedFields, issue.FieldBonusUsedAt)
+}
+
+// SetBonusOpID sets the "bonus_op_id" field.
+func (m *IssueMutation) SetBonusOpID(s string) {
+	m.bonus_op_id = &s
+}
+
+// BonusOpID returns the value of the "bonus_op_id" field in the mutation.
+func (m *IssueMutation) BonusOpID() (r string, exists bool) {
+	v := m.bonus_op_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusOpID returns the old "bonus_op_id" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusOpID(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusOpID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusOpID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusOpID: %w", err)
+	}
+	return oldValue.BonusOpID, nil
+}
+
+// ResetBonusOpID resets all changes to the "bonus_op_id" field.
+func (m *IssueMutation) ResetBonusOpID() {
+	m.bonus_op_id = nil
+}
+
+// SetBonusError sets the "bonus_error" field.
+func (m *IssueMutation) SetBonusError(s string) {
+	m.bonus_error = &s
+}
+
+// BonusError returns the value of the "bonus_error" field in the mutation.
+func (m *IssueMutation) BonusError() (r string, exists bool) {
+	v := m.bonus_error
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusError returns the old "bonus_error" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusError(ctx context.Context) (v string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusError is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusError requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusError: %w", err)
+	}
+	return oldValue.BonusError, nil
+}
+
+// ResetBonusError resets all changes to the "bonus_error" field.
+func (m *IssueMutation) ResetBonusError() {
+	m.bonus_error = nil
+}
+
+// SetBonusCreditedAt sets the "bonus_credited_at" field.
+func (m *IssueMutation) SetBonusCreditedAt(i int64) {
+	m.bonus_credited_at = &i
+	m.addbonus_credited_at = nil
+}
+
+// BonusCreditedAt returns the value of the "bonus_credited_at" field in the mutation.
+func (m *IssueMutation) BonusCreditedAt() (r int64, exists bool) {
+	v := m.bonus_credited_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusCreditedAt returns the old "bonus_credited_at" field's value of the Issue entity.
+// If the Issue object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *IssueMutation) OldBonusCreditedAt(ctx context.Context) (v *int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusCreditedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusCreditedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusCreditedAt: %w", err)
+	}
+	return oldValue.BonusCreditedAt, nil
+}
+
+// AddBonusCreditedAt adds i to the "bonus_credited_at" field.
+func (m *IssueMutation) AddBonusCreditedAt(i int64) {
+	if m.addbonus_credited_at != nil {
+		*m.addbonus_credited_at += i
+	} else {
+		m.addbonus_credited_at = &i
+	}
+}
+
+// AddedBonusCreditedAt returns the value that was added to the "bonus_credited_at" field in this mutation.
+func (m *IssueMutation) AddedBonusCreditedAt() (r int64, exists bool) {
+	v := m.addbonus_credited_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ClearBonusCreditedAt clears the value of the "bonus_credited_at" field.
+func (m *IssueMutation) ClearBonusCreditedAt() {
+	m.bonus_credited_at = nil
+	m.addbonus_credited_at = nil
+	m.clearedFields[issue.FieldBonusCreditedAt] = struct{}{}
+}
+
+// BonusCreditedAtCleared returns if the "bonus_credited_at" field was cleared in this mutation.
+func (m *IssueMutation) BonusCreditedAtCleared() bool {
+	_, ok := m.clearedFields[issue.FieldBonusCreditedAt]
+	return ok
+}
+
+// ResetBonusCreditedAt resets all changes to the "bonus_credited_at" field.
+func (m *IssueMutation) ResetBonusCreditedAt() {
+	m.bonus_credited_at = nil
+	m.addbonus_credited_at = nil
+	delete(m.clearedFields, issue.FieldBonusCreditedAt)
 }
 
 // SetGrantEpoch sets the "grant_epoch" field.
@@ -10866,18 +12977,51 @@ func (m *IssueMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *IssueMutation) Fields() []string {
-	fields := make([]string, 0, 10)
+	fields := make([]string, 0, 21)
 	if m._op != nil {
 		fields = append(fields, issue.FieldOp)
 	}
 	if m.actor != nil {
 		fields = append(fields, issue.FieldActor)
 	}
+	if m.site_id != nil {
+		fields = append(fields, issue.FieldSiteID)
+	}
 	if m.kind != nil {
 		fields = append(fields, issue.FieldKind)
 	}
 	if m.amount != nil {
 		fields = append(fields, issue.FieldAmount)
+	}
+	if m.face_value_micros != nil {
+		fields = append(fields, issue.FieldFaceValueMicros)
+	}
+	if m.batch_type != nil {
+		fields = append(fields, issue.FieldBatchType)
+	}
+	if m.unit_received_micros != nil {
+		fields = append(fields, issue.FieldUnitReceivedMicros)
+	}
+	if m.bonus_micros != nil {
+		fields = append(fields, issue.FieldBonusMicros)
+	}
+	if m.bonus_status != nil {
+		fields = append(fields, issue.FieldBonusStatus)
+	}
+	if m.bonus_used_by != nil {
+		fields = append(fields, issue.FieldBonusUsedBy)
+	}
+	if m.bonus_used_at != nil {
+		fields = append(fields, issue.FieldBonusUsedAt)
+	}
+	if m.bonus_op_id != nil {
+		fields = append(fields, issue.FieldBonusOpID)
+	}
+	if m.bonus_error != nil {
+		fields = append(fields, issue.FieldBonusError)
+	}
+	if m.bonus_credited_at != nil {
+		fields = append(fields, issue.FieldBonusCreditedAt)
 	}
 	if m.grant_epoch != nil {
 		fields = append(fields, issue.FieldGrantEpoch)
@@ -10909,10 +13053,32 @@ func (m *IssueMutation) Field(name string) (ent.Value, bool) {
 		return m.GetOp()
 	case issue.FieldActor:
 		return m.Actor()
+	case issue.FieldSiteID:
+		return m.SiteID()
 	case issue.FieldKind:
 		return m.Kind()
 	case issue.FieldAmount:
 		return m.Amount()
+	case issue.FieldFaceValueMicros:
+		return m.FaceValueMicros()
+	case issue.FieldBatchType:
+		return m.BatchType()
+	case issue.FieldUnitReceivedMicros:
+		return m.UnitReceivedMicros()
+	case issue.FieldBonusMicros:
+		return m.BonusMicros()
+	case issue.FieldBonusStatus:
+		return m.BonusStatus()
+	case issue.FieldBonusUsedBy:
+		return m.BonusUsedBy()
+	case issue.FieldBonusUsedAt:
+		return m.BonusUsedAt()
+	case issue.FieldBonusOpID:
+		return m.BonusOpID()
+	case issue.FieldBonusError:
+		return m.BonusError()
+	case issue.FieldBonusCreditedAt:
+		return m.BonusCreditedAt()
 	case issue.FieldGrantEpoch:
 		return m.GrantEpoch()
 	case issue.FieldState:
@@ -10938,10 +13104,32 @@ func (m *IssueMutation) OldField(ctx context.Context, name string) (ent.Value, e
 		return m.OldOp(ctx)
 	case issue.FieldActor:
 		return m.OldActor(ctx)
+	case issue.FieldSiteID:
+		return m.OldSiteID(ctx)
 	case issue.FieldKind:
 		return m.OldKind(ctx)
 	case issue.FieldAmount:
 		return m.OldAmount(ctx)
+	case issue.FieldFaceValueMicros:
+		return m.OldFaceValueMicros(ctx)
+	case issue.FieldBatchType:
+		return m.OldBatchType(ctx)
+	case issue.FieldUnitReceivedMicros:
+		return m.OldUnitReceivedMicros(ctx)
+	case issue.FieldBonusMicros:
+		return m.OldBonusMicros(ctx)
+	case issue.FieldBonusStatus:
+		return m.OldBonusStatus(ctx)
+	case issue.FieldBonusUsedBy:
+		return m.OldBonusUsedBy(ctx)
+	case issue.FieldBonusUsedAt:
+		return m.OldBonusUsedAt(ctx)
+	case issue.FieldBonusOpID:
+		return m.OldBonusOpID(ctx)
+	case issue.FieldBonusError:
+		return m.OldBonusError(ctx)
+	case issue.FieldBonusCreditedAt:
+		return m.OldBonusCreditedAt(ctx)
 	case issue.FieldGrantEpoch:
 		return m.OldGrantEpoch(ctx)
 	case issue.FieldState:
@@ -10977,6 +13165,13 @@ func (m *IssueMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetActor(v)
 		return nil
+	case issue.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSiteID(v)
+		return nil
 	case issue.FieldKind:
 		v, ok := value.(string)
 		if !ok {
@@ -10990,6 +13185,76 @@ func (m *IssueMutation) SetField(name string, value ent.Value) error {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetAmount(v)
+		return nil
+	case issue.FieldFaceValueMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetFaceValueMicros(v)
+		return nil
+	case issue.FieldBatchType:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBatchType(v)
+		return nil
+	case issue.FieldUnitReceivedMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUnitReceivedMicros(v)
+		return nil
+	case issue.FieldBonusMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusMicros(v)
+		return nil
+	case issue.FieldBonusStatus:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusStatus(v)
+		return nil
+	case issue.FieldBonusUsedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusUsedBy(v)
+		return nil
+	case issue.FieldBonusUsedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusUsedAt(v)
+		return nil
+	case issue.FieldBonusOpID:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusOpID(v)
+		return nil
+	case issue.FieldBonusError:
+		v, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusError(v)
+		return nil
+	case issue.FieldBonusCreditedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusCreditedAt(v)
 		return nil
 	case issue.FieldGrantEpoch:
 		v, ok := value.(int64)
@@ -11044,8 +13309,29 @@ func (m *IssueMutation) AddedFields() []string {
 	if m.addactor != nil {
 		fields = append(fields, issue.FieldActor)
 	}
+	if m.addsite_id != nil {
+		fields = append(fields, issue.FieldSiteID)
+	}
 	if m.addamount != nil {
 		fields = append(fields, issue.FieldAmount)
+	}
+	if m.addface_value_micros != nil {
+		fields = append(fields, issue.FieldFaceValueMicros)
+	}
+	if m.addunit_received_micros != nil {
+		fields = append(fields, issue.FieldUnitReceivedMicros)
+	}
+	if m.addbonus_micros != nil {
+		fields = append(fields, issue.FieldBonusMicros)
+	}
+	if m.addbonus_used_by != nil {
+		fields = append(fields, issue.FieldBonusUsedBy)
+	}
+	if m.addbonus_used_at != nil {
+		fields = append(fields, issue.FieldBonusUsedAt)
+	}
+	if m.addbonus_credited_at != nil {
+		fields = append(fields, issue.FieldBonusCreditedAt)
 	}
 	if m.addgrant_epoch != nil {
 		fields = append(fields, issue.FieldGrantEpoch)
@@ -11066,8 +13352,22 @@ func (m *IssueMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
 	case issue.FieldActor:
 		return m.AddedActor()
+	case issue.FieldSiteID:
+		return m.AddedSiteID()
 	case issue.FieldAmount:
 		return m.AddedAmount()
+	case issue.FieldFaceValueMicros:
+		return m.AddedFaceValueMicros()
+	case issue.FieldUnitReceivedMicros:
+		return m.AddedUnitReceivedMicros()
+	case issue.FieldBonusMicros:
+		return m.AddedBonusMicros()
+	case issue.FieldBonusUsedBy:
+		return m.AddedBonusUsedBy()
+	case issue.FieldBonusUsedAt:
+		return m.AddedBonusUsedAt()
+	case issue.FieldBonusCreditedAt:
+		return m.AddedBonusCreditedAt()
 	case issue.FieldGrantEpoch:
 		return m.AddedGrantEpoch()
 	case issue.FieldCodeID:
@@ -11090,12 +13390,61 @@ func (m *IssueMutation) AddField(name string, value ent.Value) error {
 		}
 		m.AddActor(v)
 		return nil
+	case issue.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSiteID(v)
+		return nil
 	case issue.FieldAmount:
 		v, ok := value.(int64)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.AddAmount(v)
+		return nil
+	case issue.FieldFaceValueMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddFaceValueMicros(v)
+		return nil
+	case issue.FieldUnitReceivedMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUnitReceivedMicros(v)
+		return nil
+	case issue.FieldBonusMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBonusMicros(v)
+		return nil
+	case issue.FieldBonusUsedBy:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBonusUsedBy(v)
+		return nil
+	case issue.FieldBonusUsedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBonusUsedAt(v)
+		return nil
+	case issue.FieldBonusCreditedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBonusCreditedAt(v)
 		return nil
 	case issue.FieldGrantEpoch:
 		v, ok := value.(int64)
@@ -11126,6 +13475,18 @@ func (m *IssueMutation) AddField(name string, value ent.Value) error {
 // mutation.
 func (m *IssueMutation) ClearedFields() []string {
 	var fields []string
+	if m.FieldCleared(issue.FieldSiteID) {
+		fields = append(fields, issue.FieldSiteID)
+	}
+	if m.FieldCleared(issue.FieldBonusUsedBy) {
+		fields = append(fields, issue.FieldBonusUsedBy)
+	}
+	if m.FieldCleared(issue.FieldBonusUsedAt) {
+		fields = append(fields, issue.FieldBonusUsedAt)
+	}
+	if m.FieldCleared(issue.FieldBonusCreditedAt) {
+		fields = append(fields, issue.FieldBonusCreditedAt)
+	}
 	if m.FieldCleared(issue.FieldCodeID) {
 		fields = append(fields, issue.FieldCodeID)
 	}
@@ -11143,6 +13504,18 @@ func (m *IssueMutation) FieldCleared(name string) bool {
 // error if the field is not defined in the schema.
 func (m *IssueMutation) ClearField(name string) error {
 	switch name {
+	case issue.FieldSiteID:
+		m.ClearSiteID()
+		return nil
+	case issue.FieldBonusUsedBy:
+		m.ClearBonusUsedBy()
+		return nil
+	case issue.FieldBonusUsedAt:
+		m.ClearBonusUsedAt()
+		return nil
+	case issue.FieldBonusCreditedAt:
+		m.ClearBonusCreditedAt()
+		return nil
 	case issue.FieldCodeID:
 		m.ClearCodeID()
 		return nil
@@ -11160,11 +13533,44 @@ func (m *IssueMutation) ResetField(name string) error {
 	case issue.FieldActor:
 		m.ResetActor()
 		return nil
+	case issue.FieldSiteID:
+		m.ResetSiteID()
+		return nil
 	case issue.FieldKind:
 		m.ResetKind()
 		return nil
 	case issue.FieldAmount:
 		m.ResetAmount()
+		return nil
+	case issue.FieldFaceValueMicros:
+		m.ResetFaceValueMicros()
+		return nil
+	case issue.FieldBatchType:
+		m.ResetBatchType()
+		return nil
+	case issue.FieldUnitReceivedMicros:
+		m.ResetUnitReceivedMicros()
+		return nil
+	case issue.FieldBonusMicros:
+		m.ResetBonusMicros()
+		return nil
+	case issue.FieldBonusStatus:
+		m.ResetBonusStatus()
+		return nil
+	case issue.FieldBonusUsedBy:
+		m.ResetBonusUsedBy()
+		return nil
+	case issue.FieldBonusUsedAt:
+		m.ResetBonusUsedAt()
+		return nil
+	case issue.FieldBonusOpID:
+		m.ResetBonusOpID()
+		return nil
+	case issue.FieldBonusError:
+		m.ResetBonusError()
+		return nil
+	case issue.FieldBonusCreditedAt:
+		m.ResetBonusCreditedAt()
 		return nil
 	case issue.FieldGrantEpoch:
 		m.ResetGrantEpoch()

@@ -9,6 +9,9 @@ import (
 // AuditEvent is the predicate function for auditevent builders.
 type AuditEvent func(*sql.Selector)
 
+// BalanceSourceLedger is the predicate function for balancesourceledger builders.
+type BalanceSourceLedger func(*sql.Selector)
+
 // BatchJob is the predicate function for batchjob builders.
 type BatchJob func(*sql.Selector)
 

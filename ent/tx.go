@@ -14,6 +14,8 @@ type Tx struct {
 	config
 	// AuditEvent is the client for interacting with the AuditEvent builders.
 	AuditEvent *AuditEventClient
+	// BalanceSourceLedger is the client for interacting with the BalanceSourceLedger builders.
+	BalanceSourceLedger *BalanceSourceLedgerClient
 	// BatchJob is the client for interacting with the BatchJob builders.
 	BatchJob *BatchJobClient
 	// BatchJobItem is the client for interacting with the BatchJobItem builders.
@@ -232,6 +234,7 @@ func (tx *Tx) Client() *Client {
 
 func (tx *Tx) init() {
 	tx.AuditEvent = NewAuditEventClient(tx.config)
+	tx.BalanceSourceLedger = NewBalanceSourceLedgerClient(tx.config)
 	tx.BatchJob = NewBatchJobClient(tx.config)
 	tx.BatchJobItem = NewBatchJobItemClient(tx.config)
 	tx.ConfigTemplate = NewConfigTemplateClient(tx.config)

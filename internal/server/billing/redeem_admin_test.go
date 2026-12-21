@@ -477,15 +477,29 @@ func TestAdminRedeemCodeHandlersMaskingStatsAndPermissions(t *testing.T) {
 	})
 
 	t.Run("generate blocks non-owner and requires totp", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value_micros":25000000}`))
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value_micros":25000000,"batch_type":"shop_sale","unit_received_micros":25000000}`))
 		req.Header.Set("Content-Type", "application/json")
 		err := h.generateAdminRedeemCodes(httptest.NewRecorder(), req, issuer)
 		assertProblemStatus(t, err, http.StatusForbidden, "not_allowed")
 
-		req2 := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value_micros":25000000}`))
+		req2 := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(`{"count":1,"type":"balance","value_micros":25000000,"batch_type":"shop_sale","unit_received_micros":25000000}`))
 		req2.Header.Set("Content-Type", "application/json")
 		err = h.generateAdminRedeemCodes(httptest.NewRecorder(), req2, owner)
 		assertProblemStatus(t, err, http.StatusForbidden, "totp_required")
+	})
+
+	t.Run("generate rejects negative or over-face received micros with 400", func(t *testing.T) {
+		for _, body := range []string{
+			`{"count":1,"type":"balance","value_micros":25000000}`,
+			`{"count":1,"type":"balance","value_micros":25000000,"batch_type":"shop_sale","unit_received_micros":-1}`,
+			`{"count":1,"type":"balance","value_micros":25000000,"batch_type":"shop_sale","unit_received_micros":25000001}`,
+			`{"count":1,"type":"balance","value_micros":25000000,"batch_type":"gift","unit_received_micros":100}`,
+		} {
+			req := httptest.NewRequest(http.MethodPost, "/api/admin/redeem-codes/generate?site_key="+siteKey, strings.NewReader(body))
+			req.Header.Set("Content-Type", "application/json")
+			err := h.generateAdminRedeemCodes(httptest.NewRecorder(), req, owner)
+			assertProblemStatus(t, err, http.StatusBadRequest, "invalid_input")
+		}
 	})
 
 	t.Run("stats uses paginated queries", func(t *testing.T) {

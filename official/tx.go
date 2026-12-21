@@ -24,6 +24,10 @@ type Tx struct {
 	OfficialUser *OfficialUserClient
 	// OpsErrorLog is the client for interacting with the OpsErrorLog builders.
 	OpsErrorLog *OpsErrorLogClient
+	// PromoCodeUsage is the client for interacting with the PromoCodeUsage builders.
+	PromoCodeUsage *PromoCodeUsageClient
+	// RedeemCode is the client for interacting with the RedeemCode builders.
+	RedeemCode *RedeemCodeClient
 	// SchemaMigration is the client for interacting with the SchemaMigration builders.
 	SchemaMigration *SchemaMigrationClient
 	// UsageLog is the client for interacting with the UsageLog builders.
@@ -165,6 +169,8 @@ func (tx *Tx) init() {
 	tx.Group = NewGroupClient(tx.config)
 	tx.OfficialUser = NewOfficialUserClient(tx.config)
 	tx.OpsErrorLog = NewOpsErrorLogClient(tx.config)
+	tx.PromoCodeUsage = NewPromoCodeUsageClient(tx.config)
+	tx.RedeemCode = NewRedeemCodeClient(tx.config)
 	tx.SchemaMigration = NewSchemaMigrationClient(tx.config)
 	tx.UsageLog = NewUsageLogClient(tx.config)
 }

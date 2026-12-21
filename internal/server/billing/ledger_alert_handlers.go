@@ -3,7 +3,6 @@ package billing
 import (
 	"context"
 	"fmt"
-	"math"
 	"net/http"
 	"time"
 
@@ -42,7 +41,15 @@ func ledgerAlertLabel(kind string, value float64) string {
 }
 
 func ledgerEventView(row *ent.LedgerEvent, loc *time.Location) LedgerEventView {
-	return LedgerEventView{ID: int64(row.ID), Kind: row.Kind, AmountUSD: row.AmountUsd, OccurredAt: ledgerTime(row.OccurredAt, loc), Source: row.Source, Status: row.Status, Note: row.Note}
+	return LedgerEventView{
+		ID:           int64(row.ID),
+		Kind:         row.Kind,
+		AmountMicros: usdToMicros(row.AmountUsd),
+		OccurredAt:   ledgerTime(row.OccurredAt, loc),
+		Source:       row.Source,
+		Status:       row.Status,
+		Note:         row.Note,
+	}
 }
 
 func ledgerEventViews(ctx context.Context, db *ent.Client, walletID int64, loc *time.Location) ([]LedgerEventView, error) {
@@ -58,8 +65,12 @@ func ledgerEventViews(ctx context.Context, db *ent.Client, walletID int64, loc *
 	return out, nil
 }
 
-func validLedgerAmount(v *float64) bool {
-	return v != nil && *v != 0 && !math.IsNaN(*v) && math.Abs(*v) <= 1e9
+func validLedgerAmountMicros(v *int64) bool {
+	if v == nil || *v == 0 {
+		return false
+	}
+	const maxLedgerMicros int64 = 1_000_000_000 * microScaleInt
+	return *v >= -maxLedgerMicros && *v <= maxLedgerMicros
 }
 
 func (h *handler) ledgerEventCreate(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
@@ -82,7 +93,7 @@ func (h *handler) ledgerEventCreate(w http.ResponseWriter, r *http.Request, a co
 	if status == "" {
 		status = "confirmed"
 	}
-	if !ledgerManualKinds[input.Kind] || !validLedgerAmount(input.AmountUSD) || len(input.Note) > 255 ||
+	if !ledgerManualKinds[input.Kind] || !validLedgerAmountMicros(input.AmountMicros) || len(input.Note) > 255 ||
 		(status != "confirmed" && status != "pending") {
 		return platform.Fail(400, "invalid_input")
 	}
@@ -100,7 +111,7 @@ func (h *handler) ledgerEventCreate(w http.ResponseWriter, r *http.Request, a co
 		occurred = t
 	}
 	row, err := db.LedgerEvent.Create().SetWalletID(acct.WalletID).SetAccountID(acct.AccountID).SetKind(input.Kind).
-		SetAmountUsd(*input.AmountUSD).SetOccurredAt(occurred.Unix()).SetSource("manual").SetStatus(status).
+		SetAmountUsd(microsToUSD(*input.AmountMicros)).SetOccurredAt(occurred.Unix()).SetSource("manual").SetStatus(status).
 		SetNote(input.Note).SetCreated(now.Unix()).SetUpdated(now.Unix()).Save(ctx)
 	if err != nil {
 		return err
@@ -143,7 +154,7 @@ func (h *handler) ledgerEventUpdate(w http.ResponseWriter, r *http.Request, a co
 		return err
 	}
 	if len(input.Note) > 255 || (input.Kind != "" && !ledgerManualKinds[input.Kind]) ||
-		(input.AmountUSD != nil && !validLedgerAmount(input.AmountUSD)) ||
+		(input.AmountMicros != nil && !validLedgerAmountMicros(input.AmountMicros)) ||
 		(input.Status != "" && input.Status != "confirmed" && input.Status != "pending" && input.Status != "void") {
 		return platform.Fail(400, "invalid_input")
 	}
@@ -156,8 +167,8 @@ func (h *handler) ledgerEventUpdate(w http.ResponseWriter, r *http.Request, a co
 	if input.Kind != "" {
 		update.SetKind(input.Kind)
 	}
-	if input.AmountUSD != nil {
-		update.SetAmountUsd(*input.AmountUSD)
+	if input.AmountMicros != nil {
+		update.SetAmountUsd(microsToUSD(*input.AmountMicros))
 	}
 	if input.OccurredAt != "" {
 		t, ok := parseLedgerTime(input.OccurredAt, loc)

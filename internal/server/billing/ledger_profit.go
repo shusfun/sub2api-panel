@@ -23,64 +23,80 @@ import (
 
 const centerProfitUnavailableReason = "中心库暂无该时段用量汇总数据"
 
+type LedgerProfitConcessions struct {
+	DiscountMicros     int64 `json:"discount_micros"`
+	GiftMicros         int64 `json:"gift_micros"`
+	CompensationMicros int64 `json:"compensation_micros"`
+	PromoMicros        int64 `json:"promo_micros"`
+	InviteMicros       int64 `json:"invite_micros"`
+	ClawbackMicros     int64 `json:"clawback_micros"`
+}
+
 type LedgerProfitSummary struct {
-	Degraded            bool                     `json:"degraded"`
-	DegradedReason      string                   `json:"degraded_reason"`
-	Start               string                   `json:"start"`
-	End                 string                   `json:"end"`
-	ExcludeSelf         bool                     `json:"exclude_self"`
-	ExcludedUserIDs     []int64                  `json:"excluded_user_ids"`
-	ExternalRevenueUSD  float64                  `json:"external_revenue_usd"`
-	ExternalStdCostUSD  float64                  `json:"external_std_cost_usd"`
-	UpstreamCostUSD     float64                  `json:"upstream_cost_usd"`
-	UpstreamCostSource  string                   `json:"upstream_cost_source"`
-	NetProfitUSD        float64                  `json:"net_profit_usd"`
-	ProfitMarginPct     *float64                 `json:"profit_margin_pct"`
-	SelfRevenueUSD      float64                  `json:"self_revenue_usd"`
-	SelfUpstreamCostUSD float64                  `json:"self_upstream_cost_usd"`
-	RedeemTopupUSD      float64                  `json:"redeem_topup_usd"`
-	ByAccount           []LedgerProfitAccountRow `json:"by_account"`
-	ByUser              []LedgerProfitUserRow    `json:"by_user"`
+	Degraded                bool                     `json:"degraded"`
+	DegradedReason          string                   `json:"degraded_reason"`
+	Start                   string                   `json:"start"`
+	End                     string                   `json:"end"`
+	ExcludeSelf             bool                     `json:"exclude_self"`
+	ExcludedUserIDs         []int64                  `json:"excluded_user_ids"`
+	ExternalRevenueMicros   int64                    `json:"external_revenue_micros"`
+	ExternalStdCostMicros   int64                    `json:"external_std_cost_micros"`
+	UpstreamCostMicros      int64                    `json:"upstream_cost_micros"`
+	UpstreamCostSource      string                   `json:"upstream_cost_source"`
+	GrossProfitMicros       int64                    `json:"gross_profit_micros"`
+	ConcessionTotalMicros   int64                    `json:"concession_total_micros"`
+	Concessions             LedgerProfitConcessions  `json:"concessions"`
+	ActivatedReceivedMicros int64                    `json:"activated_received_micros"`
+	OfflineRefundMicros     int64                    `json:"offline_refund_micros"`
+	UnregisteredMicros      int64                    `json:"unregistered_micros"`
+	UnregisteredCount       int64                    `json:"unregistered_count"`
+	NetProfitMicros         int64                    `json:"net_profit_micros"`
+	ProfitMarginPct         *float64                 `json:"profit_margin_pct"`
+	SelfRevenueMicros       int64                    `json:"self_revenue_micros"`
+	SelfUpstreamCostMicros  int64                    `json:"self_upstream_cost_micros"`
+	RedeemTopupMicros       int64                    `json:"redeem_topup_micros"`
+	ByAccount               []LedgerProfitAccountRow `json:"by_account"`
+	ByUser                  []LedgerProfitUserRow    `json:"by_user"`
 }
 
 type LedgerProfitAccountRow struct {
-	AccountID           int64    `json:"account_id"`
-	AccountName         string   `json:"account_name"`
-	Platform            string   `json:"platform"`
-	EffectiveMultiplier *float64 `json:"effective_multiplier"`
-	Requests            int64    `json:"requests"`
-	StdCostUSD          float64  `json:"std_cost_usd"`
-	ExternalRevenueUSD  float64  `json:"external_revenue_usd"`
-	UpstreamCostUSD     float64  `json:"upstream_cost_usd"`
-	NetProfitUSD        float64  `json:"net_profit_usd"`
-	BalanceUSD          *float64 `json:"balance_usd"`
-	RunwayHours         *float64 `json:"runway_hours"`
+	AccountID             int64    `json:"account_id"`
+	AccountName           string   `json:"account_name"`
+	Platform              string   `json:"platform"`
+	EffectiveMultiplier   *float64 `json:"effective_multiplier"`
+	Requests              int64    `json:"requests"`
+	StdCostMicros         int64    `json:"std_cost_micros"`
+	ExternalRevenueMicros int64    `json:"external_revenue_micros"`
+	UpstreamCostMicros    int64    `json:"upstream_cost_micros"`
+	NetProfitMicros       int64    `json:"net_profit_micros"`
+	BalanceMicros         *int64   `json:"balance_micros"`
+	RunwayHours           *float64 `json:"runway_hours"`
 }
 
 type LedgerProfitUserRow struct {
-	UserID          int64   `json:"user_id"`
-	UserEmail       string  `json:"user_email"`
-	IsSelf          bool    `json:"is_self"`
-	Requests        int64   `json:"requests"`
-	RevenueUSD      float64 `json:"revenue_usd"`
-	StdCostUSD      float64 `json:"std_cost_usd"`
-	UpstreamCostUSD float64 `json:"upstream_cost_usd"`
-	NetProfitUSD    float64 `json:"net_profit_usd"`
+	UserID             int64  `json:"user_id"`
+	UserEmail          string `json:"user_email"`
+	IsSelf             bool   `json:"is_self"`
+	Requests           int64  `json:"requests"`
+	RevenueMicros      int64  `json:"revenue_micros"`
+	StdCostMicros      int64  `json:"std_cost_micros"`
+	UpstreamCostMicros int64  `json:"upstream_cost_micros"`
+	NetProfitMicros    int64  `json:"net_profit_micros"`
 }
 
 type ledgerProfitUserTotals struct {
 	requests int64
-	revenue  float64
-	stdCost  float64
-	upstream float64
+	revenue  int64
+	stdCost  int64
+	upstream int64
 }
 
 type ledgerProfitScopeAmounts struct {
-	externalRevenue  float64
-	externalStdCost  float64
-	externalUpstream float64
-	selfRevenue      float64
-	selfUpstream     float64
+	externalRevenue  int64
+	externalStdCost  int64
+	externalUpstream int64
+	selfRevenue      int64
+	selfUpstream     int64
 }
 
 func ledgerProfitScope(userTotals map[int64]*ledgerProfitUserTotals, excludedIDs []int64, excludeSelf bool) ledgerProfitScopeAmounts {
@@ -231,8 +247,11 @@ func (h *handler) ledgerProfit(w http.ResponseWriter, r *http.Request, a core.Se
 			view.UpstreamCostSource = "unavailable"
 		}
 	}
-	if view.ExternalRevenueUSD > 0 {
-		margin := view.NetProfitUSD / view.ExternalRevenueUSD * 100
+	if err := h.ledgerProfitConcessions(ctx, db, allSites, siteIDs, start.Unix(), endExclusive.Unix(), &view); err != nil {
+		return err
+	}
+	if view.ExternalRevenueMicros > 0 {
+		margin := float64(view.NetProfitMicros) / float64(view.ExternalRevenueMicros) * 100
 		view.ProfitMarginPct = &margin
 	}
 	return platform.Send(w, http.StatusOK, view, nil)
@@ -276,7 +295,6 @@ func (h *handler) computeCenterProfit(
 	var keyRows []centerKeyUsageMicros
 	var acctRows []centerAcctUsageMicros
 
-	// Query hourly buckets first; fall back to daily rollups when outside hour retention or empty.
 	khQ := db.UsageKeyHour.Query().Where(usagekeyhour.HourGTE(startHour), usagekeyhour.HourLT(endHour))
 	uhQ := db.UsageHour.Query().Where(usagehour.HourGTE(startHour), usagehour.HourLT(endHour))
 	if !allSites {
@@ -362,7 +380,6 @@ func (h *handler) computeCenterProfit(
 		}
 	}
 
-	// Load KeyPurpose attributions.
 	kpQ := db.KeyPurpose.Query()
 	if !allSites {
 		kpQ = kpQ.Where(keypurpose.SiteIDIn(siteIDs...))
@@ -376,7 +393,6 @@ func (h *handler) computeCenterProfit(
 		purposes[fleetstore.KeyRef{SiteID: p.SiteID, KeyID: p.KeyID}] = string(p.Purpose)
 	}
 
-	// Load SiteAPIKey -> userID and SiteUser -> email mappings.
 	keyToUser := make(map[fleetstore.KeyRef]int64)
 	userEmail := make(map[int64]string)
 	if len(keyRows) > 0 {
@@ -402,7 +418,6 @@ func (h *handler) computeCenterProfit(
 		}
 	}
 
-	// Aggregate by user (or key owner) and compute totals in int64 micro-units.
 	type userAgg struct {
 		requests   int64
 		revMicros  int64
@@ -449,7 +464,6 @@ func (h *handler) computeCenterProfit(
 		}
 	}
 
-	// Aggregate by account in int64 micro-units.
 	type acctAgg struct {
 		requests   int64
 		revMicros  int64
@@ -469,7 +483,6 @@ func (h *handler) computeCenterProfit(
 		agg.costMicros += ar.accountCostMicros
 	}
 
-	// If key rows were absent, fall back to account-level totals so summary is never blank.
 	if len(keyRows) == 0 && len(byAcct) > 0 {
 		for _, agg := range byAcct {
 			extRevMicros += agg.revMicros
@@ -478,7 +491,6 @@ func (h *handler) computeCenterProfit(
 		}
 	}
 
-	// Enrich account metadata from SiteAccount snapshots.
 	acctMeta := make(map[int64]*ent.SiteAccount)
 	if len(byAcct) > 0 {
 		saQ := db.SiteAccount.Query()
@@ -494,24 +506,26 @@ func (h *handler) computeCenterProfit(
 		}
 	}
 
-	view.ExternalRevenueUSD = microsToUSD(extRevMicros)
-	view.ExternalStdCostUSD = microsToUSD(extStdMicros)
-	view.UpstreamCostUSD = microsToUSD(extCostMicros)
-	view.NetProfitUSD = microsToUSD(extRevMicros - extCostMicros)
-	view.SelfRevenueUSD = microsToUSD(selfRevMicros)
-	view.SelfUpstreamCostUSD = microsToUSD(selfCostMicros)
+	grossMicros := extRevMicros - extCostMicros
+	view.ExternalRevenueMicros = extRevMicros
+	view.ExternalStdCostMicros = extStdMicros
+	view.UpstreamCostMicros = extCostMicros
+	view.GrossProfitMicros = grossMicros
+	view.NetProfitMicros = grossMicros
+	view.SelfRevenueMicros = selfRevMicros
+	view.SelfUpstreamCostMicros = selfCostMicros
 	view.UpstreamCostSource = "estimated"
 
 	view.ByAccount = make([]LedgerProfitAccountRow, 0, len(byAcct))
 	for aid, agg := range byAcct {
 		row := LedgerProfitAccountRow{
-			AccountID:          aid,
-			AccountName:        "上游账号 " + strconv.FormatInt(aid, 10),
-			Requests:           agg.requests,
-			StdCostUSD:         microsToUSD(agg.stdMicros),
-			ExternalRevenueUSD: microsToUSD(agg.revMicros),
-			UpstreamCostUSD:    microsToUSD(agg.costMicros),
-			NetProfitUSD:       microsToUSD(agg.revMicros - agg.costMicros),
+			AccountID:             aid,
+			AccountName:           "上游账号 " + strconv.FormatInt(aid, 10),
+			Requests:              agg.requests,
+			StdCostMicros:         agg.stdMicros,
+			ExternalRevenueMicros: agg.revMicros,
+			UpstreamCostMicros:    agg.costMicros,
+			NetProfitMicros:       agg.revMicros - agg.costMicros,
 		}
 		if sa := acctMeta[aid]; sa != nil {
 			if sa.Name != "" {
@@ -534,19 +548,19 @@ func (h *handler) computeCenterProfit(
 			rev = 0
 		}
 		view.ByUser = append(view.ByUser, LedgerProfitUserRow{
-			UserID:          uid,
-			UserEmail:       userEmail[uid],
-			IsSelf:          agg.isSelf,
-			Requests:        agg.requests,
-			RevenueUSD:      microsToUSD(rev),
-			StdCostUSD:      microsToUSD(agg.stdMicros),
-			UpstreamCostUSD: microsToUSD(agg.costMicros),
-			NetProfitUSD:    microsToUSD(rev - agg.costMicros),
+			UserID:             uid,
+			UserEmail:          userEmail[uid],
+			IsSelf:             agg.isSelf,
+			Requests:           agg.requests,
+			RevenueMicros:      rev,
+			StdCostMicros:      agg.stdMicros,
+			UpstreamCostMicros: agg.costMicros,
+			NetProfitMicros:    rev - agg.costMicros,
 		})
 	}
 	sort.Slice(view.ByUser, func(i, j int) bool {
-		if view.ByUser[i].UpstreamCostUSD != view.ByUser[j].UpstreamCostUSD {
-			return view.ByUser[i].UpstreamCostUSD > view.ByUser[j].UpstreamCostUSD
+		if view.ByUser[i].UpstreamCostMicros != view.ByUser[j].UpstreamCostMicros {
+			return view.ByUser[i].UpstreamCostMicros > view.ByUser[j].UpstreamCostMicros
 		}
 		return view.ByUser[i].UserID < view.ByUser[j].UserID
 	})

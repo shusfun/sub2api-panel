@@ -239,6 +239,18 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 		return fleetproto.Report{}, 0, err
 	}
 
+	redeemActs, rTime, rID, err := collectRedeemActivations(ctx, s.db, nextCursor.RedeemUsedAt, nextCursor.RedeemID, s.batchSize, s.maxBatches)
+	if err != nil {
+		return fleetproto.Report{}, 0, err
+	}
+	nextCursor.RedeemUsedAt, nextCursor.RedeemID = rTime, rID
+
+	promoUsages, pTime, pID, err := collectPromoUsages(ctx, s.db, nextCursor.PromoUsedAt, nextCursor.PromoID, s.batchSize, s.maxBatches)
+	if err != nil {
+		return fleetproto.Report{}, 0, err
+	}
+	nextCursor.PromoUsedAt, nextCursor.PromoID = pTime, pID
+
 	cursorChanged := nextCursor != s.cursor
 	nextAgg := s.agg.clone()
 	if cursorChanged {
@@ -247,17 +259,20 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 
 	usageBuckets, keyBuckets := nextAgg.flush(now)
 	hasCatalog := catalogDelta.HasChanges()
+	hasSources := len(redeemActs) > 0 || len(promoUsages) > 0
 
-	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !cursorChanged {
+	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !hasSources && !cursorChanged {
 		return fleetproto.Report{}, 0, nil
 	}
 
 	report := fleetproto.Report{
-		SchemaVersion:   fleetproto.ReportSchemaVersion,
-		GeneratedAt:     now,
-		Status:          status,
-		UsageBuckets:    usageBuckets,
-		KeyUsageBuckets: keyBuckets,
+		SchemaVersion:     fleetproto.ReportSchemaVersion,
+		GeneratedAt:       now,
+		Status:            status,
+		UsageBuckets:      usageBuckets,
+		KeyUsageBuckets:   keyBuckets,
+		RedeemActivations: redeemActs,
+		PromoUsages:       promoUsages,
 	}
 	if hasCatalog {
 		c := catalogDelta

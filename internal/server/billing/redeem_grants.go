@@ -10,6 +10,7 @@ import (
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/grant"
 	"sub2api-panel/ent/issue"
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/platform"
 )
@@ -48,7 +49,7 @@ func normalizeGrantAmounts(raw []int64) ([]int64, bool) {
 	return slices.Compact(out), true
 }
 
-func (h *handler) reserveIssueQuota(ctx context.Context, actorID int64, isOwner bool, input platform.IssueInput, traceID string, nowUnix int64) (int64, error) {
+func (h *handler) reserveIssueQuota(ctx context.Context, actorID, siteID int64, isOwner bool, input platform.IssueInput, traceID string, nowUnix int64) (int64, error) {
 	tx, err := h.s.Database.Tx(ctx)
 	if err != nil {
 		return 0, platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
@@ -99,7 +100,7 @@ func (h *handler) reserveIssueQuota(ctx context.Context, actorID int64, isOwner 
 		}
 	}
 
-	if err := tx.Issue.Create().
+	create := tx.Issue.Create().
 		SetOp(input.Operation).
 		SetActor(actorID).
 		SetKind(input.Kind).
@@ -108,8 +109,23 @@ func (h *handler) reserveIssueQuota(ctx context.Context, actorID int64, isOwner 
 		SetState(issueStatePending).
 		SetCreated(nowUnix).
 		SetTrace(traceID).
-		SetRefunded(false).
-		Exec(ctx); err != nil {
+		SetRefunded(false)
+	if siteID > 0 {
+		create.SetSiteID(siteID)
+	}
+	if input.Kind == "balance" {
+		create.
+			SetFaceValueMicros(input.Amount * 10_000).
+			SetBatchType(input.BatchType)
+		if input.UnitReceivedMicros != nil {
+			create.SetUnitReceivedMicros(*input.UnitReceivedMicros)
+		}
+	} else if input.Kind == "invitation" && input.BonusMicros != nil && *input.BonusMicros > 0 {
+		create.
+			SetBonusMicros(*input.BonusMicros).
+			SetBonusStatus(fleetstore.BonusStatusInactive)
+	}
+	if err := create.Exec(ctx); err != nil {
 		rollback()
 		if ent.IsConstraintError(err) {
 			return 0, platform.Fail(http.StatusConflict, "duplicate_operation")

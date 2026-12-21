@@ -3,6 +3,7 @@ import {X} from "lucide-react";
 import {api} from "@/lib/http";
 import {empty} from "@/schemas";
 import {ledgerSettings, type LedgerSettings} from "@/schemas/ledger";
+import {fromMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {
   Badge, Button, Field, Form, FormGrid, FormSection, InlineStack, Input, InsetRow, Resource,
@@ -15,7 +16,7 @@ type NumberKey = Exclude<keyof LedgerSettings, "show_profit" | "excluded_self_us
 
 const numberFields: {key: NumberKey; label: string; suffix: string; step: string; min: number; max: number}[] = [
   {key: "deviation_pct", label: "偏差百分比", suffix: "%", step: "any", min: 0, max: 1000},
-  {key: "deviation_min_usd", label: "偏差最低金额", suffix: "USD", step: "any", min: 0, max: 1_000_000},
+  {key: "deviation_min_micros", label: "偏差最低金额", suffix: "$", step: "any", min: 0, max: 1_000_000},
   {key: "runway_hours", label: "可撑小时预警线", suffix: "小时", step: "any", min: 0, max: 8760},
   {key: "failure_threshold", label: "连续失败告警阈值", suffix: "次", step: "1", min: 1, max: 100},
   {key: "hour_retention_days", label: "小时账本保留", suffix: "天", step: "1", min: 7, max: 3650},
@@ -111,20 +112,34 @@ export function LedgerSettingsSection({onDirty}: {onDirty: (dirty: boolean) => v
             </FormSection>
             <FormSection title="告警阈值与保留">
               <FormGrid>
-                {numberFields.map(field => (
-                  <Field key={field.key} label={field.label} name={field.key}>
-                    <Input
-                      aria-label={field.label}
-                      type="number"
-                      suffix={field.suffix}
-                      step={field.step}
-                      min={field.min}
-                      max={field.max}
-                      value={String(current[field.key])}
-                      onChange={event => change(value, field.key, event.target.value === "" ? 0 : Number(event.target.value))}
-                    />
-                  </Field>
-                ))}
+                {numberFields.map(field => {
+                  const isMicros = field.key === "deviation_min_micros";
+                  const displayValue = isMicros
+                    ? String(fromMicros(current.deviation_min_micros) ?? 0)
+                    : String(current[field.key]);
+                  return (
+                    <Field key={field.key} label={field.label} name={field.key}>
+                      <Input
+                        aria-label={field.label}
+                        type="number"
+                        suffix={field.suffix}
+                        step={field.step}
+                        min={field.min}
+                        max={field.max}
+                        value={displayValue}
+                        onChange={event => {
+                          const raw = event.target.value;
+                          if (isMicros) {
+                            const micros = raw === "" ? 0 : (parseUsdToMicros(raw, false) ?? current.deviation_min_micros);
+                            change(value, "deviation_min_micros", micros);
+                          } else {
+                            change(value, field.key, raw === "" ? 0 : Number(raw));
+                          }
+                        }}
+                      />
+                    </Field>
+                  );
+                })}
               </FormGrid>
             </FormSection>
             <SaveBar

@@ -99,23 +99,24 @@ func (h *handler) ledgerProfitFallback(ctx context.Context, db *ent.Client, star
 	for _, row := range accountRows {
 		netMicros := row.revenue - row.upstream
 		view.ByAccount = append(view.ByAccount, LedgerProfitAccountRow{
-			AccountID:          row.accountID,
-			AccountName:        row.name,
-			Platform:           row.platform,
-			Requests:           row.requests,
-			StdCostUSD:         microsToUSD(row.stdCost),
-			ExternalRevenueUSD: microsToUSD(row.revenue),
-			UpstreamCostUSD:    microsToUSD(row.upstream),
-			NetProfitUSD:       microsToUSD(netMicros),
+			AccountID:             row.accountID,
+			AccountName:           row.name,
+			Platform:              row.platform,
+			Requests:              row.requests,
+			StdCostMicros:         row.stdCost,
+			ExternalRevenueMicros: row.revenue,
+			UpstreamCostMicros:    row.upstream,
+			NetProfitMicros:       netMicros,
 		})
 		totalRevMicros += row.revenue
 		totalStdMicros += row.stdCost
 		totalUpMicros += row.upstream
 	}
-	view.ExternalRevenueUSD = microsToUSD(totalRevMicros)
-	view.ExternalStdCostUSD = microsToUSD(totalStdMicros)
-	view.UpstreamCostUSD = microsToUSD(totalUpMicros)
-	view.NetProfitUSD = microsToUSD(totalRevMicros - totalUpMicros)
+	view.ExternalRevenueMicros = totalRevMicros
+	view.ExternalStdCostMicros = totalStdMicros
+	view.UpstreamCostMicros = totalUpMicros
+	view.GrossProfitMicros = totalRevMicros - totalUpMicros
+	view.NetProfitMicros = totalRevMicros - totalUpMicros
 	view.UpstreamCostSource = ledgerProfitSource(actualUsed, estimatedUsed)
 	if err := h.ledgerProfitAccountDetails(ctx, db, loc, view); err != nil {
 		return err
@@ -171,18 +172,19 @@ func (h *handler) ledgerProfitAccountDetails(ctx context.Context, db *ent.Client
 				continue
 			}
 			if sample.BalanceUsd != nil {
-				row.BalanceUSD = sample.BalanceUsd
+				bm := usdToMicros(*sample.BalanceUsd)
+				row.BalanceMicros = &bm
 			}
 			if sample.Multiplier != nil {
 				row.EffectiveMultiplier = sample.Multiplier
 			}
 		}
-		if row.BalanceUSD != nil {
+		if row.BalanceMicros != nil {
 			hourly, err := ledgerRecentHourlySpend(ctx, db, row.AccountID, time.Now(), loc)
 			if err != nil {
 				return err
 			}
-			row.RunwayHours = ledgerRunwayHours(*row.BalanceUSD, hourly)
+			row.RunwayHours = ledgerRunwayHours(microsToUSD(*row.BalanceMicros), hourly)
 		}
 	}
 	sort.Slice(view.ByAccount, func(i, j int) bool { return view.ByAccount[i].AccountID < view.ByAccount[j].AccountID })
@@ -199,6 +201,6 @@ func (h *handler) ledgerProfitTopups(ctx context.Context, db *ent.Client, start,
 	for _, row := range rows {
 		sumMicros += usdToMicros(row.AmountUsd)
 	}
-	view.RedeemTopupUSD = microsToUSD(sumMicros)
+	view.RedeemTopupMicros = sumMicros
 	return nil
 }

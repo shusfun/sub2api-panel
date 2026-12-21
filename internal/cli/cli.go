@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 	_ "time/tzdata"
 
 	"sub2api-panel/internal/center/fleetstore"
@@ -23,6 +24,7 @@ import (
 	"sub2api-panel/internal/gate"
 	"sub2api-panel/internal/panelupdate"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/server/billing"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/server/system"
@@ -243,7 +245,25 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		localPairFile = filepath.Join(gateDataDir, "local-pair.sha256")
 	}
 	gateStore := gatehub.NewEntStore(db)
-	ingestor := ingest.New(fleetstore.NewEntStore(db), ingest.NewEntSiteStore(db), ingest.WithLocation(location))
+	var creditor *billing.InviteBonusCreditor
+	ingestor := ingest.New(
+		fleetstore.NewEntStore(db),
+		ingest.NewEntSiteStore(db),
+		ingest.WithLocation(location),
+		ingest.WithBalanceSources(ingest.NewEntBalanceSourceStore(db)),
+		ingest.WithInviteBonusHandler(func(bgCtx context.Context, siteID int64, issueOp string) {
+			if creditor == nil {
+				return
+			}
+			go func() {
+				cCtx, cancel := context.WithTimeout(context.WithoutCancel(bgCtx), 30*time.Second)
+				defer cancel()
+				if err := creditor.Credit(cCtx, siteID, issueOp); err != nil {
+					slog.Warn("invite bonus credit failed", "site_id", siteID, "issue_op", issueOp, "error", err)
+				}
+			}()
+		}),
+	)
 	hub, err := gatehub.NewHub(gatehub.Options{
 		Store:         gateStore,
 		KV:            kv,
@@ -258,6 +278,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		slog.Error("cannot initialize gatehub", "error", err)
 		os.Exit(2)
 	}
+	creditor = billing.NewInviteBonusCreditor(db, hub)
 	app.GateHub = hub
 	hub.StartCheckpoint(ctx)
 	router.StartRuntime(ctx, app)

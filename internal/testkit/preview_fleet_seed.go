@@ -124,7 +124,10 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox
 		}
 		targetSite, err := db.Site.Query().Where(site.SiteKeyEQ(previewSingleSiteKey)).Only(ctx)
 		if err == nil {
-			return ensurePreviewOperatorSiteGrant(ctx, db, previewSingleSiteOperatorEmail, platform.RoleOperator, int64(targetSite.ID), nowUnix)
+			if err := ensurePreviewOperatorSiteGrant(ctx, db, previewSingleSiteOperatorEmail, platform.RoleOperator, int64(targetSite.ID), nowUnix); err != nil {
+				return err
+			}
+			return seedPreviewBalanceSources(ctx, db, map[string]int64{previewSingleSiteKey: int64(targetSite.ID)}, now)
 		}
 		if !ent.IsNotFound(err) {
 			return fmt.Errorf("lookup site %s: %w", previewSingleSiteKey, err)
@@ -148,7 +151,10 @@ func seedFleetPreview(ctx context.Context, db *ent.Client, _ *platform.SecretBox
 	if err := seedPreviewCatalog(ctx, store, siteIDByKey, nowUnix); err != nil {
 		return err
 	}
-	return seedPreviewUsage(ctx, store, siteIDByKey, now)
+	if err := seedPreviewUsage(ctx, store, siteIDByKey, now); err != nil {
+		return err
+	}
+	return seedPreviewBalanceSources(ctx, db, siteIDByKey, now)
 }
 
 func seedPreviewOperators(ctx context.Context, db *ent.Client, nowUnix int64) error {

@@ -21,6 +21,7 @@ const lookupChunkSize = 500
 // SiteState captures the Site columns updated from Gate status reports.
 type SiteState struct {
 	ID             int64
+	SiteKey        string
 	DeployMode     string
 	Sub2APIVersion string
 	HealthStatus   string
@@ -58,12 +59,23 @@ func WithNow(fn func() time.Time) Option {
 	}
 }
 
+// WithBalanceSources configures the store for balance-source activations and promo usages.
+func WithBalanceSources(bs BalanceSourceStore) Option {
+	return func(in *Ingestor) {
+		if bs != nil {
+			in.balanceSources = bs
+		}
+	}
+}
+
 // Ingestor handles incremental fleetproto.Report payloads from site Gates.
 type Ingestor struct {
-	fleet fleetstore.Store
-	sites SiteStore
-	loc   *time.Location
-	nowFn func() time.Time
+	fleet          fleetstore.Store
+	sites          SiteStore
+	balanceSources BalanceSourceStore
+	inviteBonusFn  InviteBonusHandler
+	loc            *time.Location
+	nowFn          func() time.Time
 }
 
 // New constructs an Ingestor backed by fleet and site stores.
@@ -120,6 +132,10 @@ func (in *Ingestor) HandleReport(ctx context.Context, siteID int64, report fleet
 		if err := in.applyCatalog(ctx, siteID, *report.Catalog, nowUnix); err != nil {
 			return err
 		}
+	}
+
+	if err := in.applyBalanceSources(ctx, siteID, report, nowUnix); err != nil {
+		return err
 	}
 
 	return in.applyUsageAndRollup(ctx, siteID, report, nowUnix)
@@ -439,6 +455,7 @@ func (s *EntSiteStore) GetSiteState(ctx context.Context, siteID int64) (*SiteSta
 	}
 	return &SiteState{
 		ID:             int64(row.ID),
+		SiteKey:        row.SiteKey,
 		DeployMode:     row.DeployMode,
 		Sub2APIVersion: row.Sub2apiVersion,
 		HealthStatus:   row.HealthStatus,

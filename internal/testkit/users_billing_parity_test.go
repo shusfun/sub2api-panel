@@ -33,7 +33,7 @@ func TestUsersBillingParityEndpoints(t *testing.T) {
 	}
 
 	// 3. Admin API key extended PUT & DELETE (secret must stay masked / never leaked)
-	keyPut := admin.expect("PUT", withSiteKey("/admin/api-keys/1", previewSingleSiteKey), `{"status":"disabled","quota":50,"reset_usage":true,"rate_multiplier":1.5,"allowed_groups":[1],"ip_whitelist":["1.2.3.4"],"ip_blacklist":["5.6.7.8"]}`, 200)
+	keyPut := admin.expect("PUT", withSiteKey("/admin/api-keys/1", previewSingleSiteKey), `{"status":"disabled","quota_micros":50000000,"reset_usage":true,"rate_multiplier":1.5,"allowed_groups":[1],"ip_whitelist":["1.2.3.4"],"ip_blacklist":["5.6.7.8"]}`, 200)
 	encoded, _ := json.Marshal(keyPut)
 	if strings.Contains(string(encoded), fixtureLeak) {
 		t.Fatalf("PUT /admin/api-keys/1 leaked secret: %s", string(encoded))

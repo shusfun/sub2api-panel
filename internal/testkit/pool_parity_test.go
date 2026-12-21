@@ -10,8 +10,8 @@ import (
 func TestPoolAccountProjectionAndRedaction(t *testing.T) {
 	sched := true
 	errMsg := "upstream 429 rate limit exceeded: secret-token-xyz"
-	wcl := 12.5
-	sticky := 2.0
+	wcl := int64(12_500_000)
+	sticky := int64(2_000_000)
 	rpm := 60
 	wire := pool.AccountDetailWire{
 		ID:       42,
@@ -30,8 +30,8 @@ func TestPoolAccountProjectionAndRedaction(t *testing.T) {
 		Status:       "active",
 		ErrorMessage: &errMsg,
 		Extra: pool.AccountExtraWire{
-			WindowCostLimit:         &wcl,
-			WindowCostStickyReserve: &sticky,
+			WindowCostLimitMicros:         &wcl,
+			WindowCostStickyReserveMicros: &sticky,
 			RPMLimit:                &rpm,
 			TLSFingerprint:          true,
 			InterceptWarmup:         true,
@@ -52,7 +52,7 @@ func TestPoolAccountProjectionAndRedaction(t *testing.T) {
 	if view.LastErrorCode != "429" || view.LastErrorKind != "rate_limit" {
 		t.Fatalf("expected redacted error 429/rate_limit, got %q/%q", view.LastErrorCode, view.LastErrorKind)
 	}
-	if view.Extra == nil || view.Extra.WindowCostLimit == nil || *view.Extra.WindowCostLimit != 12.5 || !view.Extra.TLSFingerprint {
+	if view.Extra == nil || view.Extra.WindowCostLimitMicros == nil || *view.Extra.WindowCostLimitMicros != 12_500_000 || !view.Extra.TLSFingerprint {
 		t.Fatalf("expected typed AccountExtraView projected, got %#v", view.Extra)
 	}
 	raw, _ := json.Marshal(view)

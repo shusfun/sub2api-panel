@@ -147,22 +147,6 @@ type UserAttributeValueView struct {
 	Value string `json:"value"`
 }
 
-// PlatformQuotaView is an allowlisted per-platform quota entry.
-type PlatformQuotaView struct {
-	Platform     string   `json:"platform"`
-	Daily        *float64 `json:"daily_limit_usd"`
-	Weekly       *float64 `json:"weekly_limit_usd"`
-	Monthly      *float64 `json:"monthly_limit_usd"`
-	DailyUsage   float64  `json:"daily_usage_usd"`
-	WeeklyUsage  float64  `json:"weekly_usage_usd"`
-	MonthlyUsage float64  `json:"monthly_usage_usd"`
-}
-
-// PlatformQuotasRespView wraps platform_quotas.
-type PlatformQuotasRespView struct {
-	Quotas []PlatformQuotaView `json:"platform_quotas"`
-}
-
 // MaskAPIKeySecret masks an API key secret, keeping at most the trailing 4 bytes
 // when the key is longer than 12 bytes.
 func MaskAPIKeySecret(raw string) string {
@@ -514,17 +498,6 @@ func mapUserKeysList(raw json.RawMessage) (any, error) {
 			Usage7dMicros:   usage7dMicros,
 		}, nil
 	})(raw)
-}
-
-func mapPlatformQuotas(raw json.RawMessage) (any, error) {
-	resp, err := DecodeOfficialData[PlatformQuotasRespView](raw)
-	if err != nil {
-		return nil, err
-	}
-	if resp.Quotas == nil {
-		resp.Quotas = []PlatformQuotaView{}
-	}
-	return resp, nil
 }
 
 // UserGroupRPMStatusView is a single per-group RPM usage/limit entry.

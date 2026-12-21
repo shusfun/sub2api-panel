@@ -4,7 +4,7 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty, groupLiveCapabilitySchema} from "@/schemas";
 import {count, statusLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {invalidateResourceCache, useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
@@ -225,7 +225,7 @@ export function GroupsWorkspace({queryString = ""}: {queryString?: string}) {
       hideWhenCompact: true,
       render: row => (
         <span className="weir-digits">
-          {money(row.today_cost)} / {money(row.total_cost)}
+          {moneyMicros(row.today_cost_micros)} / {moneyMicros(row.total_cost_micros)}
         </span>
       ),
     },

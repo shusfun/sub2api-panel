@@ -205,9 +205,9 @@ type PoolGroupView struct {
 	IsExclusive               bool                `json:"is_exclusive"`
 	Status                    string              `json:"status"`
 	SubscriptionType          string              `json:"subscription_type"`
-	DailyLimitUSD             *float64            `json:"daily_limit_usd"`
-	WeeklyLimitUSD            *float64            `json:"weekly_limit_usd"`
-	MonthlyLimitUSD           *float64            `json:"monthly_limit_usd"`
+	DailyLimitMicros          *int64              `json:"daily_limit_micros"`
+	WeeklyLimitMicros         *int64              `json:"weekly_limit_micros"`
+	MonthlyLimitMicros        *int64              `json:"monthly_limit_micros"`
 	LongContextPricing        bool                `json:"long_context_pricing_enabled"`
 	PeakRateEnabled           bool                `json:"peak_rate_enabled"`
 	PeakStart                 string              `json:"peak_start"`
@@ -242,21 +242,21 @@ type PoolGroupCapacityView struct {
 
 // PoolGroupUsageView holds group cost summary.
 type PoolGroupUsageView struct {
-	GroupID   int64   `json:"group_id"`
-	TodayCost float64 `json:"today_cost"`
-	TotalCost float64 `json:"total_cost"`
+	GroupID         int64 `json:"group_id"`
+	TodayCostMicros int64 `json:"today_cost_micros"`
+	TotalCostMicros int64 `json:"total_cost_micros"`
 }
 
 // PoolGroupKeyView holds a strictly masked group API key row (never raw key!).
 type PoolGroupKeyView struct {
-	ID        int64   `json:"id"`
-	Name      string  `json:"name"`
-	Masked    string  `json:"masked"`
-	Status    string  `json:"status"`
-	UserID    int64   `json:"user_id"`
-	UserEmail string  `json:"user_email,omitempty"`
-	Quota     float64 `json:"quota"`
-	QuotaUsed float64 `json:"quota_used"`
+	ID              int64  `json:"id"`
+	Name            string `json:"name"`
+	Masked          string `json:"masked"`
+	Status          string `json:"status"`
+	UserID          int64  `json:"user_id"`
+	UserEmail       string `json:"user_email,omitempty"`
+	QuotaMicros     int64  `json:"quota_micros"`
+	QuotaUsedMicros int64  `json:"quota_used_micros"`
 }
 
 // PoolGroupRateMultiplierRow holds per-user rate multiplier override.
@@ -298,16 +298,16 @@ type PoolCompositePreviewView struct {
 
 func registerPoolGroups(r *Registry) {
 	// Groups & composite routes
-	r.MustRegister("pool.groups.list", mapData[PoolPage[PoolGroupView]])
-	r.MustRegister("pool.groups.all", mapData[[]PoolGroupView])
+	r.MustRegister("pool.groups.list", mapPoolGroupsList)
+	r.MustRegister("pool.groups.all", mapPoolGroupsAll)
 	r.MustRegister("pool.groups.capacity", mapData[[]PoolGroupCapacityView])
-	r.MustRegister("pool.groups.usage_summary", mapData[[]PoolGroupUsageView])
+	r.MustRegister("pool.groups.usage_summary", mapPoolGroupUsageSummary)
 	r.MustRegister("pool.groups.sort_order", mapPoolEmpty)
-	r.MustRegister("pool.group.get", mapData[PoolGroupView])
-	r.MustRegister("pool.group.create", mapData[PoolGroupView])
-	r.MustRegister("pool.group.update", mapData[PoolGroupView])
+	r.MustRegister("pool.group.get", ubMapData(mapPoolGroupItem))
+	r.MustRegister("pool.group.create", ubMapData(mapPoolGroupItem))
+	r.MustRegister("pool.group.update", ubMapData(mapPoolGroupItem))
 	r.MustRegister("pool.group.delete", mapPoolEmpty)
-	r.MustRegister("pool.group.duplicate", mapData[PoolGroupView])
+	r.MustRegister("pool.group.duplicate", ubMapData(mapPoolGroupItem))
 	r.MustRegister("pool.group.keys", mapPoolGroupKeysPage)
 	r.MustRegister("pool.group.model_candidates", mapData[PoolModelsListView])
 	r.MustRegister("pool.group.rate_multipliers.get", mapData[[]PoolGroupRateMultiplierRow])
@@ -483,6 +483,14 @@ func mapPoolGroupKeysPage(raw json.RawMessage) (any, error) {
 	}
 	items := make([]PoolGroupKeyView, 0, len(src.Items))
 	for _, k := range src.Items {
+		quota, err := FloatToMicros(k.Quota)
+		if err != nil {
+			return nil, err
+		}
+		quotaUsed, err := FloatToMicros(k.QuotaUsed)
+		if err != nil {
+			return nil, err
+		}
 		masked := "••••••••"
 		if len(k.Key) > 12 {
 			masked += k.Key[len(k.Key)-4:]
@@ -492,14 +500,14 @@ func mapPoolGroupKeysPage(raw json.RawMessage) (any, error) {
 			email = k.User.Email
 		}
 		items = append(items, PoolGroupKeyView{
-			ID:        k.ID,
-			Name:      k.Name,
-			Masked:    masked,
-			Status:    k.Status,
-			UserID:    k.UserID,
-			UserEmail: email,
-			Quota:     k.Quota,
-			QuotaUsed: k.QuotaUsed,
+			ID:              k.ID,
+			Name:            k.Name,
+			Masked:          masked,
+			Status:          k.Status,
+			UserID:          k.UserID,
+			UserEmail:       email,
+			QuotaMicros:     quota,
+			QuotaUsedMicros: quotaUsed,
 		})
 	}
 	return PoolPage[PoolGroupKeyView]{Items: items, Pages: src.Pages, Total: src.Total}, nil

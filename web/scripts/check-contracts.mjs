@@ -667,6 +667,58 @@ try {
     negativeCases++;
   }
 
+  // U3 negative checks: reject legacy float money fields and non-integer *_micros across all converged domains.
+  const adminSubsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_subscriptions.json"), "utf8"));
+  const adminSubProgFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_subscription_progress.json"), "utf8"));
+  const adminPayOrderFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_payment_orders.json"), "utf8"));
+  const adminPayDashFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_payment_dashboard.json"), "utf8"));
+  const adminPayCfgFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_payment_config.json"), "utf8"));
+  const adminPayPlansFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_payment_plans.json"), "utf8"));
+  const adminRedeemFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_redeem_codes.json"), "utf8"));
+  const adminGroupsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_groups.json"), "utf8"));
+  const adminUsageFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_usage.json"), "utf8"));
+  const adminDashBreakdown = JSON.parse(readFileSync(join(fixturesDir, "admin_dashboard_user_breakdown.json"), "utf8"));
+  const u3RejectChecks = [
+    ["admin_subscriptions legacy daily_usage_usd", mods["users"].adminSubscriptionRow, {...adminSubsFixture.items[0], daily_usage_usd: 1.5}],
+    ["admin_subscriptions float daily_usage_micros", mods["users"].adminSubscriptionRow, {...adminSubsFixture.items[0], daily_usage_micros: 1.5}],
+    ["admin_subscription_progress legacy limit_usd", mods["users"].subscriptionWindowProgressSchema, {...adminSubProgFixture.daily, limit_usd: 10}],
+    ["admin_subscription_progress float limit_micros", mods["users"].subscriptionWindowProgressSchema, {...adminSubProgFixture.daily, limit_micros: 10.5}],
+    ["admin_affiliates_rebates legacy order_amount", mods["affiliates"].affiliateRebateRow, {...rebateSample, order_amount: 32.5}],
+    ["admin_affiliates_rebates float rebate_amount_micros", mods["affiliates"].affiliateRebateRow, {...rebateSample, rebate_amount_micros: 3.25}],
+    ["admin_payment_orders legacy pay_amount", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], pay_amount: 9.9}],
+    ["admin_payment_orders float amount_micros", mods["system"].adminPaymentOrderSchema, {...adminPayOrderFixture.items[0], amount_micros: 9.9}],
+    ["admin_payment_dashboard legacy today_amount", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount: {USD: 10}}],
+    ["admin_payment_dashboard float today_amount_micros", mods["billing"].paymentDashboardSchema, {...adminPayDashFixture, today_amount_micros: {USD: 10.5}}],
+    ["admin_payment_config legacy min_amount", mods["billing"].paymentConfigSchema, {...adminPayCfgFixture, min_amount: 5}],
+    ["admin_payment_config float min_amount_micros", mods["billing"].paymentConfigSchema, {...adminPayCfgFixture, min_amount_micros: 5.5}],
+    ["admin_payment_plans legacy price", mods["billing"].paymentPlanSchema, {...adminPayPlansFixture[0], price: 49}],
+    ["admin_payment_plans float price_micros", mods["billing"].paymentPlanSchema, {...adminPayPlansFixture[0], price_micros: 49.5}],
+    ["admin_redeem_codes legacy value", mods["billing"].redeemCodeRow, {...adminRedeemFixture.items[0], value: 10}],
+    ["admin_redeem_codes float value_micros", mods["billing"].redeemCodeRow, {...adminRedeemFixture.items[0], value_micros: 10.5}],
+    ["admin_groups legacy daily_limit_usd", mods["pool"].adminGroupRow, {...adminGroupsFixture.items[0], daily_limit_usd: 100}],
+    ["admin_groups float today_cost_micros", mods["pool"].adminGroupRow, {...adminGroupsFixture.items[0], today_cost_micros: 1.5}],
+    ["admin_usage legacy actual_cost", mods["observe"].usageRecord, {...adminUsageFixture.items[0], actual_cost: 0.1}],
+    ["admin_usage float actual_cost_micros", mods["observe"].usageRecord, {...adminUsageFixture.items[0], actual_cost_micros: 0.1}],
+    ["admin_dashboard_user_breakdown legacy actual_cost", mods["observe"].dashboardUserBreakdownItemSchema, {...adminDashBreakdown.users[0], actual_cost: 1.2}],
+    ["admin_dashboard_user_breakdown float account_cost_micros", mods["observe"].dashboardUserBreakdownItemSchema, {...adminDashBreakdown.users[0], account_cost_micros: 1.2}],
+    ["user_profile legacy balance_notify_threshold", mods["user"].userProfileSchema, {...userProfile, balance_notify_threshold: 10}],
+    ["user_profile float frozen_balance_micros", mods["user"].userProfileSchema, {...userProfile, frozen_balance_micros: 1.5}],
+    ["user_keys legacy quota", mods["user"].userKeySchema, {...userKeys.items[0], quota: 50}],
+    ["user_keys float rate_limit_5h_micros", mods["user"].userKeySchema, {...userKeys.items[0], rate_limit_5h_micros: 5.5}],
+    ["user_usage legacy actual_cost", mods["user"].userUsageLogSchema, {...userUsage.items[0], actual_cost: 0.5}],
+    ["user_usage float cost_micros", mods["user"].userUsageLogSchema, {...userUsage.items[0], cost_micros: 0.5}],
+    ["user_usage_stats legacy total_actual_cost", mods["user"].userUsageStatsSchema, {...userUsageStats, total_actual_cost: 1.5}],
+    ["user_usage_stats float total_cost_micros", mods["user"].userUsageStatsSchema, {...userUsageStats, total_cost_micros: 1.5}],
+    ["user_redeem legacy value", mods["user"].userRedeemCodeSchema, {...userRedeem, value: 10}],
+    ["user_redeem float value_micros", mods["user"].userRedeemCodeSchema, {...userRedeem, value_micros: 10.5}],
+  ];
+  for (const [label, schema, sample] of u3RejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted legacy/float money payload`);
+    }
+    negativeCases++;
+  }
+
   // SSE usageStreamEvent unavailable reason contract checks.
   const nowISO = "2026-12-21T00:00:00Z";
   for (const reason of ["not_allowed", "sign_in_required", "upstream_error"]) {

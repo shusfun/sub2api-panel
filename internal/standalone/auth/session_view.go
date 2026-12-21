@@ -3,12 +3,12 @@ package auth
 import (
 	"context"
 	"encoding/json"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/standalone"
@@ -110,10 +110,7 @@ type PasskeyBeginResponse struct {
 }
 
 func balanceToMicros(usd float64) int64 {
-	if math.IsNaN(usd) || math.IsInf(usd, 0) {
-		return 0
-	}
-	return int64(math.Round(usd * 1e6))
+	return fleetproto.FloatToMicrosOrZero(usd)
 }
 
 func normalizeOfficialRole(role string) string {

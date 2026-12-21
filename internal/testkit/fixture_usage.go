@@ -136,7 +136,12 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 				groupWire, accountWire = &route.group, &route.account
 			}
 			items = append(items, struct {
-				observe.UsageView
+				ID         int64               `json:"id"`
+				Model      string              `json:"model"`
+				Created    time.Time           `json:"created_at"`
+				Input      int64               `json:"input_tokens"`
+				Output     int64               `json:"output_tokens"`
+				Cost       *float64            `json:"actual_cost"`
 				CacheRead  int64               `json:"cache_read_tokens"`
 				CacheWrite int64               `json:"cache_creation_tokens"`
 				UserID     int64               `json:"user_id"`
@@ -148,7 +153,7 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 				Group      *platform.NamedItem `json:"group,omitempty"`
 				Account    *platform.NamedItem `json:"account,omitempty"`
 				Extra      string              `json:"account_cost"`
-			}{observe.UsageView{ID: row.id, Model: row.model, Created: row.created.UTC(), Input: row.Input, Output: row.Output, Cost: &cost},
+			}{row.id, row.model, row.created.UTC(), row.Input, row.Output, &cost,
 				row.CacheRead, row.CacheWrite, row.user, row.key, apiKey, owner, route.group.ID, route.account.ID, groupWire, accountWire, fixtureLeak})
 			continue
 		}
@@ -156,25 +161,26 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 		if query.Get("granularity") == "hour" {
 			day = row.created.Truncate(time.Hour).Format(observe.UsageHourLayout)
 		}
+		costMicros := int64(cost * 1_000_000)
 		trend := trends[day]
 		trend.Requests++
 		trend.Input += row.Input
 		trend.Output += row.Output
 		trend.CacheRead += row.CacheRead
 		trend.CacheWrite += row.CacheWrite
-		trend.Cost += cost
+		trend.CostMicros += costMicros
 		trends[day] = trend
 		model := models[row.model]
 		model.Model = row.model
 		model.Requests++
 		model.Tokens += row.Input + row.Output + row.CacheRead + row.CacheWrite
-		model.Cost += cost
+		model.CostMicros += costMicros
 		models[row.model] = model
 		if route.group.ID != 0 && query.Get("include_group_stats") == "true" {
 			total := groupTotals[route.group]
 			total.Requests++
 			total.Tokens += row.Input + row.Output + row.CacheRead + row.CacheWrite
-			total.Cost += cost
+			total.CostMicros += costMicros
 			groupTotals[route.group] = total
 		}
 	}
@@ -186,15 +192,24 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 	modelItems := make([]any, 0, len(models))
 	for date, trend := range trends {
 		trendItems = append(trendItems, struct {
-			observe.UsageDay
-			Extra string `json:"upstream_cost"`
-		}{observe.UsageDay{Date: date, UsageTokens: trend.UsageTokens, Requests: trend.Requests, Cost: trend.Cost}, fixtureLeak})
+			Date       string  `json:"date"`
+			Input      int64   `json:"input_tokens"`
+			Output     int64   `json:"output_tokens"`
+			CacheRead  int64   `json:"cache_read_tokens"`
+			CacheWrite int64   `json:"cache_creation_tokens"`
+			Requests   int64   `json:"requests"`
+			Cost       float64 `json:"actual_cost"`
+			Extra      string  `json:"upstream_cost"`
+		}{date, trend.Input, trend.Output, trend.CacheRead, trend.CacheWrite, trend.Requests, float64(trend.CostMicros) / 1_000_000.0, fixtureLeak})
 	}
 	for _, model := range models {
 		modelItems = append(modelItems, struct {
-			observe.UsageModel
-			Extra string `json:"account_cost"`
-		}{model, fixtureLeak})
+			Model    string  `json:"model"`
+			Requests int64   `json:"requests"`
+			Tokens   int64   `json:"total_tokens"`
+			Cost     float64 `json:"actual_cost"`
+			Extra    string  `json:"account_cost"`
+		}{model.Model, model.Requests, model.Tokens, float64(model.CostMicros) / 1_000_000.0, fixtureLeak})
 	}
 	if startDate == "" {
 		startDate = time.Now().In(f.usageRows[0].created.Location()).Format(observe.UsageDateLayout)
@@ -211,7 +226,7 @@ func (f *fixture) serveUsage(w http.ResponseWriter, r *http.Request, path string
 	}
 	for group, total := range groupTotals {
 		groups = append(groups, map[string]any{"group_id": group.ID, "group_name": group.Name,
-			"requests": total.Requests, "total_tokens": total.Tokens, "actual_cost": total.Cost})
+			"requests": total.Requests, "total_tokens": total.Tokens, "actual_cost": float64(total.CostMicros) / 1_000_000.0})
 	}
 	officialSuccess(w, map[string]any{
 		"start_date": startDate, "end_date": endDate, "trend": trendItems, "models": modelItems,

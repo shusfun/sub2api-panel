@@ -1,7 +1,7 @@
 import {useId, useState} from "react";
 import {usePageAccess} from "@/app/page-access";
 import {api} from "@/lib/http";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {affiliateOverview, affiliateWithdrawResult, empty} from "@/schemas";
 import {
@@ -28,19 +28,19 @@ export function AffiliateUserPane({userId, canWrite: canWriteProp}: {userId: num
             <InsetRow label="邀请码" onClick={canWrite ? () => setTask("code") : undefined}><span className="code-mono">{view.aff_code}</span></InsetRow>
             <InsetRow label="返利比例" onClick={canWrite ? () => setTask("rate") : undefined}>{view.rebate_rate_percent}%</InsetRow>
             <InsetRow label="已邀请 / 产生返利">{view.invited_count} / {view.rebated_invitee_count} 人</InsetRow>
-            <InsetRow label="可转出返利"><strong className="weir-digits">{money(view.available_quota)}</strong></InsetRow>
-            <InsetRow label="历史累计返利"><span className="weir-digits">{money(view.history_quota)}</span></InsetRow>
+            <InsetRow label="可转出返利"><strong className="weir-digits">{moneyMicros(view.available_quota_micros)}</strong></InsetRow>
+            <InsetRow label="历史累计返利"><span className="weir-digits">{moneyMicros(view.history_quota_micros)}</span></InsetRow>
           </InsetGroup>
           {canWrite && (
             <Toolbar>
-              <Button variant="outline" disabled={view.available_quota <= 0} onClick={() => setTask("withdraw")}>代为转出返利</Button>
+              <Button variant="outline" disabled={view.available_quota_micros <= 0} onClick={() => setTask("withdraw")}>代为转出返利</Button>
               <Button variant="outline" onClick={() => setTask("code")}>修改邀请码</Button>
               <Button variant="outline" onClick={() => setTask("rate")}>设置专属比例</Button>
               <Button variant="destructive" onClick={() => setTask("clear")}>清除推广数据</Button>
             </Toolbar>
           )}
 
-          {canWrite && task === "withdraw" && <WithdrawDialog userId={userId} max={view.available_quota} onClose={() => setTask(undefined)} onDone={done} />}
+          {canWrite && task === "withdraw" && <WithdrawDialog userId={userId} maxMicros={view.available_quota_micros} onClose={() => setTask(undefined)} onDone={done} />}
           {canWrite && task === "code" && <UpdateDialog kind="code" userId={userId} current={view.aff_code} onClose={() => setTask(undefined)} onDone={done} />}
           {canWrite && task === "rate" && <UpdateDialog kind="rate" userId={userId} current={String(view.rebate_rate_percent)} onClose={() => setTask(undefined)} onDone={done} />}
           {canWrite && <ClearDialog open={task === "clear"} userId={userId} onClose={() => setTask(undefined)} onDone={done} />}
@@ -50,7 +50,7 @@ export function AffiliateUserPane({userId, canWrite: canWriteProp}: {userId: num
   );
 }
 
-function WithdrawDialog({userId, max, onClose, onDone}: {userId: number; max: number; onClose: () => void; onDone: (message: string) => void}) {
+function WithdrawDialog({userId, maxMicros, onClose, onDone}: {userId: number; maxMicros: number; onClose: () => void; onDone: (message: string) => void}) {
   const siteKey = useSiteKey();
   const formID = useId();
   const op = useAction();
@@ -63,14 +63,14 @@ function WithdrawDialog({userId, max, onClose, onDone}: {userId: number; max: nu
       </>
     }>
       <Form id={formID} busy={op.busy} onSubmit={e => {
-        const amount = Number(new FormData(e.currentTarget).get("amount"));
+        const amountMicros = parseUsdToMicros(String(new FormData(e.currentTarget).get("amount") ?? ""), false);
         void op.run(async () => {
-          if (!(amount > 0) || amount > max) throw new Error("转出金额需大于 0 且不超过可转出返利");
-          await api(withSiteKey(`/admin/affiliates/users/${userId}/withdraw`, siteKey), affiliateWithdrawResult, "POST", {amount, operation_id: operationID});
+          if (amountMicros === null || amountMicros <= 0 || amountMicros > maxMicros) throw new Error("转出金额需大于 0 且不超过可转出返利（最多 6 位小数）");
+          await api(withSiteKey(`/admin/affiliates/users/${userId}/withdraw`, siteKey), affiliateWithdrawResult, "POST", {amount_micros: amountMicros, operation_id: operationID});
           onDone("返利已转出");
         });
       }}>
-        <Field label={`转出金额（USD，最多 ${money(max)}）`}><Input name="amount" type="number" min="0.01" max={max} step="0.01" defaultValue={max} required /></Field>
+        <Field label={`转出金额（USD，最多 ${moneyMicros(maxMicros)}）`}><Input name="amount" type="number" min="0.000001" max={fromMicros(maxMicros) ?? undefined} step="0.000001" defaultValue={fromMicros(maxMicros) ?? 0} required /></Field>
         <ErrorLine value={op.error} />
       </Form>
     </Overlay>

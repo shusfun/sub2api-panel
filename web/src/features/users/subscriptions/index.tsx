@@ -3,7 +3,7 @@ import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {count, date, relativeUntil, statusLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {adminSubscriptionRow, empty, subscriptionProgressSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -84,7 +84,7 @@ export function SubscriptionsWorkspace({queryString = ""}: {queryString?: string
       title: "日 / 周 / 月消耗",
       width: "number",
       align: "number",
-      render: row => `${money(row.daily_usage_usd)} / ${money(row.weekly_usage_usd)} / ${money(row.monthly_usage_usd)}`,
+      render: row => `${moneyMicros(row.daily_usage_micros)} / ${moneyMicros(row.weekly_usage_micros)} / ${moneyMicros(row.monthly_usage_micros)}`,
     },
     {
       id: "exp",
@@ -269,8 +269,8 @@ function SubscriptionProgressOverlay({
               return (
                 <InsetGroup key={key} title={label}>
                   <InsetRow
-                    label={`${money(win.used_usd)} / ${money(win.limit_usd)}`}
-                    hint={`剩余 ${money(win.remaining_usd)} · 重置于 ${date(win.resets_at)}`}
+                    label={`${moneyMicros(win.used_micros)} / ${moneyMicros(win.limit_micros)}`}
+                    hint={`剩余 ${moneyMicros(win.remaining_micros)} · 重置于 ${date(win.resets_at)}`}
                   >
                     <span className="code-mono text-fine weir-digits">{pct.toFixed(1)}%</span>
                   </InsetRow>

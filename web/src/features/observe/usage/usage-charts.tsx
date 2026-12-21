@@ -1,13 +1,13 @@
 import {memo, useMemo, useState} from "react";
 import {compact, count, rate} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, money, moneyMicros} from "@/lib/money";
 import {
   DonutChart, EmptyState, KpiStrip, MetricTrend, Panel, RankedBarList, Segmented,
   useChartPalette, type HeroChartTab,
 } from "@/ui";
 import type {ModelUsage, UsageBucket, UsageData, UserUsage} from "./index";
 
-const metrics = [["actual_cost", "按扣费"], ["total_tokens", "按 Token"], ["requests", "按请求数"]] as const;
+const metrics = [["actual_cost_micros", "按扣费"], ["total_tokens", "按 Token"], ["requests", "按请求数"]] as const;
 const leftHeroOptions = [["cost", "实际扣费"], ["requests", "请求次数"]] as const;
 const rightHeroOptions = [["tokens", "输入/输出"], ["cache-tokens", "缓存读写"], ["cache", "命中率"]] as const;
 const modelViewOptions = [["rank", "排行"], ["donut", "占比"]] as const;
@@ -60,12 +60,12 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
       cost: {
         id: "cost",
         label: "实际扣费趋势",
-        value: money(totals.actual_cost),
+        value: moneyMicros(totals.actual_cost_micros),
         accent: palette.c1,
         categories,
         format: money,
         onPointClick: clickBucket,
-        series: [{name: "实际扣费", values: buckets.map(b => (b.pending ? null : b.actual_cost)), color: palette.c1, kind: "area"}],
+        series: [{name: "实际扣费", values: buckets.map(b => (b.pending ? null : fromMicros(b.actual_cost_micros))), color: palette.c1, kind: "area"}],
       },
       requests: {
         id: "requests",
@@ -124,10 +124,10 @@ export const UsageHeroTrends = memo(function UsageHeroTrends({
           {
             id: "cost",
             label: "实际扣费",
-            value: money(totals.actual_cost),
+            value: moneyMicros(totals.actual_cost_micros),
             delta: "点击曲线点可下钻对应时段明细",
             tone: "accent",
-            spark: buckets.map(b => (b.pending ? 0 : b.actual_cost)),
+            spark: buckets.map(b => (b.pending ? 0 : (fromMicros(b.actual_cost_micros) ?? 0))),
           },
           {
             id: "requests",
@@ -195,10 +195,10 @@ export const UsageModels = memo(function UsageModels({
   onBucket: (bucket: string) => void;
   onPoint: (model: string, bucket: string) => void;
 }) {
-  const [metric, setMetric] = useState<Metric>("actual_cost");
+  const [metric, setMetric] = useState<Metric>("actual_cost_micros");
   const [view, setView] = useState<"rank" | "donut">("rank");
   const palette = useChartPalette();
-  const format = metric === "actual_cost" ? money : formatCount;
+  const format = metric === "actual_cost_micros" ? moneyMicros : formatCount;
 
   const ranked = useMemo(
     () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.model.localeCompare(b.model)),
@@ -307,9 +307,9 @@ export const UsageUsers = memo(function UsageUsers({
   scoped: boolean;
   onUser: (userID: number) => void;
 }) {
-  const [metric, setMetric] = useState<Metric>("actual_cost");
+  const [metric, setMetric] = useState<Metric>("actual_cost_micros");
   const palette = useChartPalette();
-  const format = metric === "actual_cost" ? money : formatCount;
+  const format = metric === "actual_cost_micros" ? moneyMicros : formatCount;
 
   const ranked = useMemo(
     () => [...ranking].sort((a, b) => b[metric] - a[metric] || a.user_id - b.user_id),

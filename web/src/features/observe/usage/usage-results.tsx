@@ -2,7 +2,7 @@ import {useEffect, useId, useMemo, useState} from "react";
 import {Download, RefreshCw} from "lucide-react";
 import {api, streamUsage, type UsageStreamStatus} from "@/lib/http";
 import {compact, count, date, durationText} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {usageRecord, usageSummary} from "@/schemas";
 import {
@@ -39,7 +39,7 @@ function exportUsageCSV(rows: UsageRow[]) {
       String(r.output_tokens),
       String(r.cache_read_tokens ?? ""),
       String(r.cache_creation_tokens ?? ""),
-      String(r.actual_cost ?? ""),
+      String(fromMicros(r.actual_cost_micros) ?? ""),
       String(r.duration_ms ?? ""),
     ].map(escapeCSV).join(","));
   }
@@ -177,7 +177,7 @@ export function UsageResults({
       align: "number",
       render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
     },
-    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => money(row.actual_cost)},
+    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => moneyMicros(row.actual_cost_micros)},
     {id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)},
   ], [onFilterAccount, onFilterGroup, onFilterUser, onModel]);
 

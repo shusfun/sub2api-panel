@@ -94,21 +94,24 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 	if err := h.adminPaymentConfigGet(httptest.NewRecorder(), cReq, owner); err != nil {
 		t.Fatalf("config get error: %v", err)
 	}
-	cuReq := httptest.NewRequest(http.MethodPut, "/api/admin/payment/config?site_key="+siteKey, strings.NewReader(`{"min_amount":5,"max_amount":500}`))
+	cuReq := httptest.NewRequest(http.MethodPut, "/api/admin/payment/config?site_key="+siteKey, strings.NewReader(`{"min_amount_micros":5000000,"max_amount_micros":500000000}`))
 	cuReq.Header.Set("Content-Type", "application/json")
 	if err := h.adminPaymentConfigUpdate(httptest.NewRecorder(), cuReq, owner); err != nil {
 		t.Fatalf("config update error: %v", err)
 	}
 	assertProblemStatus(t, h.adminPaymentConfigUpdate(httptest.NewRecorder(), cuReq, viewer), http.StatusForbidden, "not_allowed")
-	badCfg := httptest.NewRequest(http.MethodPut, "/api/admin/payment/config?site_key="+siteKey, strings.NewReader(`{"min_amount":100,"max_amount":10}`))
+	badCfg := httptest.NewRequest(http.MethodPut, "/api/admin/payment/config?site_key="+siteKey, strings.NewReader(`{"min_amount_micros":100000000,"max_amount_micros":10000000}`))
 	badCfg.Header.Set("Content-Type", "application/json")
 	assertProblemStatus(t, h.adminPaymentConfigUpdate(httptest.NewRecorder(), badCfg, owner), http.StatusBadRequest, "invalid_input")
+	legacyCfg := httptest.NewRequest(http.MethodPut, "/api/admin/payment/config?site_key="+siteKey, strings.NewReader(`{"min_amount":5}`))
+	legacyCfg.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.adminPaymentConfigUpdate(httptest.NewRecorder(), legacyCfg, owner), http.StatusBadRequest, "invalid_input")
 
 	// Plans
 	if err := h.adminPaymentPlansList(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/admin/payment/plans?site_key="+siteKey, nil), owner); err != nil {
 		t.Fatalf("plans list error: %v", err)
 	}
-	pcReq := httptest.NewRequest(http.MethodPost, "/api/admin/payment/plans?site_key="+siteKey, strings.NewReader(`{"group_id":2,"name":"Team","price":49,"validity_days":30,"for_sale":true}`))
+	pcReq := httptest.NewRequest(http.MethodPost, "/api/admin/payment/plans?site_key="+siteKey, strings.NewReader(`{"group_id":2,"name":"Team","price_micros":49000000,"validity_days":30,"for_sale":true}`))
 	pcReq.Header.Set("Content-Type", "application/json")
 	if err := h.adminPaymentPlansCreate(httptest.NewRecorder(), pcReq, owner); err != nil {
 		t.Fatalf("plans create error: %v", err)

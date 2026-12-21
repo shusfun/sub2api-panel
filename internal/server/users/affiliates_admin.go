@@ -120,11 +120,11 @@ func (h *handler) affiliateWithdraw(w http.ResponseWriter, r *http.Request, a co
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Amount    float64 `json:"amount"`
-		Operation string  `json:"operation_id"`
-		TOTP      string  `json:"totp,omitempty"`
+		AmountMicros int64  `json:"amount_micros"`
+		Operation    string `json:"operation_id"`
+		TOTP         string `json:"totp,omitempty"`
 	}](r)
-	if err != nil || input.Amount <= 0 || input.Amount > 1e9 || input.Operation == "" || len(input.Operation) > 100 {
+	if err != nil || input.AmountMicros <= 0 || input.AmountMicros > 1_000_000_000*1_000_000 || input.Operation == "" || len(input.Operation) > 100 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -133,8 +133,8 @@ func (h *handler) affiliateWithdraw(w http.ResponseWriter, r *http.Request, a co
 	}
 	res, err := siteMutateAs[sitecall.AffiliateWithdrawResultView](r.Context(), h.s, siteID, "affiliates.withdraw", idParam(id), nil,
 		struct {
-			Amount float64 `json:"amount"`
-		}{input.Amount}, input.Operation)
+			AmountMicros int64 `json:"amount_micros"`
+		}{input.AmountMicros}, input.Operation)
 	h.auditWrite(r, a, "affiliate.withdraw", siteID, "affiliate_user", errTargetID(id), err)
 	return platform.Send(w, http.StatusOK, res, err)
 }

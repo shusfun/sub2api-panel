@@ -39,12 +39,14 @@ function transpileFile(srcPath, outName, rewrites = []) {
 test.before(async () => {
   mkdirSync(tmpRoot, {recursive: true});
   transpileFile(join(webDir, "src", "app", "route-tables.ts"), "route-tables");
+  transpileFile(join(webDir, "src", "lib", "money.ts"), "money");
   transpileFile(join(webDir, "src", "app", "standalone-nav.ts"), "standalone-nav", [
     [/from\s+"\.\/route-tables"/g, 'from "./route-tables.mjs"'],
   ]);
   transpileFile(join(webDir, "src", "features", "standalone", "user", "logic.ts"), "user-logic", [
     [/from\s+"\.\.\/\.\.\/\.\.\/app\/route-tables"/g, 'from "./route-tables.mjs"'],
     [/from\s+"\.\.\/\.\.\/\.\.\/app\/standalone-nav"/g, 'from "./standalone-nav.mjs"'],
+    [/from\s+"\.\.\/\.\.\/\.\.\/lib\/money"/g, 'from "./money.mjs"'],
   ]);
   userLogicMod = await import(pathToFileURL(join(tmpRoot, "user-logic.mjs")).href);
 });
@@ -247,10 +249,13 @@ test("key payload builders stay within allowlist and countUnreadAnnouncements co
   });
   assert.equal(created.name, "My App");
   assert.equal(created.group_id, "12");
-  assert.equal(created.quota, 50);
+  assert.equal(created.quota_micros, 50_000_000);
   assert.equal(created.expires_in_days, 30);
-  assert.equal(created.rate_limit_5h, 5);
-  assert.equal(created.rate_limit_7d, 0);
+  assert.equal(created.rate_limit_5h_micros, 5_000_000);
+  assert.equal(created.rate_limit_7d_micros, 0);
+  assert.ok(!("quota" in created));
+  assert.ok(!("rate_limit_5h" in created));
+  assert.ok(!("rate_limit_7d" in created));
   assert.ok(!("key" in created));
   assert.ok(!("custom_key" in created));
 
@@ -314,8 +319,9 @@ test("buildUpdateProfilePayload keeps exact allowlist and buildTotpProofPayload 
     username: "alice",
     avatar_url: "https://cdn.example.test/a.png",
     balance_notify_enabled: true,
-    balance_notify_threshold: 12.5,
+    balance_notify_threshold_micros: 12_500_000,
   });
+  assert.ok(!("balance_notify_threshold" in profilePayload));
   assert.ok(!("balance_notify_threshold_type" in profilePayload));
   assert.ok(!("balance_notify_extra_emails" in profilePayload));
 
@@ -325,7 +331,7 @@ test("buildUpdateProfilePayload keeps exact allowlist and buildTotpProofPayload 
     balanceNotifyEnabled: false,
     balanceNotifyThreshold: "",
   });
-  assert.equal(clearedThreshold.balance_notify_threshold, null);
+  assert.equal(clearedThreshold.balance_notify_threshold_micros, null);
 
   assert.throws(() => userLogicMod.buildUpdateProfilePayload({
     username: "bad",

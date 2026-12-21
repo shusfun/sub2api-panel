@@ -13,6 +13,7 @@ import (
 	"sub2api-panel/ent/usagecursor"
 	"sub2api-panel/ent/usageobservation"
 	"sub2api-panel/ent/usagesnapshot"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -113,7 +114,11 @@ func readHourlyUsage(s *core.Server, ctx context.Context, scope string, filter U
 	}
 	for _, row := range rows {
 		read, write := row.CacheReadTokens, row.CacheCreationTokens
-		result.Items = append(result.Items, UsageRecord{UsageView: UsageView{row.UpstreamID, row.Model, row.CreatedAt.In(bucket.Start.Location()), row.InputTokens, row.OutputTokens, row.ActualCost}, CacheRead: &read, CacheWrite: &write, KeyName: row.KeyName})
+		costMicros, cErr := sitecall.FloatPtrToMicros(row.ActualCost)
+		if cErr != nil {
+			return result, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+		}
+		result.Items = append(result.Items, UsageRecord{UsageView: UsageView{row.UpstreamID, row.Model, row.CreatedAt.In(bucket.Start.Location()), row.InputTokens, row.OutputTokens, costMicros}, CacheRead: &read, CacheWrite: &write, KeyName: row.KeyName})
 	}
 	result.Pages = (count + platform.PageSize - 1) / platform.PageSize
 	result.More = page < result.Pages

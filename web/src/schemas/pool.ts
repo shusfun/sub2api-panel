@@ -2,12 +2,12 @@ import {z} from "zod";
 import {id, named} from "./common";
 import {ledgerCardSummary} from "./ledger";
 
-export const accountBalanceItem = z.object({currency: z.string(), balance: z.number()});
+export const accountBalanceItem = z.object({currency: z.string(), balance_micros: z.number().int().safe()});
 export const accountBalance = z.object({
   kind: z.enum(["account", "key_quota", "subscription"]).optional(),
   stale: z.boolean().optional(),
   currency: z.string(),
-  balance: z.number(),
+  balance_micros: z.number().int().safe(),
   available: z.boolean().optional(),
   balances: z.array(accountBalanceItem).optional(),
   fetched_at: z.number().optional(),
@@ -15,10 +15,10 @@ export const accountBalance = z.object({
 });
 
 export const accountExtraSchema = z.object({
-  window_cost_limit: z.number().nullable().optional(),
-  window_cost_sticky_reserve: z.number().nullable().optional(),
-  daily_quota: z.number().nullable().optional(),
-  total_quota: z.number().nullable().optional(),
+  window_cost_limit_micros: z.number().int().safe().nullable().optional(),
+  window_cost_sticky_reserve_micros: z.number().int().safe().nullable().optional(),
+  daily_quota_micros: z.number().int().safe().nullable().optional(),
+  total_quota_micros: z.number().int().safe().nullable().optional(),
   max_sessions: z.number().nullable().optional(),
   rpm_limit: z.number().nullable().optional(),
   codex_cli_only: z.boolean().optional().default(false),
@@ -72,7 +72,7 @@ export const account = named.extend({
   updated_at: z.string().optional(),
   today_requests: z.number().optional(),
   today_tokens: z.number().optional(),
-  today_cost: z.number().optional(),
+  today_cost_micros: z.number().int().safe().optional(),
   today_errors: z.number().optional(),
   balance: accountBalance.optional(),
   // 仅接官方只读库时出现：近 5 分钟单账号 RPM 与平均延迟。
@@ -103,7 +103,7 @@ export const accountQuotaBatch = z.object({
 });
 
 export const accountStatsSummary = z.object({
-  summary: z.object({total_requests: z.number(), total_tokens: z.number(), total_cost: z.number()}),
+  summary: z.object({total_requests: z.number(), total_tokens: z.number(), total_cost_micros: z.number().int().safe()}),
 });
 
 export const accountModelDriftSchema = z.object({
@@ -174,9 +174,9 @@ export const adminGroupRow = z.object({
   is_exclusive: z.boolean(),
   status: z.string(),
   subscription_type: z.string(),
-  daily_limit_usd: z.number().nullable(),
-  weekly_limit_usd: z.number().nullable(),
-  monthly_limit_usd: z.number().nullable(),
+  daily_limit_micros: z.number().int().safe().nullable(),
+  weekly_limit_micros: z.number().int().safe().nullable(),
+  monthly_limit_micros: z.number().int().safe().nullable(),
   long_context_pricing_enabled: z.boolean(),
   peak_rate_enabled: z.boolean(),
   peak_start: z.string(),
@@ -202,12 +202,12 @@ export const adminGroupRow = z.object({
   rpm_max: z.number(),
   health: z.string(),
   health_score: z.number().nullable(),
-  today_cost: z.number(),
-  total_cost: z.number(),
+  today_cost_micros: z.number().int().safe(),
+  total_cost_micros: z.number().int().safe(),
   sort_order: z.number(),
   created_at: z.string(),
   updated_at: z.string(),
-});
+}).strict();
 
 export const compositeRouteSchema = z.object({
   id,

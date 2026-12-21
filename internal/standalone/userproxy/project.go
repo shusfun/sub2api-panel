@@ -5,8 +5,25 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 )
+
+func moneyToMicros(v float64) (int64, error) {
+	m, err := sitecall.FloatToMicros(v)
+	if err != nil {
+		return 0, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return m, nil
+}
+
+func moneyPtrToMicros(p *float64) (*int64, error) {
+	m, err := sitecall.FloatPtrToMicros(p)
+	if err != nil {
+		return nil, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return m, nil
+}
 
 func decodeOfficial[T any](raw json.RawMessage) (T, error) {
 	var out T
@@ -71,24 +88,40 @@ func projectProfile(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	bal, err := moneyToMicros(w.Balance)
+	if err != nil {
+		return nil, err
+	}
+	frozen, err := moneyToMicros(w.FrozenBalance)
+	if err != nil {
+		return nil, err
+	}
+	threshold, err := moneyPtrToMicros(w.BalanceNotifyThreshold)
+	if err != nil {
+		return nil, err
+	}
+	recharged, err := moneyToMicros(w.TotalRecharged)
+	if err != nil {
+		return nil, err
+	}
 	return UserProfileView{
-		ID:                     w.ID.String(),
-		Email:                  w.Email,
-		Username:               w.Username,
-		Role:                   w.Role,
-		AvatarURL:              w.AvatarURL,
-		Balance:                w.Balance,
-		FrozenBalance:          w.FrozenBalance,
-		Concurrency:            w.Concurrency,
-		RPMLimit:               w.RPMLimit,
-		Status:                 w.Status,
-		AllowedGroups:          flexIDSliceToStrings(w.AllowedGroups),
-		BalanceNotifyEnabled:   w.BalanceNotifyEnabled,
-		BalanceNotifyThreshold: w.BalanceNotifyThreshold,
-		TotalRecharged:         w.TotalRecharged,
-		LastActiveAt:           w.LastActiveAt,
-		CreatedAt:              w.CreatedAt,
-		UpdatedAt:              w.UpdatedAt,
+		ID:                           w.ID.String(),
+		Email:                        w.Email,
+		Username:                     w.Username,
+		Role:                         w.Role,
+		AvatarURL:                    w.AvatarURL,
+		BalanceMicros:                bal,
+		FrozenBalanceMicros:          frozen,
+		Concurrency:                  w.Concurrency,
+		RPMLimit:                     w.RPMLimit,
+		Status:                       w.Status,
+		AllowedGroups:                flexIDSliceToStrings(w.AllowedGroups),
+		BalanceNotifyEnabled:         w.BalanceNotifyEnabled,
+		BalanceNotifyThresholdMicros: threshold,
+		TotalRechargedMicros:         recharged,
+		LastActiveAt:                 w.LastActiveAt,
+		CreatedAt:                    w.CreatedAt,
+		UpdatedAt:                    w.UpdatedAt,
 	}, nil
 }
 
@@ -147,7 +180,39 @@ type wireAPIKey struct {
 	Group              *wireGroupSummary `json:"group"`
 }
 
-func mapAPIKeyView(w wireAPIKey) APIKeyView {
+func mapAPIKeyView(w wireAPIKey) (APIKeyView, error) {
+	quota, err := moneyToMicros(w.Quota)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	quotaUsed, err := moneyToMicros(w.QuotaUsed)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	rl5h, err := moneyToMicros(w.RateLimit5h)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	rl1d, err := moneyToMicros(w.RateLimit1d)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	rl7d, err := moneyToMicros(w.RateLimit7d)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	u5h, err := moneyToMicros(w.Usage5h)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	u1d, err := moneyToMicros(w.Usage1d)
+	if err != nil {
+		return APIKeyView{}, err
+	}
+	u7d, err := moneyToMicros(w.Usage7d)
+	if err != nil {
+		return APIKeyView{}, err
+	}
 	return APIKeyView{
 		ID:                 w.ID.String(),
 		UserID:             w.UserID.String(),
@@ -159,18 +224,18 @@ func mapAPIKeyView(w wireAPIKey) APIKeyView {
 		IPBlacklist:        nonNilSlice(w.IPBlacklist),
 		LastUsedAt:         w.LastUsedAt,
 		LastUsedIP:         platform.MaskClientIPPtr(w.LastUsedIP),
-		Quota:              w.Quota,
-		QuotaUsed:          w.QuotaUsed,
+		QuotaMicros:        quota,
+		QuotaUsedMicros:    quotaUsed,
 		ExpiresAt:          w.ExpiresAt,
 		CreatedAt:          w.CreatedAt,
 		UpdatedAt:          w.UpdatedAt,
 		CurrentConcurrency: w.CurrentConcurrency,
-		RateLimit5h:        w.RateLimit5h,
-		RateLimit1d:        w.RateLimit1d,
-		RateLimit7d:        w.RateLimit7d,
-		Usage5h:            w.Usage5h,
-		Usage1d:            w.Usage1d,
-		Usage7d:            w.Usage7d,
+		RateLimit5hMicros:  rl5h,
+		RateLimit1dMicros:  rl1d,
+		RateLimit7dMicros:  rl7d,
+		Usage5hMicros:      u5h,
+		Usage1dMicros:      u1d,
+		Usage7dMicros:      u7d,
 		Window5hStart:      w.Window5hStart,
 		Window1dStart:      w.Window1dStart,
 		Window7dStart:      w.Window7dStart,
@@ -178,7 +243,7 @@ func mapAPIKeyView(w wireAPIKey) APIKeyView {
 		Reset1dAt:          w.Reset1dAt,
 		Reset7dAt:          w.Reset7dAt,
 		Group:              mapGroupSummary(w.Group),
-	}
+	}, nil
 }
 
 func projectAPIKeyMasked(raw json.RawMessage) (any, error) {
@@ -186,7 +251,7 @@ func projectAPIKeyMasked(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	return mapAPIKeyView(w), nil
+	return mapAPIKeyView(w)
 }
 
 func projectAPIKeyCreated(raw json.RawMessage) (any, error) {
@@ -194,8 +259,12 @@ func projectAPIKeyCreated(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	view, err := mapAPIKeyView(w)
+	if err != nil {
+		return nil, err
+	}
 	return APIKeyCreatedView{
-		APIKeyView: mapAPIKeyView(w),
+		APIKeyView: view,
 		Key:        w.Key,
 	}, nil
 }
@@ -242,7 +311,11 @@ func projectAPIKeyPage(raw json.RawMessage) (any, error) {
 	}
 	items := make([]APIKeyView, 0, len(w.Items))
 	for _, it := range w.Items {
-		items = append(items, mapAPIKeyView(it))
+		mapped, mErr := mapAPIKeyView(it)
+		if mErr != nil {
+			return nil, mErr
+		}
+		items = append(items, mapped)
 	}
 	return buildUserPage(items, w.Page, w.PageSize, w.Pages, w.Total)
 }
@@ -310,6 +383,30 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 				KeyMasked: maskAPIKey(it.APIKey.Key),
 			}
 		}
+		inCost, err := moneyToMicros(it.InputCost)
+		if err != nil {
+			return nil, err
+		}
+		outCost, err := moneyToMicros(it.OutputCost)
+		if err != nil {
+			return nil, err
+		}
+		cwCost, err := moneyToMicros(it.CacheCreationCost)
+		if err != nil {
+			return nil, err
+		}
+		crCost, err := moneyToMicros(it.CacheReadCost)
+		if err != nil {
+			return nil, err
+		}
+		totCost, err := moneyToMicros(it.TotalCost)
+		if err != nil {
+			return nil, err
+		}
+		actCost, err := moneyToMicros(it.ActualCost)
+		if err != nil {
+			return nil, err
+		}
 		items = append(items, UsageLogView{
 			ID:                        it.ID.String(),
 			APIKeyID:                  flexIDPtr(it.APIKeyID),
@@ -326,12 +423,12 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 			CacheReadTokens:           it.CacheReadTokens,
 			CacheCreation5mTokens:     it.CacheCreation5mTokens,
 			CacheCreation1hTokens:     it.CacheCreation1hTokens,
-			InputCost:                 it.InputCost,
-			OutputCost:                it.OutputCost,
-			CacheCreationCost:         it.CacheCreationCost,
-			CacheReadCost:             it.CacheReadCost,
-			TotalCost:                 it.TotalCost,
-			ActualCost:                it.ActualCost,
+			InputCostMicros:           inCost,
+			OutputCostMicros:          outCost,
+			CacheCreationCostMicros:   cwCost,
+			CacheReadCostMicros:       crCost,
+			TotalCostMicros:           totCost,
+			ActualCostMicros:          actCost,
 			RateMultiplier:            it.RateMultiplier,
 			LongContextBillingApplied: it.LongContextBillingApplied,
 			BillingType:               it.BillingType,
@@ -351,70 +448,92 @@ func projectUsagePage(raw json.RawMessage) (any, error) {
 }
 
 func projectUsageStats(raw json.RawMessage) (any, error) {
-	w, err := decodeOfficial[UsageStatsView](raw)
+	type wireStats struct {
+		TotalRequests            int64   `json:"total_requests"`
+		TotalInputTokens         int64   `json:"total_input_tokens"`
+		TotalOutputTokens        int64   `json:"total_output_tokens"`
+		TotalCacheTokens         int64   `json:"total_cache_tokens"`
+		TotalCacheCreationTokens int64   `json:"total_cache_creation_tokens"`
+		TotalCacheReadTokens     int64   `json:"total_cache_read_tokens"`
+		TotalTokens              int64   `json:"total_tokens"`
+		TotalCost                float64 `json:"total_cost"`
+		TotalActualCost          float64 `json:"total_actual_cost"`
+		AverageDurationMs        float64 `json:"average_duration_ms"`
+	}
+	w, err := decodeOfficial[wireStats](raw)
 	if err != nil {
 		return nil, err
 	}
-	return w, nil
+	totCost, err := moneyToMicros(w.TotalCost)
+	if err != nil {
+		return nil, err
+	}
+	actCost, err := moneyToMicros(w.TotalActualCost)
+	if err != nil {
+		return nil, err
+	}
+	return UsageStatsView{
+		TotalRequests:            w.TotalRequests,
+		TotalInputTokens:         w.TotalInputTokens,
+		TotalOutputTokens:        w.TotalOutputTokens,
+		TotalCacheTokens:         w.TotalCacheTokens,
+		TotalCacheCreationTokens: w.TotalCacheCreationTokens,
+		TotalCacheReadTokens:     w.TotalCacheReadTokens,
+		TotalTokens:              w.TotalTokens,
+		TotalCostMicros:          totCost,
+		TotalActualCostMicros:    actCost,
+		AverageDurationMs:        w.AverageDurationMs,
+	}, nil
 }
 
 func projectUsageTrend(raw json.RawMessage) (any, error) {
-	w, err := decodeOfficial[UsageTrendView](raw)
+	type wirePoint struct {
+		Date                string  `json:"date"`
+		Requests            int64   `json:"requests"`
+		InputTokens         int64   `json:"input_tokens"`
+		OutputTokens        int64   `json:"output_tokens"`
+		CacheCreationTokens int64   `json:"cache_creation_tokens"`
+		CacheReadTokens     int64   `json:"cache_read_tokens"`
+		TotalTokens         int64   `json:"total_tokens"`
+		Cost                float64 `json:"cost"`
+		ActualCost          float64 `json:"actual_cost"`
+	}
+	type wireTrend struct {
+		Trend       []wirePoint `json:"trend"`
+		StartDate   string      `json:"start_date"`
+		EndDate     string      `json:"end_date"`
+		Granularity string      `json:"granularity"`
+	}
+	w, err := decodeOfficial[wireTrend](raw)
 	if err != nil {
 		return nil, err
 	}
-	w.Trend = nonNilSlice(w.Trend)
-	return w, nil
-}
-
-type wireRedeem struct {
-	ID           FlexID            `json:"id"`
-	Code         string            `json:"code"`
-	Type         string            `json:"type"`
-	Value        float64           `json:"value"`
-	Status       string            `json:"status"`
-	UsedAt       *string           `json:"used_at"`
-	CreatedAt    string            `json:"created_at"`
-	ExpiresAt    *string           `json:"expires_at"`
-	GroupID      FlexID            `json:"group_id"`
-	ValidityDays int               `json:"validity_days"`
-	Notes        string            `json:"notes"`
-	Group        *wireGroupSummary `json:"group"`
-}
-
-func mapRedeem(w wireRedeem) RedeemCodeView {
-	return RedeemCodeView{
-		ID:           w.ID.String(),
-		CodeMasked:   maskRedeemCode(w.Code),
-		Type:         w.Type,
-		Value:        w.Value,
-		Status:       w.Status,
-		UsedAt:       w.UsedAt,
-		CreatedAt:    w.CreatedAt,
-		ExpiresAt:    w.ExpiresAt,
-		GroupID:      flexIDPtr(w.GroupID),
-		ValidityDays: w.ValidityDays,
-		Notes:        w.Notes,
-		Group:        mapGroupSummary(w.Group),
+	pts := make([]UsageTrendPointView, 0, len(w.Trend))
+	for _, pt := range w.Trend {
+		cost, err := moneyToMicros(pt.Cost)
+		if err != nil {
+			return nil, err
+		}
+		act, err := moneyToMicros(pt.ActualCost)
+		if err != nil {
+			return nil, err
+		}
+		pts = append(pts, UsageTrendPointView{
+			Date:                pt.Date,
+			Requests:            pt.Requests,
+			InputTokens:         pt.InputTokens,
+			OutputTokens:        pt.OutputTokens,
+			CacheCreationTokens: pt.CacheCreationTokens,
+			CacheReadTokens:     pt.CacheReadTokens,
+			TotalTokens:         pt.TotalTokens,
+			CostMicros:          cost,
+			ActualCostMicros:    act,
+		})
 	}
-}
-
-func projectRedeem(raw json.RawMessage) (any, error) {
-	w, err := decodeOfficial[wireRedeem](raw)
-	if err != nil {
-		return nil, err
-	}
-	return mapRedeem(w), nil
-}
-
-func projectRedeemHistory(raw json.RawMessage) (any, error) {
-	rows, err := decodeOfficial[[]wireRedeem](raw)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]RedeemCodeView, 0, len(rows))
-	for _, r := range rows {
-		items = append(items, mapRedeem(r))
-	}
-	return RedeemHistoryView{Items: items}, nil
+	return UsageTrendView{
+		Trend:       pts,
+		StartDate:   w.StartDate,
+		EndDate:     w.EndDate,
+		Granularity: w.Granularity,
+	}, nil
 }

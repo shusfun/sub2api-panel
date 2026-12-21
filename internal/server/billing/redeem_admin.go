@@ -146,18 +146,20 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Count         int     `json:"count"`
-		Type          string  `json:"type"`
-		Value         float64 `json:"value"`
-		GroupID       *int64  `json:"group_id,omitempty"`
-		ValidityDays  int     `json:"validity_days,omitempty"`
-		ExpiresInDays *int    `json:"expires_in_days,omitempty"`
-		Operation     string  `json:"operation_id,omitempty"`
-		TOTP          string  `json:"totp,omitempty"`
+		Count         int    `json:"count"`
+		Type          string `json:"type"`
+		ValueMicros   *int64 `json:"value_micros,omitempty"`
+		Quantity      *int64 `json:"quantity,omitempty"`
+		GroupID       *int64 `json:"group_id,omitempty"`
+		ValidityDays  int    `json:"validity_days,omitempty"`
+		ExpiresInDays *int   `json:"expires_in_days,omitempty"`
+		Operation     string `json:"operation_id,omitempty"`
+		TOTP          string `json:"totp,omitempty"`
 	}](r)
 	if err != nil || input.Count < 1 || input.Count > 100 || !validRedeemType(input.Type) ||
-		input.Value < 0 || input.Value > 1_000_000 ||
-		(input.Type == "balance" || input.Type == "concurrency") && input.Value <= 0 ||
+		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > 1_000_000*1_000_000 || input.Quantity != nil) ||
+		input.Type == "concurrency" && (input.Quantity == nil || *input.Quantity <= 0 || *input.Quantity > 1_000_000 || input.ValueMicros != nil) ||
+		(input.Type == "subscription" || input.Type == "invitation") && (input.ValueMicros != nil || input.Quantity != nil && (*input.Quantity < 0 || *input.Quantity > 1_000_000)) ||
 		input.Type == "subscription" && (input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500) ||
 		input.ExpiresInDays != nil && (*input.ExpiresInDays < 1 || *input.ExpiresInDays > 3650) ||
 		len(input.Operation) > 128 {
@@ -170,7 +172,13 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 	body := map[string]any{
 		"count": input.Count,
 		"type":  input.Type,
-		"value": input.Value,
+	}
+	if input.Type == "balance" && input.ValueMicros != nil {
+		body["value_micros"] = *input.ValueMicros
+	} else if input.Quantity != nil {
+		body["quantity"] = *input.Quantity
+	} else {
+		body["quantity"] = int64(0)
 	}
 	if input.Type == "subscription" && input.GroupID != nil {
 		body["group_id"] = *input.GroupID
@@ -202,18 +210,21 @@ func (h *handler) createAndRedeemForUser(w http.ResponseWriter, r *http.Request,
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		UserID       int64   `json:"user_id"`
-		Type         string  `json:"type"`
-		Value        float64 `json:"value"`
-		GroupID      *int64  `json:"group_id,omitempty"`
-		ValidityDays int     `json:"validity_days,omitempty"`
-		Notes        string  `json:"notes,omitempty"`
-		Operation    string  `json:"operation_id,omitempty"`
-		TOTP         string  `json:"totp,omitempty"`
+		UserID       int64  `json:"user_id"`
+		Type         string `json:"type"`
+		ValueMicros  *int64 `json:"value_micros,omitempty"`
+		Quantity     *int64 `json:"quantity,omitempty"`
+		GroupID      *int64 `json:"group_id,omitempty"`
+		ValidityDays int    `json:"validity_days,omitempty"`
+		Notes        string `json:"notes,omitempty"`
+		Operation    string `json:"operation_id,omitempty"`
+		TOTP         string `json:"totp,omitempty"`
 	}](r)
 	if err != nil || input.UserID < 1 || !validRedeemType(input.Type) || input.Type == "invitation" ||
-		input.Value <= 0 || input.Value > 1_000_000 || len(input.Notes) > 255 || len(input.Operation) > 128 ||
-		input.Type == "subscription" && (input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500) {
+		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > 1_000_000*1_000_000 || input.Quantity != nil) ||
+		input.Type == "concurrency" && (input.Quantity == nil || *input.Quantity <= 0 || *input.Quantity > 1_000_000 || input.ValueMicros != nil) ||
+		input.Type == "subscription" && (input.ValueMicros != nil || input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500 || (input.Quantity != nil && (*input.Quantity <= 0 || *input.Quantity > 1_000_000))) ||
+		len(input.Notes) > 255 || len(input.Operation) > 128 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -225,8 +236,14 @@ func (h *handler) createAndRedeemForUser(w http.ResponseWriter, r *http.Request,
 		"code":    codeToken,
 		"user_id": input.UserID,
 		"type":    input.Type,
-		"value":   input.Value,
 		"notes":   input.Notes,
+	}
+	if input.Type == "balance" && input.ValueMicros != nil {
+		body["value_micros"] = *input.ValueMicros
+	} else if input.Quantity != nil {
+		body["quantity"] = *input.Quantity
+	} else {
+		body["quantity"] = int64(1)
 	}
 	if input.Type == "subscription" && input.GroupID != nil {
 		body["group_id"] = *input.GroupID

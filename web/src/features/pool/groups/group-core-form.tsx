@@ -1,5 +1,6 @@
 import {useState} from "react";
 import {api} from "@/lib/http";
+import {fromMicros, parseUsdToMicros} from "@/lib/money";
 import {adminGroupRow} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
@@ -27,11 +28,11 @@ import {type GroupRow} from "@/features/pool/shared";
 
 const TIME_HHMM_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-function parseOptionalNonNeg(raw: string, label: string): number | null {
+function parseOptionalNonNegMicros(raw: string, label: string): number | null {
   const trimmed = raw.trim();
   if (trimmed === "") return null;
-  const n = Number(trimmed);
-  if (!Number.isFinite(n) || n < 0) throw new Error(`${label} 需为大于等于 0 的数字`);
+  const n = parseUsdToMicros(trimmed, false);
+  if (n === null) throw new Error(`${label} 需为大于等于 0 的金额（最多 6 位小数）`);
   return n;
 }
 
@@ -51,9 +52,9 @@ export function GroupCoreForm({
   const save = useAction();
   const initialFallback = grp.fallback_group_id ? String(grp.fallback_group_id) : "";
   const initialInvalidFallback = grp.fallback_group_id_on_invalid_request ? String(grp.fallback_group_id_on_invalid_request) : "";
-  const initialDaily = grp.daily_limit_usd !== null ? String(grp.daily_limit_usd) : "";
-  const initialWeekly = grp.weekly_limit_usd !== null ? String(grp.weekly_limit_usd) : "";
-  const initialMonthly = grp.monthly_limit_usd !== null ? String(grp.monthly_limit_usd) : "";
+  const initialDaily = grp.daily_limit_micros !== null ? String(fromMicros(grp.daily_limit_micros) ?? "") : "";
+  const initialWeekly = grp.weekly_limit_micros !== null ? String(fromMicros(grp.weekly_limit_micros) ?? "") : "";
+  const initialMonthly = grp.monthly_limit_micros !== null ? String(fromMicros(grp.monthly_limit_micros) ?? "") : "";
   const initialPeakStart = grp.peak_start || "09:00";
   const initialPeakEnd = grp.peak_end || "23:00";
   const initialPeakRate = String(grp.peak_rate_multiplier ?? 1);
@@ -157,9 +158,9 @@ export function GroupCoreForm({
         if (!Number.isInteger(rpmNum) || rpmNum < 0) {
           throw new Error("组级 RPM 限制需为大于等于 0 的整数");
         }
-        const dailyVal = subType === "subscription" ? parseOptionalNonNeg(dailyLimit, "日限额") : null;
-        const weeklyVal = subType === "subscription" ? parseOptionalNonNeg(weeklyLimit, "周限额") : null;
-        const monthlyVal = subType === "subscription" ? parseOptionalNonNeg(monthlyLimit, "月限额") : null;
+        const dailyVal = subType === "subscription" ? parseOptionalNonNegMicros(dailyLimit, "日限额") : null;
+        const weeklyVal = subType === "subscription" ? parseOptionalNonNegMicros(weeklyLimit, "周限额") : null;
+        const monthlyVal = subType === "subscription" ? parseOptionalNonNegMicros(monthlyLimit, "月限额") : null;
         let peakRateNum = 1;
         if (peakOn) {
           if (!TIME_HHMM_RE.test(peakStart.trim()) || !TIME_HHMM_RE.test(peakEnd.trim())) {
@@ -189,9 +190,9 @@ export function GroupCoreForm({
           max_reasoning_effort: maxReasoningEffort.trim(),
           model_allowlist: {enabled: allowlistOn, models},
           ...(subType === "subscription" ? {
-            ...(dailyVal !== null ? {daily_limit_usd: dailyVal} : {clear_daily_limit: true}),
-            ...(weeklyVal !== null ? {weekly_limit_usd: weeklyVal} : {clear_weekly_limit: true}),
-            ...(monthlyVal !== null ? {monthly_limit_usd: monthlyVal} : {clear_monthly_limit: true}),
+            ...(dailyVal !== null ? {daily_limit_micros: dailyVal} : {clear_daily_limit: true}),
+            ...(weeklyVal !== null ? {weekly_limit_micros: weeklyVal} : {clear_weekly_limit: true}),
+            ...(monthlyVal !== null ? {monthly_limit_micros: monthlyVal} : {clear_monthly_limit: true}),
           } : {}),
           peak_rate_enabled: peakOn,
           ...(peakOn ? {peak_start: peakStart.trim(), peak_end: peakEnd.trim(), peak_rate_multiplier: peakRateNum} : {}),
@@ -258,9 +259,9 @@ export function GroupCoreForm({
         <FormGrid>
           <Field label="组级 RPM 限制"><Input type="number" min="0" disabled={!canWrite} value={rpm} onChange={e => setRpm(e.target.value)} /></Field>
           {subType === "subscription" && <>
-            <Field label="日限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="周限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
-            <Field label="月限额 ($)"><Input type="number" min="0" step="0.01" disabled={!canWrite} value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="日限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={dailyLimit} onChange={e => setDailyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="周限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={weeklyLimit} onChange={e => setWeeklyLimit(e.target.value)} placeholder="不限" /></Field>
+            <Field label="月限额 ($)"><Input type="number" min="0" step="0.000001" disabled={!canWrite} value={monthlyLimit} onChange={e => setMonthlyLimit(e.target.value)} placeholder="不限" /></Field>
           </>}
         </FormGrid>
         <InlineStack justify="between" wrap>

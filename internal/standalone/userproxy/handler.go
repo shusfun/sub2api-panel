@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/standalone"
 	"sub2api-panel/internal/standalone/official"
@@ -310,6 +311,13 @@ func parseStrictRequestBody(w http.ResponseWriter, r *http.Request, spec RouteSp
 			return nil, platform.Fail(http.StatusBadRequest, "invalid_request")
 		}
 	}
+	microsReqKeyMap := map[string]string{
+		"balance_notify_threshold_micros": "balance_notify_threshold",
+		"quota_micros":                    "quota",
+		"rate_limit_5h_micros":            "rate_limit_5h",
+		"rate_limit_1d_micros":            "rate_limit_1d",
+		"rate_limit_7d_micros":            "rate_limit_7d",
+	}
 	normalized := make(map[string]json.RawMessage, len(fields))
 	for k, v := range fields {
 		if k == "group_id" {
@@ -320,12 +328,42 @@ func parseStrictRequestBody(w http.ResponseWriter, r *http.Request, spec RouteSp
 			normalized[k] = conv
 			continue
 		}
+		if dst, isMicros := microsReqKeyMap[k]; isMicros {
+			conv, cErr := normalizeNonNegMicrosToDecimal(v, k == "balance_notify_threshold_micros")
+			if cErr != nil {
+				return nil, platform.Fail(http.StatusBadRequest, "invalid_request")
+			}
+			normalized[dst] = conv
+			continue
+		}
 		normalized[k] = v
 	}
 	if err := validateRequiredFields(spec, normalized); err != nil {
 		return nil, err
 	}
 	return normalized, nil
+}
+
+func normalizeNonNegMicrosToDecimal(raw json.RawMessage, allowNull bool) (json.RawMessage, error) {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return nil, errors.New("userproxy: empty micros")
+	}
+	if bytes.Equal(trimmed, []byte("null")) {
+		if !allowNull {
+			return nil, errors.New("userproxy: null micros not allowed")
+		}
+		return json.RawMessage("null"), nil
+	}
+	v, err := strconv.ParseInt(string(trimmed), 10, 64)
+	if err != nil || v < 0 || v > 1_000_000_000*fleetproto.MicroScale {
+		return nil, errors.New("userproxy: invalid micros integer")
+	}
+	encoded, err := json.Marshal(fleetproto.MicrosToDecimalNumber(v))
+	if err != nil {
+		return nil, err
+	}
+	return encoded, nil
 }
 
 func normalizeOptionalID(raw json.RawMessage) (json.RawMessage, error) {

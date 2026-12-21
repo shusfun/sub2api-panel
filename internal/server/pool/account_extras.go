@@ -226,10 +226,10 @@ func (h *handler) withDayStats(ctx context.Context, siteID int64, items []Accoun
 				if stat, ok := stats[items[i].ID]; ok {
 					req := stat.Requests
 					tok := stat.Tokens
-					cost := microsToUSD(stat.CostMicros)
+					cost := stat.CostMicros
 					items[i].TodayRequests = &req
 					items[i].TodayTokens = &tok
-					items[i].TodayCost = &cost
+					items[i].TodayCostMicros = &cost
 				}
 			}
 		}
@@ -248,12 +248,12 @@ func (h *handler) withDayStats(ctx context.Context, siteID int64, items []Accoun
 		}
 		tokens := stat.Tokens
 		requests := stat.Requests
-		cost := stat.UserCost
-		if cost == 0 && stat.Cost > 0 {
-			cost = stat.Cost
+		cost := stat.UserCostMicros
+		if cost == 0 && stat.CostMicros > 0 {
+			cost = stat.CostMicros
 		}
 		items[i].TodayRequests = &requests
 		items[i].TodayTokens = &tokens
-		items[i].TodayCost = &cost
+		items[i].TodayCostMicros = &cost
 	}
 }

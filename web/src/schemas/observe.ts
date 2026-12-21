@@ -8,13 +8,13 @@ const usageTokens = z.object({
   cache_creation_tokens: tokenCount,
 });
 const usageDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
-const usageModel = z.object({model: z.string(), requests: tokenCount, total_tokens: tokenCount, actual_cost: z.number().finite()});
+const usageModel = z.object({model: z.string(), requests: tokenCount, total_tokens: tokenCount, actual_cost_micros: z.number().int().safe()});
 const usageBucket = usageTokens.extend({
   start: instant,
   end: instant,
   pending: z.boolean().optional(),
   requests: tokenCount,
-  actual_cost: z.number().finite(),
+  actual_cost_micros: z.number().int().safe(),
 });
 
 export const usage = z.object({
@@ -23,7 +23,7 @@ export const usage = z.object({
   created_at: z.string(),
   input_tokens: z.number(),
   output_tokens: z.number(),
-  actual_cost: z.number().nullable(),
+  actual_cost_micros: z.number().int().safe().nullable(),
 });
 
 export const usageRecord = usage.extend({
@@ -43,22 +43,22 @@ export const usageRecord = usage.extend({
   duration_ms: z.number().nullable().optional(),
   first_token_ms: z.number().nullable().optional(),
   stream: z.boolean().nullable().optional(),
-});
+}).strict();
 
 const usageUserRank = z.object({
   user_id: id,
   email: z.string(),
   requests: tokenCount,
   total_tokens: tokenCount,
-  actual_cost: z.number().finite(),
+  actual_cost_micros: z.number().int().safe(),
 });
 
 export const usageSummary = z.object({
   timezone: z.string(),
   start_date: usageDate,
   end_date: usageDate,
-  totals: usageTokens.extend({requests: tokenCount, actual_cost: z.number().finite()}),
-  days: z.array(usageTokens.extend({date: usageDate, requests: tokenCount, actual_cost: z.number().finite()})).max(90),
+  totals: usageTokens.extend({requests: tokenCount, actual_cost_micros: z.number().int().safe()}),
+  days: z.array(usageTokens.extend({date: usageDate, requests: tokenCount, actual_cost_micros: z.number().int().safe()})).max(90),
   granularity: z.enum(["hour", "day"]),
   buckets: z.array(usageBucket).max(175),
   ranking: z.array(usageModel),
@@ -80,9 +80,9 @@ export const dashboardUserBreakdownItemSchema = z.object({
   output_tokens: tokenCount,
   cache_tokens: tokenCount,
   total_tokens: tokenCount,
-  cost: z.number().finite(),
-  actual_cost: z.number().finite(),
-  account_cost: z.number().finite(),
+  cost_micros: z.number().int().safe(),
+  actual_cost_micros: z.number().int().safe(),
+  account_cost_micros: z.number().int().safe(),
 }).strict();
 
 export const dashboardUserBreakdownSchema = z.object({
@@ -566,17 +566,17 @@ export const adminOverview = z.object({
     total_requests: z.number(),
     today_tokens: z.number(),
     total_tokens: z.number(),
-    today_cost: z.number(),
-    total_cost: z.number(),
+    today_cost_micros: z.number().int().safe(),
+    total_cost_micros: z.number().int().safe(),
     average_duration_ms: z.number(),
     uptime: z.number(),
     rpm: z.number(),
     tpm: z.number(),
   }).optional(),
-  trend: z.array(usageTokens.extend({date: usageDate, requests: tokenCount, actual_cost: z.number()})).optional().default([]),
-  top_groups: z.array(z.object({group_id: id, group_name: z.string(), requests: z.number(), total_tokens: z.number(), actual_cost: z.number()})).optional().default([]),
+  trend: z.array(usageTokens.extend({date: usageDate, requests: tokenCount, actual_cost_micros: z.number().int().safe()})).optional().default([]),
+  top_groups: z.array(z.object({group_id: id, group_name: z.string(), requests: z.number(), total_tokens: z.number(), actual_cost_micros: z.number().int().safe()})).optional().default([]),
   top_models: z.array(usageModel).optional().default([]),
-  top_users: z.array(z.object({user_id: id, email: z.string(), requests: z.number(), tokens: z.number(), actual_cost: z.number()})).optional().default([]),
+  top_users: z.array(z.object({user_id: id, email: z.string(), requests: z.number(), tokens: z.number(), actual_cost_micros: z.number().int().safe()})).optional().default([]),
 });
 
 export const patrolBarSchema = z.object({

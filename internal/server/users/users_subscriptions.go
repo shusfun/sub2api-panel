@@ -17,18 +17,18 @@ import (
 type adminSubscriptionWire = sitecall.AdminSubscriptionView
 
 type adminSubscriptionView struct {
-	ID              int64     `json:"id"`
-	UserID          int64     `json:"user_id"`
-	UserEmail       string    `json:"user_email"`
-	GroupID         int64     `json:"group_id"`
-	Group           string    `json:"group"`
-	Platform        string    `json:"platform,omitempty"`
-	Status          string    `json:"status"`
-	Expires         time.Time `json:"expires_at"`
-	DailyUsageUSD   float64   `json:"daily_usage_usd"`
-	WeeklyUsageUSD  float64   `json:"weekly_usage_usd"`
-	MonthlyUsageUSD float64   `json:"monthly_usage_usd"`
-	Notes           string    `json:"notes,omitempty"`
+	ID                 int64     `json:"id"`
+	UserID             int64     `json:"user_id"`
+	UserEmail          string    `json:"user_email"`
+	GroupID            int64     `json:"group_id"`
+	Group              string    `json:"group"`
+	Platform           string    `json:"platform,omitempty"`
+	Status             string    `json:"status"`
+	Expires            time.Time `json:"expires_at"`
+	DailyUsageMicros   int64     `json:"daily_usage_micros"`
+	WeeklyUsageMicros  int64     `json:"weekly_usage_micros"`
+	MonthlyUsageMicros int64     `json:"monthly_usage_micros"`
+	Notes              string    `json:"notes,omitempty"`
 }
 
 type resolvedGroupMeta = sitecall.AdminGroupMetaView
@@ -163,7 +163,7 @@ func (h *handler) projectAdminSubscriptions(ctx context.Context, siteID int64, r
 			ID: s.ID, UserID: s.UserID, UserEmail: email,
 			GroupID: gid, Group: groupName, Platform: plat,
 			Status: s.Status, Expires: s.Expires,
-			DailyUsageUSD: s.DailyUsageUSD, WeeklyUsageUSD: s.WeeklyUsageUSD, MonthlyUsageUSD: s.MonthlyUsageUSD,
+			DailyUsageMicros: s.DailyUsageMicros, WeeklyUsageMicros: s.WeeklyUsageMicros, MonthlyUsageMicros: s.MonthlyUsageMicros,
 			Notes: s.Notes,
 		})
 	}

@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {z} from "zod";
 import {count, date} from "@/lib/format";
 import {api} from "@/lib/http";
-import {money, moneyMicros} from "@/lib/money";
+import {fromMicros, moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty} from "@/schemas/common";
 import {balanceHistoryRow, keyRow, type AdminUserDetail} from "@/schemas/users";
@@ -387,12 +387,12 @@ export function UserUsageTab({
       <Resource state={state}>
         {data => {
           const totalTokens = data.totals.input_tokens + data.totals.output_tokens + data.totals.cache_read_tokens + data.totals.cache_creation_tokens;
-          const trendValues = data.days.map(d => Math.max(0, d.actual_cost));
+          const trendValues = data.days.map(d => Math.max(0, fromMicros(d.actual_cost_micros) ?? 0));
           const rankingCols: Column<(typeof data.ranking)[number]>[] = [
             {id: "model", title: "模型", width: "primary", grow: true, render: row => <span className="code-mono">{row.model}</span>},
             {id: "requests", title: "请求数", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.requests)}</span>},
             {id: "tokens", title: "总 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.total_tokens)}</span>},
-            {id: "cost", title: "消费", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.actual_cost)}</span>},
+            {id: "cost", title: "消费", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.actual_cost_micros)}</span>},
           ];
 
           return (
@@ -401,7 +401,7 @@ export function UserUsageTab({
                 items={[
                   {id: "reqs", label: "请求数", value: count.format(data.totals.requests)},
                   {id: "tokens", label: "总 Token", value: count.format(totalTokens)},
-                  {id: "cost", label: "实际消费", value: money(data.totals.actual_cost)},
+                  {id: "cost", label: "实际消费", value: moneyMicros(data.totals.actual_cost_micros)},
                 ]}
               />
 

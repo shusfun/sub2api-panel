@@ -138,15 +138,15 @@ type UserProfileView struct {
 	Username               string   `json:"username"`
 	Role                   string   `json:"role"`
 	AvatarURL              string   `json:"avatar_url,omitempty"`
-	Balance                float64  `json:"balance"`
-	FrozenBalance          float64  `json:"frozen_balance"`
-	Concurrency            int      `json:"concurrency"`
-	RPMLimit               int      `json:"rpm_limit"`
-	Status                 string   `json:"status"`
-	AllowedGroups          []string `json:"allowed_groups"`
-	BalanceNotifyEnabled   bool     `json:"balance_notify_enabled"`
-	BalanceNotifyThreshold *float64 `json:"balance_notify_threshold"`
-	TotalRecharged         float64  `json:"total_recharged"`
+	BalanceMicros                int64    `json:"balance_micros"`
+	FrozenBalanceMicros          int64    `json:"frozen_balance_micros"`
+	Concurrency                  int      `json:"concurrency"`
+	RPMLimit                     int      `json:"rpm_limit"`
+	Status                       string   `json:"status"`
+	AllowedGroups                []string `json:"allowed_groups"`
+	BalanceNotifyEnabled         bool     `json:"balance_notify_enabled"`
+	BalanceNotifyThresholdMicros *int64   `json:"balance_notify_threshold_micros"`
+	TotalRechargedMicros         int64    `json:"total_recharged_micros"`
 	LastActiveAt           *string  `json:"last_active_at,omitempty"`
 	CreatedAt              string   `json:"created_at"`
 	UpdatedAt              string   `json:"updated_at"`
@@ -174,18 +174,18 @@ type APIKeyView struct {
 	IPBlacklist        []string         `json:"ip_blacklist"`
 	LastUsedAt         *string          `json:"last_used_at"`
 	LastUsedIP         *string          `json:"last_used_ip"`
-	Quota              float64          `json:"quota"`
-	QuotaUsed          float64          `json:"quota_used"`
+	QuotaMicros        int64            `json:"quota_micros"`
+	QuotaUsedMicros    int64            `json:"quota_used_micros"`
 	ExpiresAt          *string          `json:"expires_at"`
 	CreatedAt          string           `json:"created_at"`
 	UpdatedAt          string           `json:"updated_at"`
 	CurrentConcurrency int              `json:"current_concurrency"`
-	RateLimit5h        float64          `json:"rate_limit_5h"`
-	RateLimit1d        float64          `json:"rate_limit_1d"`
-	RateLimit7d        float64          `json:"rate_limit_7d"`
-	Usage5h            float64          `json:"usage_5h"`
-	Usage1d            float64          `json:"usage_1d"`
-	Usage7d            float64          `json:"usage_7d"`
+	RateLimit5hMicros  int64            `json:"rate_limit_5h_micros"`
+	RateLimit1dMicros  int64            `json:"rate_limit_1d_micros"`
+	RateLimit7dMicros  int64            `json:"rate_limit_7d_micros"`
+	Usage5hMicros      int64            `json:"usage_5h_micros"`
+	Usage1dMicros      int64            `json:"usage_1d_micros"`
+	Usage7dMicros      int64            `json:"usage_7d_micros"`
 	Window5hStart      *string          `json:"window_5h_start"`
 	Window1dStart      *string          `json:"window_1d_start"`
 	Window7dStart      *string          `json:"window_7d_start"`
@@ -226,12 +226,12 @@ type UsageLogView struct {
 	CacheReadTokens           int64            `json:"cache_read_tokens"`
 	CacheCreation5mTokens     int64            `json:"cache_creation_5m_tokens"`
 	CacheCreation1hTokens     int64            `json:"cache_creation_1h_tokens"`
-	InputCost                 float64          `json:"input_cost"`
-	OutputCost                float64          `json:"output_cost"`
-	CacheCreationCost         float64          `json:"cache_creation_cost"`
-	CacheReadCost             float64          `json:"cache_read_cost"`
-	TotalCost                 float64          `json:"total_cost"`
-	ActualCost                float64          `json:"actual_cost"`
+	InputCostMicros           int64            `json:"input_cost_micros"`
+	OutputCostMicros          int64            `json:"output_cost_micros"`
+	CacheCreationCostMicros   int64            `json:"cache_creation_cost_micros"`
+	CacheReadCostMicros       int64            `json:"cache_read_cost_micros"`
+	TotalCostMicros           int64            `json:"total_cost_micros"`
+	ActualCostMicros          int64            `json:"actual_cost_micros"`
 	RateMultiplier            float64          `json:"rate_multiplier"`
 	LongContextBillingApplied bool             `json:"long_context_billing_applied"`
 	BillingType               int              `json:"billing_type"`
@@ -257,22 +257,22 @@ type UsageStatsView struct {
 	TotalCacheCreationTokens int64   `json:"total_cache_creation_tokens"`
 	TotalCacheReadTokens     int64   `json:"total_cache_read_tokens"`
 	TotalTokens              int64   `json:"total_tokens"`
-	TotalCost                float64 `json:"total_cost"`
-	TotalActualCost          float64 `json:"total_actual_cost"`
+	TotalCostMicros          int64   `json:"total_cost_micros"`
+	TotalActualCostMicros    int64   `json:"total_actual_cost_micros"`
 	AverageDurationMs        float64 `json:"average_duration_ms"`
 }
 
 // UsageTrendPointView represents one point in GET /api/user/usage/trend.
 type UsageTrendPointView struct {
-	Date                string  `json:"date"`
-	Requests            int64   `json:"requests"`
-	InputTokens         int64   `json:"input_tokens"`
-	OutputTokens        int64   `json:"output_tokens"`
-	CacheCreationTokens int64   `json:"cache_creation_tokens"`
-	CacheReadTokens     int64   `json:"cache_read_tokens"`
-	TotalTokens         int64   `json:"total_tokens"`
-	Cost                float64 `json:"cost"`
-	ActualCost          float64 `json:"actual_cost"`
+	Date                string `json:"date"`
+	Requests            int64  `json:"requests"`
+	InputTokens         int64  `json:"input_tokens"`
+	OutputTokens        int64  `json:"output_tokens"`
+	CacheCreationTokens int64  `json:"cache_creation_tokens"`
+	CacheReadTokens     int64  `json:"cache_read_tokens"`
+	TotalTokens         int64  `json:"total_tokens"`
+	CostMicros          int64  `json:"cost_micros"`
+	ActualCostMicros    int64  `json:"actual_cost_micros"`
 }
 
 // UsageTrendView wraps the trend series returned by GET /api/user/usage/trend.
@@ -284,11 +284,13 @@ type UsageTrendView struct {
 }
 
 // RedeemCodeView masks redeem code plaintext on both redeem execution and history responses.
+// Balance codes populate value_micros; non-monetary codes populate quantity.
 type RedeemCodeView struct {
 	ID           string           `json:"id"`
 	CodeMasked   string           `json:"code_masked"`
 	Type         string           `json:"type"`
-	Value        float64          `json:"value"`
+	ValueMicros  *int64           `json:"value_micros,omitempty"`
+	Quantity     *int64           `json:"quantity,omitempty"`
 	Status       string           `json:"status"`
 	UsedAt       *string          `json:"used_at"`
 	CreatedAt    string           `json:"created_at"`
@@ -315,9 +317,9 @@ type SubscriptionView struct {
 	DailyWindowStart   *string          `json:"daily_window_start"`
 	WeeklyWindowStart  *string          `json:"weekly_window_start"`
 	MonthlyWindowStart *string          `json:"monthly_window_start"`
-	DailyUsageUSD      float64          `json:"daily_usage_usd"`
-	WeeklyUsageUSD     float64          `json:"weekly_usage_usd"`
-	MonthlyUsageUSD    float64          `json:"monthly_usage_usd"`
+	DailyUsageMicros   int64            `json:"daily_usage_micros"`
+	WeeklyUsageMicros  int64            `json:"weekly_usage_micros"`
+	MonthlyUsageMicros int64            `json:"monthly_usage_micros"`
 	CreatedAt          string           `json:"created_at"`
 	UpdatedAt          string           `json:"updated_at"`
 	RevokedAt          *string          `json:"revoked_at,omitempty"`
@@ -331,9 +333,9 @@ type SubscriptionsListView struct {
 
 // UsageWindowProgressView describes one rolling limit window (daily/weekly/monthly).
 type UsageWindowProgressView struct {
-	LimitUSD        float64 `json:"limit_usd"`
-	UsedUSD         float64 `json:"used_usd"`
-	RemainingUSD    float64 `json:"remaining_usd"`
+	LimitMicros     int64   `json:"limit_micros"`
+	UsedMicros      int64   `json:"used_micros"`
+	RemainingMicros int64   `json:"remaining_micros"`
 	Percentage      float64 `json:"percentage"`
 	WindowStart     string  `json:"window_start"`
 	ResetsAt        string  `json:"resets_at"`
@@ -372,9 +374,9 @@ type GroupView struct {
 	IsExclusive                  bool     `json:"is_exclusive"`
 	Status                       string   `json:"status"`
 	SubscriptionType             string   `json:"subscription_type"`
-	DailyLimitUSD                *float64 `json:"daily_limit_usd"`
-	WeeklyLimitUSD               *float64 `json:"weekly_limit_usd"`
-	MonthlyLimitUSD              *float64 `json:"monthly_limit_usd"`
+	DailyLimitMicros             *int64   `json:"daily_limit_micros"`
+	WeeklyLimitMicros            *int64   `json:"weekly_limit_micros"`
+	MonthlyLimitMicros           *int64   `json:"monthly_limit_micros"`
 	LongContextPricingEnabled    bool     `json:"long_context_pricing_enabled"`
 	AllowImageGeneration         bool     `json:"allow_image_generation"`
 	AllowBatchImageGeneration    bool     `json:"allow_batch_image_generation"`

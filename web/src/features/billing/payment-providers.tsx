@@ -2,6 +2,7 @@ import {useId, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {fromMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, paymentConfigSchema, paymentProviderInstanceSchema} from "@/schemas";
 import {
@@ -142,28 +143,29 @@ function PaymentConfigForm({cfg, siteKey, onSaved}: {cfg: PaymentConfig; siteKey
           busy={op.busy}
           onSubmit={e => {
             const fd = new FormData(e.currentTarget);
-            const minAmount = Number(fd.get("min_amount"));
-            const maxAmount = Number(fd.get("max_amount"));
-            if (!Number.isFinite(minAmount) || minAmount < 0 || !Number.isFinite(maxAmount) || maxAmount < 0 || (maxAmount > 0 && minAmount > maxAmount)) {
-              toast("请填写合法的最小/最大支付金额", "error");
+            const minAmountMicros = parseUsdToMicros(String(fd.get("min_amount") ?? ""), false);
+            const maxAmountMicros = parseUsdToMicros(String(fd.get("max_amount") ?? ""), false);
+            const dailyLimitMicros = parseUsdToMicros(String(fd.get("daily_limit") ?? "0"), false);
+            if (minAmountMicros === null || maxAmountMicros === null || dailyLimitMicros === null || (maxAmountMicros > 0 && minAmountMicros > maxAmountMicros)) {
+              toast("请填写合法的最小/最大支付金额与单日限额", "error");
               return;
             }
             op.clearError();
             setPending({
               enabled,
               balance_disabled: balanceDisabled,
-              min_amount: minAmount,
-              max_amount: maxAmount,
-              daily_limit: Number(fd.get("daily_limit") ?? 0),
+              min_amount_micros: minAmountMicros,
+              max_amount_micros: maxAmountMicros,
+              daily_limit_micros: dailyLimitMicros,
               order_timeout_minutes: Number(fd.get("order_timeout_minutes") ?? 0),
               max_pending_orders: Number(fd.get("max_pending_orders") ?? 0),
             });
           }}
         >
           <FormGrid cols={3}>
-            <Field label="最小金额"><Input name="min_amount" type="number" min="0" step="0.01" defaultValue={String(cfg.min_amount)} /></Field>
-            <Field label="最大金额"><Input name="max_amount" type="number" min="0" step="0.01" defaultValue={String(cfg.max_amount)} /></Field>
-            <Field label="单日限额"><Input name="daily_limit" type="number" min="0" step="0.01" defaultValue={String(cfg.daily_limit)} /></Field>
+            <Field label="最小金额"><Input name="min_amount" type="number" min="0" step="0.000001" defaultValue={String(fromMicros(cfg.min_amount_micros) ?? 0)} /></Field>
+            <Field label="最大金额"><Input name="max_amount" type="number" min="0" step="0.000001" defaultValue={String(fromMicros(cfg.max_amount_micros) ?? 0)} /></Field>
+            <Field label="单日限额"><Input name="daily_limit" type="number" min="0" step="0.000001" defaultValue={String(fromMicros(cfg.daily_limit_micros) ?? 0)} /></Field>
             <Field label="订单超时（分钟）"><Input name="order_timeout_minutes" type="number" min="0" defaultValue={String(cfg.order_timeout_minutes)} /></Field>
             <Field label="最大待支付单数"><Input name="max_pending_orders" type="number" min="0" defaultValue={String(cfg.max_pending_orders)} /></Field>
             <Field label="负载均衡策略"><Input value={cfg.load_balance_strategy || "—"} readOnly /></Field>

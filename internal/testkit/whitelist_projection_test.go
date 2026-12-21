@@ -39,7 +39,7 @@ func TestWhitelistProjections(t *testing.T) {
 		{"set privacy", "POST", "/admin/accounts/5/set-privacy", `{}`, 200, []string{"credentials", "extra", "refresh_token"}, []string{"privacy_mode"}},
 		{"shadow", "POST", "/admin/accounts/5/shadow", `{"name":"shadow","priority":1,"concurrency":1,"group_ids":[1]}`, 201, []string{"credentials", "extra", "token"}, []string{"id", "platform"}},
 		{"affiliate users", "GET", "/admin/affiliates/users", "", 200, []string{"password_hash", "balance"}, []string{"aff_code", "aff_count"}},
-		{"affiliate overview", "GET", "/admin/affiliates/users/2/overview", "", 200, []string{"api_key"}, []string{"available_quota"}},
+		{"affiliate overview", "GET", "/admin/affiliates/users/2/overview", "", 200, []string{"api_key", "available_quota", "history_quota"}, []string{"available_quota_micros", "history_quota_micros"}},
 		{"risk status", "GET", "/admin/risk-control/status", "", 200, []string{"last_error", "api_key", "max_workers", "request_body"}, []string{"masked", "queue_usage_percent"}},
 		{"risk key test", "POST", "/admin/risk-control/api-keys/test", `{}`, 200, []string{"last_error", "api_key", "input"}, []string{"items", "audit_result", "category_scores"}},
 		{"risk hash delete", "DELETE", "/admin/risk-control/hashes", `{"input_hash":"abc"}`, 200, []string{"input"}, []string{"deleted"}},

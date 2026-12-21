@@ -419,11 +419,11 @@ test("affiliate order status and transfer action formatters translate known valu
   assert.equal(formatAffiliateTransferAction("constructor"), "未知");
 
   const {formatAffiliatePayAmount} = affTablesMod;
-  assert.equal(formatAffiliatePayAmount(32.5, "USD"), "$32.50");
+  assert.equal(formatAffiliatePayAmount(32_500_000, "USD"), "$32.50");
   assert.equal(formatAffiliatePayAmount(0, "usd"), "$0.00");
-  assert.equal(formatAffiliatePayAmount(32.5, "CNY"), "未知");
-  assert.equal(formatAffiliatePayAmount(32.5, undefined), "未知");
-  assert.equal(formatAffiliatePayAmount(32.5, ""), "未知");
+  assert.equal(formatAffiliatePayAmount(32_500_000, "CNY"), "未知");
+  assert.equal(formatAffiliatePayAmount(32_500_000, undefined), "未知");
+  assert.equal(formatAffiliatePayAmount(32_500_000, ""), "未知");
   assert.equal(formatAffiliatePayAmount(null, "USD"), "未知");
   assert.equal(formatAffiliatePayAmount(Number.NaN, "USD"), "未知");
 });

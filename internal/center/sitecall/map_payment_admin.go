@@ -9,9 +9,9 @@ import (
 
 // SubscriptionWindowProgressView is a single daily/weekly/monthly usage window.
 type SubscriptionWindowProgressView struct {
-	LimitUSD        float64   `json:"limit_usd"`
-	UsedUSD         float64   `json:"used_usd"`
-	RemainingUSD    float64   `json:"remaining_usd"`
+	LimitMicros     int64     `json:"limit_micros"`
+	UsedMicros      int64     `json:"used_micros"`
+	RemainingMicros int64     `json:"remaining_micros"`
 	Percentage      float64   `json:"percentage"`
 	WindowStart     time.Time `json:"window_start"`
 	ResetsAt        time.Time `json:"resets_at"`
@@ -31,44 +31,44 @@ type SubscriptionProgressView struct {
 
 // PaymentDailyStatView is a daily revenue series entry.
 type PaymentDailyStatView struct {
-	Date   string             `json:"date"`
-	Amount map[string]float64 `json:"amount"`
-	Count  int                `json:"count"`
+	Date         string           `json:"date"`
+	AmountMicros map[string]int64 `json:"amount_micros"`
+	Count        int              `json:"count"`
 }
 
 // PaymentMethodStatView aggregates order volume by payment method.
 type PaymentMethodStatView struct {
-	Type   string             `json:"type"`
-	Amount map[string]float64 `json:"amount"`
-	Count  int                `json:"count"`
+	Type         string           `json:"type"`
+	AmountMicros map[string]int64 `json:"amount_micros"`
+	Count        int              `json:"count"`
 }
 
 // PaymentTopUserStatView is a top-paying user entry within a currency.
 type PaymentTopUserStatView struct {
-	UserID int64   `json:"user_id"`
-	Email  string  `json:"email"`
-	Amount float64 `json:"amount"`
+	UserID       int64  `json:"user_id"`
+	Email        string `json:"email"`
+	AmountMicros int64  `json:"amount_micros"`
 }
 
 // PaymentDashboardView is the allowlisted view for payment.dashboard.
 type PaymentDashboardView struct {
-	TodayAmount    map[string]float64                  `json:"today_amount"`
-	TotalAmount    map[string]float64                  `json:"total_amount"`
-	TodayCount     int                                 `json:"today_count"`
-	TotalCount     int                                 `json:"total_count"`
-	AvgAmount      map[string]float64                  `json:"avg_amount"`
-	PendingOrders  int                                 `json:"pending_orders"`
-	DailySeries    []PaymentDailyStatView              `json:"daily_series"`
-	PaymentMethods []PaymentMethodStatView             `json:"payment_methods"`
-	TopUsers       map[string][]PaymentTopUserStatView `json:"top_users"`
+	TodayAmountMicros map[string]int64                    `json:"today_amount_micros"`
+	TotalAmountMicros map[string]int64                    `json:"total_amount_micros"`
+	TodayCount        int                                 `json:"today_count"`
+	TotalCount        int                                 `json:"total_count"`
+	AvgAmountMicros   map[string]int64                    `json:"avg_amount_micros"`
+	PendingOrders     int                                 `json:"pending_orders"`
+	DailySeries       []PaymentDailyStatView              `json:"daily_series"`
+	PaymentMethods    []PaymentMethodStatView             `json:"payment_methods"`
+	TopUsers          map[string][]PaymentTopUserStatView `json:"top_users"`
 }
 
 // PaymentConfigView is the allowlisted view for payment.config.get.
 type PaymentConfigView struct {
 	Enabled                       bool     `json:"enabled"`
-	MinAmount                     float64  `json:"min_amount"`
-	MaxAmount                     float64  `json:"max_amount"`
-	DailyLimit                    float64  `json:"daily_limit"`
+	MinAmountMicros               int64    `json:"min_amount_micros"`
+	MaxAmountMicros               int64    `json:"max_amount_micros"`
+	DailyLimitMicros              int64    `json:"daily_limit_micros"`
 	OrderTimeoutMin               int      `json:"order_timeout_minutes"`
 	MaxPendingOrders              int      `json:"max_pending_orders"`
 	EnabledTypes                  []string `json:"enabled_payment_types"`
@@ -93,23 +93,23 @@ type PaymentConfigView struct {
 
 // PaymentPlanView is the allowlisted subscription plan view.
 type PaymentPlanView struct {
-	ID            int64    `json:"id"`
-	GroupID       int64    `json:"group_id"`
-	GroupName     string   `json:"group_name,omitempty"`
-	GroupPlatform string   `json:"group_platform,omitempty"`
-	Name          string   `json:"name"`
-	Description   string   `json:"description"`
-	Price         float64  `json:"price"`
-	OriginalPrice *float64 `json:"original_price,omitempty"`
-	Currency      string   `json:"currency"`
-	ValidityDays  int      `json:"validity_days"`
-	ValidityUnit  string   `json:"validity_unit"`
-	Features      string   `json:"features"`
-	ProductName   string   `json:"product_name"`
-	ForSale       bool     `json:"for_sale"`
-	SortOrder     int      `json:"sort_order"`
-	CreatedAt     string   `json:"created_at,omitempty"`
-	UpdatedAt     string   `json:"updated_at,omitempty"`
+	ID                  int64  `json:"id"`
+	GroupID             int64  `json:"group_id"`
+	GroupName           string `json:"group_name,omitempty"`
+	GroupPlatform       string `json:"group_platform,omitempty"`
+	Name                string `json:"name"`
+	Description         string `json:"description"`
+	PriceMicros         int64  `json:"price_micros"`
+	OriginalPriceMicros *int64 `json:"original_price_micros,omitempty"`
+	Currency            string `json:"currency"`
+	ValidityDays        int    `json:"validity_days"`
+	ValidityUnit        string `json:"validity_unit"`
+	Features            string `json:"features"`
+	ProductName         string `json:"product_name"`
+	ForSale             bool   `json:"for_sale"`
+	SortOrder           int    `json:"sort_order"`
+	CreatedAt           string `json:"created_at,omitempty"`
+	UpdatedAt           string `json:"updated_at,omitempty"`
 }
 
 // PaymentProviderInstanceView is the allowlisted payment provider instance view.
@@ -168,8 +168,8 @@ func registerPaymentAdmin(r *Registry) {
 	r.MustRegister("payment.config.get", mapPaymentConfig)
 	r.MustRegister("payment.config.update", mapAck)
 	r.MustRegister("payment.plans.list", mapPaymentPlansList)
-	r.MustRegister("payment.plans.create", mapDataIdentity[PaymentPlanView]())
-	r.MustRegister("payment.plans.update", mapDataIdentity[PaymentPlanView]())
+	r.MustRegister("payment.plans.create", ubMapData(mapPaymentPlanItem))
+	r.MustRegister("payment.plans.update", ubMapData(mapPaymentPlanItem))
 	r.MustRegister("payment.plans.delete", mapAck)
 	r.MustRegister("payment.providers.list", mapPaymentProvidersList)
 	r.MustRegister("payment.providers.create", ubMapData(mapPaymentProviderItem))
@@ -177,75 +177,303 @@ func registerPaymentAdmin(r *Registry) {
 	r.MustRegister("payment.providers.delete", mapAck)
 }
 
-func mapSubscriptionProgress(raw json.RawMessage) (any, error) {
-	v, err := DecodeOfficialData[SubscriptionProgressView](raw)
+type officialSubWindowProgress struct {
+	LimitUSD        float64   `json:"limit_usd"`
+	UsedUSD         float64   `json:"used_usd"`
+	RemainingUSD    float64   `json:"remaining_usd"`
+	Percentage      float64   `json:"percentage"`
+	WindowStart     time.Time `json:"window_start"`
+	ResetsAt        time.Time `json:"resets_at"`
+	ResetsInSeconds int64     `json:"resets_in_seconds"`
+}
+
+func mapSubWindowProgress(src *officialSubWindowProgress) (*SubscriptionWindowProgressView, error) {
+	if src == nil {
+		return nil, nil
+	}
+	limit, err := FloatToMicros(src.LimitUSD)
 	if err != nil {
 		return nil, err
 	}
-	if v.ID < 1 {
+	used, err := FloatToMicros(src.UsedUSD)
+	if err != nil {
+		return nil, err
+	}
+	rem, err := FloatToMicros(src.RemainingUSD)
+	if err != nil {
+		return nil, err
+	}
+	return &SubscriptionWindowProgressView{
+		LimitMicros:     limit,
+		UsedMicros:      used,
+		RemainingMicros: rem,
+		Percentage:      src.Percentage,
+		WindowStart:     src.WindowStart,
+		ResetsAt:        src.ResetsAt,
+		ResetsInSeconds: src.ResetsInSeconds,
+	}, nil
+}
+
+func mapSubscriptionProgress(raw json.RawMessage) (any, error) {
+	src, err := DecodeOfficialData[struct {
+		ID            int64                      `json:"id"`
+		GroupName     string                     `json:"group_name"`
+		ExpiresAt     time.Time                  `json:"expires_at"`
+		ExpiresInDays int                        `json:"expires_in_days"`
+		Daily         *officialSubWindowProgress `json:"daily,omitempty"`
+		Weekly        *officialSubWindowProgress `json:"weekly,omitempty"`
+		Monthly       *officialSubWindowProgress `json:"monthly,omitempty"`
+	}](raw)
+	if err != nil {
+		return nil, err
+	}
+	if src.ID < 1 {
 		return nil, ErrInvalidPayload
 	}
-	return v, nil
+	daily, err := mapSubWindowProgress(src.Daily)
+	if err != nil {
+		return nil, err
+	}
+	weekly, err := mapSubWindowProgress(src.Weekly)
+	if err != nil {
+		return nil, err
+	}
+	monthly, err := mapSubWindowProgress(src.Monthly)
+	if err != nil {
+		return nil, err
+	}
+	return SubscriptionProgressView{
+		ID:            src.ID,
+		GroupName:     src.GroupName,
+		ExpiresAt:     src.ExpiresAt,
+		ExpiresInDays: src.ExpiresInDays,
+		Daily:         daily,
+		Weekly:        weekly,
+		Monthly:       monthly,
+	}, nil
 }
 
 func mapPaymentDashboard(raw json.RawMessage) (any, error) {
-	v, err := DecodeOfficialData[PaymentDashboardView](raw)
+	type wireDaily struct {
+		Date   string             `json:"date"`
+		Amount map[string]float64 `json:"amount"`
+		Count  int                `json:"count"`
+	}
+	type wireMethod struct {
+		Type   string             `json:"type"`
+		Amount map[string]float64 `json:"amount"`
+		Count  int                `json:"count"`
+	}
+	type wireTopUser struct {
+		UserID int64   `json:"user_id"`
+		Email  string  `json:"email"`
+		Amount float64 `json:"amount"`
+	}
+	src, err := DecodeOfficialData[struct {
+		TodayAmount    map[string]float64       `json:"today_amount"`
+		TotalAmount    map[string]float64       `json:"total_amount"`
+		TodayCount     int                      `json:"today_count"`
+		TotalCount     int                      `json:"total_count"`
+		AvgAmount      map[string]float64       `json:"avg_amount"`
+		PendingOrders  int                      `json:"pending_orders"`
+		DailySeries    []wireDaily              `json:"daily_series"`
+		PaymentMethods []wireMethod             `json:"payment_methods"`
+		TopUsers       map[string][]wireTopUser `json:"top_users"`
+	}](raw)
 	if err != nil {
 		return nil, err
 	}
-	if v.TodayAmount == nil {
-		v.TodayAmount = map[string]float64{}
+	today, err := FloatMapToMicros(src.TodayAmount)
+	if err != nil {
+		return nil, err
 	}
-	if v.TotalAmount == nil {
-		v.TotalAmount = map[string]float64{}
+	total, err := FloatMapToMicros(src.TotalAmount)
+	if err != nil {
+		return nil, err
 	}
-	if v.AvgAmount == nil {
-		v.AvgAmount = map[string]float64{}
+	avg, err := FloatMapToMicros(src.AvgAmount)
+	if err != nil {
+		return nil, err
 	}
-	if v.DailySeries == nil {
-		v.DailySeries = []PaymentDailyStatView{}
-	} else {
-		for i := range v.DailySeries {
-			if v.DailySeries[i].Amount == nil {
-				v.DailySeries[i].Amount = map[string]float64{}
-			}
+	daily := make([]PaymentDailyStatView, 0, len(src.DailySeries))
+	for _, d := range src.DailySeries {
+		am, err := FloatMapToMicros(d.Amount)
+		if err != nil {
+			return nil, err
 		}
+		daily = append(daily, PaymentDailyStatView{Date: d.Date, AmountMicros: am, Count: d.Count})
 	}
-	if v.PaymentMethods == nil {
-		v.PaymentMethods = []PaymentMethodStatView{}
-	} else {
-		for i := range v.PaymentMethods {
-			if v.PaymentMethods[i].Amount == nil {
-				v.PaymentMethods[i].Amount = map[string]float64{}
-			}
+	methods := make([]PaymentMethodStatView, 0, len(src.PaymentMethods))
+	for _, m := range src.PaymentMethods {
+		am, err := FloatMapToMicros(m.Amount)
+		if err != nil {
+			return nil, err
 		}
+		methods = append(methods, PaymentMethodStatView{Type: m.Type, AmountMicros: am, Count: m.Count})
 	}
-	if v.TopUsers == nil {
-		v.TopUsers = map[string][]PaymentTopUserStatView{}
+	topUsers := make(map[string][]PaymentTopUserStatView, len(src.TopUsers))
+	for cur, list := range src.TopUsers {
+		outList := make([]PaymentTopUserStatView, 0, len(list))
+		for _, u := range list {
+			am, err := FloatToMicros(u.Amount)
+			if err != nil {
+				return nil, err
+			}
+			outList = append(outList, PaymentTopUserStatView{UserID: u.UserID, Email: u.Email, AmountMicros: am})
+		}
+		topUsers[cur] = outList
 	}
-	return v, nil
+	return PaymentDashboardView{
+		TodayAmountMicros: today,
+		TotalAmountMicros: total,
+		TodayCount:        src.TodayCount,
+		TotalCount:        src.TotalCount,
+		AvgAmountMicros:   avg,
+		PendingOrders:     src.PendingOrders,
+		DailySeries:       daily,
+		PaymentMethods:    methods,
+		TopUsers:          topUsers,
+	}, nil
 }
 
 func mapPaymentConfig(raw json.RawMessage) (any, error) {
-	v, err := DecodeOfficialData[PaymentConfigView](raw)
+	src, err := DecodeOfficialData[struct {
+		Enabled                       bool     `json:"enabled"`
+		MinAmount                     float64  `json:"min_amount"`
+		MaxAmount                     float64  `json:"max_amount"`
+		DailyLimit                    float64  `json:"daily_limit"`
+		OrderTimeoutMin               int      `json:"order_timeout_minutes"`
+		MaxPendingOrders              int      `json:"max_pending_orders"`
+		EnabledTypes                  []string `json:"enabled_payment_types"`
+		BalanceDisabled               bool     `json:"balance_disabled"`
+		BalanceRechargeMultiplier     float64  `json:"balance_recharge_multiplier"`
+		SubscriptionUSDToCNYRate      float64  `json:"subscription_usd_to_cny_rate"`
+		RechargeFeeRate               float64  `json:"recharge_fee_rate"`
+		LoadBalanceStrategy           string   `json:"load_balance_strategy"`
+		ProductNamePrefix             string   `json:"product_name_prefix"`
+		ProductNameSuffix             string   `json:"product_name_suffix"`
+		HelpImageURL                  string   `json:"help_image_url"`
+		HelpText                      string   `json:"help_text"`
+		StripePublishableKey          string   `json:"stripe_publishable_key,omitempty"`
+		CancelRateLimitEnabled        bool     `json:"cancel_rate_limit_enabled"`
+		CancelRateLimitMax            int      `json:"cancel_rate_limit_max"`
+		CancelRateLimitWindow         int      `json:"cancel_rate_limit_window"`
+		CancelRateLimitUnit           string   `json:"cancel_rate_limit_unit"`
+		CancelRateLimitMode           string   `json:"cancel_rate_limit_window_mode"`
+		AlipayForceQRCode             bool     `json:"alipay_force_qrcode"`
+		AlipayMobilePrecreateDeepLink bool     `json:"alipay_mobile_precreate_deep_link"`
+	}](raw)
 	if err != nil {
 		return nil, err
 	}
-	if v.EnabledTypes == nil {
-		v.EnabledTypes = []string{}
+	minAmt, err := FloatToMicros(src.MinAmount)
+	if err != nil {
+		return nil, err
 	}
-	return v, nil
+	maxAmt, err := FloatToMicros(src.MaxAmount)
+	if err != nil {
+		return nil, err
+	}
+	dailyLimit, err := FloatToMicros(src.DailyLimit)
+	if err != nil {
+		return nil, err
+	}
+	types := src.EnabledTypes
+	if types == nil {
+		types = []string{}
+	}
+	return PaymentConfigView{
+		Enabled:                       src.Enabled,
+		MinAmountMicros:               minAmt,
+		MaxAmountMicros:               maxAmt,
+		DailyLimitMicros:              dailyLimit,
+		OrderTimeoutMin:               src.OrderTimeoutMin,
+		MaxPendingOrders:              src.MaxPendingOrders,
+		EnabledTypes:                  types,
+		BalanceDisabled:               src.BalanceDisabled,
+		BalanceRechargeMultiplier:     src.BalanceRechargeMultiplier,
+		SubscriptionUSDToCNYRate:      src.SubscriptionUSDToCNYRate,
+		RechargeFeeRate:               src.RechargeFeeRate,
+		LoadBalanceStrategy:           src.LoadBalanceStrategy,
+		ProductNamePrefix:             src.ProductNamePrefix,
+		ProductNameSuffix:             src.ProductNameSuffix,
+		HelpImageURL:                  src.HelpImageURL,
+		HelpText:                      src.HelpText,
+		StripePublishableKey:          src.StripePublishableKey,
+		CancelRateLimitEnabled:        src.CancelRateLimitEnabled,
+		CancelRateLimitMax:            src.CancelRateLimitMax,
+		CancelRateLimitWindow:         src.CancelRateLimitWindow,
+		CancelRateLimitUnit:           src.CancelRateLimitUnit,
+		CancelRateLimitMode:           src.CancelRateLimitMode,
+		AlipayForceQRCode:             src.AlipayForceQRCode,
+		AlipayMobilePrecreateDeepLink: src.AlipayMobilePrecreateDeepLink,
+	}, nil
+}
+
+type officialPaymentPlan struct {
+	ID            int64    `json:"id"`
+	GroupID       int64    `json:"group_id"`
+	GroupName     string   `json:"group_name,omitempty"`
+	GroupPlatform string   `json:"group_platform,omitempty"`
+	Name          string   `json:"name"`
+	Description   string   `json:"description"`
+	Price         float64  `json:"price"`
+	OriginalPrice *float64 `json:"original_price,omitempty"`
+	Currency      string   `json:"currency"`
+	ValidityDays  int      `json:"validity_days"`
+	ValidityUnit  string   `json:"validity_unit"`
+	Features      string   `json:"features"`
+	ProductName   string   `json:"product_name"`
+	ForSale       bool     `json:"for_sale"`
+	SortOrder     int      `json:"sort_order"`
+	CreatedAt     string   `json:"created_at,omitempty"`
+	UpdatedAt     string   `json:"updated_at,omitempty"`
+}
+
+func mapPaymentPlanItem(src officialPaymentPlan) (PaymentPlanView, error) {
+	price, err := FloatToMicros(src.Price)
+	if err != nil {
+		return PaymentPlanView{}, err
+	}
+	origPrice, err := FloatPtrToMicros(src.OriginalPrice)
+	if err != nil {
+		return PaymentPlanView{}, err
+	}
+	return PaymentPlanView{
+		ID:                  src.ID,
+		GroupID:             src.GroupID,
+		GroupName:           src.GroupName,
+		GroupPlatform:       src.GroupPlatform,
+		Name:                src.Name,
+		Description:         src.Description,
+		PriceMicros:         price,
+		OriginalPriceMicros: origPrice,
+		Currency:            src.Currency,
+		ValidityDays:        src.ValidityDays,
+		ValidityUnit:        src.ValidityUnit,
+		Features:            src.Features,
+		ProductName:         src.ProductName,
+		ForSale:             src.ForSale,
+		SortOrder:           src.SortOrder,
+		CreatedAt:           src.CreatedAt,
+		UpdatedAt:           src.UpdatedAt,
+	}, nil
 }
 
 func mapPaymentPlansList(raw json.RawMessage) (any, error) {
-	items, err := DecodeOfficialData[[]PaymentPlanView](raw)
+	items, err := DecodeOfficialData[[]officialPaymentPlan](raw)
 	if err != nil {
 		return nil, err
 	}
-	if items == nil {
-		return []PaymentPlanView{}, nil
+	out := make([]PaymentPlanView, 0, len(items))
+	for _, item := range items {
+		mapped, mErr := mapPaymentPlanItem(item)
+		if mErr != nil {
+			return nil, mErr
+		}
+		out = append(out, mapped)
 	}
-	return items, nil
+	return out, nil
 }
 
 type officialPaymentProvider struct {

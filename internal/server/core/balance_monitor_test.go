@@ -39,7 +39,7 @@ func TestReadQuotaResponse(t *testing.T) {
 			if c.wantErr {
 				return
 			}
-			if view.Currency != "USD" || !near(view.Balance, c.balance) || view.Sample == nil {
+			if view.Currency != "USD" || !near(float64(view.BalanceMicros)/1e6, c.balance) || view.Sample == nil {
 				t.Fatalf("view=%+v", view)
 			}
 			if (c.keyUsed == nil) != (view.Sample.KeyUsedUSD == nil) || (c.keyUsed != nil && !ptrEq(view.Sample.KeyUsedUSD, *c.keyUsed)) {
@@ -82,7 +82,7 @@ func TestReadBalanceResponseSub2API(t *testing.T) {
 			if c.wantErr {
 				return
 			}
-			if view.Kind != c.kind || !near(view.Balance, c.balance) || view.Sample == nil {
+			if view.Kind != c.kind || !near(float64(view.BalanceMicros)/1e6, c.balance) || view.Sample == nil {
 				t.Fatalf("view=%+v", view)
 			}
 			if (c.used == nil) != (view.Sample.KeyUsedUSD == nil) || (c.used != nil && !ptrEq(view.Sample.KeyUsedUSD, *c.used)) {
@@ -97,11 +97,11 @@ func TestReadBalanceResponseSub2API(t *testing.T) {
 
 func TestReadBalanceResponseOtherProviders(t *testing.T) {
 	view, err := ReadBalanceResponse(strings.NewReader(`{"data":{"available_balance":8}}`), "kimi")
-	if err != nil || view.Currency != "CNY" || !near(view.Balance, 8) || view.Sample != nil {
+	if err != nil || view.Currency != "CNY" || !near(float64(view.BalanceMicros)/1e6, 8) || view.Sample != nil {
 		t.Fatalf("kimi %+v %v", view, err)
 	}
 	view, err = ReadBalanceResponse(strings.NewReader(`{"balance_infos":[{"currency":"EUR","total_balance":"9"},{"currency":"CNY","total_balance":"5.5"}]}`), "deepseek")
-	if err != nil || view.Currency != "CNY" || !near(view.Balance, 5.5) || len(view.Balances) != 1 {
+	if err != nil || view.Currency != "CNY" || !near(float64(view.BalanceMicros)/1e6, 5.5) || len(view.Balances) != 1 {
 		t.Fatalf("deepseek %+v %v", view, err)
 	}
 }

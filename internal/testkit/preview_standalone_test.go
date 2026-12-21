@@ -188,7 +188,7 @@ func TestStandalonePreviewFixture(t *testing.T) {
 		t.Fatalf("GET /api/user/keys leaked plaintext key")
 	}
 	rrKeyCreate := doReq(http.MethodPost, "/api/user/keys", map[string]any{
-		"name": "CI Key", "group_id": 8, "quota": 5,
+		"name": "CI Key", "group_id": 8, "quota_micros": 5_000_000,
 	}, userCookie, userCSRF, nil)
 	if rrKeyCreate.Code != http.StatusOK {
 		t.Fatalf("POST /api/user/keys: got %d (%s)", rrKeyCreate.Code, rrKeyCreate.Body.String())

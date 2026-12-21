@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"math/big"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -358,6 +359,35 @@ func FloatToMicrosOrZero(v float64) int64 {
 		return 0
 	}
 	return out
+}
+
+// MicrosToDecimalNumber formats an int64 micro-unit value as an exact decimal
+// json.Number without using floating-point arithmetic.
+func MicrosToDecimalNumber(v int64) json.Number {
+	neg := v < 0
+	abs := uint64(v)
+	if neg {
+		abs = uint64(^v) + 1
+	}
+	scale := uint64(MicroScale)
+	whole := abs / scale
+	frac := abs % scale
+	var b strings.Builder
+	b.Grow(24)
+	if neg {
+		b.WriteByte('-')
+	}
+	b.WriteString(strconv.FormatUint(whole, 10))
+	if frac == 0 {
+		return json.Number(b.String())
+	}
+	fracBuf := strconv.FormatUint(frac, 10)
+	b.WriteByte('.')
+	for i := len(fracBuf); i < 6; i++ {
+		b.WriteByte('0')
+	}
+	b.WriteString(strings.TrimRight(fracBuf, "0"))
+	return json.Number(b.String())
 }
 
 // MaskAPIKey returns a short display prefix and a redacted mask for an API key.

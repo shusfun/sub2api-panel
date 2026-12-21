@@ -458,16 +458,16 @@ func mapEmailConfig(raw json.RawMessage) (any, error) {
 
 // DashboardUserBreakdownItemView is a per-user aggregated usage item from dashboard/user-breakdown.
 type DashboardUserBreakdownItemView struct {
-	UserID       int64   `json:"user_id"`
-	Email        string  `json:"email"`
-	Requests     int64   `json:"requests"`
-	InputTokens  int64   `json:"input_tokens"`
-	OutputTokens int64   `json:"output_tokens"`
-	CacheTokens  int64   `json:"cache_tokens"`
-	TotalTokens  int64   `json:"total_tokens"`
-	Cost         float64 `json:"cost"`
-	ActualCost   float64 `json:"actual_cost"`
-	AccountCost  float64 `json:"account_cost"`
+	UserID            int64  `json:"user_id"`
+	Email             string `json:"email"`
+	Requests          int64  `json:"requests"`
+	InputTokens       int64  `json:"input_tokens"`
+	OutputTokens      int64  `json:"output_tokens"`
+	CacheTokens       int64  `json:"cache_tokens"`
+	TotalTokens       int64  `json:"total_tokens"`
+	CostMicros        int64  `json:"cost_micros"`
+	ActualCostMicros  int64  `json:"actual_cost_micros"`
+	AccountCostMicros int64  `json:"account_cost_micros"`
 }
 
 // DashboardUserBreakdownView wraps the dashboard/user-breakdown response.
@@ -483,12 +483,56 @@ type DashboardBackfillResultView struct {
 }
 
 func mapDashboardUserBreakdown(raw json.RawMessage) (any, error) {
-	v, err := DecodeOfficialData[DashboardUserBreakdownView](raw)
+	type wireItem struct {
+		UserID       int64   `json:"user_id"`
+		Email        string  `json:"email"`
+		Requests     int64   `json:"requests"`
+		InputTokens  int64   `json:"input_tokens"`
+		OutputTokens int64   `json:"output_tokens"`
+		CacheTokens  int64   `json:"cache_tokens"`
+		TotalTokens  int64   `json:"total_tokens"`
+		Cost         float64 `json:"cost"`
+		ActualCost   float64 `json:"actual_cost"`
+		AccountCost  float64 `json:"account_cost"`
+	}
+	w, err := DecodeOfficialData[struct {
+		Users     []wireItem `json:"users"`
+		StartDate string     `json:"start_date"`
+		EndDate   string     `json:"end_date"`
+	}](raw)
 	if err != nil {
 		return nil, err
 	}
-	if v.Users == nil {
-		v.Users = []DashboardUserBreakdownItemView{}
+	users := make([]DashboardUserBreakdownItemView, 0, len(w.Users))
+	for _, item := range w.Users {
+		cost, err := FloatToMicros(item.Cost)
+		if err != nil {
+			return nil, err
+		}
+		actual, err := FloatToMicros(item.ActualCost)
+		if err != nil {
+			return nil, err
+		}
+		account, err := FloatToMicros(item.AccountCost)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, DashboardUserBreakdownItemView{
+			UserID:            item.UserID,
+			Email:             item.Email,
+			Requests:          item.Requests,
+			InputTokens:       item.InputTokens,
+			OutputTokens:      item.OutputTokens,
+			CacheTokens:       item.CacheTokens,
+			TotalTokens:       item.TotalTokens,
+			CostMicros:        cost,
+			ActualCostMicros:  actual,
+			AccountCostMicros: account,
+		})
 	}
-	return v, nil
+	return DashboardUserBreakdownView{
+		Users:     users,
+		StartDate: w.StartDate,
+		EndDate:   w.EndDate,
+	}, nil
 }

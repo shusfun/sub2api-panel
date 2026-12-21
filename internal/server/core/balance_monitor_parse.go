@@ -5,6 +5,7 @@ import (
 	"io"
 	"strconv"
 
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 )
 
@@ -54,7 +55,13 @@ func ReadQuotaResponse(body io.Reader, wallet bool, perUnit float64) (AccountBal
 	if amount == nil || !(*amount > -1e12 && *amount < 1e12) {
 		return AccountBalanceView{}, platform.Fail(502, "balance_unavailable")
 	}
-	result.Balance = *amount
+	balMicros, err := fleetproto.FloatToMicros(*amount)
+	if err != nil {
+		return AccountBalanceView{}, platform.Fail(502, "balance_unavailable")
+	}
+	balCopy := *amount
+	result.Sample.BalanceUSD = &balCopy
+	result.BalanceMicros = balMicros
 	return result, nil
 }
 
@@ -97,11 +104,16 @@ func ReadBalanceResponse(body io.Reader, provider string) (AccountBalanceView, e
 			}
 			value, err := strconv.ParseFloat(item.Total, 64)
 			if err == nil && value >= 0 && value < 1e12 {
-				result.Balances = append(result.Balances, AccountBalanceItem{Currency: item.Currency, Balance: value})
+				balMicros, mErr := fleetproto.FloatToMicros(value)
+				if mErr == nil {
+					result.Balances = append(result.Balances, AccountBalanceItem{Currency: item.Currency, BalanceMicros: balMicros})
+					if amount == nil {
+						v := value
+						amount = &v
+						result.Currency = item.Currency
+					}
+				}
 			}
-		}
-		if len(result.Balances) != 0 {
-			result.Currency, amount = result.Balances[0].Currency, &result.Balances[0].Balance
 		}
 	case "sub2api":
 		switch {
@@ -124,6 +136,17 @@ func ReadBalanceResponse(body io.Reader, provider string) (AccountBalanceView, e
 	if amount == nil || !(*amount > -1e12 && *amount < 1e12) {
 		return AccountBalanceView{}, platform.Fail(502, "balance_unavailable")
 	}
-	result.Balance = *amount
+	balMicros, err := fleetproto.FloatToMicros(*amount)
+	if err != nil {
+		return AccountBalanceView{}, platform.Fail(502, "balance_unavailable")
+	}
+	if result.Currency == "USD" {
+		if result.Sample == nil {
+			result.Sample = &BalanceSample{}
+		}
+		balCopy := *amount
+		result.Sample.BalanceUSD = &balCopy
+	}
+	result.BalanceMicros = balMicros
 	return result, nil
 }

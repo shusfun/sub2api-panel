@@ -30,12 +30,12 @@ type announcementInput struct {
 }
 
 type promoInput struct {
-	Code        *string  `json:"code,omitempty"`
-	BonusAmount *float64 `json:"bonus_amount,omitempty"`
-	MaxUses     *int     `json:"max_uses,omitempty"`
-	Status      string   `json:"status,omitempty"`
-	ExpiresAt   *int64   `json:"expires_at,omitempty"`
-	Notes       *string  `json:"notes,omitempty"`
+	Code              *string `json:"code,omitempty"`
+	BonusAmountMicros *int64  `json:"bonus_amount_micros,omitempty"`
+	MaxUses           *int    `json:"max_uses,omitempty"`
+	Status            string  `json:"status,omitempty"`
+	ExpiresAt         *int64  `json:"expires_at,omitempty"`
+	Notes             *string `json:"notes,omitempty"`
 }
 
 func MaskRedeemCode(raw string) string {
@@ -218,9 +218,9 @@ func (h *handler) changePromoCode(w http.ResponseWriter, r *http.Request, a core
 		if dErr != nil {
 			return dErr
 		}
-		if (r.Method == http.MethodPost && (input.BonusAmount == nil || *input.BonusAmount <= 0 || input.Status != "")) ||
+		if (r.Method == http.MethodPost && (input.BonusAmountMicros == nil || *input.BonusAmountMicros <= 0 || input.Status != "")) ||
 			(input.Code != nil && (strings.Contains(*input.Code, "••") || strings.Contains(*input.Code, "***"))) ||
-			(input.BonusAmount != nil && *input.BonusAmount < 0) || (input.MaxUses != nil && *input.MaxUses < 0) ||
+			(input.BonusAmountMicros != nil && *input.BonusAmountMicros < 0) || (input.MaxUses != nil && *input.MaxUses < 0) ||
 			(input.ExpiresAt != nil && *input.ExpiresAt < 0) || (input.Status != "" && input.Status != "active" && input.Status != "disabled") {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}

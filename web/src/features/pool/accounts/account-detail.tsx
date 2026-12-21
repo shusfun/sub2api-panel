@@ -3,7 +3,7 @@ import {Boxes, ExternalLink, Wrench} from "lucide-react";
 import {api} from "@/lib/http";
 import {account, accountBalance, accountQuota, accountStatsSummary, empty} from "@/schemas";
 import {compactTokens, count, percent, relativeUntil} from "@/lib/format";
-import {money} from "@/lib/money";
+import {money, moneyMicros} from "@/lib/money";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {invalidateResourceCache, useAction, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
@@ -155,8 +155,8 @@ function AccountDetailPage({
             ? money(acc.ledger.balance_usd)
             : acc.balance
               ? acc.balance.balances && acc.balance.balances.length > 1
-                ? acc.balance.balances.map(b => money(b.balance)).join(" · ")
-                : money(acc.balance.balance)
+                ? acc.balance.balances.map(b => moneyMicros(b.balance_micros)).join(" · ")
+                : moneyMicros(acc.balance.balance_micros)
               : null;
 
           return (
@@ -209,7 +209,7 @@ function AccountDetailPage({
                   {
                     id: "stats",
                     label: statsDays === "1" ? "今日消耗" : `近 ${statsDays} 天`,
-                    value: stats?.value ? money(stats.value.summary.total_cost) : null,
+                    value: stats?.value ? moneyMicros(stats.value.summary.total_cost_micros) : null,
                     hint: stats?.value ? `${count.format(stats.value.summary.total_requests)} 次 · ${compactTokens(stats.value.summary.total_tokens)}` : undefined,
                   },
                 ]}

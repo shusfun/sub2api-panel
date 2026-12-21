@@ -3,35 +3,15 @@ package sitecall
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"strconv"
-	"strings"
 
 	"sub2api-panel/internal/fleetproto"
 )
 
 const maxUserBalanceMicros int64 = 1_000_000 * fleetproto.MicroScale
 
-// microsToDecimalNumber formats an int64 micro-unit value as an exact decimal
-// json.Number without using floating-point arithmetic.
 func microsToDecimalNumber(v int64) json.Number {
-	neg := v < 0
-	abs := uint64(v)
-	if neg {
-		abs = uint64(^v) + 1
-	}
-	scale := uint64(fleetproto.MicroScale)
-	whole := abs / scale
-	frac := abs % scale
-	sign := ""
-	if neg {
-		sign = "-"
-	}
-	if frac == 0 {
-		return json.Number(fmt.Sprintf("%s%d", sign, whole))
-	}
-	fracStr := strings.TrimRight(fmt.Sprintf("%06d", frac), "0")
-	return json.Number(fmt.Sprintf("%s%d.%s", sign, whole, fracStr))
+	return fleetproto.MicrosToDecimalNumber(v)
 }
 
 func decodeStrictInt64Micros(raw json.RawMessage) (int64, error) {

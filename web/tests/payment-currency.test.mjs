@@ -63,27 +63,28 @@ test("formatUsdPaymentAmount formats only USD and returns 未知 for non-USD cur
   assert.equal(isUsdCurrency(null), false);
   assert.equal(isUsdCurrency(undefined), false);
 
-  assert.equal(formatUsdPaymentAmount(19.9, "USD"), "$19.90");
+  assert.equal(formatUsdPaymentAmount(19_900_000, "USD"), "$19.90");
   assert.equal(formatUsdPaymentAmount(0, "usd"), "$0.00");
-  assert.equal(formatUsdPaymentAmount(19.9, "CNY"), "未知");
-  assert.equal(formatUsdPaymentAmount(19.9, "EUR"), "未知");
-  assert.equal(formatUsdPaymentAmount(19.9, ""), "未知");
-  assert.equal(formatUsdPaymentAmount(19.9, undefined), "未知");
+  assert.equal(formatUsdPaymentAmount(19_900_000, "CNY"), "未知");
+  assert.equal(formatUsdPaymentAmount(19_900_000, "EUR"), "未知");
+  assert.equal(formatUsdPaymentAmount(19_900_000, ""), "未知");
+  assert.equal(formatUsdPaymentAmount(19_900_000, undefined), "未知");
 });
 
 test("formatUsdPaymentMap never formats CNY buckets as USD and deduplicates 未知", () => {
   const {formatUsdPaymentMap} = currencyMod;
   assert.equal(formatUsdPaymentMap({}), "$0.00");
-  assert.equal(formatUsdPaymentMap({USD: 25}), "$25.00");
-  assert.equal(formatUsdPaymentMap({CNY: 19.9}), "未知");
-  assert.equal(formatUsdPaymentMap({CNY: 19.9, EUR: 5}), "未知");
-  assert.equal(formatUsdPaymentMap({USD: 25, CNY: 100}), "$25.00 · 未知");
+  assert.equal(formatUsdPaymentMap({USD: 25_000_000}), "$25.00");
+  assert.equal(formatUsdPaymentMap({CNY: 19_900_000}), "未知");
+  assert.equal(formatUsdPaymentMap({CNY: 19_900_000, EUR: 5_000_000}), "未知");
+  assert.equal(formatUsdPaymentMap({USD: 25_000_000, CNY: 100_000_000}), "$25.00 · 未知");
 });
 
-test("affiliate rebate table formats pay_amount via formatUsdPaymentAmount so missing/CNY shows 未知", () => {
+test("affiliate rebate table formats pay_amount_micros via formatUsdPaymentAmount so missing/CNY shows 未知", () => {
   const src = readFileSync(join(webDir, "src", "features", "users", "affiliates", "affiliate-tables.tsx"), "utf8");
   assert.match(src, /from\s+"@\/features\/billing\/currency-display"/);
-  assert.match(src, /formatAffiliatePayAmount\(row\.pay_amount,\s*row\.currency\)/);
+  assert.match(src, /formatAffiliatePayAmount\(row\.pay_amount_micros,\s*row\.currency\)/);
   assert.doesNotMatch(src, /money\(row\.pay_amount\)/);
+  assert.doesNotMatch(src, /moneyMicros\(row\.pay_amount_micros\)/);
   assert.match(src, /formatUsdPaymentAmount\(amount,\s*currency\)/);
 });

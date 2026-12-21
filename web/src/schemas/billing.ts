@@ -11,7 +11,8 @@ export const redeemCodeRow = z.object({
   id,
   code: z.string(),
   type: z.string(),
-  value: z.number(),
+  value_micros: z.number().int().safe().optional(),
+  quantity: z.number().int().safe().optional(),
   status: z.string(),
   used_by: id.nullable(),
   used_email: z.string().optional().default(""),
@@ -22,17 +23,18 @@ export const redeemCodeRow = z.object({
   group_id: id.nullable().optional(),
   group_name: z.string().optional().default(""),
   validity_days: z.number().optional().default(0),
-});
+}).strict();
 
 export const createdRedeemCode = z.object({
   id,
   code: z.string(),
   type: z.string(),
-  value: z.number(),
+  value_micros: z.number().int().safe().optional(),
+  quantity: z.number().int().safe().optional(),
   group_id: id.nullable().optional(),
   validity_days: z.number().optional(),
   expires_at: z.string().nullable().optional(),
-});
+}).strict();
 
 export const issue = z.object({
   operation_id: z.string(),
@@ -46,37 +48,37 @@ export const issue = z.object({
   request_id: z.string().optional(),
 });
 
-const currencyAmountsSchema = z.record(z.string(), z.number());
+const currencyAmountsMicrosSchema = z.record(z.string(), z.number().int().safe());
 
 export const paymentDashboardSchema = z.object({
-  today_amount: currencyAmountsSchema,
-  total_amount: currencyAmountsSchema,
+  today_amount_micros: currencyAmountsMicrosSchema,
+  total_amount_micros: currencyAmountsMicrosSchema,
   today_count: z.number(),
   total_count: z.number(),
-  avg_amount: currencyAmountsSchema,
+  avg_amount_micros: currencyAmountsMicrosSchema,
   pending_orders: z.number(),
   daily_series: z.array(z.object({
     date: z.string(),
-    amount: currencyAmountsSchema,
+    amount_micros: currencyAmountsMicrosSchema,
     count: z.number(),
   }).strict()),
   payment_methods: z.array(z.object({
     type: z.string(),
-    amount: currencyAmountsSchema,
+    amount_micros: currencyAmountsMicrosSchema,
     count: z.number(),
   }).strict()),
   top_users: z.record(z.string(), z.array(z.object({
     user_id: z.number(),
     email: z.string(),
-    amount: z.number(),
+    amount_micros: z.number().int().safe(),
   }).strict())),
 }).strict();
 
 export const paymentConfigSchema = z.object({
   enabled: z.boolean(),
-  min_amount: z.number(),
-  max_amount: z.number(),
-  daily_limit: z.number(),
+  min_amount_micros: z.number().int().safe(),
+  max_amount_micros: z.number().int().safe(),
+  daily_limit_micros: z.number().int().safe(),
   order_timeout_minutes: z.number(),
   max_pending_orders: z.number(),
   enabled_payment_types: z.array(z.string()),
@@ -106,8 +108,8 @@ export const paymentPlanSchema = z.object({
   group_platform: z.string().optional(),
   name: z.string(),
   description: z.string(),
-  price: z.number(),
-  original_price: z.number().optional(),
+  price_micros: z.number().int().safe(),
+  original_price_micros: z.number().int().safe().optional(),
   currency: z.string(),
   validity_days: z.number(),
   validity_unit: z.string(),

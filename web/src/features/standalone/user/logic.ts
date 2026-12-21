@@ -7,6 +7,7 @@ import {
   filterStandaloneNavSections,
   type StandaloneNavSection,
 } from "../../../app/standalone-nav";
+import {parseUsdToMicros} from "../../../lib/money";
 
 export const IMPLEMENTED_USER_NAV_IDS: ReadonlySet<string> = new Set([
   "dashboard",
@@ -324,14 +325,14 @@ export function buildUsageQuery(filters: UsageFilterParams): string {
   return qs ? `?${qs}` : "";
 }
 
-function parseNonNegativeFloat(raw: string, label: string): number | undefined {
+function parseNonNegativeMicros(raw: string, label: string): number | undefined {
   const trimmed = raw.trim();
   if (!trimmed) return undefined;
-  const num = Number(trimmed);
-  if (!Number.isFinite(num) || num < 0) {
-    throw new Error(`${label}必须为大于或等于 0 的数字。`);
+  const micros = parseUsdToMicros(trimmed, false);
+  if (micros === null) {
+    throw new Error(`${label}必须为大于或等于 0 的有效金额（最多 6 位小数）。`);
   }
-  return num;
+  return micros;
 }
 
 function parseNonNegativeInt(raw: string, label: string): number | undefined {
@@ -373,16 +374,16 @@ export function buildCreateKeyPayload(draft: KeyCreateFormDraft): Record<string,
     ip_blacklist: draft.ipBlacklist,
   };
   if (draft.customKey.trim()) payload.custom_key = draft.customKey.trim();
-  const quota = parseNonNegativeFloat(draft.quota, "额度上限");
-  if (quota !== undefined) payload.quota = quota;
+  const quotaMicros = parseNonNegativeMicros(draft.quota, "额度上限");
+  if (quotaMicros !== undefined) payload.quota_micros = quotaMicros;
   const expiresInDays = parseNonNegativeInt(draft.expiresInDays, "有效天数");
   if (expiresInDays !== undefined && expiresInDays > 0) payload.expires_in_days = expiresInDays;
-  const rl5h = parseNonNegativeFloat(draft.rateLimit5h, "5 小时限速");
-  if (rl5h !== undefined) payload.rate_limit_5h = rl5h;
-  const rl1d = parseNonNegativeFloat(draft.rateLimit1d, "1 天限速");
-  if (rl1d !== undefined) payload.rate_limit_1d = rl1d;
-  const rl7d = parseNonNegativeFloat(draft.rateLimit7d, "7 天限速");
-  if (rl7d !== undefined) payload.rate_limit_7d = rl7d;
+  const rl5h = parseNonNegativeMicros(draft.rateLimit5h, "5 小时限速");
+  if (rl5h !== undefined) payload.rate_limit_5h_micros = rl5h;
+  const rl1d = parseNonNegativeMicros(draft.rateLimit1d, "1 天限速");
+  if (rl1d !== undefined) payload.rate_limit_1d_micros = rl1d;
+  const rl7d = parseNonNegativeMicros(draft.rateLimit7d, "7 天限速");
+  if (rl7d !== undefined) payload.rate_limit_7d_micros = rl7d;
   return payload;
 }
 
@@ -421,13 +422,13 @@ export function buildUpdateKeyPayload(draft: KeyEditFormDraft): Record<string, u
     name,
     group_id: draft.groupId.trim() ? draft.groupId.trim() : null,
     status,
-    quota: parseNonNegativeFloat(draft.quota, "额度上限") ?? 0,
+    quota_micros: parseNonNegativeMicros(draft.quota, "额度上限") ?? 0,
     expires_at: expiresAt,
     ip_whitelist: draft.ipWhitelist,
     ip_blacklist: draft.ipBlacklist,
-    rate_limit_5h: parseNonNegativeFloat(draft.rateLimit5h, "5 小时限速") ?? 0,
-    rate_limit_1d: parseNonNegativeFloat(draft.rateLimit1d, "1 天限速") ?? 0,
-    rate_limit_7d: parseNonNegativeFloat(draft.rateLimit7d, "7 天限速") ?? 0,
+    rate_limit_5h_micros: parseNonNegativeMicros(draft.rateLimit5h, "5 小时限速") ?? 0,
+    rate_limit_1d_micros: parseNonNegativeMicros(draft.rateLimit1d, "1 天限速") ?? 0,
+    rate_limit_7d_micros: parseNonNegativeMicros(draft.rateLimit7d, "7 天限速") ?? 0,
   };
   if (draft.resetQuota) payload.reset_quota = true;
   if (draft.resetRateLimitUsage) payload.reset_rate_limit_usage = true;
@@ -456,11 +457,11 @@ export function buildUpdateProfilePayload(draft: {
       throw new Error("头像地址必须为有效的 http(s) 链接。");
     }
   }
-  const threshold = parseNonNegativeFloat(draft.balanceNotifyThreshold, "余额提醒阈值");
+  const threshold = parseNonNegativeMicros(draft.balanceNotifyThreshold, "余额提醒阈值");
   return {
     username: draft.username.trim(),
     avatar_url: avatar,
     balance_notify_enabled: draft.balanceNotifyEnabled,
-    balance_notify_threshold: threshold ?? null,
+    balance_notify_threshold_micros: threshold ?? null,
   };
 }

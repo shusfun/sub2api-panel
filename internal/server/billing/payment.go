@@ -83,16 +83,16 @@ func (h *handler) adminPaymentAction(w http.ResponseWriter, r *http.Request, a c
 		return platform.Send(w, http.StatusOK, struct{}{}, err)
 	case "refund":
 		input, err := platform.DecodeBody[struct {
-			Amount float64 `json:"amount"`
-			Reason string  `json:"reason"`
-			Deduct bool    `json:"deduct_balance"`
-			Force  bool    `json:"force"`
-			TOTP   string  `json:"totp,omitempty"`
+			AmountMicros int64  `json:"amount_micros"`
+			Reason       string `json:"reason"`
+			Deduct       bool   `json:"deduct_balance"`
+			Force        bool   `json:"force"`
+			TOTP         string `json:"totp,omitempty"`
 		}](r)
 		if err != nil {
 			return err
 		}
-		if input.Amount <= 0 || input.Amount > 1e9 || len(input.Reason) > 500 {
+		if input.AmountMicros <= 0 || input.AmountMicros > 1_000_000_000*1_000_000 || len(input.Reason) > 500 {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -100,15 +100,15 @@ func (h *handler) adminPaymentAction(w http.ResponseWriter, r *http.Request, a c
 			return err
 		}
 		payload := struct {
-			Amount float64 `json:"amount"`
-			Reason string  `json:"reason"`
-			Deduct bool    `json:"deduct_balance"`
-			Force  bool    `json:"force"`
+			AmountMicros int64  `json:"amount_micros"`
+			Reason       string `json:"reason"`
+			Deduct       bool   `json:"deduct_balance"`
+			Force        bool   `json:"force"`
 		}{
-			Amount: input.Amount,
-			Reason: input.Reason,
-			Deduct: input.Deduct,
-			Force:  input.Force,
+			AmountMicros: input.AmountMicros,
+			Reason:       input.Reason,
+			Deduct:       input.Deduct,
+			Force:        input.Force,
 		}
 		result, err := siteMutateAs[paymentRefund](r.Context(), h.s, siteID, "payment.orders.refund", idParam(id), nil, payload, "")
 		h.auditWrite(r, a, "payment.orders.refund", siteID, "payment_order", targetKey, err)

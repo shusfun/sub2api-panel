@@ -27,7 +27,7 @@ export function sortAccounts(rows: AccountRow[], sort: AccountSort) {
     case "activity":
       return list;
     case "today_cost":
-      return list.sort((a, b) => (b.today_cost ?? -1) - (a.today_cost ?? -1) || a.id - b.id);
+      return list.sort((a, b) => (b.today_cost_micros ?? -1) - (a.today_cost_micros ?? -1) || a.id - b.id);
     case "five_hours":
       return list.sort((a, b) => (b.five_hours_used ?? -1) - (a.five_hours_used ?? -1));
     case "week":

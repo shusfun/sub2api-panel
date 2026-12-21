@@ -1,0 +1,4 @@
+# Go 源码与生成产物统一 LF，保证 go generate 后工作区干净
+*.go text eol=lf
+go.mod text eol=lf
+go.sum text eol=lf

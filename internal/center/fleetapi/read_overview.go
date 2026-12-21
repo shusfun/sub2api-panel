@@ -133,8 +133,8 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 		})
 	}
 
-	// Build top payers from non-self keys.
-	apiKeys, err := h.repo.ListAPIKeys(ctx, scope.siteIDs)
+	// Build top payers from non-self keys; include deleted keys so historical usage keeps owner attribution.
+	apiKeys, err := h.repo.ListAPIKeysIncludingDeleted(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}

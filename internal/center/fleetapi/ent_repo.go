@@ -213,7 +213,7 @@ func (r *EntRepo) ListGroups(ctx context.Context, siteIDs []int64) ([]fleetstore
 	if siteIDs != nil && len(siteIDs) == 0 {
 		return nil, nil
 	}
-	q := r.db.SiteGroup.Query()
+	q := r.db.SiteGroup.Query().Where(sitegroup.StatusNEQ("deleted"))
 	if siteIDs != nil {
 		q = q.Where(sitegroup.SiteIDIn(siteIDs...))
 	}
@@ -294,10 +294,21 @@ func (r *EntRepo) ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.
 }
 
 func (r *EntRepo) ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	return r.listAPIKeys(ctx, siteIDs, false)
+}
+
+func (r *EntRepo) ListAPIKeysIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	return r.listAPIKeys(ctx, siteIDs, true)
+}
+
+func (r *EntRepo) listAPIKeys(ctx context.Context, siteIDs []int64, includeDeleted bool) ([]fleetstore.SiteAPIKeyRecord, error) {
 	if siteIDs != nil && len(siteIDs) == 0 {
 		return nil, nil
 	}
 	q := r.db.SiteAPIKey.Query()
+	if !includeDeleted {
+		q = q.Where(siteapikey.StatusNEQ("deleted"))
+	}
 	if siteIDs != nil {
 		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
 	}
@@ -327,7 +338,7 @@ func (r *EntRepo) ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstor
 
 func (r *EntRepo) ListUserAPIKeys(ctx context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	rows, err := r.db.SiteAPIKey.Query().
-		Where(siteapikey.SiteIDEQ(siteID), siteapikey.UserIDEQ(userID)).
+		Where(siteapikey.SiteIDEQ(siteID), siteapikey.UserIDEQ(userID), siteapikey.StatusNEQ("deleted")).
 		Order(ent.Asc(siteapikey.FieldKeyID)).
 		All(ctx)
 	if err != nil {

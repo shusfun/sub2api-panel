@@ -99,8 +99,14 @@ func (f *contractFleetRepo) GetAccount(_ context.Context, siteID, accountID int6
 	}
 	return nil, fleetapi.ErrNotFound
 }
-func (f *contractFleetRepo) ListGroups(context.Context, []int64) ([]fleetstore.SiteGroupRecord, error) {
-	return f.groups, nil
+func (f *contractFleetRepo) ListGroups(_ context.Context, _ []int64) ([]fleetstore.SiteGroupRecord, error) {
+	var out []fleetstore.SiteGroupRecord
+	for _, g := range f.groups {
+		if g.Status != "deleted" {
+			out = append(out, g)
+		}
+	}
+	return out, nil
 }
 func (f *contractFleetRepo) ListAccountGroups(context.Context, []int64) ([]fleetstore.SiteAccountGroupRecord, error) {
 	return f.accountGroups, nil
@@ -108,13 +114,22 @@ func (f *contractFleetRepo) ListAccountGroups(context.Context, []int64) ([]fleet
 func (f *contractFleetRepo) ListUsers(context.Context, []int64) ([]fleetstore.SiteUserRecord, error) {
 	return f.users, nil
 }
-func (f *contractFleetRepo) ListAPIKeys(context.Context, []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+func (f *contractFleetRepo) ListAPIKeys(_ context.Context, _ []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	var out []fleetstore.SiteAPIKeyRecord
+	for _, k := range f.apiKeys {
+		if k.Status != "deleted" {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+func (f *contractFleetRepo) ListAPIKeysIncludingDeleted(context.Context, []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	return f.apiKeys, nil
 }
 func (f *contractFleetRepo) ListUserAPIKeys(_ context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	var out []fleetstore.SiteAPIKeyRecord
 	for _, k := range f.apiKeys {
-		if k.SiteID == siteID && k.UserID == userID {
+		if k.SiteID == siteID && k.UserID == userID && k.Status != "deleted" {
 			out = append(out, k)
 		}
 	}

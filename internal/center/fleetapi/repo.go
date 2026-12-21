@@ -79,10 +79,16 @@ type Repository interface {
 
 	ListAccounts(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountRecord, error)
 	GetAccount(ctx context.Context, siteID, accountID int64) (*fleetstore.SiteAccountRecord, error)
+	// ListGroups returns only non-deleted site groups (status != "deleted").
 	ListGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteGroupRecord, error)
 	ListAccountGroups(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAccountGroupRecord, error)
 	ListUsers(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteUserRecord, error)
+	// ListAPIKeys returns only non-deleted API keys (status != "deleted") for catalog/list reads.
 	ListAPIKeys(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error)
+	// ListAPIKeysIncludingDeleted returns all API keys including tombstones (status == "deleted")
+	// strictly for historical usage attribution.
+	ListAPIKeysIncludingDeleted(ctx context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error)
+	// ListUserAPIKeys returns only non-deleted API keys (status != "deleted") owned by a user.
 	ListUserAPIKeys(ctx context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error)
 	ListKeyPurposeRecords(ctx context.Context, siteIDs []int64) ([]fleetstore.KeyPurposeRecord, error)
 	UpsertKeyPurpose(ctx context.Context, rec fleetstore.KeyPurposeRecord, nowUnix int64) error

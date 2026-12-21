@@ -124,8 +124,8 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 		result.Users.Active = int64(active)
 	}
 
-	// Accounts snapshot breakdown.
-	aq := s.Database.SiteAccount.Query()
+	// Accounts snapshot breakdown (exclude soft-deleted tombstones).
+	aq := s.Database.SiteAccount.Query().Where(siteaccount.StatusNEQ("deleted"))
 	if !allSites {
 		aq = aq.Where(siteaccount.SiteIDIn(siteIDs...))
 	}
@@ -147,8 +147,8 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 		}
 	}
 
-	// API Keys snapshot counts.
-	kq := s.Database.SiteAPIKey.Query()
+	// API Keys snapshot counts (exclude soft-deleted tombstones).
+	kq := s.Database.SiteAPIKey.Query().Where(siteapikey.StatusNEQ("deleted"))
 	if !allSites {
 		kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
 	}
@@ -159,16 +159,25 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 		result.Keys.Active = int64(active)
 	}
 
-	// Groups snapshot counts & names.
+	// Groups snapshot counts exclude soft-deleted tombstones while preserving names for historical TopGroups attribution.
 	gq := s.Database.SiteGroup.Query()
 	if !allSites {
 		gq = gq.Where(sitegroup.SiteIDIn(siteIDs...))
 	}
 	groupNames := make(map[fleetstore.KeyRef]string)
-	if grps, err := gq.Select(sitegroup.FieldSiteID, sitegroup.FieldGroupID, sitegroup.FieldName).Limit(5000).All(ctx); err == nil {
-		result.Groups = int64(len(grps))
+	if grps, err := gq.Select(sitegroup.FieldSiteID, sitegroup.FieldGroupID, sitegroup.FieldName, sitegroup.FieldStatus).Limit(5000).All(ctx); err == nil {
 		for _, g := range grps {
-			groupNames[fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}] = g.Name
+			ref := fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}
+			if g.Status == "deleted" {
+				if g.Name != "" {
+					groupNames[ref] = g.Name + "（已删除）"
+				} else {
+					groupNames[ref] = "（已删除）"
+				}
+				continue
+			}
+			result.Groups++
+			groupNames[ref] = g.Name
 		}
 	}
 

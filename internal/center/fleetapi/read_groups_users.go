@@ -118,7 +118,8 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
-	apiKeys, err := h.repo.ListAPIKeys(ctx, scope.siteIDs)
+	// Include deleted keys only for historical usage owner attribution; catalog KeyCount/purpose exclude deleted rows below.
+	apiKeys, err := h.repo.ListAPIKeysIncludingDeleted(ctx, scope.siteIDs)
 	if err != nil {
 		return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 	}
@@ -144,8 +145,10 @@ func (h *Handler) getUsers(w http.ResponseWriter, r *http.Request, a core.Sessio
 	keyOwner := make(map[fleetstore.KeyRef]fleetstore.KeyRef, len(apiKeys))
 	for _, k := range apiKeys {
 		uRef := fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.UserID}
-		userKeys[uRef] = append(userKeys[uRef], k)
 		keyOwner[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}] = uRef
+		if k.Status != "deleted" {
+			userKeys[uRef] = append(userKeys[uRef], k)
+		}
 	}
 
 	type userUsage struct {

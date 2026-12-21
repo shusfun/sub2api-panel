@@ -117,7 +117,7 @@ test("route tables stay in sync with Go router/spa.go for both center and standa
   }
 
   // Ensure multi-site routes never leak into standalone.
-  for (const multiOnly of ["/sites", "/users", "/supply", "/supply/accounts", "/jobs", "/upgrade", "/system", "/admin/backups", "/admin/upstream-rules"]) {
+  for (const multiOnly of ["/sites", "/users", "/supply", "/supply/accounts", "/jobs", "/upgrade", "/system", "/admin/upstream-rules"]) {
     assert.ok(!feStandalone.has(multiOnly), `${multiOnly} must not be in standalone table`);
     assert.ok(!goStandalone.has(multiOnly), `${multiOnly} must not be in Go standalone routes`);
   }
@@ -235,7 +235,7 @@ test("standalone admin nav covers official admin menu and excludes multi-site it
   const adminNav = standaloneNavMod.buildStandaloneAdminNav();
   const items = adminNav.flatMap(s => s.items);
   const hrefs = new Set(items.map(i => i.href));
-  for (const forbidden of ["/sites", "/users", "/supply", "/jobs", "/upgrade", "/system", "/admin/backups"]) {
+  for (const forbidden of ["/sites", "/users", "/supply", "/jobs", "/upgrade", "/system"]) {
     assert.ok(!hrefs.has(forbidden), `standalone admin nav must not contain ${forbidden}`);
   }
   for (const required of [
@@ -263,6 +263,7 @@ test("standalone admin nav covers official admin menu and excludes multi-site it
     "/admin/orders/dashboard",
     "/admin/orders",
     "/admin/orders/plans",
+    "/admin/backups",
   ]) {
     assert.ok(hrefs.has(required), `standalone admin nav missing ${required}`);
   }

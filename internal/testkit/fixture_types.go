@@ -285,6 +285,7 @@ type fixture struct {
 	previewBackupS3     *mockBackupStorage
 	previewBackupSched  *mockBackupSchedule
 	previewImageStore   *mockImageStorageState
+	previewDM           *mockDataManagementState
 	previewProxies          []map[string]any
 	previewPassthroughRules []map[string]any
 	previewPassthroughSeq   int64

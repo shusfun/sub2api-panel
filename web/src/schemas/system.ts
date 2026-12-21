@@ -351,6 +351,139 @@ export const adminRiskLogSchema = z.object({
   user_status: z.string(),
 }).strict();
 
+export const dmAgentHealthSchema = z.object({
+  enabled: z.boolean(),
+  status: z.string(),
+  reason_code: z.string().optional(),
+  version: z.string().optional(),
+  uptime_seconds: z.number().int().nonnegative().optional(),
+}).strict();
+
+export const dmPostgresViewSchema = z.object({
+  host: z.string(),
+  port: z.number().int(),
+  user: z.string(),
+  password_configured: z.boolean(),
+  database: z.string(),
+  ssl_mode: z.string(),
+  container_name: z.string(),
+}).strict();
+
+export const dmRedisViewSchema = z.object({
+  addr: z.string(),
+  username: z.string(),
+  password_configured: z.boolean(),
+  db: z.number().int(),
+  container_name: z.string(),
+}).strict();
+
+export const dmS3ViewSchema = z.object({
+  enabled: z.boolean(),
+  endpoint: z.string(),
+  region: z.string(),
+  bucket: z.string(),
+  access_key_id: z.string(),
+  secret_access_key_configured: z.boolean(),
+  prefix: z.string(),
+  force_path_style: z.boolean(),
+  use_ssl: z.boolean(),
+}).strict();
+
+export const dmConfigSchema = z.object({
+  source_mode: z.string(),
+  retention_days: z.number().int(),
+  keep_last: z.number().int(),
+  active_postgres_profile_id: z.string(),
+  active_redis_profile_id: z.string(),
+  active_s3_profile_id: z.string(),
+  postgres: dmPostgresViewSchema,
+  redis: dmRedisViewSchema,
+  s3: dmS3ViewSchema,
+}).strict();
+
+export const dmSourceConfigViewSchema = z.object({
+  host: z.string(),
+  port: z.number().int(),
+  user: z.string(),
+  database: z.string(),
+  ssl_mode: z.string(),
+  addr: z.string(),
+  username: z.string(),
+  db: z.number().int(),
+  container_name: z.string(),
+}).strict();
+
+export const dmSourceProfileSchema = z.object({
+  source_type: z.string(),
+  profile_id: z.string(),
+  name: z.string(),
+  is_active: z.boolean(),
+  password_configured: z.boolean(),
+  config: dmSourceConfigViewSchema,
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+}).strict();
+
+export const dmSourceProfilesListSchema = z.object({
+  items: z.array(dmSourceProfileSchema),
+}).strict();
+
+export const dmS3ProfileSchema = z.object({
+  profile_id: z.string(),
+  name: z.string(),
+  is_active: z.boolean(),
+  secret_access_key_configured: z.boolean(),
+  s3: dmS3ViewSchema,
+  created_at: z.string().optional(),
+  updated_at: z.string().optional(),
+}).strict();
+
+export const dmS3ProfilesListSchema = z.object({
+  items: z.array(dmS3ProfileSchema),
+}).strict();
+
+export const dmDeletedSchema = z.object({
+  deleted: z.boolean(),
+}).strict();
+
+export const dmTestS3Schema = z.object({
+  ok: z.boolean(),
+  message: z.string(),
+}).strict();
+
+export const dmBackupJobSchema = z.object({
+  job_id: z.string(),
+  backup_type: z.string(),
+  status: z.string(),
+  triggered_by: z.string(),
+  s3_profile_id: z.string().optional(),
+  postgres_profile_id: z.string().optional(),
+  redis_profile_id: z.string().optional(),
+  started_at: z.string().optional(),
+  finished_at: z.string().optional(),
+  error_summary: z.string().optional(),
+  artifact: z.object({
+    file_name: z.string().optional(),
+    size_bytes: z.number().int().nonnegative(),
+    sha256: z.string().optional(),
+  }).strict().optional(),
+  s3: z.object({
+    bucket: z.string().optional(),
+    key: z.string().optional(),
+    etag: z.string().optional(),
+  }).strict().optional(),
+}).strict();
+
+export const dmBackupJobsListSchema = z.object({
+  items: z.array(dmBackupJobSchema),
+  next_page_token: z.string().optional(),
+}).strict();
+
+export const dmCreateJobSchema = z.object({
+  job_id: z.string(),
+  status: z.string(),
+}).strict();
+
 export type OperatorProfile = z.infer<typeof operatorProfileSchema>;
 export type AdminAuditEntry = z.infer<typeof adminAuditEntrySchema>;
 export type AdminSettingField = z.infer<typeof adminSettingFieldSchema>;

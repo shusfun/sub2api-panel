@@ -48,7 +48,8 @@ func (tr previewCenterTransport) RoundTrip(req *http.Request) (*http.Response, e
 // the existing mock upstream's bearer admin authentication and trace headers,
 // without relaxing serveUpstream's machine-key guard for other tests.
 type previewSiteCallTransport struct {
-	base http.RoundTripper
+	base    http.RoundTripper
+	siteKey string
 }
 
 func (tr previewSiteCallTransport) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -61,6 +62,9 @@ func (tr previewSiteCallTransport) RoundTrip(req *http.Request) (*http.Response,
 		}
 		r.Header.Del("X-API-Key")
 		r.Header.Set("Authorization", "Bearer admin-token")
+	}
+	if tr.siteKey != "" {
+		r.Header.Set("X-Preview-Site-Key", tr.siteKey)
 	}
 	var traceBytes [16]byte
 	var spanBytes [8]byte
@@ -77,10 +81,10 @@ func (tr previewSiteCallTransport) RoundTrip(req *http.Request) (*http.Response,
 	return base.RoundTrip(r)
 }
 
-func previewSiteCallHTTPClient() *http.Client {
+func previewSiteCallHTTPClientForSite(siteKey string) *http.Client {
 	return &http.Client{
 		Timeout:   15 * time.Second,
-		Transport: previewSiteCallTransport{},
+		Transport: previewSiteCallTransport{siteKey: siteKey},
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
@@ -131,12 +135,12 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 		},
 	}
 
-	siteCallClient := previewSiteCallHTTPClient()
 	for _, spec := range specs {
 		if !spec.online {
 			offline++
 			continue
 		}
+		siteCallClient := previewSiteCallHTTPClientForSite(spec.siteKey)
 		_, priv := previewDeviceKeyPair(spec.deviceID)
 		paths := gate.DefaultPaths(filepath.Join(gateRoot, spec.deviceID))
 		cfg := gate.Config{

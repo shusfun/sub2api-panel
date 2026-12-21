@@ -369,3 +369,54 @@ func TestCoreEndpointsRegistered(t *testing.T) {
 		t.Fatalf("unexpected health.get registration: ok=%v ep=%+v", ok, hp)
 	}
 }
+
+func TestStepUpMachineForbiddenMappedToSiteStepUpRequired(t *testing.T) {
+	reg := NewRegistry()
+	reg.MustRegister(Endpoint{
+		ID:           "dm.create",
+		Kind:         fleetproto.CommandSiteMutate,
+		Method:       http.MethodPost,
+		PathTemplate: "/api/v1/admin/data-management/backups",
+	})
+
+	var status int
+	var body string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(body))
+	}))
+	defer srv.Close()
+
+	client, _ := newTestClient(t, srv.URL, "secret-key", reg)
+
+	cases := []struct {
+		name   string
+		status int
+		body   string
+		want   string
+	}{
+		{"admin api key forbidden code", 403, `{"code":"STEP_UP_ADMIN_API_KEY_FORBIDDEN","message":"raw secret trace"}`, ErrCodeSiteStepUpRequired},
+		{"mcp oauth forbidden code", 403, `{"code":"STEP_UP_MCP_OAUTH_FORBIDDEN","message":"raw"}`, ErrCodeSiteStepUpRequired},
+		{"machine credential forbidden code", 403, `{"code":"STEP_UP_MACHINE_CREDENTIAL_FORBIDDEN","message":"raw"}`, ErrCodeSiteStepUpRequired},
+		{"reason field fallback", 403, `{"reason":"STEP_UP_ADMIN_API_KEY_FORBIDDEN"}`, ErrCodeSiteStepUpRequired},
+		{"totp required stays forbidden", 403, `{"code":"STEP_UP_REQUIRED","message":"totp needed"}`, ErrCodeForbidden},
+		{"totp not enabled stays forbidden", 403, `{"code":"STEP_UP_TOTP_NOT_ENABLED","message":"bind totp"}`, ErrCodeForbidden},
+		{"generic 403 stays forbidden", 403, `{"code":"FORBIDDEN","message":"denied"}`, ErrCodeForbidden},
+		{"non-403 status ignores reason", 400, `{"code":"STEP_UP_ADMIN_API_KEY_FORBIDDEN"}`, ErrCodeBadRequest},
+		{"invalid json 403 stays forbidden", 403, `STEP_UP_ADMIN_API_KEY_FORBIDDEN`, ErrCodeForbidden},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			status = tc.status
+			body = tc.body
+			_, err := client.Execute(context.Background(), fleetproto.CommandSiteMutate, json.RawMessage(`{"endpoint_id":"dm.create"}`))
+			var se *Error
+			if !errors.As(err, &se) || se.Code != tc.want {
+				t.Fatalf("expected %s, got %v", tc.want, err)
+			}
+			if strings.Contains(err.Error(), "raw secret trace") {
+				t.Fatalf("raw upstream message leaked: %v", err)
+			}
+		})
+	}
+}

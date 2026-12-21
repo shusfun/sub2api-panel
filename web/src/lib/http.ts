@@ -16,6 +16,14 @@ const errorSchema = z.object({
   fields: z.record(z.string(), z.string()).optional(),
 });
 
+export const ERROR_CODE_HINTS: Readonly<Record<string, string>> = {
+  site_step_up_required: "该站点开启了官方敏感操作二次验证，中控台无法代为执行，请在该站点的单站面板中操作。",
+};
+
+export function resolveErrorHint(code: string, serverHint?: string): string | undefined {
+  return ERROR_CODE_HINTS[code] ?? serverHint;
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -90,11 +98,12 @@ async function request(path: string, method: string, input?: object, signal?: Ab
   }
   if (!response.ok) {
     const problem = errorSchema.safeParse(await response.json().catch(() => null));
+    const code = problem.data?.code ?? "service_unavailable";
     const error = new ApiError(
       response.status,
-      problem.data?.code ?? "service_unavailable",
+      code,
       problem.data?.request_id,
-      problem.data?.hint,
+      resolveErrorHint(code, problem.data?.hint),
       problem.data?.fields ?? {},
     );
     if (error.status === 401 && error.code === "sign_in_required") {

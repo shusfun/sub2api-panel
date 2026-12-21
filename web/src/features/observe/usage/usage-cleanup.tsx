@@ -29,7 +29,7 @@ const scopeText = (f: Task["filters"]) => [
   f.group_id ? `渠道分组 ${f.group_id}` : "", f.model ?? "",
 ].filter(Boolean).join(" · ") || "全部记录";
 
-export function UsageCleanupPanel() {
+export function UsageCleanupPanel({canWrite = true}: {canWrite?: boolean} = {}) {
   const siteKey = useSiteKey();
   const [revision, revise] = useState(0);
   const [open, setOpen] = useState(false);
@@ -55,7 +55,7 @@ export function UsageCleanupPanel() {
     {id: "at", title: "创建时间", width: "time", hideWhenNarrow: true, render: row => date(row.created_at)},
     {
       id: "ops", title: "操作", width: "action", align: "end",
-      render: row => (row.status === "pending" || row.status === "running") && (
+      render: row => canWrite && (row.status === "pending" || row.status === "running") && (
         <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
           await api(withSiteKey(`${base}/${row.id}/cancel`, siteKey), cancelResult, "POST", {});
           toast("已取消清理任务");
@@ -70,7 +70,7 @@ export function UsageCleanupPanel() {
       <div className="swift-group-head">
         <span className="swift-group-title">用量清理任务</span>
         <div className="swift-group-actions">
-          <Button size="xs" variant="outline" onClick={() => setOpen(true)}><Trash2 aria-hidden />新建清理任务</Button>
+          {canWrite && <Button size="xs" variant="outline" onClick={() => setOpen(true)}><Trash2 aria-hidden />新建清理任务</Button>}
           <RefreshButton size="xs" variant="ghost" onClick={refresh} />
         </div>
       </div>

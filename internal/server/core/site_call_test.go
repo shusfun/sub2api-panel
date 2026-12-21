@@ -288,6 +288,7 @@ func TestMapSiteCallError(t *testing.T) {
 		{"no mapper", sitecall.ErrNoMapper, http.StatusNotImplemented, "not_implemented"},
 		{"invalid payload", sitecall.ErrInvalidPayload, http.StatusBadGateway, "invalid_upstream"},
 		{"upstream envelope", sitecall.ErrUpstreamEnvelope, http.StatusBadGateway, "invalid_upstream"},
+		{"call site_step_up_required", &gatehub.CallError{Code: "command_failed", Message: "site_step_up_required"}, http.StatusConflict, "site_step_up_required"},
 		{"call upstream_forbidden", &gatehub.CallError{Code: "command_failed", Message: "upstream_forbidden"}, http.StatusForbidden, "not_allowed"},
 		{"call upstream_not_found", &gatehub.CallError{Code: "command_failed", Message: "upstream_not_found"}, http.StatusNotFound, "not_found"},
 		{"call upstream_bad_request", &gatehub.CallError{Code: "command_failed", Message: "upstream_bad_request"}, http.StatusBadRequest, "operation_rejected"},

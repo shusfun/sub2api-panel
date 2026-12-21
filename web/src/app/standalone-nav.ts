@@ -32,6 +32,7 @@ export type StandaloneNavIconKey =
   | "available-channels"
   | "purchase"
   | "profile"
+  | "backups"
   | "custom";
 
 export type StandaloneNavItem = {
@@ -261,6 +262,7 @@ export function buildStandaloneAdminNav(): StandaloneNavSection[] {
         {id: "admin-risk-control", label: "风控管理", href: STANDALONE_ADMIN_PATHS["admin-risk-control"], icon: "risk", visible: true},
         {id: "admin-prompt-audit", label: "提示词审计", href: STANDALONE_ADMIN_PATHS["admin-prompt-audit"], icon: "prompt-audit", visible: true},
         {id: "admin-audit-logs", label: "审计日志", href: STANDALONE_ADMIN_PATHS["admin-audit-logs"], icon: "audit-logs", visible: true},
+        {id: "admin-backups", label: "备份与数据管理", href: STANDALONE_ADMIN_PATHS["admin-backups"], icon: "backups", visible: true},
         {id: "admin-settings", label: "系统设置", href: STANDALONE_ADMIN_PATHS["admin-settings"], icon: "settings", visible: true},
       ],
     },

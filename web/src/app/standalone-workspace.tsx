@@ -1,6 +1,6 @@
 import {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import {
-  Activity, BarChart3, Compass, DollarSign, FileText, Gift,
+  Activity, BarChart3, Compass, DatabaseBackup, DollarSign, FileText, Gift,
   Globe, Image as ImageIcon, KeyRound, Layers3, LayoutGrid, Megaphone, MessageSquareWarning,
   Package, Puzzle, ReceiptText, Server, Settings, Share2, ShieldAlert, ShoppingBag,
   Sparkles, Ticket, UserCog, UsersRound, type LucideIcon,
@@ -57,6 +57,7 @@ const NAV_ICONS: Record<StandaloneNavIconKey, LucideIcon> = {
   risk: ShieldAlert,
   "prompt-audit": MessageSquareWarning,
   "audit-logs": FileText,
+  backups: DatabaseBackup,
   settings: Settings,
   keys: KeyRound,
   "batch-image": ImageIcon,

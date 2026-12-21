@@ -5,6 +5,8 @@
 // upstream errors are logged locally only and mapped to controlled error codes.
 package sitecall
 
+import "encoding/json"
+
 // Controlled error codes returned to the center. Raw upstream error bodies,
 // URLs, and credentials must never be placed in Error values.
 const (
@@ -17,6 +19,8 @@ const (
 	ErrCodeAdminKeyMissing  = "sitecall_admin_key_missing"
 	ErrCodeResponseTooLarge = "sitecall_response_too_large"
 	ErrCodeInvalidResponse  = "sitecall_invalid_response"
+
+	ErrCodeSiteStepUpRequired = "site_step_up_required"
 
 	ErrCodeBadRequest   = "upstream_bad_request"
 	ErrCodeUnauthorized = "upstream_unauthorized"
@@ -41,6 +45,44 @@ func (e *Error) Error() string {
 
 func newErr(code string) *Error {
 	return &Error{Code: code}
+}
+
+// isOfficialStepUpMachineForbidden reports whether an official HTTP 403 error
+// body matches one of the machine-credential rejections emitted by official
+// Sub2API middleware.MachineCredentialReason (backend/internal/server/middleware/step_up.go):
+//   - STEP_UP_ADMIN_API_KEY_FORBIDDEN
+//   - STEP_UP_MCP_OAUTH_FORBIDDEN
+//   - STEP_UP_MACHINE_CREDENTIAL_FORBIDDEN
+func isOfficialStepUpMachineForbidden(status int, body []byte) bool {
+	if status != 403 || len(body) == 0 {
+		return false
+	}
+	var env struct {
+		Code   string `json:"code"`
+		Reason string `json:"reason"`
+	}
+	if err := json.Unmarshal(body, &env); err != nil {
+		return false
+	}
+	reason := env.Code
+	if reason == "" {
+		reason = env.Reason
+	}
+	switch reason {
+	case "STEP_UP_ADMIN_API_KEY_FORBIDDEN",
+		"STEP_UP_MCP_OAUTH_FORBIDDEN",
+		"STEP_UP_MACHINE_CREDENTIAL_FORBIDDEN":
+		return true
+	default:
+		return false
+	}
+}
+
+func mapUpstreamError(status int, body []byte) string {
+	if isOfficialStepUpMachineForbidden(status, body) {
+		return ErrCodeSiteStepUpRequired
+	}
+	return mapHTTPStatus(status)
 }
 
 func mapHTTPStatus(status int) string {

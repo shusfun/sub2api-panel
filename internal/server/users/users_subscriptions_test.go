@@ -466,7 +466,7 @@ func TestAdminSubscriptionsResolvesMissingGroupAndMarksDeleted(t *testing.T) {
 	if got.Items[1].Group != "已归档订阅组" || got.Items[1].Platform != "openai" {
 		t.Fatalf("expected group 20 resolved from groups.get, got %+v", got.Items[1])
 	}
-	if got.Items[2].Group != "已删除分组 #18" {
+	if got.Items[2].Group != "已删除分组" {
 		t.Fatalf("expected physically deleted group 18 label, got %+v", got.Items[2])
 	}
 

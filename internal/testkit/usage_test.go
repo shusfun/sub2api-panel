@@ -24,7 +24,7 @@ func TestUsageDashboard(t *testing.T) {
 	day := time.Now().In(zone).Format(observe.UsageDateLayout)
 	summary := admin.expect("GET", "/admin/usage/summary?user_id=all&period=today", "", 200)
 	totals := summary["totals"].(map[string]any)
-	if len(summary) != 11 || len(totals) != 6 || totals["requests"].(float64) <= 0 || totals["input_tokens"].(float64) <= 0 {
+	if len(summary) != 12 || len(totals) != 6 || summary["user_ranking_total"] == nil || totals["requests"].(float64) <= 0 || totals["input_tokens"].(float64) <= 0 {
 		t.Fatalf("unexpected center-DB usage summary: %#v", summary)
 	}
 	if fourteen := admin.expect("GET", "/admin/usage/summary?user_id=all&period=14d", "", 200); len(fourteen["days"].([]any)) != 14 {

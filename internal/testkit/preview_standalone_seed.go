@@ -211,19 +211,22 @@ func seedStandalonePreviewSite(ctx context.Context, db *ent.Client) error {
 		if err != nil {
 			return fmt.Errorf("seed standalone gate device %s: %w", spec.deviceID, err)
 		}
-		return nil
+		return seedPreviewBalanceSources(ctx, db, map[string]int64{spec.siteKey: int64(row.ID)}, now)
 	}
 	if err != nil {
 		return fmt.Errorf("query standalone gate device %s: %w", spec.deviceID, err)
 	}
 	if dev.PublicKey == wantPub && dev.Status == gatedevice.StatusActive {
-		return nil
+		return seedPreviewBalanceSources(ctx, db, map[string]int64{spec.siteKey: int64(row.ID)}, now)
 	}
-	return db.GateDevice.UpdateOneID(dev.ID).
+	if err := db.GateDevice.UpdateOneID(dev.ID).
 		SetPublicKey(wantPub).
 		SetStatus(gatedevice.StatusActive).
 		SetUpdatedAt(nowUnix).
-		Exec(ctx)
+		Exec(ctx); err != nil {
+		return err
+	}
+	return seedPreviewBalanceSources(ctx, db, map[string]int64{spec.siteKey: int64(row.ID)}, now)
 }
 
 func configureStandalonePreview(t testing.TB, f *fixture, frontend http.Handler, previewKV platform.KV, origin, secret string) (*standaloneOfficialMock, error) {

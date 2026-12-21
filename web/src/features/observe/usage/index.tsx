@@ -204,9 +204,11 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
                 {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || "未知"} /></InsetRow>}
                 {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || "未知"} /></InsetRow>}
                 {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || "未知"} /></InsetRow>}
-                <InsetRow label="API Key">
-                  <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
-                </InsetRow>
+                {inspected.key_name && (
+                  <InsetRow label="API Key">
+                    <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
+                  </InsetRow>
+                )}
               </InsetGroup>
             </>
           )}

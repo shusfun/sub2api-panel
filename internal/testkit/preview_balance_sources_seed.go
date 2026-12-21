@@ -200,12 +200,40 @@ func previewMockRedeemCodesPage() map[string]any {
 			"user": map[string]any{"id": 2, "email": "user@example.test", "password_hash": fixtureLeak},
 		},
 		map[string]any{
+			"id": 901, "code": fixtureLeak + "-0901", "type": "balance", "value": 50.0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T09:30:00Z", "created_at": "2026-11-20T09:00:00Z",
+		},
+		map[string]any{
 			"id": 902, "code": fixtureLeak + "-0902", "type": "balance", "value": 50.0, "status": "unused",
 			"created_at": "2026-11-20T10:00:00Z",
 		},
 		map[string]any{
+			"id": 903, "code": fixtureLeak + "-0903", "type": "balance", "value": 100.0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T10:30:00Z", "created_at": "2026-11-20T10:00:00Z",
+		},
+		map[string]any{
+			"id": 904, "code": fixtureLeak + "-0904", "type": "balance", "value": 20.0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T11:00:00Z", "created_at": "2026-11-20T10:30:00Z",
+		},
+		map[string]any{
+			"id": 905, "code": fixtureLeak + "-0905", "type": "balance", "value": 10.0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T11:30:00Z", "created_at": "2026-11-20T11:00:00Z",
+		},
+		map[string]any{
 			"id": 911, "code": fixtureLeak + "-0911", "type": "invitation", "value": 0, "status": "unused",
 			"created_at": "2026-11-20T11:00:00Z",
+		},
+		map[string]any{
+			"id": 912, "code": fixtureLeak + "-0912", "type": "invitation", "value": 0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T12:00:00Z", "created_at": "2026-11-20T11:30:00Z",
+		},
+		map[string]any{
+			"id": 913, "code": fixtureLeak + "-0913", "type": "invitation", "value": 0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T12:30:00Z", "created_at": "2026-11-20T12:00:00Z",
+		},
+		map[string]any{
+			"id": 914, "code": fixtureLeak + "-0914", "type": "invitation", "value": 0, "status": "used",
+			"used_by": 2, "used_at": "2026-11-20T13:00:00Z", "created_at": "2026-11-20T12:30:00Z",
 		},
 		map[string]any{
 			"id": 999, "code": fixtureLeak + "-0999", "type": "admin_balance", "value": 15.0, "status": "used",

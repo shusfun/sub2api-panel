@@ -82,6 +82,23 @@ function toScopeHealth(health: FleetSiteItem["health"]): ScopeHealth {
   return health === "offline" ? "off" : health;
 }
 
+export function resolveCenterActiveNavId(page: WorkspaceID): FleetPageID {
+  if (
+    page === "account" ||
+    page === "accounts" ||
+    page === "groups" ||
+    page === "channels" ||
+    page === "proxies" ||
+    page === "upstream-rules"
+  ) {
+    return "supply";
+  }
+  if (page === "usage") {
+    return "overview";
+  }
+  return FLEET_NAV.some(item => item.id === page) ? page as FleetPageID : "system";
+}
+
 function summarizeGroupHealth(sites: readonly FleetSiteItem[]): ScopeHealth {
   if (!sites.length) return "off";
   if (sites.some(s => s.health === "bad")) return "bad";
@@ -177,16 +194,7 @@ export function Workspace({
   const consoleName = config.site_name || "中控台";
   const slug = customPageSlug();
   const stageTitle = slug ? "自定义页面" : (route.page === "users" && route.userId ? "用户详情" : PAGE_TITLES[route.page]);
-  const activeNavId: FleetPageID = (
-    route.page === "account" ||
-    route.page === "accounts" ||
-    route.page === "groups" ||
-    route.page === "channels" ||
-    route.page === "proxies" ||
-    route.page === "upstream-rules"
-  )
-    ? "supply"
-    : (FLEET_NAV.some(item => item.id === route.page) ? route.page as FleetPageID : "system");
+  const activeNavId: FleetPageID = resolveCenterActiveNavId(route.page);
 
   const mainContentRef = useRef<HTMLElement>(null);
 

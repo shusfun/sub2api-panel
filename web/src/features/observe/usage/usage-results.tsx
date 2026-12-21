@@ -147,45 +147,57 @@ export function UsageResults({
   if (stream) recordQuery.set("stream", stream);
   const recordPath = root + "?" + recordQuery.toString();
 
-  const columns = useMemo<Column<UsageRow>[]>(() => [
-    {
-      id: "model",
-      title: "模型",
-      width: "primary",
-      render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
-    },
-    {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
-    {
-      id: "entities",
-      title: "用户 / 分组 / 账号",
-      width: "text",
-      grow: true,
-      render: row => (
-        <InlineStack density="compact" wrap>
-          {row.user_id && (
-            <EntityLink kind="user" id={row.user_id} label={row.user_email || "未知"} onClick={() => onFilterUser(row.user_id!)} />
-          )}
-          {row.group_id && (
-            <EntityLink kind="group" id={row.group_id} label={row.group_name || "未知"} onClick={() => onFilterGroup(row.group_id!)} />
-          )}
-          {row.account_id && (
-            <EntityLink kind="account" id={row.account_id} label={row.account_name || "未知"} onClick={() => onFilterAccount(row.account_id!)} />
-          )}
-        </InlineStack>
-      ),
-    },
-    {id: "key", title: "API Key", width: "short", render: row => <span className="compact-text" title={row.key_name}>{row.key_name}</span>},
-    {id: "tokens", title: "输入 / 输出", width: "number", align: "number", render: row => `${count.format(row.input_tokens)} / ${count.format(row.output_tokens)}`},
-    {
-      id: "cache",
-      title: "缓存 读/写",
-      width: "number",
-      align: "number",
-      render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
-    },
-    {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => moneyMicros(row.actual_cost_micros)},
-    {id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)},
-  ], [onFilterAccount, onFilterGroup, onFilterUser, onModel]);
+  const hasKeyData = useMemo(() => currentRows.some(r => Boolean(r.key_name)), [currentRows]);
+  const hasLatencyData = useMemo(() => currentRows.some(r => r.duration_ms !== null && r.duration_ms !== undefined), [currentRows]);
+
+  const columns = useMemo<Column<UsageRow>[]>(() => {
+    const cols: Column<UsageRow>[] = [
+      {
+        id: "model",
+        title: "模型",
+        width: "primary",
+        render: row => <EntityLink kind="model" id={row.model} label={row.model} onClick={() => onModel(row.model)} />,
+      },
+      {id: "time", title: "时间", width: "time", render: row => <span className="code-mono whitespace-nowrap weir-digits">{date(row.created_at)}</span>},
+      {
+        id: "entities",
+        title: "用户 / 分组 / 账号",
+        width: "text",
+        grow: true,
+        render: row => (row.user_id || row.group_id || row.account_id) ? (
+          <InlineStack density="compact" wrap>
+            {row.user_id && (
+              <EntityLink kind="user" id={row.user_id} label={row.user_email || "未知"} onClick={() => onFilterUser(row.user_id!)} />
+            )}
+            {row.group_id && (
+              <EntityLink kind="group" id={row.group_id} label={row.group_name || "未知"} onClick={() => onFilterGroup(row.group_id!)} />
+            )}
+            {row.account_id && (
+              <EntityLink kind="account" id={row.account_id} label={row.account_name || "未知"} onClick={() => onFilterAccount(row.account_id!)} />
+            )}
+          </InlineStack>
+        ) : <span className="muted">—</span>,
+      },
+    ];
+    if (hasKeyData) {
+      cols.push({id: "key", title: "API Key", width: "short", render: row => <span className="compact-text" title={row.key_name}>{row.key_name || "—"}</span>});
+    }
+    cols.push(
+      {id: "tokens", title: "输入 / 输出", width: "number", align: "number", render: row => `${count.format(row.input_tokens)} / ${count.format(row.output_tokens)}`},
+      {
+        id: "cache",
+        title: "缓存 读/写",
+        width: "number",
+        align: "number",
+        render: row => `${row.cache_read_tokens === null ? "—" : compact.format(row.cache_read_tokens)} / ${row.cache_creation_tokens === null ? "—" : compact.format(row.cache_creation_tokens)}`,
+      },
+      {id: "cost", title: "实际扣费", width: "number", align: "number", render: row => moneyMicros(row.actual_cost_micros)},
+    );
+    if (hasLatencyData) {
+      cols.push({id: "latency", title: "耗时", width: "number", align: "number", render: row => durationText(row.duration_ms)});
+    }
+    return cols;
+  }, [hasKeyData, hasLatencyData, onFilterAccount, onFilterGroup, onFilterUser, onModel]);
 
   return (
     <>
@@ -220,6 +232,7 @@ export function UsageResults({
               )}
               <Panel
                 title="逐笔计费明细"
+                subtitle={!hasLatencyData && currentRows.length > 0 ? "小时汇总粒度（原始逐笔耗时与未筛选 Key 仅留存在站点本机）" : undefined}
                 padded={false}
                 actions={
                   <InlineStack wrap>

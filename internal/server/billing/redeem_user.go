@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"sub2api-panel/ent"
@@ -11,6 +12,7 @@ import (
 	"sub2api-panel/ent/issue"
 	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -107,6 +109,11 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 	}
 	siteKeys, _ := platform.LookupSiteKeysByIDs(r.Context(), h.s.Database, siteIDs)
 	actorLabels := core.ResolveOperatorLabels(r.Context(), h.s.Database, actorIDs)
+	codeMasks := h.resolveIssueCodeMasks(r.Context(), rows)
+	selfLabel := strings.TrimSpace(a.Operator.DisplayName)
+	if selfLabel == "" {
+		selfLabel = strings.TrimSpace(a.Operator.Email)
+	}
 	items := make([]platform.IssueEvent, 0, len(rows))
 	for _, row := range rows {
 		delta := int64(1)
@@ -117,8 +124,16 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 			delta = 0
 		}
 		sk := ""
+		codeMask := ""
 		if row.SiteID != nil {
 			sk = siteKeys[*row.SiteID]
+			if row.CodeID != nil && *row.CodeID > 0 {
+				codeMask = codeMasks[codeMaskKey{siteID: *row.SiteID, codeID: *row.CodeID}]
+			}
+		}
+		actorName := actorLabels[row.Actor]
+		if actorName == "" && row.Actor > 0 && row.Actor == a.Operator.ID && selfLabel != "" {
+			actorName = selfLabel
 		}
 		faceMicros := row.FaceValueMicros
 		if faceMicros == 0 && row.Kind == "balance" && row.Amount > 0 {
@@ -128,7 +143,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 			Operation:          row.Op,
 			SiteKey:            sk,
 			Actor:              row.Actor,
-			ActorName:          actorLabels[row.Actor],
+			ActorName:          actorName,
 			Kind:               row.Kind,
 			Amount:             row.Amount,
 			FaceValueMicros:    faceMicros,
@@ -142,6 +157,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 			BonusCreditedAt:    row.BonusCreditedAt,
 			State:              row.State,
 			CodeID:             row.CodeID,
+			CodeMask:           codeMask,
 			Created:            row.Created,
 			QuotaDelta:         delta,
 			RequestID:          row.Trace,
@@ -234,6 +250,7 @@ func (h *handler) createIssue(w http.ResponseWriter, r *http.Request, a core.Ses
 		h.auditWrite(r, a, platform.ActionCodeIssue, siteID, "redeem_issue", input.Operation, prob)
 		return prob
 	}
+	h.codeMasks.set(siteID, codeID, sitecall.MaskRedeemCode(issued.Code), time.Now())
 
 	h.auditWrite(r, a, platform.ActionCodeIssue, siteID, "redeem_issue", input.Operation, nil)
 	// Return plaintext code strictly once in this response; never persist or log it.
@@ -421,7 +438,7 @@ func (h *handler) resolveIssue(w http.ResponseWriter, r *http.Request, a core.Se
 	if input.CodeID != nil && *input.CodeID <= 0 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "issue.resolve", 0, "redeem_issue", op, err)
 		return err
 	}

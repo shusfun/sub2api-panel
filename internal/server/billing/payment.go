@@ -19,7 +19,8 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 type handler struct {
-	s *core.Server
+	s         *core.Server
+	codeMasks issueCodeMaskCache
 }
 
 type adminPaymentOrder = sitecall.PaymentOrderView

@@ -152,6 +152,7 @@
             "DELETE /api/admin/redeem-codes/{id}",
             "POST /api/admin/redeem-codes/batch-delete",
             "POST /api/admin/redeem-codes/batch-update",
+            "POST /api/admin/issues/{operation}/resolve",
             "POST /api/admin/issues/{operation}/retry-bonus"
           ]
         },

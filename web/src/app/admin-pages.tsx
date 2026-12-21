@@ -352,7 +352,7 @@ export function renderStandaloneAdminPage({
           onSectionChange,
           defaultAffiliateView: entry.defaultAffiliateView,
           showUpstreamRules: false,
-          showCodeIssues: false,
+          showCodeIssues: true,
           showSettingsToggle: false,
         })}
       </Suspense>

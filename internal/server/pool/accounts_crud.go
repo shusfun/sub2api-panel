@@ -20,7 +20,8 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 }
 
 type handler struct {
-	s *core.Server
+	s            *core.Server
+	monitorCache monitorSettingsCache
 }
 
 func (h *handler) registerAccountRoutes(mux *http.ServeMux) {

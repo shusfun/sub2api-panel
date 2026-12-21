@@ -278,7 +278,19 @@ func (h *handler) retryInviteBonus(w http.ResponseWriter, r *http.Request, a cor
 	if !platform.OperationPattern.MatchString(op) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, "")); err != nil {
+	var input struct {
+		TOTP string `json:"totp,omitempty"`
+	}
+	if r.Body != nil && r.Body != http.NoBody && r.ContentLength > 0 {
+		decoded, err := platform.DecodeBody[struct {
+			TOTP string `json:"totp,omitempty"`
+		}](r)
+		if err != nil {
+			return err
+		}
+		input = decoded
+	}
+	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "issue.retry_bonus", 0, "redeem_issue", op, err)
 		return err
 	}

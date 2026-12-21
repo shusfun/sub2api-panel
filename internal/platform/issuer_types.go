@@ -46,6 +46,7 @@ type IssueEvent struct {
 	BonusCreditedAt    *int64 `json:"bonus_credited_at,omitempty"`
 	State              string `json:"state"`
 	CodeID             *int64 `json:"code_id"`
+	CodeMask           string `json:"code_mask,omitempty"`
 	Created            int64  `json:"created_at"`
 	QuotaDelta         int64  `json:"quota_delta"`
 	RequestID          string `json:"request_id,omitempty"`
@@ -53,4 +54,5 @@ type IssueEvent struct {
 
 type Reconciliation struct {
 	CodeID *int64 `json:"code_id"`
+	TOTP   string `json:"totp,omitempty"`
 }

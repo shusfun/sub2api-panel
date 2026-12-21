@@ -120,6 +120,7 @@ func (h *handler) listUsersFromSnapshot(ctx context.Context, siteID int64, page 
 	items := make([]adminUserView, 0, len(rows))
 	for _, u := range rows {
 		bal := microsToFloat(u.BalanceMicros)
+		balMicros := u.BalanceMicros
 		r := u.Role
 		if r == "" {
 			r = "user"
@@ -131,6 +132,7 @@ func (h *handler) listUsersFromSnapshot(ctx context.Context, siteID int64, page 
 			Role:          r,
 			Status:        u.Status,
 			Balance:       &bal,
+			BalanceMicros: &balMicros,
 			Concurrency:   u.Concurrency,
 			AllowedGroups: []int64{},
 			CreatedAt:     formatUnixRFC3339(u.SiteUpdatedAt),
@@ -176,6 +178,49 @@ func (h *handler) adminUsersList(w http.ResponseWriter, r *http.Request, a core.
 	return platform.Send(w, http.StatusOK, rows, err)
 }
 
+type adminUserDetailView struct {
+	SiteKey              string           `json:"site_key"`
+	ID                   int64            `json:"id"`
+	Email                string           `json:"email"`
+	Username             string           `json:"username"`
+	Role                 string           `json:"role"`
+	Status               string           `json:"status"`
+	BalanceMicros        *int64           `json:"balance_micros"`
+	FrozenBalanceMicros  *int64           `json:"frozen_balance_micros"`
+	TotalRechargedMicros *int64           `json:"total_recharged_micros"`
+	Concurrency          int              `json:"concurrency"`
+	CurrentConcurrency   int              `json:"current_concurrency"`
+	RPMLimit             int              `json:"rpm_limit"`
+	AllowedGroups        []int64          `json:"allowed_groups"`
+	AllowedGroupItems    []adminGroupFlag `json:"allowed_group_items"`
+	RestrictPublic       bool             `json:"restrict_public_groups"`
+	Notes                string           `json:"notes"`
+	LastUsedAt           *string          `json:"last_used_at"`
+	LastActiveAt         *string          `json:"last_active_at"`
+	CreatedAt            string           `json:"created_at"`
+}
+
+func (h *handler) resolveResponseSiteKey(ctx context.Context, r *http.Request, siteID int64) string {
+	if h.s != nil && h.s.Database != nil {
+		if keys, err := platform.LookupSiteKeysByIDs(ctx, h.s.Database, []int64{siteID}); err == nil {
+			if k := strings.TrimSpace(keys[siteID]); k != "" {
+				return k
+			}
+		}
+	}
+	if h.s != nil && h.s.IsStandalone() {
+		if k, err := h.s.StandaloneSiteKey(ctx); err == nil && strings.TrimSpace(k) != "" {
+			return strings.TrimSpace(k)
+		}
+	}
+	if r != nil && r.URL != nil {
+		if k := strings.TrimSpace(r.URL.Query().Get("site_key")); platform.IsFleetSegmentID(k) {
+			return k
+		}
+	}
+	return ""
+}
+
 func (h *handler) adminUserDetail(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
 	siteID, err := h.authorizeSite(r, a, platform.ActionUserRead)
 	if err != nil {
@@ -186,7 +231,51 @@ func (h *handler) adminUserDetail(w http.ResponseWriter, r *http.Request, a core
 		return err
 	}
 	view, err := siteQueryAs[adminUserView](r.Context(), h.s, siteID, "users.get", idParam(id), nil)
-	return platform.Send(w, http.StatusOK, view, err)
+	if err != nil {
+		return platform.Send(w, http.StatusOK, adminUserDetailView{}, err)
+	}
+	if view.ID != id {
+		return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	allowedGroups := view.AllowedGroups
+	if allowedGroups == nil {
+		allowedGroups = []int64{}
+	}
+	groupItems := make([]adminGroupFlag, 0, len(allowedGroups))
+	if len(allowedGroups) > 0 {
+		resolved := h.resolveGroupMeta(r.Context(), siteID, allowedGroups)
+		for _, gid := range allowedGroups {
+			if gid < 1 {
+				continue
+			}
+			if meta, ok := resolved[gid]; ok {
+				groupItems = append(groupItems, meta)
+			}
+		}
+	}
+	balMicros := view.BalanceMicros
+	out := adminUserDetailView{
+		SiteKey:              h.resolveResponseSiteKey(r.Context(), r, siteID),
+		ID:                   view.ID,
+		Email:                view.Email,
+		Username:             view.Username,
+		Role:                 view.Role,
+		Status:               view.Status,
+		BalanceMicros:        balMicros,
+		FrozenBalanceMicros:  view.FrozenBalanceMicros,
+		TotalRechargedMicros: view.TotalRechargedMicros,
+		Concurrency:          view.Concurrency,
+		CurrentConcurrency:   view.CurrentConcurrency,
+		RPMLimit:             view.RPMLimit,
+		AllowedGroups:        allowedGroups,
+		AllowedGroupItems:    groupItems,
+		RestrictPublic:       view.RestrictPublic,
+		Notes:                view.Notes,
+		LastUsedAt:           view.LastUsedAt,
+		LastActiveAt:         view.LastActiveAt,
+		CreatedAt:            view.CreatedAt,
+	}
+	return platform.Send(w, http.StatusOK, out, nil)
 }
 
 func (h *handler) createAdminUser(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {

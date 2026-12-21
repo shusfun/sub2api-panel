@@ -1,10 +1,12 @@
 import {z} from "zod";
 import {id, named} from "./common";
+import {siteKeySchema} from "./fleet-id";
 
 export const keyRow = named.extend({
   masked: z.string(),
   status: z.string(),
   group_id: id.nullable(),
+  batch_image: z.boolean().optional(),
   ip_whitelist: z.array(z.string()),
   ip_blacklist: z.array(z.string()),
   quota: z.number(),
@@ -21,7 +23,38 @@ export const keyRow = named.extend({
   usage_7d: z.number(),
   today_actual_cost: z.number().nullable(),
   total_actual_cost: z.number().nullable(),
-});
+}).strict();
+
+export const adminUserGroupMetaSchema = z.object({
+  id,
+  name: z.string(),
+  platform: z.string(),
+  status: z.string(),
+  is_exclusive: z.boolean(),
+}).strict();
+
+export const adminUserDetailSchema = z.object({
+  site_key: siteKeySchema,
+  id,
+  email: z.string(),
+  username: z.string(),
+  role: z.string(),
+  status: z.string(),
+  balance_micros: z.number().int().nullable(),
+  frozen_balance_micros: z.number().int().nullable(),
+  total_recharged_micros: z.number().int().nullable(),
+  concurrency: z.number().int().nonnegative(),
+  current_concurrency: z.number().int().nonnegative(),
+  rpm_limit: z.number().int().nonnegative(),
+  allowed_groups: z.array(id),
+  allowed_group_items: z.array(adminUserGroupMetaSchema),
+  restrict_public_groups: z.boolean(),
+  notes: z.string(),
+  last_used_at: z.string().nullable(),
+  last_active_at: z.string().nullable(),
+  created_at: z.string(),
+}).strict();
+export type AdminUserDetail = z.infer<typeof adminUserDetailSchema>;
 
 export const userRow = z.object({
   id,

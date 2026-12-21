@@ -189,3 +189,81 @@ func TestUsersSubscriptionsNewEndpoints(t *testing.T) {
 		}
 	}
 }
+
+func TestAdminUserDetailProjectionAndAuth(t *testing.T) {
+	s, siteID, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		switch p.EndpointID {
+		case "users.get":
+			if p.PathParams["id"] == "99" {
+				// Return mismatched user ID to verify 502 guard.
+				return true, json.RawMessage(`{"code":0,"data":{"id":7,"email":"wrong@example.com","role":"user","status":"active"}}`), nil
+			}
+			return true, json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","username":"alice","role":"user","status":"active","balance":12.345678,"frozen_balance":1.25,"total_recharged":100,"concurrency":5,"current_concurrency":2,"rpm_limit":60,"allowed_groups":[2],"restrict_public_groups":true,"notes":"VIP","last_used_at":"2026-12-20T01:00:00Z","last_active_at":"2026-12-20T01:05:00Z","created_at":"2026-12-01T00:00:00Z","password_hash":"secret-hash","totp_secret":"secret-totp","access_token":"secret-tok"}}`), nil
+		case "groups.all":
+			return true, json.RawMessage(`{"code":0,"data":[{"id":2,"name":"Pro Exclusive","platform":"anthropic","status":"active","is_exclusive":true}]}`), nil
+		default:
+			return true, json.RawMessage(`{"code":0,"data":{}}`), nil
+		}
+	})
+	defer cleanup()
+	h := &handler{s: s}
+
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
+	}}
+	noAccess := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 3, RoleCode: platform.RoleIssuer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleIssuer, SiteID: siteID}},
+	}}
+
+	// Allowed read for viewer on authorized site.
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/users/7?site_key="+siteKey, nil)
+	req.SetPathValue("user", "7")
+	rec := httptest.NewRecorder()
+	if err := h.adminUserDetail(rec, req, viewer); err != nil {
+		t.Fatalf("adminUserDetail error: %v", err)
+	}
+	raw := rec.Body.String()
+	for _, forbidden := range []string{`"site_id"`, `"password_hash"`, `"totp_secret"`, `"access_token"`, `"balance":`} {
+		if strings.Contains(raw, forbidden) {
+			t.Fatalf("adminUserDetail leaked forbidden field %s: %s", forbidden, raw)
+		}
+	}
+	var got adminUserDetailView
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode adminUserDetail: %v", err)
+	}
+	if got.SiteKey != siteKey || got.ID != 7 || got.BalanceMicros == nil || *got.BalanceMicros != 12345678 {
+		t.Fatalf("unexpected detail projection: %+v", got)
+	}
+	if got.FrozenBalanceMicros == nil || *got.FrozenBalanceMicros != 1250000 {
+		t.Fatalf("unexpected frozen balance micros: %+v", got.FrozenBalanceMicros)
+	}
+	if got.TotalRechargedMicros == nil || *got.TotalRechargedMicros != 100000000 {
+		t.Fatalf("unexpected total recharged micros: %+v", got.TotalRechargedMicros)
+	}
+	if len(got.AllowedGroupItems) != 1 || got.AllowedGroupItems[0].Name != "Pro Exclusive" || !got.AllowedGroupItems[0].IsExclusive {
+		t.Fatalf("expected resolved exclusive group item, got %+v", got.AllowedGroupItems)
+	}
+
+	// Denied for issuer lacking user.read (403, not 400).
+	assertProblemStatus(t, h.adminUserDetail(httptest.NewRecorder(), req, noAccess), http.StatusForbidden, "not_allowed")
+
+	// Reject legacy numeric site_id param (400).
+	badSiteReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/7?site_id=1", nil)
+	badSiteReq.SetPathValue("user", "7")
+	assertProblemStatus(t, h.adminUserDetail(httptest.NewRecorder(), badSiteReq, viewer), http.StatusBadRequest, "")
+
+	// Reject invalid user id (400).
+	badIDReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/0?site_key="+siteKey, nil)
+	badIDReq.SetPathValue("user", "0")
+	assertProblemStatus(t, h.adminUserDetail(httptest.NewRecorder(), badIDReq, viewer), http.StatusBadRequest, "")
+
+	// Upstream mismatched ID returns 502.
+	mismatchReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/99?site_key="+siteKey, nil)
+	mismatchReq.SetPathValue("user", "99")
+	assertProblemStatus(t, h.adminUserDetail(httptest.NewRecorder(), mismatchReq, viewer), http.StatusBadGateway, "invalid_upstream")
+}

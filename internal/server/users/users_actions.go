@@ -35,18 +35,22 @@ func (h *handler) batchUpdateUserLimits(w http.ResponseWriter, r *http.Request, 
 }
 
 func (h *handler) batchDisableUsers(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	return h.batchUserStatus(w, r, a, "users.batch_disable")
-}
-
-func (h *handler) batchEnableUsers(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	return h.batchUserStatus(w, r, a, "users.batch_enable")
-}
-
-func (h *handler) batchUserStatus(w http.ResponseWriter, r *http.Request, a core.SessionAuth, endpointID string) error {
 	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
 	if err != nil {
 		return err
 	}
+	return h.batchUserStatus(w, r, a, siteID, "users.batch_disable")
+}
+
+func (h *handler) batchEnableUsers(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
+	return h.batchUserStatus(w, r, a, siteID, "users.batch_enable")
+}
+
+func (h *handler) batchUserStatus(w http.ResponseWriter, r *http.Request, a core.SessionAuth, siteID int64, endpointID string) error {
 	input, err := platform.DecodeBody[struct {
 		UserIDs []int64 `json:"user_ids"`
 	}](r)

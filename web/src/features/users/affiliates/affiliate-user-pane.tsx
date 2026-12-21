@@ -1,4 +1,5 @@
 import {useId, useState} from "react";
+import {usePageAccess} from "@/app/page-access";
 import {api} from "@/lib/http";
 import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
@@ -9,8 +10,10 @@ import {
 
 type Task = "withdraw" | "code" | "rate" | "clear";
 
-export function AffiliateUserPane({userId}: {userId: number}) {
+export function AffiliateUserPane({userId, canWrite: canWriteProp}: {userId: number; canWrite?: boolean}) {
   const siteKey = useSiteKey();
+  const pageCanWrite = usePageAccess("affiliates", siteKey).can("write");
+  const canWrite = canWriteProp ?? pageCanWrite;
   const [revision, revise] = useState(0);
   const [task, setTask] = useState<Task>();
   const overviewPath = withSiteKey(`/admin/affiliates/users/${userId}/overview`, siteKey);
@@ -22,23 +25,25 @@ export function AffiliateUserPane({userId}: {userId: number}) {
       {view => (
         <>
           <InsetGroup title="推广概览">
-            <InsetRow label="邀请码" onClick={() => setTask("code")}><span className="code-mono">{view.aff_code}</span></InsetRow>
-            <InsetRow label="返利比例" onClick={() => setTask("rate")}>{view.rebate_rate_percent}%</InsetRow>
+            <InsetRow label="邀请码" onClick={canWrite ? () => setTask("code") : undefined}><span className="code-mono">{view.aff_code}</span></InsetRow>
+            <InsetRow label="返利比例" onClick={canWrite ? () => setTask("rate") : undefined}>{view.rebate_rate_percent}%</InsetRow>
             <InsetRow label="已邀请 / 产生返利">{view.invited_count} / {view.rebated_invitee_count} 人</InsetRow>
             <InsetRow label="可转出返利"><strong className="weir-digits">{money(view.available_quota)}</strong></InsetRow>
             <InsetRow label="历史累计返利"><span className="weir-digits">{money(view.history_quota)}</span></InsetRow>
           </InsetGroup>
-          <Toolbar>
-            <Button variant="outline" disabled={view.available_quota <= 0} onClick={() => setTask("withdraw")}>代为转出返利</Button>
-            <Button variant="outline" onClick={() => setTask("code")}>修改邀请码</Button>
-            <Button variant="outline" onClick={() => setTask("rate")}>设置专属比例</Button>
-            <Button variant="destructive" onClick={() => setTask("clear")}>清除推广数据</Button>
-          </Toolbar>
+          {canWrite && (
+            <Toolbar>
+              <Button variant="outline" disabled={view.available_quota <= 0} onClick={() => setTask("withdraw")}>代为转出返利</Button>
+              <Button variant="outline" onClick={() => setTask("code")}>修改邀请码</Button>
+              <Button variant="outline" onClick={() => setTask("rate")}>设置专属比例</Button>
+              <Button variant="destructive" onClick={() => setTask("clear")}>清除推广数据</Button>
+            </Toolbar>
+          )}
 
-          {task === "withdraw" && <WithdrawDialog userId={userId} max={view.available_quota} onClose={() => setTask(undefined)} onDone={done} />}
-          {task === "code" && <UpdateDialog kind="code" userId={userId} current={view.aff_code} onClose={() => setTask(undefined)} onDone={done} />}
-          {task === "rate" && <UpdateDialog kind="rate" userId={userId} current={String(view.rebate_rate_percent)} onClose={() => setTask(undefined)} onDone={done} />}
-          <ClearDialog open={task === "clear"} userId={userId} onClose={() => setTask(undefined)} onDone={done} />
+          {canWrite && task === "withdraw" && <WithdrawDialog userId={userId} max={view.available_quota} onClose={() => setTask(undefined)} onDone={done} />}
+          {canWrite && task === "code" && <UpdateDialog kind="code" userId={userId} current={view.aff_code} onClose={() => setTask(undefined)} onDone={done} />}
+          {canWrite && task === "rate" && <UpdateDialog kind="rate" userId={userId} current={String(view.rebate_rate_percent)} onClose={() => setTask(undefined)} onDone={done} />}
+          {canWrite && <ClearDialog open={task === "clear"} userId={userId} onClose={() => setTask(undefined)} onDone={done} />}
         </>
       )}
     </Resource>

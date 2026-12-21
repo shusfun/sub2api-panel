@@ -187,6 +187,8 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 	case strings.Contains(query, `"runtime_settings"`):
 		rows := [][]any{{int64(1), billing.LedgerSettingsKey, d.ledgerJSON, d.now.Unix()}}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: runtimesetting.Columns, data: rows}}
+	case strings.Contains(query, `"site_api_keys"`) && strings.Contains(query, `COUNT`):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
 	case strings.Contains(query, `"usage_hours"`) && strings.Contains(query, `COUNT`):
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
 	case strings.Contains(query, `"usage_hours"`):
@@ -450,6 +452,12 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":{"id":3,"group_name":"Pro","expires_at":"2027-01-01T00:00:00Z","expires_in_days":12,"daily":{"limit_usd":10,"used_usd":2.5,"remaining_usd":7.5,"percentage":25,"window_start":"2026-12-20T00:00:00Z","resets_at":"2026-12-21T00:00:00Z","resets_in_seconds":3600}}}`)
 	case endpointID == "pool.groups.live_capability":
 		return json.RawMessage(`{"code":0,"data":{"supported":true}}`)
+	case endpointID == "users.get":
+		return json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","username":"alice","role":"user","status":"active","balance":12.345678,"frozen_balance":1.25,"total_recharged":100,"concurrency":5,"current_concurrency":1,"rpm_limit":60,"allowed_groups":[2],"restrict_public_groups":true,"notes":"VIP","last_used_at":"2026-12-20T01:00:00Z","last_active_at":"2026-12-20T01:05:00Z","created_at":"2026-12-01T00:00:00Z","password_hash":"drop-me","totp_secret":"drop-me","access_token":"drop-me"}}`)
+	case endpointID == "groups.all":
+		return json.RawMessage(`{"code":0,"data":[{"id":2,"name":"Pro Exclusive","platform":"anthropic","status":"active","is_exclusive":true},{"id":3,"name":"Public Std","platform":"openai","status":"active","is_exclusive":false}]}`)
+	case endpointID == "users.keys.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":101,"name":"Primary Key","key":"sk-live-secret-1234567890","status":"active","group_id":2,"user_id":7,"ip_whitelist":["127.0.0.1"],"ip_blacklist":[],"quota":50,"quota_used":12.5,"expires_at":null,"last_used_at":"2026-12-20T01:00:00Z","last_used_ip":"127.0.0.1","current_concurrency":1,"rate_limit_5h":10,"rate_limit_1d":20,"rate_limit_7d":50,"usage_5h":1,"usage_1d":2,"usage_7d":5}],"total":1,"pages":1}}`)
 	case endpointID == "users.rpm_status":
 		return json.RawMessage(`{"code":0,"data":{"user_rpm_used":5,"user_rpm_limit":60,"per_group":[{"group_id":2,"group_name":"Pro","used":3,"limit":30,"source":"group"}]}}`)
 	case endpointID == "observe.dashboard.user_breakdown":
@@ -696,6 +704,8 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_usage.json":             doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
 		"admin_subscription_progress.json": doReq(http.MethodGet, "/api/admin/subscriptions/3/progress?site_key=site-alpha", nil),
 		"admin_group_live_capability.json": doReq(http.MethodGet, "/api/admin/groups/live-capability?site_key=site-alpha", nil),
+		"admin_user_detail.json":           doReq(http.MethodGet, "/api/admin/users/7?site_key=site-alpha", nil),
+		"admin_user_keys.json":             doReq(http.MethodGet, "/api/admin/users/7/keys?site_key=site-alpha", nil),
 		"admin_user_rpm_status.json":       doReq(http.MethodGet, "/api/admin/users/7/rpm-status?site_key=site-alpha", nil),
 		"admin_dashboard_user_breakdown.json": doReq(http.MethodGet, "/api/admin/dashboard/user-breakdown?site_key=site-alpha", nil),
 		"admin_payment_dashboard.json":     doReq(http.MethodGet, "/api/admin/payment/dashboard?site_key=site-alpha", nil),
@@ -739,6 +749,9 @@ func TestSystemContractFixtures(t *testing.T) {
 		"/api/admin/risk-control/logs?site_id=1",
 		"/api/admin/subscriptions/3/progress?site_id=1",
 		"/api/admin/groups/live-capability?site_id=1",
+		"/api/admin/users/7?site=1",
+		"/api/admin/users/7?site_id=1",
+		"/api/admin/users/7/keys?site_id=1",
 		"/api/admin/users/7/rpm-status?site_id=1",
 		"/api/admin/dashboard/user-breakdown?site_id=1",
 		"/api/admin/payment/dashboard?site_id=1",

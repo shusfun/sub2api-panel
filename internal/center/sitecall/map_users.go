@@ -2,6 +2,7 @@ package sitecall
 
 import (
 	"encoding/json"
+	"math"
 	"time"
 )
 
@@ -40,20 +41,24 @@ type PageView[T any] struct {
 // AdminUserView is the strictly allowlisted view for admin user endpoints.
 // Password hashes, TOTP secrets, and auth tokens are never included.
 type AdminUserView struct {
-	ID                 int64    `json:"id"`
-	Email              string   `json:"email"`
-	Username           string   `json:"username"`
-	Role               string   `json:"role"`
-	Status             string   `json:"status"`
-	Balance            *float64 `json:"balance"`
-	Concurrency        int      `json:"concurrency"`
-	CurrentConcurrency int      `json:"current_concurrency"`
-	RPMLimit           int      `json:"rpm_limit"`
-	AllowedGroups      []int64  `json:"allowed_groups"`
-	RestrictPublic     bool     `json:"restrict_public_groups"`
-	Notes              string   `json:"notes"`
-	LastUsedAt         *string  `json:"last_used_at,omitempty"`
-	CreatedAt          string   `json:"created_at,omitempty"`
+	ID                   int64    `json:"id"`
+	Email                string   `json:"email"`
+	Username             string   `json:"username"`
+	Role                 string   `json:"role"`
+	Status               string   `json:"status"`
+	Balance              *float64 `json:"balance"`
+	BalanceMicros        *int64   `json:"balance_micros"`
+	FrozenBalanceMicros  *int64   `json:"frozen_balance_micros,omitempty"`
+	TotalRechargedMicros *int64   `json:"total_recharged_micros,omitempty"`
+	Concurrency          int      `json:"concurrency"`
+	CurrentConcurrency   int      `json:"current_concurrency"`
+	RPMLimit             int      `json:"rpm_limit"`
+	AllowedGroups        []int64  `json:"allowed_groups"`
+	RestrictPublic       bool     `json:"restrict_public_groups"`
+	Notes                string   `json:"notes"`
+	LastUsedAt           *string  `json:"last_used_at,omitempty"`
+	LastActiveAt         *string  `json:"last_active_at,omitempty"`
+	CreatedAt            string   `json:"created_at,omitempty"`
 }
 
 // AdminGroupMetaView is the strictly allowlisted group metadata view.
@@ -265,6 +270,8 @@ type officialAdminUser struct {
 	Role               string   `json:"role"`
 	Status             string   `json:"status"`
 	Balance            *float64 `json:"balance"`
+	FrozenBalance      *float64 `json:"frozen_balance"`
+	TotalRecharged     *float64 `json:"total_recharged"`
 	Concurrency        int      `json:"concurrency"`
 	CurrentConcurrency int      `json:"current_concurrency"`
 	RPMLimit           int      `json:"rpm_limit"`
@@ -272,12 +279,42 @@ type officialAdminUser struct {
 	RestrictPublic     bool     `json:"restrict_public_groups"`
 	Notes              string   `json:"notes"`
 	LastUsedAt         *string  `json:"last_used_at"`
+	LastActiveAt       *string  `json:"last_active_at"`
 	CreatedAt          string   `json:"created_at"`
+}
+
+const microUSDScale = 1_000_000.0
+
+func floatPtrToMicros(p *float64) (*int64, error) {
+	if p == nil {
+		return nil, nil
+	}
+	if math.IsNaN(*p) || math.IsInf(*p, 0) {
+		return nil, ErrInvalidPayload
+	}
+	scaled := math.Round(*p * microUSDScale)
+	if scaled > float64(math.MaxInt64/2) || scaled < float64(math.MinInt64/2) {
+		return nil, ErrInvalidPayload
+	}
+	v := int64(scaled)
+	return &v, nil
 }
 
 func mapAdminUserItem(u officialAdminUser) (AdminUserView, error) {
 	if u.ID < 1 || u.Email == "" {
 		return AdminUserView{}, ErrInvalidPayload
+	}
+	balMicros, err := floatPtrToMicros(u.Balance)
+	if err != nil {
+		return AdminUserView{}, err
+	}
+	frozenMicros, err := floatPtrToMicros(u.FrozenBalance)
+	if err != nil {
+		return AdminUserView{}, err
+	}
+	rechargedMicros, err := floatPtrToMicros(u.TotalRecharged)
+	if err != nil {
+		return AdminUserView{}, err
 	}
 	role := u.Role
 	if role == "" {
@@ -288,20 +325,24 @@ func mapAdminUserItem(u officialAdminUser) (AdminUserView, error) {
 		groups = []int64{}
 	}
 	return AdminUserView{
-		ID:                 u.ID,
-		Email:              u.Email,
-		Username:           u.Username,
-		Role:               role,
-		Status:             u.Status,
-		Balance:            u.Balance,
-		Concurrency:        u.Concurrency,
-		CurrentConcurrency: u.CurrentConcurrency,
-		RPMLimit:           u.RPMLimit,
-		AllowedGroups:      groups,
-		RestrictPublic:     u.RestrictPublic,
-		Notes:              u.Notes,
-		LastUsedAt:         u.LastUsedAt,
-		CreatedAt:          u.CreatedAt,
+		ID:                   u.ID,
+		Email:                u.Email,
+		Username:             u.Username,
+		Role:                 role,
+		Status:               u.Status,
+		Balance:              u.Balance,
+		BalanceMicros:        balMicros,
+		FrozenBalanceMicros:  frozenMicros,
+		TotalRechargedMicros: rechargedMicros,
+		Concurrency:          u.Concurrency,
+		CurrentConcurrency:   u.CurrentConcurrency,
+		RPMLimit:             u.RPMLimit,
+		AllowedGroups:        groups,
+		RestrictPublic:       u.RestrictPublic,
+		Notes:                u.Notes,
+		LastUsedAt:           u.LastUsedAt,
+		LastActiveAt:         u.LastActiveAt,
+		CreatedAt:            u.CreatedAt,
 	}, nil
 }
 

@@ -67,6 +67,7 @@ export type MatchedRoute = {
   page: WorkspaceID;
   siteKey?: string;
   accountId?: string;
+  userId?: string;
   legacyId?: string;
 };
 
@@ -79,6 +80,19 @@ function matchWorkspace(path: string): MatchedRoute | undefined {
     if (!raw.includes("/")) {
       const siteKey = safeDecode(raw);
       if (siteKey) return {page: "sites", siteKey};
+    }
+    return undefined;
+  }
+
+  if (path === "/users") return {page: "users"};
+  if (path.startsWith("/users/")) {
+    const rest = path.slice("/users/".length).split("/");
+    if (rest.length === 2) {
+      const siteKey = safeDecode(rest[0]);
+      const rawUid = safeDecode(rest[1]);
+      if (siteKey && rawUid && LEGACY_ENTITY_ID.test(rawUid) && Number.isSafeInteger(Number(rawUid))) {
+        return {page: "users", siteKey, userId: rawUid};
+      }
     }
     return undefined;
   }
@@ -111,10 +125,11 @@ function readRoute(url: string) {
   const params = new URLSearchParams(search);
   const siteKey = match?.siteKey;
   const accountId = match?.accountId;
+  const userId = match?.userId;
   if (match?.legacyId) {
     params.set(page === "accounts" ? "detail" : "inspect", match.legacyId);
   }
-  return {page, siteKey, accountId, params, queryString: params.toString(), forbidden: false};
+  return {page, siteKey, accountId, userId, params, queryString: params.toString(), forbidden: false};
 }
 
 export function readSiteScope(params: URLSearchParams): SiteScope {
@@ -142,12 +157,20 @@ export function buildScopeParams(scope: SiteScope, period?: FleetPeriod): RouteP
 export function buildHref(
   page: WorkspaceID,
   params?: RouteParams,
-  options?: {siteKey?: string; accountId?: string},
+  options?: {siteKey?: string; accountId?: string; userId?: string},
 ): string {
   const query = {...params};
   const standalone = getNavigationMode() === "standalone";
   if (!standalone && page === "sites" && options?.siteKey) {
     return withQuery(`/sites/${encodeURIComponent(options.siteKey)}`, query);
+  }
+  if (!standalone && page === "users" && options?.siteKey && options?.userId) {
+    return withQuery(`/users/${encodeURIComponent(options.siteKey)}/${encodeURIComponent(options.userId)}`, query);
+  }
+  if (standalone && page === "users" && options?.userId) {
+    delete query.site;
+    delete query.tag;
+    return withQuery(`/admin/users/${encodeURIComponent(options.userId)}`, query);
   }
   if (!standalone && page === "account" && options?.siteKey && options?.accountId) {
     return withQuery(`/supply/accounts/${encodeURIComponent(options.siteKey)}/${encodeURIComponent(options.accountId)}`, query);
@@ -169,7 +192,7 @@ export function buildHref(
   return withQuery(path, query);
 }
 
-export function buildScopedHref(page: WorkspaceID, currentParams: URLSearchParams, extra?: RouteParams, options?: {siteKey?: string; accountId?: string}): string {
+export function buildScopedHref(page: WorkspaceID, currentParams: URLSearchParams, extra?: RouteParams, options?: {siteKey?: string; accountId?: string; userId?: string}): string {
   const merged: RouteParams = {};
   const scope = readSiteScope(currentParams);
   if (scope.kind === "site") merged.site = scope.id;
@@ -233,7 +256,7 @@ export function useRoute() {
         merged[k] = String(v);
       }
     }
-    navigatePath(buildHref(current.page, merged, {siteKey: current.siteKey, accountId: current.accountId}), replace);
+    navigatePath(buildHref(current.page, merged, {siteKey: current.siteKey, accountId: current.accountId, userId: current.userId}), replace);
   }, []);
 
   const setScope = useCallback((next: SiteScope) => {

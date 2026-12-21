@@ -1064,3 +1064,21 @@ strong { font-weight: var(--weir-weight-medium); }
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.plugin-ui-frame {
+  width: 100%;
+  height: 539px;
+  border: 1px solid var(--weir-line);
+  border-radius: 9px;
+  background: var(--weir-base);
+}
+.plugin-upload-progress {
+  width: 100%;
+  height: 7px;
+  margin-top: var(--weir-gap-7);
+  accent-color: var(--weir-accent);
+}
+.plugin-test-summary {
+  margin-left: var(--weir-gap-7);
+}
+

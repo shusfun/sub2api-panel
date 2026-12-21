@@ -29,6 +29,108 @@ export const adminPluginsBundleSchema = z.object({
   builtin: z.array(builtinPluginStateSchema),
 }).strict();
 
+export const gatewayPluginRequiresSchema = z.object({
+  sub2api: z.string(),
+  recommended_sub2api_version: z.string().optional(),
+  tested_sub2api_versions: z.array(z.string()).optional(),
+  plugin_protocol: z.number().int(),
+  transport_api: z.number().int(),
+  ui_bridge: z.number().int(),
+}).strict();
+
+export const gatewayPluginCapSchema = z.object({
+  id: z.string(),
+  platform: z.string(),
+  account_type: z.string(),
+}).strict();
+
+export const gatewayPluginManifestSchema = z.object({
+  schema_version: z.number().int(),
+  id: z.string(),
+  name: z.string(),
+  version: z.string(),
+  description: z.string().optional(),
+  author: z.string().optional(),
+  requires: gatewayPluginRequiresSchema,
+  capabilities: z.array(gatewayPluginCapSchema),
+  has_ui: z.boolean(),
+}).strict();
+
+export const gatewayPluginBindingSchema = z.object({
+  id: z.string(),
+  capability: z.string(),
+  platform: z.string(),
+  account_type: z.string(),
+  enabled: z.boolean(),
+  rollout_percent: z.number().int().min(0).max(100),
+}).strict();
+
+export const gatewayPluginCompatSchema = z.object({
+  compatible: z.boolean(),
+  tested: z.boolean(),
+  status: z.string(),
+  message: z.string(),
+  current_sub2api_version: z.string(),
+  required_sub2api_version: z.string(),
+  recommended_sub2api_version: z.string(),
+  plugin_protocol: z.number().int(),
+  transport_api: z.number().int(),
+  ui_bridge: z.number().int(),
+}).strict();
+
+export const gatewayPluginSchema = z.object({
+  id: z.string().min(1),
+  plugin_key: z.string(),
+  name: z.string(),
+  version: z.string(),
+  description: z.string(),
+  author: z.string(),
+  binary_sha256: z.string().optional(),
+  signature_status: z.string(),
+  state: z.string(),
+  last_error: z.string().optional(),
+  installed_at: z.string().optional(),
+  enabled_at: z.string().nullable().optional(),
+  updated_at: z.string().optional(),
+  manifest: gatewayPluginManifestSchema,
+  bindings: z.array(gatewayPluginBindingSchema),
+  compatibility: gatewayPluginCompatSchema,
+  runtime_healthy: z.boolean(),
+  runtime_message: z.string().optional(),
+}).strict();
+
+export const gatewayPluginListSchema = z.object({
+  items: z.array(gatewayPluginSchema),
+}).strict();
+
+export const gatewayPluginConfigSchema = z.object({
+  config: z.record(z.string(), z.unknown()),
+  sensitive_fields: z.array(z.string()),
+  configured_fields: z.array(z.string()),
+}).strict();
+
+export const gatewayPluginTestSchema = z.object({
+  success: z.boolean(),
+  message_summary: z.string(),
+  latency_ms: z.number().int().nonnegative(),
+}).strict();
+
+export const gatewayPluginStatusSchema = z.object({
+  healthy: z.boolean(),
+  message_summary: z.string(),
+}).strict();
+
+export const gatewayPluginUISessionSchema = z.object({
+  url: z.string().startsWith("/api/v1/plugin-ui/"),
+  bridge_token: z.string(),
+  ui_bridge_version: z.number().int(),
+  expires_at: z.string(),
+}).strict();
+
+export const gatewayPluginAckSchema = z.object({
+  ok: z.boolean(),
+}).strict();
+
 export const operatorProfileSchema = z.object({
   email: z.string(),
   display_name: z.string(),

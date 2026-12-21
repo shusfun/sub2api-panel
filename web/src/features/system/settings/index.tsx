@@ -12,6 +12,9 @@ import {PersonalSection, personalSections} from "./personal";
 import {SettingSection} from "./section";
 import {SectionTools} from "./tools";
 import {LedgerSettingsSection, ledgerSettingsSection} from "./ledger";
+import {BuiltinModulesSection, builtinModulesSection} from "./builtin-modules";
+import {usePageAccess} from "@/app/page-access";
+import {getNavigationMode} from "@/lib/navigation";
 
 function sectionIcon(id: string) {
   const key = id.toLowerCase();
@@ -53,12 +56,21 @@ export function SettingsWorkspace({
   onSection: (id: string) => void;
 }) {
   const site = scope === "site";
+  const isCenter = getNavigationMode() === "center";
+  const builtinAccess = usePageAccess("plugins");
+  const showBuiltinModules = site && isCenter && builtinAccess.canRead;
   const selectedSiteKey = site ? singleSiteKey(siteScope) : "";
   const needsSiteSelection = site && !selectedSiteKey;
   const catalog = useResource(() => api("/admin/settings", adminSettingSectionsSchema), "setting-sections", site && !needsSiteSelection);
-  const siteSections = site && !needsSiteSelection ? [...(catalog?.value?.items ?? []), ledgerSettingsSection] : [];
+  const siteSections = site
+    ? [
+        ...(needsSiteSelection ? [] : [...(catalog?.value?.items ?? []), ledgerSettingsSection]),
+        ...(showBuiltinModules ? [builtinModulesSection] : []),
+      ]
+    : [];
   const sections = site ? siteSections : personalSections;
   const active = sections.find(item => item.id === section) ?? sections[0];
+  const blockForSiteScope = needsSiteSelection && active?.id !== builtinModulesSection.id;
   const [navSearch, setNavSearch] = useState("");
   const [dirty, setDirty] = useState(false);
   const [sectionDraft, setSectionDraft] = useState<Record<string, unknown>>({});
@@ -131,7 +143,7 @@ export function SettingsWorkspace({
           )}
         </div>
       </nav>
-      {needsSiteSelection ? (
+      {blockForSiteScope ? (
         <section className="settings-body" aria-label={title}>
           <div className="settings-body-inner">
             <SiteScopeEmptyState feature="站点设置" />
@@ -153,6 +165,7 @@ export function SettingsWorkspace({
               </InlineStack>
             </div>
             {!site ? <PersonalSection key={active.id} id={active.id} />
+              : active.id === builtinModulesSection.id ? <BuiltinModulesSection key={active.id} />
               : active.id === ledgerSettingsSection.id ? <LedgerSettingsSection key={active.id} onDirty={markDirty} />
               : <>
                 {active.id !== "access-keys" && (

@@ -35,7 +35,7 @@ const GroupsWorkspace = lazy(() => import("@/features/pool/groups").then(m => ({
 const ProxiesWorkspace = lazy(() => import("@/features/pool/proxies").then(m => ({default: m.ProxiesWorkspace})));
 const CodesWorkspace = lazy(() => import("@/features/billing/codes").then(m => ({default: m.CodesWorkspace})));
 const PromoCodes = lazy(() => import("@/features/billing/codes/promo-codes").then(m => ({default: m.PromoCodes})));
-const PluginsWorkspace = lazy(() => import("@/features/system/plugins").then(m => ({default: m.PluginsWorkspace})));
+const GatewayPluginsWorkspace = lazy(() => import("@/features/system/gateway-plugins").then(m => ({default: m.GatewayPluginsWorkspace})));
 const SettingsWorkspace = lazy(() => import("@/features/system/settings").then(m => ({default: m.SettingsWorkspace})));
 const ManageAnnouncements = lazy(() => import("@/features/system/announcements").then(m => ({default: m.ManageAnnouncements})));
 const AuditLogs = lazy(() => import("@/features/system/audit-logs").then(m => ({default: m.AuditLogs})));
@@ -127,7 +127,12 @@ const ADMIN_COMPONENT_RENDERERS: Readonly<Record<AdminComponentID, (ctx: AdminRe
   proxies: ctx => <ProxiesWorkspace queryString={ctx.queryString} />,
   codes: ctx => <CodesWorkspace showIssues={ctx.showCodeIssues} />,
   "promo-codes": () => <PromoCodes />,
-  plugins: () => <PluginsWorkspace />,
+  plugins: ctx => (
+    <GatewayPluginsWorkspace
+      siteKey={ctx.siteKey}
+      allowPluginUI={ctx.session.mode === "standalone"}
+    />
+  ),
   "manage-announcements": () => <ManageAnnouncements onChanged={() => {}} />,
   "audit-logs": ctx => <AuditLogs fixedSiteKey={ctx.fixedSiteKey} />,
   backups: ctx => (

@@ -15,9 +15,10 @@ import (
 type SiteCallDeps struct {
 	OfficialBaseURL string
 	AdminAPIKey     string
-	HTTPClient      *http.Client
-	Registry        *sitecall.Registry
-	Logger          *slog.Logger
+	HTTPClient       *http.Client
+	Registry         *sitecall.Registry
+	Logger           *slog.Logger
+	FetchPluginStage sitecall.PluginStageFetcher
 }
 
 // RegisterSiteCall registers the allowlisted "site.query" and "site.mutate"
@@ -30,8 +31,9 @@ func RegisterSiteCall(reg *gate.ExecutorRegistry, deps SiteCallDeps) {
 		BaseURL:     deps.OfficialBaseURL,
 		AdminAPIKey: deps.AdminAPIKey,
 		HTTPClient:  deps.HTTPClient,
-		Registry:    deps.Registry,
-		Logger:      deps.Logger,
+		Registry:         deps.Registry,
+		Logger:           deps.Logger,
+		FetchPluginStage: deps.FetchPluginStage,
 	})
 	if err != nil {
 		failExec := func(context.Context, fleetproto.CommandEnvelope) (json.RawMessage, error) {

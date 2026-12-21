@@ -25,6 +25,7 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	s.Route(mux, "POST /api/admin/audit-logs/clear", false, h.auditLogClear)
 	h.settingsRoutes(mux)
 	h.pluginRoutes(mux)
+	h.gatewayPluginRoutes(mux)
 	h.siteContentRoutes(mux)
 	h.backupRoutes(mux)
 	h.riskRoutes(mux)

@@ -18,4 +18,5 @@ func RegisterRoutes(mux *http.ServeMux, h *Hub) {
 	mux.HandleFunc("POST /api/v1/gate/commands/{id}/progress", h.AuthMiddleware(h.HandleCommandProgress))
 	mux.HandleFunc("POST /api/v1/gate/commands/{id}/result", h.AuthMiddleware(h.HandleCommandResult))
 	mux.HandleFunc("GET /api/v1/gate/release/{version}", h.AuthMiddleware(h.HandleRelease))
+	mux.HandleFunc("GET /api/v1/gate/plugin-stages/{id}", h.AuthMiddleware(h.HandlePluginStageDownload))
 }

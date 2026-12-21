@@ -390,6 +390,14 @@ func (m *standaloneOfficialMock) ServeHTTP(w http.ResponseWriter, r *http.Reques
 		m.servePublicKeyUsage(w, r)
 		return
 	}
+	if strings.HasPrefix(r.URL.Path, "/api/v1/plugin-ui/") && r.Method == http.MethodGet {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Header().Set("Cache-Control", "private, no-store")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
+		_, _ = w.Write([]byte("<!doctype html><meta charset='utf-8'><title>Plugin UI</title><body style='font-family:system-ui;padding:24px'><h3>插件隔离界面（预览模拟）</h3><p>此页面运行于沙箱 iframe 内，不接触管理员凭据。</p></body>"))
+		return
+	}
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if strings.HasPrefix(path, "/admin/") || path == "/channels/status" || path == "/channel-monitor-v2/matrix" {
 		if m.fallback != nil {

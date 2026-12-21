@@ -46,7 +46,9 @@ export type PageAccess = {
  *   - Read rules enforce page entry ("public" | "global" | "any" | "site").
  *   - Write rules enforce every mutating control by declared writeKey -> {action, scope}.
  */
-export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermissionRule>> = {
+export type PagePermissionID = LegacyWorkspaceID | "gateway-plugins";
+
+export const PAGE_PERMISSIONS: Readonly<Record<PagePermissionID, PagePermissionRule>> = {
   patrol: {
     kind: "site",
     actions: ["pool.read"],
@@ -103,9 +105,17 @@ export const PAGE_PERMISSIONS: Readonly<Record<LegacyWorkspaceID, PagePermission
   plugins: {
     kind: "global",
     action: "system.settings",
-    description: "内置插件配置仅限拥有系统设置权限（system.settings）的账号访问。",
+    description: "内置模块配置仅限拥有系统设置权限（system.settings）的账号访问。",
     writeActions: {
       write: {action: "system.settings", scope: "global"},
+    },
+  },
+  "gateway-plugins": {
+    kind: "site",
+    actions: ["site.read"],
+    description: "当前账号缺少网关插件查看权限（site.read）。如需查阅，请联系站长调整授权。",
+    writeActions: {
+      write: {action: "site.write", scope: "site"},
     },
   },
   "manage-announcements": {
@@ -219,7 +229,7 @@ export function canActionAny(
 
 export function canAccessPage(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PagePermissionID,
   siteKey = "",
 ): boolean {
   const rule = PAGE_PERMISSIONS[pageId];
@@ -242,7 +252,7 @@ export function canAccessPage(
 
 export function canPageAction(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PagePermissionID,
   writeKey: string,
   siteKey = "",
 ): boolean {
@@ -262,7 +272,7 @@ export function canPageAction(
 
 export function getPageAccess(
   session: SessionInfo | null | undefined,
-  pageId: LegacyWorkspaceID,
+  pageId: PagePermissionID,
   siteKey = "",
 ): PageAccess {
   return {
@@ -271,7 +281,7 @@ export function getPageAccess(
   };
 }
 
-export function pageNoPermissionDescription(pageId: LegacyWorkspaceID): string {
+export function pageNoPermissionDescription(pageId: PagePermissionID): string {
   const rule = PAGE_PERMISSIONS[pageId];
   if (!rule || rule.kind === "public") {
     return "当前账号没有访问此页面的权限。";

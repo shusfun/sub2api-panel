@@ -142,10 +142,25 @@ func TestSystemAuthAndAuditAppendOnly(t *testing.T) {
 		assertHTTPProblem(t, h.updateAdminSettingSection(rec, req, viewerSite1), http.StatusForbidden, "not_allowed")
 	})
 
-	t.Run("viewer cannot manage builtin plugins", func(t *testing.T) {
+	t.Run("viewer cannot manage builtin modules", func(t *testing.T) {
 		rec := httptest.NewRecorder()
-		req := httptest.NewRequest(http.MethodGet, "/api/admin/plugins", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/admin/builtin-modules", nil)
 		assertHTTPProblem(t, h.adminPluginsOverview(rec, req, viewerSite1), http.StatusForbidden, "not_allowed")
+	})
+
+	t.Run("viewer cannot mutate gateway plugins", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/gateway-plugins/1/enable?site_key=site-alpha", strings.NewReader(`{"rollout_percent":50}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.SetPathValue("id", "1")
+		assertHTTPProblem(t, h.gatewayPluginEnable(rec, req, viewerSite1), http.StatusForbidden, "not_allowed")
+	})
+
+	t.Run("center denies gateway plugin ui-session", func(t *testing.T) {
+		rec := httptest.NewRecorder()
+		req := httptest.NewRequest(http.MethodPost, "/api/admin/gateway-plugins/1/ui-session?site_key=site-alpha", nil)
+		req.SetPathValue("id", "1")
+		assertHTTPProblem(t, h.gatewayPluginUISession(rec, req, owner), http.StatusForbidden, "not_allowed")
 	})
 
 	t.Run("auditLogClear is forbidden because ledger is append-only", func(t *testing.T) {

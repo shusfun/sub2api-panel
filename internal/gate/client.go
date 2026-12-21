@@ -4,11 +4,14 @@ import (
 	"bytes"
 	"context"
 	"crypto/ed25519"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -176,6 +179,48 @@ func (c *CenterClient) Call(ctx context.Context, method, path string, body, out 
 // DownloadStream issues an authenticated GET and returns the raw response for streaming downloads.
 func (c *CenterClient) DownloadStream(ctx context.Context, path string) (*http.Response, error) {
 	return c.do(ctx, c.long, http.MethodGet, path, nil, true)
+}
+
+// DownloadPluginStage fetches a one-time staged .s2plugin archive bound to (stageID, opID),
+// enforcing size bounds and verifying the X-Plugin-SHA256 digest header.
+func (c *CenterClient) DownloadPluginStage(ctx context.Context, stageID, opID string, maxBytes int64) (string, []byte, string, error) {
+	if maxBytes <= 0 {
+		maxBytes = 64 << 20
+	}
+	path := "/gate/plugin-stages/" + url.PathEscape(strings.TrimSpace(stageID)) + "?op_id=" + url.QueryEscape(strings.TrimSpace(opID))
+	for attempt := 0; attempt < 2; attempt++ {
+		resp, err := c.do(ctx, c.long, http.MethodGet, path, nil, true)
+		if err != nil {
+			return "", nil, "", err
+		}
+		if resp.StatusCode == http.StatusUnauthorized && attempt == 0 {
+			_ = resp.Body.Close()
+			c.clearToken()
+			continue
+		}
+		defer resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			return "", nil, "", parseCenterError(resp)
+		}
+		data, err := io.ReadAll(io.LimitReader(resp.Body, maxBytes+1))
+		if err != nil {
+			return "", nil, "", err
+		}
+		if int64(len(data)) == 0 || int64(len(data)) > maxBytes {
+			return "", nil, "", errors.New("staged plugin size out of bounds")
+		}
+		sum := sha256.Sum256(data)
+		gotSHA := hex.EncodeToString(sum[:])
+		if wantSHA := strings.TrimSpace(resp.Header.Get("X-Plugin-SHA256")); wantSHA != "" && !strings.EqualFold(wantSHA, gotSHA) {
+			return "", nil, "", errors.New("staged plugin sha256 mismatch")
+		}
+		filename, _ := url.QueryUnescape(strings.TrimSpace(resp.Header.Get("X-Plugin-Filename")))
+		if filename == "" {
+			filename = "plugin.s2plugin"
+		}
+		return filename, data, gotSHA, nil
+	}
+	return "", nil, "", statusError{code: http.StatusUnauthorized, errCode: fleetproto.ErrCodeUnauthorized}
 }
 
 func (c *CenterClient) clearToken() {

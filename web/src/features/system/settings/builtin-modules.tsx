@@ -6,13 +6,12 @@ import {enumLabel} from "@/lib/format";
 import {adminPluginsBundleSchema, builtinPluginStateSchema} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Badge, Button, DataTable, EllipsisText, EmptyState, ErrorLine, Field, FilterBar, Form,
-  Input, InsetGroup, InsetRow, MetricStrip, Overlay,
-  RefreshButton, Resource, RowActions, Select, Stack, Status, Switch,
-  WorkspaceContent, WorkspaceStage, toast, type Column,
+  Badge, Button, DataTable, EllipsisText, EmptyState, ErrorLine, Field, Form,
+  Input, InsetGroup, InsetRow, Overlay, RefreshButton, Resource, RowActions,
+  Select, Stack, Status, Switch, toast, type Column,
 } from "@/ui";
 
-type BuiltinPlugin = z.infer<typeof builtinPluginStateSchema>;
+type BuiltinModule = z.infer<typeof builtinPluginStateSchema>;
 
 const categoryLabels: Record<string, string> = {
   verifier: "号池验真",
@@ -23,27 +22,31 @@ const categoryLabels: Record<string, string> = {
   security: "安全风控",
 };
 
-export function PluginsWorkspace() {
+export const builtinModulesSection = {
+  id: "builtin-modules",
+  title: "内置模块",
+  hint: "中控台编译期内置扩展模块启停与参数",
+  step_up: false,
+} as const;
+
+export function BuiltinModulesSection() {
   const [revision, revise] = useState(0);
-  const bundle = useResource(() => api("/admin/plugins", adminPluginsBundleSchema), "admin-plugins", true, revision);
-  const [editingBuiltin, setEditingBuiltin] = useState<BuiltinPlugin>();
+  const bundle = useResource(() => api("/admin/builtin-modules", adminPluginsBundleSchema), "admin-builtin-modules", true, revision);
+  const [editing, setEditing] = useState<BuiltinModule>();
   const act = useAction();
 
-  const builtinList = bundle?.value?.builtin ?? [];
-  const builtinActive = builtinList.filter(p => p.status === "active").length;
-
-  const builtinColumns: Column<BuiltinPlugin>[] = [
-    {id: "name", title: "内置模块", width: "primary", render: plugin => <EllipsisText text={plugin.name} className="font-semibold" />},
-    {id: "cat", title: "分类", width: "short", hideWhenCompact: true, render: plugin => <Badge variant="tag">{categoryLabels[plugin.category] ?? enumLabel(plugin.category)}</Badge>},
+  const columns: Column<BuiltinModule>[] = [
+    {id: "name", title: "内置模块", width: "primary", render: mod => <EllipsisText text={mod.name} className="font-semibold" />},
+    {id: "cat", title: "分类", width: "short", hideWhenCompact: true, render: mod => <Badge variant="tag">{categoryLabels[mod.category] ?? enumLabel(mod.category)}</Badge>},
     {
       id: "status",
       title: "运行状态",
       width: "status",
       align: "center",
-      render: plugin => (
+      render: mod => (
         <Status
-          value={plugin.status === "active" ? "active" : plugin.status === "failed" ? "error" : "disabled"}
-          label={plugin.status === "active" ? "运行中" : plugin.status === "failed" ? (plugin.reason || "异常") : "已关闭"}
+          value={mod.status === "active" ? "active" : mod.status === "failed" ? "error" : "disabled"}
+          label={mod.status === "active" ? "运行中" : mod.status === "failed" ? (mod.reason || "异常") : "已关闭"}
         />
       ),
     },
@@ -52,14 +55,14 @@ export function PluginsWorkspace() {
       title: "启用",
       width: "status",
       align: "center",
-      render: plugin => (
+      render: mod => (
         <Switch
-          label={`启用 ${plugin.name}`}
-          checked={plugin.enabled}
+          label={`启用 ${mod.name}`}
+          checked={mod.enabled}
           disabled={act.busy}
           onChange={next =>
             void act.run(async () => {
-              await api(`/admin/plugins/builtin/${plugin.id}`, z.object({builtin: z.array(builtinPluginStateSchema)}), "PUT", {enabled: next});
+              await api(`/admin/builtin-modules/${mod.id}`, z.object({builtin: z.array(builtinPluginStateSchema)}), "PUT", {enabled: next});
               revise(v => v + 1);
             })
           }
@@ -71,10 +74,10 @@ export function PluginsWorkspace() {
       title: "操作",
       width: "action",
       align: "end",
-      render: plugin => (
+      render: mod => (
         <RowActions>
-          {plugin.settings.length > 0 ? (
-            <Button size="xs" variant="outline" onClick={() => setEditingBuiltin(plugin)}>
+          {mod.settings.length > 0 ? (
+            <Button size="xs" variant="outline" onClick={() => setEditing(mod)}>
               <Settings2 aria-hidden />参数
             </Button>
           ) : (
@@ -86,62 +89,46 @@ export function PluginsWorkspace() {
   ];
 
   return (
-    <WorkspaceStage flush>
-      {bundle?.value && (
-        <MetricStrip
-          flush
-          items={[
-            {id: "p-builtin", label: "内置模块", value: `${builtinActive} / ${builtinList.length}`, unit: "运行中", tone: builtinActive > 0 ? "accent" : "neutral"},
-          ]}
-        />
-      )}
-      <FilterBar sticky>
-        <div className="obs-filter-row">
-          <div className="obs-filter-spacer">
-            <RefreshButton iconOnly size="default" variant="ghost" label="刷新插件" onClick={() => revise(v => v + 1)} />
-          </div>
+    <Stack>
+      <div className="obs-filter-row">
+        <div className="obs-filter-spacer">
+          <RefreshButton iconOnly size="default" variant="ghost" label="刷新内置模块" onClick={() => revise(v => v + 1)} />
         </div>
-        <ErrorLine value={act.error} />
-      </FilterBar>
-
-      <WorkspaceContent>
-        <Resource state={bundle}>
-          {data => (
-            <Stack>
-              <InsetGroup title="编译期内置模块">
-                {data.builtin.length === 0 ? (
-                  <EmptyState title="暂无内置模块" />
-                ) : (
-                  <DataTable label="内置模块" rows={data.builtin} rowID={p => p.id} columns={builtinColumns} pinActions />
-                )}
-              </InsetGroup>
-            </Stack>
-          )}
-        </Resource>
-      </WorkspaceContent>
-
-      {editingBuiltin && (
-        <BuiltinPluginConfigDrawer
-          key={editingBuiltin.id}
-          plugin={editingBuiltin}
-          onClose={() => setEditingBuiltin(undefined)}
-          onSaved={() => { setEditingBuiltin(undefined); revise(v => v + 1); }}
+      </div>
+      <ErrorLine value={act.error} />
+      <Resource state={bundle}>
+        {data => (
+          <InsetGroup title="编译期内置模块">
+            {data.builtin.length === 0 ? (
+              <EmptyState title="暂无内置模块" />
+            ) : (
+              <DataTable label="内置模块" rows={data.builtin} rowID={p => p.id} columns={columns} pinActions />
+            )}
+          </InsetGroup>
+        )}
+      </Resource>
+      {editing && (
+        <BuiltinModuleConfigDrawer
+          key={editing.id}
+          mod={editing}
+          onClose={() => setEditing(undefined)}
+          onSaved={() => { setEditing(undefined); revise(v => v + 1); }}
         />
       )}
-    </WorkspaceStage>
+    </Stack>
   );
 }
 
-function BuiltinPluginConfigDrawer({plugin, onClose, onSaved}: {plugin: BuiltinPlugin; onClose: () => void; onSaved: () => void}) {
+function BuiltinModuleConfigDrawer({mod, onClose, onSaved}: {mod: BuiltinModule; onClose: () => void; onSaved: () => void}) {
   const formID = useId();
-  const [draft, setDraft] = useState<Record<string, unknown>>(() => ({...plugin.config}));
+  const [draft, setDraft] = useState<Record<string, unknown>>(() => ({...mod.config}));
   const act = useAction();
 
   return (
     <Overlay
       open
       drawer
-      title={`参数 · ${plugin.name}`}
+      title={`参数 · ${mod.name}`}
       busy={act.busy}
       onClose={onClose}
       footer={
@@ -157,7 +144,7 @@ function BuiltinPluginConfigDrawer({plugin, onClose, onSaved}: {plugin: BuiltinP
         onSubmit={() =>
           void act.run(async () => {
             const payload: Record<string, unknown> = {...draft};
-            for (const setting of plugin.settings) {
+            for (const setting of mod.settings) {
               if (setting.kind === "int") {
                 const raw = payload[setting.key];
                 if (raw === "" || raw === undefined || raw === null) {
@@ -170,15 +157,15 @@ function BuiltinPluginConfigDrawer({plugin, onClose, onSaved}: {plugin: BuiltinP
                 payload[setting.key] = parsed;
               }
             }
-            await api(`/admin/plugins/builtin/${plugin.id}`, z.object({builtin: z.array(builtinPluginStateSchema)}), "PUT", {
+            await api(`/admin/builtin-modules/${mod.id}`, z.object({builtin: z.array(builtinPluginStateSchema)}), "PUT", {
               config: payload,
             });
-            toast(`已保存 ${plugin.name} 参数`);
+            toast(`已保存 ${mod.name} 参数`);
             onSaved();
           })
         }
       >
-        {plugin.settings.map(setting =>
+        {mod.settings.map(setting =>
           setting.kind === "bool" ? (
             <InsetRow key={setting.key} label={setting.title}>
               <Switch

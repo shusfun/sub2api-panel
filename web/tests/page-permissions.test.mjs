@@ -364,6 +364,10 @@ test("workspace and standalone-workspace share admin-pages registry guarded by c
   assert.match(adminPagesSrc, /NoPermissionState/);
   assert.match(adminPagesSrc, /canAccessPage/);
   for (const pageId of Object.keys(permMod.PAGE_PERMISSIONS)) {
+    if (pageId === "plugins") {
+      // Built-in modules live under /admin/settings (system.settings), while /admin/plugins serves gateway-plugins.
+      continue;
+    }
     assert.match(
       adminMapSrc,
       new RegExp(`permissionPage:\\s*"${pageId}"`),

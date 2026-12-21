@@ -207,10 +207,11 @@ type Heartbeat struct {
 	CenterURL      string            `json:"center_url,omitempty"`
 	DeployMode     string            `json:"deploy_mode,omitempty"`
 	Sub2APIVersion string            `json:"sub2api_version,omitempty"`
-	Health         *HealthSnapshot   `json:"health,omitempty"`
-	Host           *HostSample       `json:"host,omitempty"`
-	SelfUpdate     *SelfUpdateStatus `json:"self_update,omitempty"`
-	Report         *Report           `json:"report,omitempty"`
+	Health         *HealthSnapshot    `json:"health,omitempty"`
+	Host           *HostSample        `json:"host,omitempty"`
+	Ops            *OpsRealtimeSample `json:"ops,omitempty"`
+	SelfUpdate     *SelfUpdateStatus  `json:"self_update,omitempty"`
+	Report         *Report            `json:"report,omitempty"`
 }
 
 // HeartbeatReply acknowledges a heartbeat and optionally carries center updates.
@@ -263,6 +264,9 @@ func ValidateHeartbeat(h Heartbeat, now time.Time) error {
 		return errors.New("invalid heartbeat digest")
 	}
 	if err := ValidateReport(h.Report); err != nil {
+		return err
+	}
+	if err := ValidateOpsRealtimeSample(h.Ops, now); err != nil {
 		return err
 	}
 	if h.Host != nil {

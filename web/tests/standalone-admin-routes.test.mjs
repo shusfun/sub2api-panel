@@ -93,7 +93,7 @@ test("every STANDALONE_ADMIN_PATHS route is mapped to a component, redirect, or 
 test("CENTER_ADMIN_ROUTE_MAP maps every legacy center route without duplication", () => {
   const centerIds = new Set(Object.keys(routeTablesMod.CENTER_WORKSPACE_PATHS));
   const legacyIds = Object.keys(adminMapMod.CENTER_ADMIN_ROUTE_MAP);
-  assert.equal(legacyIds.length, 18);
+  assert.equal(legacyIds.length, 19);
   const adminPagesSrc = readFileSync(join(webDir, "src", "app", "admin-pages.tsx"), "utf8");
 
   for (const id of legacyIds) {

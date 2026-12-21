@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"sub2api-panel/ent/site"
+	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -43,6 +44,16 @@ func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 func registerOpsRoutes(mux *http.ServeMux, s *core.Server) {
 	s.Route(mux, "GET /api/admin/ops/overview", false, opsOverview(s))
 	s.Route(mux, "GET /api/admin/ops/concurrency", false, opsConcurrency(s))
+	s.Route(mux, "GET /api/admin/ops/user-concurrency", false, opsUserConcurrencyHandler(s))
+	s.Route(mux, "GET /api/admin/ops/account-availability", false, opsAccountAvailability(s))
+	s.Route(mux, "GET /api/admin/ops/realtime-traffic", false, opsRealtimeTraffic(s))
+	s.Route(mux, "GET /api/admin/ops/dashboard/snapshot-v2", false, opsDashboardProxy[sitecall.OpsDashboardSnapshotV2View](s, "observe.ops.dashboard.snapshot_v2"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/overview", false, opsDashboardProxy[sitecall.OpsDashboardOverviewView](s, "observe.ops.dashboard.overview"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/throughput-trend", false, opsDashboardProxy[sitecall.OpsThroughputTrendView](s, "observe.ops.dashboard.throughput_trend"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/latency-histogram", false, opsDashboardProxy[sitecall.OpsLatencyHistogramView](s, "observe.ops.dashboard.latency_histogram"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/error-trend", false, opsDashboardProxy[sitecall.OpsErrorTrendView](s, "observe.ops.dashboard.error_trend"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/error-distribution", false, opsDashboardProxy[sitecall.OpsErrorDistributionView](s, "observe.ops.dashboard.error_distribution"))
+	s.Route(mux, "GET /api/admin/ops/dashboard/openai-token-stats", false, opsOpenAITokenStats(s))
 	s.Route(mux, "GET /api/admin/ops/stream", false, opsStream(s))
 	s.Route(mux, "GET /api/admin/ops/requests", false, opsRequests(s))
 	s.Route(mux, "GET /api/admin/ops/request-errors", false, opsErrorList(s, "observe.ops.request_errors.list"))
@@ -57,11 +68,20 @@ func registerOpsRoutes(mux *http.ServeMux, s *core.Server) {
 	s.Route(mux, "PUT /api/admin/ops/alert-rules/{id}", false, updateOpsAlertRule(s))
 	s.Route(mux, "DELETE /api/admin/ops/alert-rules/{id}", false, deleteOpsAlertRule(s))
 	s.Route(mux, "GET /api/admin/ops/alert-events", false, listOpsAlertEvents(s))
+	s.Route(mux, "GET /api/admin/ops/alert-events/{id}", false, getOpsAlertEvent(s))
 	s.Route(mux, "PUT /api/admin/ops/alert-events/{id}/status", false, updateOpsAlertEventStatus(s))
 	s.Route(mux, "POST /api/admin/ops/alert-silences", false, createOpsAlertSilence(s))
 	s.Route(mux, "GET /api/admin/ops/settings", false, getOpsSettings(s))
 	s.Route(mux, "PUT /api/admin/ops/settings", false, updateOpsSettings(s))
+	s.Route(mux, "GET /api/admin/ops/runtime/alert", false, getOpsAlertRuntime(s))
+	s.Route(mux, "PUT /api/admin/ops/runtime/alert", false, updateOpsAlertRuntime(s))
 	s.Route(mux, "POST /api/admin/ops/runtime/logging/reset", false, resetOpsLogging(s))
+	s.Route(mux, "GET /api/admin/ops/system-logs", false, listOpsSystemLogs(s))
+	s.Route(mux, "POST /api/admin/ops/system-logs/cleanup", false, cleanupOpsSystemLogs(s))
+	s.Route(mux, "GET /api/admin/ops/system-logs/health", false, getOpsSystemLogHealth(s))
+	s.Route(mux, "GET /api/admin/ops/ingress-rejections", false, listOpsIngressRejections(s))
+	s.Route(mux, "GET /api/admin/ops/ingress-rejections/health", false, getOpsIngressRejectHealth(s))
+	s.Route(mux, "GET /api/admin/ops/auth-cache-invalidation/health", false, getOpsAuthCacheHealth(s))
 }
 
 func registerPatrolRoutes(mux *http.ServeMux, s *core.Server) {

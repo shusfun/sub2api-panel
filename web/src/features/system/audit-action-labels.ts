@@ -253,6 +253,8 @@ export const routeActionLabels: Record<string, string> = {
   "POST /api/admin/ops/alert-silences": "创建告警静默",
   "PUT /api/admin/ops/settings": "更新运维监控设置",
   "POST /api/admin/ops/runtime/logging/reset": "重置运行日志级别",
+  "PUT /api/admin/ops/runtime/alert": "更新告警评估器运行时设置",
+  "POST /api/admin/ops/system-logs/cleanup": "清理系统日志",
   "POST /api/admin/patrol/policies": "创建巡检策略",
   "PUT /api/admin/patrol/policies/{id}": "更新巡检策略",
   "DELETE /api/admin/patrol/policies/{id}": "删除巡检策略",

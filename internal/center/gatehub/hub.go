@@ -61,9 +61,9 @@ type Hub struct {
 	cmdKeyID         string
 	secretBox        *platform.SecretBox
 	dataDir          string
-	version       string
-	localPairFile string
-	publicOrigin  func() string
+	version          string
+	localPairFile    string
+	publicOrigin     func() string
 	pollWait         time.Duration
 	callPollInterval time.Duration
 	resultNotifier   ResultNotifier
@@ -72,6 +72,7 @@ type Hub struct {
 	waiters       *waitSet
 	resultWaiters *resultWaitSet
 	pluginStages  *PluginStageStore
+	opsCache      *opsRealtimeCache
 }
 
 // NewHub initializes a Hub. If KV is nil, a bounded in-memory TTL store is used
@@ -139,9 +140,9 @@ func NewHub(opts Options) (*Hub, error) {
 		cmdKeyID:         keyID,
 		secretBox:        secretBox,
 		dataDir:          opts.DataDir,
-		version:       version,
-		localPairFile: opts.LocalPairFile,
-		publicOrigin:  originFn,
+		version:          version,
+		localPairFile:    opts.LocalPairFile,
+		publicOrigin:     originFn,
 		pollWait:         pollWait,
 		callPollInterval: opts.CallPollInterval,
 		resultNotifier:   opts.ResultNotifier,
@@ -149,6 +150,7 @@ func NewHub(opts Options) (*Hub, error) {
 		waiters:          newWaitSet(),
 		resultWaiters:    newResultWaitSet(maxResultWaiters),
 		pluginStages:     newPluginStageStore(opts.DataDir, nowFn),
+		opsCache:         newOpsRealtimeCache(),
 	}
 	if hub.reportSink == nil {
 		hub.reportSink = noopReportSink{counters: &hub.reportMetrics}

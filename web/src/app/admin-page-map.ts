@@ -83,6 +83,7 @@ export const CENTER_ADMIN_ROUTE_MAP: Readonly<Record<LegacyWorkspaceID, CenterAd
   "upstream-rules": {component: "upstream-rules", permissionPage: "upstream-rules", feature: "上游规则", requiresSiteScope: true},
   affiliates: {component: "affiliates", permissionPage: "affiliates", feature: "推广返利", requiresSiteScope: true},
   "site-settings": {component: "site-settings", permissionPage: "site-settings", feature: "站点设置", requiresSiteScope: false},
+  ops: {component: "ops", permissionPage: "ops", feature: "运维监控", requiresSiteScope: false},
 };
 
 /**
@@ -185,6 +186,8 @@ export function resolveStandaloneAdminPath(
       return STANDALONE_ADMIN_PATHS["admin-subscriptions"];
     case "site-settings":
       return STANDALONE_ADMIN_PATHS["admin-settings"];
+    case "ops":
+      return STANDALONE_ADMIN_PATHS["admin-ops"];
     case "settings":
       return "/profile";
     case "backups":

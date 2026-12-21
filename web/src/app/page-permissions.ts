@@ -210,6 +210,14 @@ export const PAGE_PERMISSIONS: Readonly<Record<PermissionPageID, PagePermissionR
     kind: "public",
     writeActions: {},
   },
+  ops: {
+    kind: "site",
+    actions: ["site.read"],
+    description: "当前账号缺少运维监控查看权限（site.read）。如需查阅，请联系站长调整授权。",
+    writeActions: {
+      write: {action: "site.write", scope: "site"},
+    },
+  },
 };
 
 export function canActionAt(

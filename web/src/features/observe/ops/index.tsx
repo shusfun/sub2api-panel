@@ -11,14 +11,16 @@ import {withQuery} from "@/lib/navigation";
 import {navigatePath, navigateTo} from "@/app/route";
 import {
   AccountSelect, Badge, Button, DashboardSkeleton, FilterBar, FilterSlot, GroupSelect, InlineStack,
-  PlatformSelect, QuickPills, RefreshButton, RemoteTable, SearchInput, Segmented, StatusDot, Switch,
-  UserSelect, WorkspaceContent, WorkspaceStage, toast,
+  PlatformSelect, QuickPills, RefreshButton, RemoteTable, SearchInput, Segmented, SiteScopeEmptyState, StatusDot, Switch,
+  UserSelect, WorkspaceContent, WorkspaceStage, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 import {OpsAlertsAndSettings} from "./ops-alerts";
 import {opsErrorColumns, OpsErrorInspector, opsRequestColumns, type OpsErrorRow, type OpsRequestRow} from "./ops-inspector";
 import {OpsLiveOverview} from "./ops-live";
+import {OpsSystemLogsPanel} from "./ops-system-logs";
+import {OpsSecurityHealthPanel} from "./ops-security-health";
 
-type OpsTab = "live" | "errors" | "alerts";
+type OpsTab = "live" | "errors" | "alerts" | "logs" | "health";
 type ErrorSourceTab = "upstream-errors" | "request-errors" | "requests";
 
 const timeRanges = [
@@ -55,17 +57,24 @@ interface AccountErrorHotspot {
 }
 
 export function OpsWorkspace({
+  siteKey: siteKeyProp,
   queryString = "",
   showUpstreamRules = true,
 }: {
+  siteKey?: string;
+  stepUpEnabled?: boolean;
   queryString?: string;
   showUpstreamRules?: boolean;
 }) {
+  const ambientSiteKey = useSiteKey();
+  const siteKey = siteKeyProp ?? ambientSiteKey;
   const initial = useMemo(() => new URLSearchParams(queryString), [queryString]);
   const [tab, setTab] = useState<OpsTab>(() => {
     const t = initial.get("tab");
     if (t === "errors" || t === "requests" || initial.has("request_id") || initial.has("account_id") || initial.has("user_id")) return "errors";
     if (t === "alerts") return "alerts";
+    if (t === "logs") return "logs";
+    if (t === "health") return "health";
     return "live";
   });
   const [errorSource, setErrorSource] = useState<ErrorSourceTab>(() => {
@@ -109,13 +118,19 @@ export function OpsWorkspace({
     const p = new URLSearchParams({time_range: timeRange});
     if (platform) p.set("platform", platform);
     if (groupID) p.set("group_id", groupID);
+    if (siteKey) p.set("site_key", siteKey);
     return p.toString();
-  }, [groupID, platform, timeRange]);
+  }, [groupID, platform, siteKey, timeRange]);
 
-  const overview = useResource(() => api("/admin/overview", adminOverview), "admin-overview", true, revision);
+  const overview = useResource(() => api(withSiteKey("/admin/overview", siteKey), adminOverview), `admin-overview:${siteKey}`, true, revision);
   const opsOverview = useResource(() => api("/admin/ops/overview?" + scopeParams, opsOverviewSchema), "ops-overview:" + scopeParams, true, revision);
   const initialConc = useResource(() => api("/admin/ops/concurrency?" + scopeParams, opsConcurrencySchema), "ops-conc:" + scopeParams, true, revision);
-  const events = useResource(() => api("/admin/ops/alert-events?status=firing", z.array(opsAlertEventSchema)), "ops-firing-alerts", true, revision);
+  const events = useResource(
+    () => api(withSiteKey("/admin/ops/alert-events?status=firing", siteKey), z.array(opsAlertEventSchema)),
+    `ops-firing-alerts:${siteKey}`,
+    Boolean(siteKey),
+    revision,
+  );
 
   useEffect(() => {
     const controller = new AbortController();
@@ -144,8 +159,8 @@ export function OpsWorkspace({
       if (errorSource === "requests") p.set("request_id", debouncedSearch);
       else p.set("q", debouncedSearch);
     }
-    return `/admin/ops/${errorSource}?${p.toString()}`;
-  }, [accountID, debouncedSearch, errorSource, groupID, platform, statusCodes, timeRange, unresolvedOnly, userID]);
+    return withSiteKey(`/admin/ops/${errorSource}?${p.toString()}`, siteKey);
+  }, [accountID, debouncedSearch, errorSource, groupID, platform, siteKey, statusCodes, timeRange, unresolvedOnly, userID]);
 
   const hotspots = useMemo<AccountErrorHotspot[]>(() => {
     if (errorSource === "requests" || errorRows.length === 0) return [];
@@ -184,7 +199,7 @@ export function OpsWorkspace({
       return;
     }
     try {
-      const detail = await api(`/admin/ops/request-errors/${row.error_id}`, opsErrorDetailSchema);
+      const detail = await api(withSiteKey(`/admin/ops/request-errors/${row.error_id}`, siteKey), opsErrorDetailSchema);
       setInspectedFromRequests(true);
       setInspectedError(detail);
     } catch (err) {
@@ -193,7 +208,7 @@ export function OpsWorkspace({
   };
 
   const errIdx = !inspectedFromRequests && inspectedError ? errorRows.findIndex(r => r.id === inspectedError.id) : -1;
-  const inspectorOpen = tab === "errors" && !!inspectedError;
+  const inspectorOpen = tab === "errors" && !!siteKey && !!inspectedError;
 
   return (
     <WorkspaceStage
@@ -201,6 +216,7 @@ export function OpsWorkspace({
       inspectorOpen={inspectorOpen}
       inspector={
         <OpsErrorInspector
+          siteKey={siteKey}
           open={inspectorOpen}
           errorRow={inspectedError}
           errorSource={inspectedFromRequests ? "request-errors" : errorSource}
@@ -217,7 +233,7 @@ export function OpsWorkspace({
           <Segmented
             label="监控视图切换"
             value={tab}
-            options={[["live", "运行态势"], ["errors", "故障处置"], ["alerts", "告警与策略"]] as const}
+            options={[["live", "运行态势"], ["errors", "故障处置"], ["alerts", "告警与策略"], ["logs", "系统日志"], ["health", "入口与缓存"]] as const}
             onChange={next => {
               setTab(next);
               setInspectedError(undefined);
@@ -230,8 +246,12 @@ export function OpsWorkspace({
           {tab !== "alerts" && (
             <>
               <QuickPills label="时间窗" value={timeRange} options={timeRanges} onChange={setTimeRange} />
-              <FilterSlot><PlatformSelect value={platform} onChange={setPlatform} /></FilterSlot>
-              <FilterSlot><GroupSelect value={groupID} onChange={setGroupID} /></FilterSlot>
+              {(tab === "live" || tab === "errors") && (
+                <>
+                  <FilterSlot><PlatformSelect value={platform} onChange={setPlatform} /></FilterSlot>
+                  <FilterSlot><GroupSelect value={groupID} onChange={setGroupID} /></FilterSlot>
+                </>
+              )}
             </>
           )}
           <div className="obs-filter-spacer">
@@ -311,6 +331,7 @@ export function OpsWorkspace({
             <DashboardSkeleton />
           ) : (
             <OpsLiveOverview
+              siteKey={siteKey}
               conc={conc}
               dash={dash}
               ops={ops}
@@ -325,39 +346,60 @@ export function OpsWorkspace({
       )}
 
       {tab === "errors" && (
-        <div className="swift-pane-table">
-          {errorSource === "requests" ? (
-            <RemoteTable
-              key={errorListPath}
-              path={errorListPath}
-              schema={opsRequestRowSchema}
-              columns={opsRequestColumns}
-              rowID={row => row.request_id || `${row.created_at}-${row.model}`}
-              label="请求追踪"
-              revision={revision}
-              activeRowID={inspectedFromRequests ? inspectedError?.request_id : undefined}
-              onRowClick={row => void openRequestError(row)}
+        siteKey ? (
+          <div className="swift-pane-table">
+            {errorSource === "requests" ? (
+              <RemoteTable
+                key={errorListPath}
+                path={errorListPath}
+                schema={opsRequestRowSchema}
+                columns={opsRequestColumns}
+                rowID={row => row.request_id || `${row.created_at}-${row.model}`}
+                label="请求追踪"
+                revision={revision}
+                activeRowID={inspectedFromRequests ? inspectedError?.request_id : undefined}
+                onRowClick={row => void openRequestError(row)}
+              />
+            ) : (
+              <RemoteTable
+                key={errorListPath}
+                path={errorListPath}
+                schema={opsErrorRowSchema}
+                columns={opsErrorColumns}
+                rowID={row => row.id}
+                label="故障记录"
+                revision={revision}
+                activeRowID={inspectedError?.id}
+                onRowClick={row => { setInspectedFromRequests(false); setInspectedError(row); }}
+                onItemsLoaded={setErrorRows}
+              />
+            )}
+          </div>
+        ) : (
+          <WorkspaceContent>
+            <SiteScopeEmptyState
+              feature="故障处置"
+              description="报错日志与请求追踪明细按单站查询。请在顶部范围选择器中切换到具体站点。"
             />
-          ) : (
-            <RemoteTable
-              key={errorListPath}
-              path={errorListPath}
-              schema={opsErrorRowSchema}
-              columns={opsErrorColumns}
-              rowID={row => row.id}
-              label="故障记录"
-              revision={revision}
-              activeRowID={inspectedError?.id}
-              onRowClick={row => { setInspectedFromRequests(false); setInspectedError(row); }}
-              onItemsLoaded={setErrorRows}
-            />
-          )}
-        </div>
+          </WorkspaceContent>
+        )
       )}
 
       {tab === "alerts" && (
         <WorkspaceContent>
-          <OpsAlertsAndSettings revision={revision} onChanged={() => revise(v => v + 1)} />
+          <OpsAlertsAndSettings siteKey={siteKey} revision={revision} onChanged={() => revise(v => v + 1)} />
+        </WorkspaceContent>
+      )}
+
+      {tab === "logs" && (
+        <WorkspaceContent>
+          <OpsSystemLogsPanel siteKey={siteKey} timeRange={timeRange} revision={revision} onChanged={() => revise(v => v + 1)} />
+        </WorkspaceContent>
+      )}
+
+      {tab === "health" && (
+        <WorkspaceContent>
+          <OpsSecurityHealthPanel siteKey={siteKey} timeRange={timeRange} revision={revision} />
         </WorkspaceContent>
       )}
     </WorkspaceStage>

@@ -27,7 +27,7 @@ const LEGACY_PAGES: readonly LegacyWorkspaceID[] = [
   "patrol", "usage", "accounts", "groups", "proxies", "codes",
   "plugins", "settings", "manage-announcements", "audit-logs", "risk-control",
   "backups", "payment-orders", "subscriptions", "channels", "upstream-rules",
-  "affiliates", "site-settings",
+  "affiliates", "site-settings", "ops",
 ];
 
 const ALL_PAGES: readonly WorkspaceID[] = [...FLEET_PAGES, ...LEGACY_PAGES];

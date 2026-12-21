@@ -323,6 +323,7 @@ func fetchOpsOverview(s *core.Server, ctx context.Context, allSites bool, siteID
 	}
 	view.TTFT = view.Overview.TTFT
 	view.TTFTBuckets = buildTTFTBuckets(view.Overview.TTFT, view.Overview.SuccessCount, view.Overview.RequestCountTotal)
+	overlayLiveOpsOverview(&view, lookupOpsRealtimeEntries(s, ctx, allSites, siteIDs), timeRange)
 	normalizeOpsOverviewRates(&view.Overview)
 	return view, nil
 }

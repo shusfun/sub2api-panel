@@ -75,6 +75,7 @@ const PAGE_TITLES: Record<WorkspaceID, string> = {
   "upstream-rules": "上游规则",
   affiliates: "推广返利",
   "site-settings": "站点设置",
+  ops: "运维监控",
 };
 
 function toScopeHealth(health: FleetSiteItem["health"]): ScopeHealth {

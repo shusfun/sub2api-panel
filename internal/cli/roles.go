@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"sub2api-panel/internal/center/gatehub"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate"
 )
 
@@ -62,6 +63,7 @@ func runGateRole(ctx context.Context, version string) {
 		slog.Error("cannot initialize gate agent", "error", err)
 		os.Exit(2)
 	}
+	attachGateOpsSampler(agent, paths)
 	slog.Info("gate agent starting", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", agent.CenterOrigin())
 	if err := agent.Run(ctx); err != nil && !errors.Is(err, context.Canceled) {
 		slog.Error("gate agent stopped", "error", err)
@@ -97,11 +99,39 @@ func StartStandaloneLocalGate(ctx context.Context, hub *gatehub.Hub, boundAddr, 
 	if err != nil {
 		return err
 	}
+	attachGateOpsSampler(agent, paths)
 	if onPaired != nil {
 		onPaired(agent.SiteKey())
 	}
 	slog.Info("standalone local gate started", "device_id", agent.DeviceID(), "site_key", agent.SiteKey(), "center", centerURL)
 	return agent.Run(ctx)
+}
+
+func attachGateOpsSampler(agent *gate.Agent, paths gate.Paths) {
+	if agent == nil {
+		return
+	}
+	cfg, err := gate.LoadConfig(paths.Config)
+	if err != nil {
+		return
+	}
+	localCfg, err := gate.LoadLocalConfig(cfg)
+	if err != nil || localCfg.SiteOfficialURL == "" || localCfg.AdminKey.IsEmpty() {
+		return
+	}
+	sampler := &gate.OpsSampler{
+		BaseURL:     localCfg.SiteOfficialURL,
+		AdminAPIKey: localCfg.AdminKey.Reveal(),
+	}
+	prev := agent.SnapshotFn
+	agent.SnapshotFn = func(ctx context.Context) fleetproto.Heartbeat {
+		var hb fleetproto.Heartbeat
+		if prev != nil {
+			hb = prev(ctx)
+		}
+		hb.Ops = sampler.Sample(ctx)
+		return hb
+	}
 }
 
 func listenAndServeRole(ctx context.Context, address, role string, handler http.Handler, onReady func(boundAddr string)) {

@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -171,9 +172,10 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 			return 0, 0, fmt.Errorf("create preview gate client %s: %w", spec.deviceID, err)
 		}
 		agent := gate.NewAgentWithClient(paths, loaded, previewGateVersion, cc)
-		agent.HeartbeatEvery = fleetproto.HeartbeatInterval
+		agent.HeartbeatEvery = 5 * time.Second
 		agent.HeartbeatFullEvery = fleetproto.HeartbeatFullEvery
 		s := spec
+		var opsTick atomic.Int64
 		agent.SnapshotFn = func(context.Context) fleetproto.Heartbeat {
 			// Omit Health so seeded ok/warn/bad status and drift counters stay intact
 			// while steady-state heartbeats produce zero DB writes.
@@ -183,6 +185,7 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 				Hostname:       s.hostname,
 				DeployMode:     s.deployMode,
 				Sub2APIVersion: s.sub2apiVersion,
+				Ops:            buildPreviewOpsSample(s, opsTick.Add(1)),
 			}
 		}
 		gateexec.RegisterSiteCall(agent.Registry(), gateexec.SiteCallDeps{

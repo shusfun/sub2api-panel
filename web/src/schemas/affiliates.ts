@@ -33,7 +33,6 @@ export const affiliateRebateRow = z.object({
   invitee_username: z.string(),
   order_amount_micros: z.number().int().safe().nullable(),
   pay_amount_micros: z.number().int().safe().nullable(),
-  currency: z.string().optional(),
   rebate_amount_micros: z.number().int().safe(),
   payment_type: z.string(),
   order_status: z.string(),

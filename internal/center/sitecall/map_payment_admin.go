@@ -29,21 +29,21 @@ type SubscriptionProgressView struct {
 	Monthly       *SubscriptionWindowProgressView `json:"monthly,omitempty"`
 }
 
-// PaymentDailyStatView is a daily revenue series entry.
+// PaymentDailyStatView is a daily revenue series entry in credited wallet micro-units.
 type PaymentDailyStatView struct {
-	Date         string           `json:"date"`
-	AmountMicros map[string]int64 `json:"amount_micros"`
-	Count        int              `json:"count"`
+	Date         string `json:"date"`
+	AmountMicros int64  `json:"amount_micros"`
+	Count        int    `json:"count"`
 }
 
-// PaymentMethodStatView aggregates order volume by payment method.
+// PaymentMethodStatView aggregates order volume by payment method in credited wallet micro-units.
 type PaymentMethodStatView struct {
-	Type         string           `json:"type"`
-	AmountMicros map[string]int64 `json:"amount_micros"`
-	Count        int              `json:"count"`
+	Type         string `json:"type"`
+	AmountMicros int64  `json:"amount_micros"`
+	Count        int    `json:"count"`
 }
 
-// PaymentTopUserStatView is a top-paying user entry within a currency.
+// PaymentTopUserStatView is a top-paying user entry in credited wallet micro-units.
 type PaymentTopUserStatView struct {
 	UserID       int64  `json:"user_id"`
 	Email        string `json:"email"`
@@ -52,15 +52,15 @@ type PaymentTopUserStatView struct {
 
 // PaymentDashboardView is the allowlisted view for payment.dashboard.
 type PaymentDashboardView struct {
-	TodayAmountMicros map[string]int64                    `json:"today_amount_micros"`
-	TotalAmountMicros map[string]int64                    `json:"total_amount_micros"`
-	TodayCount        int                                 `json:"today_count"`
-	TotalCount        int                                 `json:"total_count"`
-	AvgAmountMicros   map[string]int64                    `json:"avg_amount_micros"`
-	PendingOrders     int                                 `json:"pending_orders"`
-	DailySeries       []PaymentDailyStatView              `json:"daily_series"`
-	PaymentMethods    []PaymentMethodStatView             `json:"payment_methods"`
-	TopUsers          map[string][]PaymentTopUserStatView `json:"top_users"`
+	TodayAmountMicros int64                    `json:"today_amount_micros"`
+	TotalAmountMicros int64                    `json:"total_amount_micros"`
+	TodayCount        int                      `json:"today_count"`
+	TotalCount        int                      `json:"total_count"`
+	AvgAmountMicros   int64                    `json:"avg_amount_micros"`
+	PendingOrders     int                      `json:"pending_orders"`
+	DailySeries       []PaymentDailyStatView   `json:"daily_series"`
+	PaymentMethods    []PaymentMethodStatView  `json:"payment_methods"`
+	TopUsers          []PaymentTopUserStatView `json:"top_users"`
 }
 
 // PaymentConfigView is the allowlisted view for payment.config.get.
@@ -101,7 +101,6 @@ type PaymentPlanView struct {
 	Description         string `json:"description"`
 	PriceMicros         int64  `json:"price_micros"`
 	OriginalPriceMicros *int64 `json:"original_price_micros,omitempty"`
-	Currency            string `json:"currency"`
 	ValidityDays        int    `json:"validity_days"`
 	ValidityUnit        string `json:"validity_unit"`
 	Features            string `json:"features"`
@@ -283,21 +282,24 @@ func mapPaymentDashboard(raw json.RawMessage) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	today, err := FloatMapToMicros(src.TodayAmount)
+	today, err := sumFloatMapMicros(src.TodayAmount)
 	if err != nil {
 		return nil, err
 	}
-	total, err := FloatMapToMicros(src.TotalAmount)
+	total, err := sumFloatMapMicros(src.TotalAmount)
 	if err != nil {
 		return nil, err
 	}
-	avg, err := FloatMapToMicros(src.AvgAmount)
-	if err != nil {
+	if _, err := sumFloatMapMicros(src.AvgAmount); err != nil {
 		return nil, err
+	}
+	var avg int64
+	if src.TotalCount > 0 {
+		avg = total / int64(src.TotalCount)
 	}
 	daily := make([]PaymentDailyStatView, 0, len(src.DailySeries))
 	for _, d := range src.DailySeries {
-		am, err := FloatMapToMicros(d.Amount)
+		am, err := sumFloatMapMicros(d.Amount)
 		if err != nil {
 			return nil, err
 		}
@@ -305,24 +307,44 @@ func mapPaymentDashboard(raw json.RawMessage) (any, error) {
 	}
 	methods := make([]PaymentMethodStatView, 0, len(src.PaymentMethods))
 	for _, m := range src.PaymentMethods {
-		am, err := FloatMapToMicros(m.Amount)
+		am, err := sumFloatMapMicros(m.Amount)
 		if err != nil {
 			return nil, err
 		}
 		methods = append(methods, PaymentMethodStatView{Type: m.Type, AmountMicros: am, Count: m.Count})
 	}
-	topUsers := make(map[string][]PaymentTopUserStatView, len(src.TopUsers))
-	for cur, list := range src.TopUsers {
-		outList := make([]PaymentTopUserStatView, 0, len(list))
+	topByUser := make(map[int64]*PaymentTopUserStatView)
+	for _, list := range src.TopUsers {
 		for _, u := range list {
 			am, err := FloatToMicros(u.Amount)
 			if err != nil {
 				return nil, err
 			}
-			outList = append(outList, PaymentTopUserStatView{UserID: u.UserID, Email: u.Email, AmountMicros: am})
+			entry, exists := topByUser[u.UserID]
+			if !exists {
+				topByUser[u.UserID] = &PaymentTopUserStatView{UserID: u.UserID, Email: u.Email, AmountMicros: am}
+				continue
+			}
+			next, err := addMicrosChecked(entry.AmountMicros, am)
+			if err != nil {
+				return nil, err
+			}
+			entry.AmountMicros = next
+			if entry.Email == "" && u.Email != "" {
+				entry.Email = u.Email
+			}
 		}
-		topUsers[cur] = outList
 	}
+	topUsers := make([]PaymentTopUserStatView, 0, len(topByUser))
+	for _, entry := range topByUser {
+		topUsers = append(topUsers, *entry)
+	}
+	sort.Slice(topUsers, func(i, j int) bool {
+		if topUsers[i].AmountMicros != topUsers[j].AmountMicros {
+			return topUsers[i].AmountMicros > topUsers[j].AmountMicros
+		}
+		return topUsers[i].UserID < topUsers[j].UserID
+	})
 	return PaymentDashboardView{
 		TodayAmountMicros: today,
 		TotalAmountMicros: total,
@@ -419,7 +441,6 @@ type officialPaymentPlan struct {
 	Description   string   `json:"description"`
 	Price         float64  `json:"price"`
 	OriginalPrice *float64 `json:"original_price,omitempty"`
-	Currency      string   `json:"currency"`
 	ValidityDays  int      `json:"validity_days"`
 	ValidityUnit  string   `json:"validity_unit"`
 	Features      string   `json:"features"`
@@ -448,7 +469,6 @@ func mapPaymentPlanItem(src officialPaymentPlan) (PaymentPlanView, error) {
 		Description:         src.Description,
 		PriceMicros:         price,
 		OriginalPriceMicros: origPrice,
-		Currency:            src.Currency,
 		ValidityDays:        src.ValidityDays,
 		ValidityUnit:        src.ValidityUnit,
 		Features:            src.Features,

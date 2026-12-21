@@ -561,7 +561,7 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 	case endpointID == "system.risk.logs.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":1,"user_id":10,"user_email":"alice@example.com","request_id":"req_1","model":"gpt-5","group_name":"default","action":"observe","flagged":false,"highest_category":"","highest_score":0,"auto_banned":false,"user_status":"active","created_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "payment.orders.list":
-		return json.RawMessage(`{"code":0,"data":{"items":[{"id":10,"amount":20,"pay_amount":20,"currency":"USD","payment_type":"alipay","order_type":"recharge","status":"COMPLETED","created_at":"2026-12-20T01:00:00Z","expires_at":"2026-12-20T02:00:00Z","paid_at":"2026-12-20T01:05:00Z","user_id":10,"user_email":"alice@example.com","refund_amount":0}],"total":1,"pages":1}}`)
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":10,"amount":20,"bonus_amount":2.5,"pay_amount":17.5,"currency":"CNY","payment_type":"alipay","order_type":"recharge","status":"COMPLETED","created_at":"2026-12-20T01:00:00Z","expires_at":"2026-12-20T02:00:00Z","paid_at":"2026-12-20T01:05:00Z","user_id":10,"user_email":"alice@example.com","refund_amount":0}],"total":1,"pages":1}}`)
 	case endpointID == "redeem.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":7,"code":"SUB2-ABCD-EFGH-1234","type":"balance","value":10,"status":"unused","used_by":null,"created_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "subscriptions.list":

@@ -91,7 +91,7 @@ func (f *fixture) applyDefaultPreviewSeed(seedUsage bool) {
 
 	paidAt := now.Add(-4 * time.Hour)
 	f.previewOrders = 103
-	f.previewPayment[2] = mockPaymentOrder{ID: 101, Amount: 19.9, Paid: 19.9, Currency: "CNY", Method: "alipay", Type: "subscription", Status: "PAID", CreatedAt: now.Add(-5 * time.Hour), ExpiresAt: now.Add(-4*time.Hour - 45*time.Minute), PaidAt: &paidAt}
+	f.previewPayment[2] = mockPaymentOrder{ID: 101, Amount: 19.9, BonusAmount: 2.0, Paid: 17.9, Currency: "CNY", Method: "alipay", Type: "subscription", Status: "PAID", CreatedAt: now.Add(-5 * time.Hour), ExpiresAt: now.Add(-4*time.Hour - 45*time.Minute), PaidAt: &paidAt}
 	f.previewPayment[3] = mockPaymentOrder{ID: 102, Amount: 50.0, Paid: 50.0, Currency: "CNY", Method: "wxpay", Type: "balance", Status: "PENDING", CreatedAt: now.Add(-10 * time.Minute), ExpiresAt: now.Add(20 * time.Minute)}
 	f.previewPayment[4] = mockPaymentOrder{ID: 103, Amount: 30.0, Paid: 30.0, Currency: "CNY", Method: "alipay", Type: "balance", Status: "FAILED", CreatedAt: now.Add(-2 * time.Hour), ExpiresAt: now.Add(-105 * time.Minute)}
 

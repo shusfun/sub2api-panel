@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {Bell, ShieldAlert} from "lucide-react";
 import {z} from "zod";
 import {api, describeError, streamOps, type UsageStreamStatus} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {useDebouncedValue, useResource} from "@/lib/requests";
 import {
   adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsErrorDetailSchema,
@@ -176,7 +177,7 @@ export function OpsWorkspace({
         map.set(key, {
           key,
           accountID: row.account_id,
-          accountName: row.account_name || `上游账号 ${row.account_id}`,
+          accountName: entityLabel(row.account_name),
           statusCode: code,
           count: 1,
           sample: row,

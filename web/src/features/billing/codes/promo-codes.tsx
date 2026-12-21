@@ -3,7 +3,7 @@ import {History, Pencil, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {empty} from "@/schemas";
-import {count, date, dateTimeInputSeconds, dateTimeInputValue} from "@/lib/format";
+import {count, date, dateTimeInputSeconds, dateTimeInputValue, entityLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
@@ -23,7 +23,7 @@ const usage = z.object({id: z.number(), user_id: z.number(), user_email: z.strin
 type PromoCode = z.infer<typeof promoCode>;
 
 const usageColumns: Column<z.infer<typeof usage>>[] = [
-  {id: "user", title: "兑换用户", width: "primary", render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />},
+  {id: "user", title: "兑换用户", width: "primary", render: row => <EntityLink kind="user" id={row.user_id} label={entityLabel(row.user_email)} />},
   {id: "bonus", title: "入账金额", width: "number", align: "number", render: row => <span className="weir-digits">{moneyMicros(row.bonus_amount_micros)}</span>},
   {id: "date", title: "使用时间", width: "time", render: row => <span className="code-mono text-fine weir-digits">{date(row.used_at)}</span>},
 ];

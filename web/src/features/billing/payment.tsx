@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminPaymentOrderSchema, empty} from "@/schemas";
-import {date, enumLabel} from "@/lib/format";
+import {date, entityLabel, enumLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
@@ -64,6 +64,7 @@ export function PaymentOrders() {
   };
 
   const columns: Column<AdminOrder>[] = [
+    // id-fallback-ok: 支付订单列表自身订单编号，无其他展示名称
     {id: "id", title: "订单号", width: "primary", render: row => <span className="code-mono whitespace-nowrap weir-digits">#{row.id}</span>},
     {id: "user", title: "用户", width: "text", hideWhenCompact: true, render: row => <OrderUser row={row} />},
     {id: "method", title: "支付方式", width: "short", hideWhenCompact: true, render: row => methodNames[row.payment_type] ?? enumLabel(row.payment_type)},
@@ -123,7 +124,7 @@ export function PaymentOrders() {
 }
 
 function OrderUser({row}: {row: AdminOrder}) {
-  return row.user_id > 0 ? <EntityLink kind="user" id={row.user_id} label={row.user_email || "用户 #" + row.user_id} /> : "—";
+  return row.user_id > 0 ? <EntityLink kind="user" id={row.user_id} label={entityLabel(row.user_email)} /> : "—";
 }
 
 function AdminOrderDetail({id, revision, close, update}: {id: number; revision: number; close: () => void; update: (value: string) => void}) {
@@ -145,6 +146,7 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
     requireForce(false);
     select(next);
   };
+  // id-fallback-ok: 支付订单详情自身订单编号，无其他展示名称
   return <Overlay open title={"订单 #" + id} onClose={close} busy={action.busy}
     footer={operation && <>
       <Button variant="ghost" disabled={action.busy} onClick={() => reset()}>返回详情</Button>

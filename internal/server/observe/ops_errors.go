@@ -1,6 +1,7 @@
 package observe
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"regexp"
@@ -26,6 +27,45 @@ func projectOpsError(row opsErrorView) (opsErrorView, error) {
 		return opsErrorView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 	}
 	return row, nil
+}
+
+func enrichOpsErrorLabels(ctx context.Context, s *core.Server, siteID int64, items []opsErrorView) {
+	if s == nil || s.Database == nil || siteID <= 0 || len(items) == 0 {
+		return
+	}
+	var userIDs, keyIDs, groupIDs, accountIDs []int64
+	for _, it := range items {
+		if strings.TrimSpace(it.UserEmail) == "" && it.UserID != nil && *it.UserID > 0 {
+			userIDs = append(userIDs, *it.UserID)
+		}
+		if strings.TrimSpace(it.APIKeyName) == "" && it.APIKeyID != nil && *it.APIKeyID > 0 {
+			keyIDs = append(keyIDs, *it.APIKeyID)
+		}
+		if strings.TrimSpace(it.GroupName) == "" && it.GroupID != nil && *it.GroupID > 0 {
+			groupIDs = append(groupIDs, *it.GroupID)
+		}
+		if strings.TrimSpace(it.AccountName) == "" && it.AccountID != nil && *it.AccountID > 0 {
+			accountIDs = append(accountIDs, *it.AccountID)
+		}
+	}
+	userLabels := core.ResolveSiteUserLabels(ctx, s.Database, siteID, userIDs)
+	keyLabels := core.ResolveSiteAPIKeyLabels(ctx, s.Database, siteID, keyIDs)
+	groupLabels := core.ResolveSiteGroupLabels(ctx, s.Database, siteID, groupIDs)
+	accountLabels := core.ResolveSiteAccountLabels(ctx, s.Database, siteID, accountIDs)
+	for i := range items {
+		if strings.TrimSpace(items[i].UserEmail) == "" && items[i].UserID != nil {
+			items[i].UserEmail = userLabels[*items[i].UserID]
+		}
+		if strings.TrimSpace(items[i].APIKeyName) == "" && items[i].APIKeyID != nil {
+			items[i].APIKeyName = keyLabels[*items[i].APIKeyID]
+		}
+		if strings.TrimSpace(items[i].GroupName) == "" && items[i].GroupID != nil {
+			items[i].GroupName = groupLabels[*items[i].GroupID]
+		}
+		if strings.TrimSpace(items[i].AccountName) == "" && items[i].AccountID != nil {
+			items[i].AccountName = accountLabels[*items[i].AccountID]
+		}
+	}
 }
 
 func opsRequests(s *core.Server) core.Task {
@@ -88,6 +128,7 @@ func opsErrorList(s *core.Server, endpointID string) core.Task {
 			}
 			items = append(items, proj)
 		}
+		enrichOpsErrorLabels(r.Context(), s, siteID, items)
 		pages := 0
 		if raw.Pages != nil {
 			pages = *raw.Pages
@@ -174,6 +215,9 @@ func opsErrorDetail(s *core.Server, endpointID string) core.Task {
 		if err != nil {
 			return err
 		}
+		one := []opsErrorView{base}
+		enrichOpsErrorLabels(r.Context(), s, siteID, one)
+		base = one[0]
 		summary := sanitizeDiagnosticText(row.UpstreamErrorMessage, 180)
 		if summary == "" {
 			summary = sanitizeDiagnosticText(row.Message, 180)
@@ -217,6 +261,7 @@ func opsRequestUpstreamErrors(s *core.Server) core.Task {
 			}
 			items = append(items, proj)
 		}
+		enrichOpsErrorLabels(r.Context(), s, siteID, items)
 		pages := 0
 		if raw.Pages != nil {
 			pages = *raw.Pages

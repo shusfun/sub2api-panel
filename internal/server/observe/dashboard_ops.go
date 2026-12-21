@@ -86,6 +86,22 @@ func dashboardUserBreakdown(s *core.Server) core.Task {
 			}
 		}
 		view, err := siteQueryAs[sitecall.DashboardUserBreakdownView](s, r.Context(), siteID, "observe.dashboard.user_breakdown", nil, params)
+		if err == nil && len(view.Users) > 0 && s.Database != nil {
+			var missing []int64
+			for _, u := range view.Users {
+				if strings.TrimSpace(u.Email) == "" && u.UserID > 0 {
+					missing = append(missing, u.UserID)
+				}
+			}
+			if len(missing) > 0 {
+				labels := core.ResolveSiteUserLabels(r.Context(), s.Database, siteID, missing)
+				for i := range view.Users {
+					if strings.TrimSpace(view.Users[i].Email) == "" {
+						view.Users[i].Email = labels[view.Users[i].UserID]
+					}
+				}
+			}
+		}
 		return platform.Send(w, http.StatusOK, view, err)
 	}
 }

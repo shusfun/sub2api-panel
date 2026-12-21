@@ -1,6 +1,6 @@
 import {useMemo, useState} from "react";
 import type {z} from "zod";
-import {compactTokens, date} from "@/lib/format";
+import {compactTokens, date, entityLabel} from "@/lib/format";
 import type {patrolAccountBreakdownSchema, patrolBarSchema} from "@/schemas";
 import {
   Badge, Button, CopyButton, DataTable, EllipsisText, InlineStack, Pagination, Stack, type Column,
@@ -37,7 +37,7 @@ export function PatrolAccountBreakdownStrip({items}: {items: readonly AccountBre
           const rateText = item.healthy_rate != null ? `${item.healthy_rate.toFixed(0)}%` : "—";
           return (
             <Badge key={item.account_id} variant="soft" tone={tone}>
-              <span>{item.account_name || `上游账号 ${item.account_id}`}</span>
+              <span>{entityLabel(item.account_name)}</span>
               <span className="weir-digits">
                 {rateText} · 正常 {item.ok_runs} / 降智 {item.degraded_runs}
                 {item.failed_runs > 0 ? ` / 失败 ${item.failed_runs}` : ""}
@@ -90,7 +90,7 @@ export function PatrolHistorySection({
         width: "primary",
         render: item => (
           <span className="text-fine">
-            {item.routed_account_name || (item.routed_account_id ? `上游账号 ${item.routed_account_id}` : "—")}
+            {item.routed_account_id ? entityLabel(item.routed_account_name) : (item.routed_account_name || "—")}
           </span>
         ),
       });

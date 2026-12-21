@@ -40,6 +40,7 @@ export const issue = z.object({
   operation_id: z.string(),
   site_key: z.string().optional(),
   actor_id: id.optional(),
+  actor_name: z.string().optional().default(""),
   kind: z.string(),
   amount_cents: z.number(),
   face_value_micros: z.number().int().safe().optional().default(0),
@@ -56,7 +57,7 @@ export const issue = z.object({
   created_at: z.number(),
   quota_delta: z.number(),
   request_id: z.string().optional(),
-});
+}).strict();
 
 export const paymentDashboardSchema = z.object({
   today_amount_micros: z.number().int().safe().nullable(),

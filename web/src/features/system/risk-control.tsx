@@ -2,7 +2,7 @@ import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminRiskConfigSchema, adminRiskExcludedAccountSchema, adminRiskLogSchema, empty} from "@/schemas";
-import {date} from "@/lib/format";
+import {date, entityLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
@@ -38,7 +38,7 @@ export function RiskControl() {
   const configPath = withSiteKey(base + "/config", siteKey);
   const data = useResource(() => api(configPath, config), configPath, true, revision);
   const columns: Column<z.infer<typeof log>>[] = [
-    {id: "actor", title: "用户", width: "primary", render: row => row.user_id ? <EntityLink kind="user" id={row.user_id} label={row.user_email || "用户 #" + row.user_id} /> : "—"},
+    {id: "actor", title: "用户", width: "primary", render: row => row.user_id ? <EntityLink kind="user" id={row.user_id} label={entityLabel(row.user_email)} /> : "—"},
     {id: "model", title: "分组 / 模型", width: "text", hideWhenCompact: true, render: row => <EllipsisText text={[row.group_name, row.model].filter(Boolean).join(" / ") || "—"} />},
     {id: "action", title: "处理动作", width: "status", align: "center", render: row => <Status value={row.action} />},
     {id: "reason", title: "命中分类", width: "text", hideWhenCompact: true, render: row => row.flagged ? <EllipsisText text={row.highest_category} /> : "—"},
@@ -49,7 +49,7 @@ export function RiskControl() {
       width: "action" as const,
       align: "end" as const,
       render: (row: z.infer<typeof log>) => row.user_id && row.user_status === "banned" &&
-        <Button size="sm" variant="ghost" onClick={() => { action.clearError(); setTarget({id: row.user_id!, label: row.user_email || "用户 #" + row.user_id}); }}>解除封禁</Button>,
+        <Button size="sm" variant="ghost" onClick={() => { action.clearError(); setTarget({id: row.user_id!, label: entityLabel(row.user_email)}); }}>解除封禁</Button>,
     }] : []),
   ];
   return <WorkspaceContent>
@@ -264,7 +264,7 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
                   <InlineStack wrap density="compact">
                     {excludedIDs.map(accID => {
                       const info = excludedMeta[accID];
-                      const label = info ? `${info.name} (${info.platform})` : `账号 #${accID}`;
+                      const label = info ? `${info.name} (${info.platform})` : entityLabel();
                       return (
                         <InlineStack key={accID} density="compact">
                           <Badge variant="soft" tone="neutral">{label}</Badge>

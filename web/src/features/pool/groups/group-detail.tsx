@@ -3,7 +3,7 @@ import {Copy as DuplicateIcon, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminGroupRow, empty} from "@/schemas";
-import {count, statusLabel} from "@/lib/format";
+import {count, entityLabel, statusLabel} from "@/lib/format";
 import {moneyMicros, moneyPerMillion} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
@@ -373,7 +373,7 @@ function GroupStatsKeysTab({
 }) {
   const keyCols: Column<GroupKeyRow>[] = [
     {id: "name", title: "密钥名称", width: "primary", render: r => <div><strong>{r.name}</strong><div className="muted code-mono text-fine">{r.masked}</div></div>},
-    {id: "user", title: "归属用户", width: "text", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
+    {id: "user", title: "归属用户", width: "text", render: r => <EntityLink kind="user" id={r.user_id} label={entityLabel(r.user_email)} />},
     {id: "quota", title: "已用 / 额度", width: "number", align: "number", render: r => `${moneyMicros(r.quota_used_micros)} / ${r.quota_micros > 0 ? moneyMicros(r.quota_micros) : "不限"}`},
     {id: "status", title: "状态", width: "status", align: "center", render: r => <Status value={r.status} />},
   ];

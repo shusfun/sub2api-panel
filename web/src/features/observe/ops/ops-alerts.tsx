@@ -2,7 +2,7 @@ import {useId, useState} from "react";
 import {Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {date} from "@/lib/format";
+import {date, entityLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, opsAlertEventSchema, opsAlertRuleSchema, opsSettingsBundleSchema} from "@/schemas";
 import {usePageAccess} from "@/app/page-access";
@@ -152,7 +152,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                     <div>
                       <InlineStack density="compact">
                         <Badge variant="soft" tone={severityTone(row.severity)}>{severityLabelMap[row.severity] ?? row.severity}</Badge>
-                        <strong>{row.title || `规则 ${row.rule_id}`}</strong>
+                        <strong>{entityLabel(row.title)}</strong>
                       </InlineStack>
                       {row.description && <div className="muted text-fine preserve-lines">{row.description}</div>}
                     </div>
@@ -301,7 +301,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
         <Resource state={eventDetail}>
           {ev => (
             <InsetGroup>
-              <InsetRow label="事件标题" hint={ev.title || `规则 ${ev.rule_id}`} />
+              <InsetRow label="事件标题" hint={entityLabel(ev.title)} />
               <InsetRow label="严重级别"><Badge variant="soft" tone={severityTone(ev.severity)}>{severityLabelMap[ev.severity] ?? ev.severity}</Badge></InsetRow>
               <InsetRow label="状态"><Status value={ev.status} /></InsetRow>
               <InsetRow label="触发时间"><span className="code-mono text-fine">{date(ev.fired_at)}</span></InsetRow>
@@ -404,7 +404,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
             }}
           >
             <InsetGroup>
-              <InsetRow label="目标规则" hint={silenceEvent.title || `规则 ${silenceEvent.rule_id}`} />
+              <InsetRow label="目标规则" hint={entityLabel(silenceEvent.title)} />
             </InsetGroup>
             <Field label="快捷时长">
               <QuickPills

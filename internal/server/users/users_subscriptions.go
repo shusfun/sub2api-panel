@@ -2,10 +2,10 @@ package users
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"sub2api-panel/ent/sitegroup"
@@ -55,9 +55,13 @@ func (h *handler) resolveGroupMeta(ctx context.Context, siteID int64, missingIDs
 			All(ctx); err == nil {
 			for _, g := range rows {
 				if g.GroupID > 0 && g.Name != "" {
+					name := strings.TrimSpace(g.Name)
+					if g.Status == "deleted" && name != "" {
+						name += "（已删除）"
+					}
 					out[g.GroupID] = resolvedGroupMeta{
 						ID:          g.GroupID,
-						Name:        g.Name,
+						Name:        name,
 						Platform:    g.Platform,
 						IsExclusive: g.IsPrivate,
 						Status:      g.Status,
@@ -118,13 +122,24 @@ func validateAdminSubscriptionWire(s adminSubscriptionWire) (adminSubscriptionWi
 
 func (h *handler) projectAdminSubscriptions(ctx context.Context, siteID int64, rows []adminSubscriptionWire) ([]adminSubscriptionView, error) {
 	missingIDs := make([]int64, 0)
+	missingUserIDs := make([]int64, 0)
 	for i := range rows {
 		gid := normalizeSubscriptionGroupID(&rows[i])
 		if gid > 0 && (rows[i].Group == nil || rows[i].Group.Name == "") {
 			missingIDs = append(missingIDs, gid)
 		}
+		if rows[i].User != nil && rows[i].User.ID > 0 && rows[i].UserID == 0 {
+			rows[i].UserID = rows[i].User.ID
+		}
+		if rows[i].UserID > 0 && (rows[i].User == nil || strings.TrimSpace(rows[i].User.Email) == "") {
+			missingUserIDs = append(missingUserIDs, rows[i].UserID)
+		}
 	}
 	resolved := h.resolveGroupMeta(ctx, siteID, missingIDs)
+	var userLabels map[int64]string
+	if len(missingUserIDs) > 0 && h.s != nil && h.s.Database != nil {
+		userLabels = core.ResolveSiteUserLabels(ctx, h.s.Database, siteID, missingUserIDs)
+	}
 	out := make([]adminSubscriptionView, 0, len(rows))
 	for i := range rows {
 		s := rows[i]
@@ -147,11 +162,7 @@ func (h *handler) projectAdminSubscriptions(ctx context.Context, siteID int64, r
 			}
 		}
 		if groupName == "" {
-			if gid > 0 {
-				groupName = fmt.Sprintf("已删除分组 #%d", gid)
-			} else {
-				groupName = "已删除分组"
-			}
+			groupName = "已删除分组"
 		}
 		email := ""
 		if s.User != nil {
@@ -159,6 +170,9 @@ func (h *handler) projectAdminSubscriptions(ctx context.Context, siteID int64, r
 				s.UserID = s.User.ID
 			}
 			email = s.User.Email
+		}
+		if strings.TrimSpace(email) == "" && len(userLabels) > 0 {
+			email = userLabels[s.UserID]
 		}
 		out = append(out, adminSubscriptionView{
 			ID: s.ID, UserID: s.UserID, UserEmail: email,

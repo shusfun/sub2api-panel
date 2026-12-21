@@ -430,6 +430,22 @@ func (h *handler) adminGroupKeys(w http.ResponseWriter, r *http.Request, a core.
 			QuotaUsedMicros: k.QuotaUsedMicros,
 		})
 	}
+	if len(items) > 0 && h.s != nil && h.s.Database != nil {
+		var missing []int64
+		for _, it := range items {
+			if strings.TrimSpace(it.UserEmail) == "" && it.UserID > 0 {
+				missing = append(missing, it.UserID)
+			}
+		}
+		if len(missing) > 0 {
+			labels := core.ResolveSiteUserLabels(r.Context(), h.s.Database, siteID, missing)
+			for i := range items {
+				if strings.TrimSpace(items[i].UserEmail) == "" {
+					items[i].UserEmail = labels[items[i].UserID]
+				}
+			}
+		}
+	}
 	return platform.Send(w, http.StatusOK, platform.PageResult[adminGroupKeyView]{
 		Items: items,
 		More:  page < pages,
@@ -473,6 +489,22 @@ func (h *handler) getGroupRateMultipliers(w http.ResponseWriter, r *http.Request
 	rows, err := siteQueryAs[[]sitecall.PoolGroupRateMultiplierRow](h, r.Context(), siteID, "pool.group.rate_multipliers.get", idPathParams(id), nil, poolReadTimeout)
 	if err == nil && rows == nil {
 		rows = []sitecall.PoolGroupRateMultiplierRow{}
+	}
+	if err == nil && len(rows) > 0 && h.s != nil && h.s.Database != nil {
+		var missing []int64
+		for _, row := range rows {
+			if strings.TrimSpace(row.UserEmail) == "" && row.UserID > 0 {
+				missing = append(missing, row.UserID)
+			}
+		}
+		if len(missing) > 0 {
+			labels := core.ResolveSiteUserLabels(r.Context(), h.s.Database, siteID, missing)
+			for i := range rows {
+				if strings.TrimSpace(rows[i].UserEmail) == "" {
+					rows[i].UserEmail = labels[rows[i].UserID]
+				}
+			}
+		}
 	}
 	return platform.Send(w, http.StatusOK, rows, err)
 }

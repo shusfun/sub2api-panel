@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Bell} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
-import {compact, count, date, durationText, relativeUntil, uptimeText} from "@/lib/format";
+import {compact, count, date, durationText, entityLabel, relativeUntil, uptimeText} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {opsTokenStatsSchema, type adminOverview, type opsAlertEventSchema, type opsConcurrencySchema, type opsOverviewSchema} from "@/schemas";
@@ -215,7 +215,7 @@ export function OpsLiveOverview({
   const runtimeItems = (
     <InlineStack wrap density="compact">
       {latestAlert && (
-        <span className="text-fine">最新告警：{latestAlert.title || `规则 ${latestAlert.rule_id}`}（{date(latestAlert.fired_at)}）</span>
+        <span className="text-fine">最新告警：{entityLabel(latestAlert.title)}（{date(latestAlert.fired_at)}）</span>
       )}
       {attention.length > 0 && <span className="text-fine">{attention.join(" · ")}</span>}
       {!attention.length && uptime && <span className="text-fine">已连续运行 {uptime}</span>}
@@ -343,7 +343,7 @@ export function OpsLiveOverview({
                 grow: true,
                 render: row => (
                   <InlineStack density="compact" wrap>
-                    <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} />
+                    <EntityLink kind="group" id={row.group_id} label={entityLabel(row.group_name)} />
                     <PlatformBadge platform={row.platform} />
                   </InlineStack>
                 ),
@@ -390,7 +390,7 @@ export function OpsLiveOverview({
                 grow: true,
                 render: row => (
                   <InlineStack density="compact" wrap>
-                    <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} />
+                    <EntityLink kind="account" id={row.account_id} label={entityLabel(row.account_name)} />
                     <PlatformBadge platform={row.platform} />
                     {row.group_name && <span className="muted text-fine">{row.group_name}</span>}
                   </InlineStack>
@@ -455,7 +455,7 @@ export function OpsLiveOverview({
                 title: "用户",
                 width: "primary",
                 grow: true,
-                render: row => <EntityLink kind="user" id={row.user_id} label={row.user_email || row.username || `用户 ${row.user_id}`} />,
+                render: row => <EntityLink kind="user" id={row.user_id} label={entityLabel(row.user_email, row.username)} />,
               },
               {
                 id: "conc",

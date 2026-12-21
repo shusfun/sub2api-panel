@@ -37,6 +37,7 @@ export function UsageCleanupPanel({canWrite = true}: {canWrite?: boolean} = {}) 
   const refresh = () => revise(v => v + 1);
 
   const columns: Column<Task>[] = [
+    // id-fallback-ok: 清理任务自身编号，无其他展示名称
     {id: "id", title: "任务", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.id}</span>},
     {
       id: "range",

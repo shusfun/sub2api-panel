@@ -2,12 +2,12 @@ import {useId, useRef, useState} from "react";
 import {RotateCw, Ticket} from "lucide-react";
 import {z} from "zod";
 import {ApiError, api} from "@/lib/http";
-import {cents, date, enumLabel} from "@/lib/format";
+import {cents, date, entityLabel, enumLabel} from "@/lib/format";
 import {MICROS, moneyMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty, issue as issueSchema} from "@/schemas";
 import {
-  Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, EntityLink, ErrorLine, Field, Form,
+  Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, ErrorLine, Field, Form,
   Input, MoneyInput, Overlay, Panel, RemoteTable, Select, Status, Toolbar, toast, useSiteKey, validateMoneyMicros, withSiteKey, type Column,
 } from "@/ui";
 import {redeemBatchTypeLabels, type RedeemBatchType} from "./code-dialogs";
@@ -55,7 +55,7 @@ export function IssuerAuditSection({
       id: "actor",
       title: "签发人",
       width: "primary",
-      render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`用户 ${r.actor_id}`} /> : "—",
+      render: r => r.actor_id ? <span>{entityLabel(r.actor_name)}</span> : "—",
     },
     {
       id: "kind",

@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {date, enumLabel} from "@/lib/format";
+import {date, entityLabel, enumLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {
@@ -51,7 +51,7 @@ export function PromptAudit() {
   const path = base + "/events" + (Object.keys(filter).length ? "?" + new URLSearchParams(filter) : "");
 
   const columns: Column<Event>[] = [
-    {id: "user", title: "用户", width: "primary", render: row => row.snapshot.user_id ? <EntityLink kind="user" id={row.snapshot.user_id} label={row.snapshot.user_email || `用户 #${row.snapshot.user_id}`} /> : "—"},
+    {id: "user", title: "用户", width: "primary", render: row => row.snapshot.user_id ? <EntityLink kind="user" id={row.snapshot.user_id} label={entityLabel(row.snapshot.user_email)} /> : "—"},
     {
       id: "model",
       title: "分组 / 模型",

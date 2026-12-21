@@ -135,7 +135,7 @@ export function UserSelect({
     const map = new Map<string, SelectOption>();
     for (const item of extraOptions) map.set(item.value, item);
     for (const row of resource?.value?.items ?? []) {
-      map.set(String(row.id), {value: String(row.id), label: row.email, meta: `#${row.id}`});
+      map.set(String(row.id), {value: String(row.id), label: row.email});
     }
     if (value && cachedLabel && !map.has(value)) {
       map.set(value, {value, label: cachedLabel});
@@ -218,7 +218,7 @@ export function AccountSelect({
   const path = withSiteKey("/admin/accounts?page=1" + (search ? "&search=" + encodeURIComponent(search) : ""), siteKey);
   const resource = useResource(() => api(path, page(accountOptionSchema)), path);
   const options = useMemo<SelectOption[]>(
-    () => (resource?.value?.items ?? []).map(a => ({value: String(a.id), label: a.name, meta: `${a.platform} · #${a.id}`})),
+    () => (resource?.value?.items ?? []).map(a => ({value: String(a.id), label: a.name, meta: a.platform})),
     [resource?.value?.items],
   );
   return (
@@ -254,7 +254,7 @@ export function KeySelect({
   const url = basePath + (basePath.includes("?") ? "&" : "?") + "page=" + pageNumber;
   const resource = useResource(() => api(url, page(named)), url);
   const rows = resource?.stale ? [] : resource?.value?.items ?? [];
-  const current = rows.map(row => ({value: String(row.id), label: row.name, meta: `#${row.id}`}));
+  const current = rows.map(row => ({value: String(row.id), label: row.name}));
   const options = [...new Map([...previous, ...current].map(row => [row.value, row])).values()];
 
   return (

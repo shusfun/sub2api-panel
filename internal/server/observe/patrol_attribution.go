@@ -2,7 +2,6 @@ package observe
 
 import (
 	"context"
-	"fmt"
 	"sort"
 	"strings"
 
@@ -10,7 +9,6 @@ import (
 	"sub2api-panel/ent/ledgeraccount"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
-	"sub2api-panel/ent/siteaccount"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
@@ -30,11 +28,8 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, siteID, accou
 		return ""
 	}
 	if s != nil && s.Database != nil && siteID > 0 {
-		// catalog:history
-		if acct, err := s.Database.SiteAccount.Query().
-			Where(siteaccount.SiteIDEQ(siteID), siteaccount.AccountIDEQ(accountID), siteaccount.NameNEQ("")).
-			First(ctx); err == nil && strings.TrimSpace(acct.Name) != "" {
-			return strings.TrimSpace(acct.Name)
+		if labels := core.ResolveSiteAccountLabels(ctx, s.Database, siteID, []int64{accountID}); labels[accountID] != "" {
+			return labels[accountID]
 		}
 		if acct, err := s.Database.LedgerAccount.Query().
 			Where(ledgeraccount.AccountIDEQ(accountID)).
@@ -53,7 +48,7 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, siteID, accou
 			return strings.TrimSpace(prev.AccountName)
 		}
 	}
-	return fmt.Sprintf("上游账号 %d", accountID)
+	return "未知"
 }
 
 func resolvePatrolRunPolicy(ctx context.Context, db *ent.Client, run *ent.PatrolRun, publicOnly bool) (*ent.PatrolPolicy, error) {
@@ -115,7 +110,7 @@ func buildPatrolAccountBreakdown(runs []*ent.PatrolRun) []patrolAccountBreakdown
 	out := make([]patrolAccountBreakdown, 0, len(byAcc))
 	for _, item := range byAcc {
 		if item.AccountName == "" {
-			item.AccountName = fmt.Sprintf("上游账号 %d", item.AccountID)
+			item.AccountName = "未知"
 		}
 		if valid := item.OkRuns + item.DegradedRuns; valid > 0 {
 			rate := (float64(item.OkRuns) / float64(valid)) * 100

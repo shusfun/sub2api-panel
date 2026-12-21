@@ -96,12 +96,17 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 		rows = rows[:platform.PageSize]
 	}
 	siteIDs := make([]int64, 0, len(rows))
+	actorIDs := make([]int64, 0, len(rows))
 	for _, row := range rows {
 		if row.SiteID != nil && *row.SiteID > 0 {
 			siteIDs = append(siteIDs, *row.SiteID)
 		}
+		if row.Actor > 0 {
+			actorIDs = append(actorIDs, row.Actor)
+		}
 	}
 	siteKeys, _ := platform.LookupSiteKeysByIDs(r.Context(), h.s.Database, siteIDs)
+	actorLabels := core.ResolveOperatorLabels(r.Context(), h.s.Database, actorIDs)
 	items := make([]platform.IssueEvent, 0, len(rows))
 	for _, row := range rows {
 		delta := int64(1)
@@ -123,6 +128,7 @@ func (h *handler) listIssues(w http.ResponseWriter, r *http.Request, a core.Sess
 			Operation:          row.Op,
 			SiteKey:            sk,
 			Actor:              row.Actor,
+			ActorName:          actorLabels[row.Actor],
 			Kind:               row.Kind,
 			Amount:             row.Amount,
 			FaceValueMicros:    faceMicros,

@@ -2,7 +2,7 @@ import {useEffect, useState} from "react";
 import {Play, Plus, Settings2} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
-import {compactTokens, count, date} from "@/lib/format";
+import {compactTokens, count, date, entityLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {patrolBoardSchema, patrolRunDetailSchema} from "@/schemas";
 import {
@@ -160,7 +160,7 @@ export function PatrolBoardSection({
                         <option value="all">全部计划 ({board.groups.length})</option>
                         {board.groups.map(g => (
                           <option key={g.policy_id} value={String(g.policy_id)}>
-                            {g.plan_name || (g.target_type === "account" ? (g.account_name || `上游账号 ${g.account_id}`) : (g.group_name || `渠道分组 ${g.group_id}`))}
+                            {entityLabel(g.plan_name, g.target_type === "account" ? g.account_name : g.group_name)}
                           </option>
                         ))}
                       </Select>
@@ -209,7 +209,7 @@ export function PatrolBoardSection({
               ) : (
                 visibleGroups.map((row: PatrolGroupRow) => {
                   const isAccount = row.target_type === "account";
-                  const title = row.plan_name || (isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`));
+                  const title = entityLabel(row.plan_name, isAccount ? row.account_name : row.group_name);
                   const historyOpen = Boolean(expandedIDs[row.policy_id]);
                   const tags = [
                     row.model || "默认模型",

@@ -145,7 +145,7 @@ export function RiskStatusPanel() {
 function KeyRow({item}: {item: KeyStatus}) {
   const frozenText = date(item.frozen_until);
   return (
-    <InsetRow label={item.masked || `密钥 #${item.index}`}>
+    <InsetRow label={item.masked || `第 ${item.index + 1} 把密钥`}>
       <Status value={item.status || "unknown"} />
       <span className="code-mono text-fine">
         成功 {item.success_count} · 失败 {item.failure_count} · {item.last_latency_ms} ms · HTTP {item.last_http_status || "—"}

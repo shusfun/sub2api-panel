@@ -57,84 +57,84 @@ type channelModelPricing struct {
 }
 
 type adminGroupWire struct {
-	ID                      int64                 `json:"id"`
-	Name                    string                `json:"name"`
-	Description             *string               `json:"description"`
-	Platform                string                `json:"platform"`
-	RateMultiplier          float64               `json:"rate_multiplier"`
-	RPMLimit                int                   `json:"rpm_limit"`
-	IsExclusive             bool                  `json:"is_exclusive"`
-	Status                  string                `json:"status"`
-	SubscriptionType        string                `json:"subscription_type"`
-	DailyLimitMicros        *int64                `json:"daily_limit_micros"`
-	WeeklyLimitMicros       *int64                `json:"weekly_limit_micros"`
-	MonthlyLimitMicros      *int64                `json:"monthly_limit_micros"`
-	LongContextPricing      bool                  `json:"long_context_pricing_enabled"`
-	PeakRateEnabled         bool                  `json:"peak_rate_enabled"`
-	PeakStart               string                `json:"peak_start"`
-	PeakEnd                 string                `json:"peak_end"`
-	PeakRateMultiplier      float64               `json:"peak_rate_multiplier"`
-	FallbackGroupID         *int64                `json:"fallback_group_id"`
-	InvalidFallbackGroupID  *int64                `json:"fallback_group_id_on_invalid_request"`
+	ID                        int64                 `json:"id"`
+	Name                      string                `json:"name"`
+	Description               *string               `json:"description"`
+	Platform                  string                `json:"platform"`
+	RateMultiplier            float64               `json:"rate_multiplier"`
+	RPMLimit                  int                   `json:"rpm_limit"`
+	IsExclusive               bool                  `json:"is_exclusive"`
+	Status                    string                `json:"status"`
+	SubscriptionType          string                `json:"subscription_type"`
+	DailyLimitMicros          *int64                `json:"daily_limit_micros"`
+	WeeklyLimitMicros         *int64                `json:"weekly_limit_micros"`
+	MonthlyLimitMicros        *int64                `json:"monthly_limit_micros"`
+	LongContextPricing        bool                  `json:"long_context_pricing_enabled"`
+	PeakRateEnabled           bool                  `json:"peak_rate_enabled"`
+	PeakStart                 string                `json:"peak_start"`
+	PeakEnd                   string                `json:"peak_end"`
+	PeakRateMultiplier        float64               `json:"peak_rate_multiplier"`
+	FallbackGroupID           *int64                `json:"fallback_group_id"`
+	InvalidFallbackGroupID    *int64                `json:"fallback_group_id_on_invalid_request"`
 	ClaudeCodeOnly            bool                  `json:"claude_code_only"`
 	RequireOAuthOnly          bool                  `json:"require_oauth_only"`
 	AllowMessagesDispatch     bool                  `json:"allow_messages_dispatch"`
 	AllowBatchImageGeneration bool                  `json:"allow_batch_image_generation"`
 	DefaultMappedModel        string                `json:"default_mapped_model"`
-	MaxReasoningEffort      string                `json:"max_reasoning_effort"`
-	ModelAllowlist          *modelAllowlistWire   `json:"model_allowlist"`
-	ModelPricing            []channelModelPricing `json:"model_pricing"`
-	AccountCount            int64                 `json:"account_count"`
-	ActiveAccountCount      int64                 `json:"active_account_count"`
-	RateLimitedAccountCount int64                 `json:"rate_limited_account_count"`
-	SortOrder               int                   `json:"sort_order"`
-	CreatedAt               string                `json:"created_at"`
-	UpdatedAt               string                `json:"updated_at"`
+	MaxReasoningEffort        string                `json:"max_reasoning_effort"`
+	ModelAllowlist            *modelAllowlistWire   `json:"model_allowlist"`
+	ModelPricing              []channelModelPricing `json:"model_pricing"`
+	AccountCount              int64                 `json:"account_count"`
+	ActiveAccountCount        int64                 `json:"active_account_count"`
+	RateLimitedAccountCount   int64                 `json:"rate_limited_account_count"`
+	SortOrder                 int                   `json:"sort_order"`
+	CreatedAt                 string                `json:"created_at"`
+	UpdatedAt                 string                `json:"updated_at"`
 }
 
 type adminGroupView struct {
-	ID                      int64                 `json:"id"`
-	Name                    string                `json:"name"`
-	Description             string                `json:"description"`
-	Platform                string                `json:"platform"`
-	RateMultiplier          float64               `json:"rate_multiplier"`
-	RPMLimit                int                   `json:"rpm_limit"`
-	IsExclusive             bool                  `json:"is_exclusive"`
-	Status                  string                `json:"status"`
-	SubscriptionType        string                `json:"subscription_type"`
-	DailyLimitMicros        *int64                `json:"daily_limit_micros"`
-	WeeklyLimitMicros       *int64                `json:"weekly_limit_micros"`
-	MonthlyLimitMicros      *int64                `json:"monthly_limit_micros"`
-	LongContextPricing      bool                  `json:"long_context_pricing_enabled"`
-	PeakRateEnabled         bool                  `json:"peak_rate_enabled"`
-	PeakStart               string                `json:"peak_start"`
-	PeakEnd                 string                `json:"peak_end"`
-	PeakRateMultiplier      float64               `json:"peak_rate_multiplier"`
-	FallbackGroupID         *int64                `json:"fallback_group_id"`
-	InvalidFallbackGroupID  *int64                `json:"fallback_group_id_on_invalid_request"`
+	ID                        int64                 `json:"id"`
+	Name                      string                `json:"name"`
+	Description               string                `json:"description"`
+	Platform                  string                `json:"platform"`
+	RateMultiplier            float64               `json:"rate_multiplier"`
+	RPMLimit                  int                   `json:"rpm_limit"`
+	IsExclusive               bool                  `json:"is_exclusive"`
+	Status                    string                `json:"status"`
+	SubscriptionType          string                `json:"subscription_type"`
+	DailyLimitMicros          *int64                `json:"daily_limit_micros"`
+	WeeklyLimitMicros         *int64                `json:"weekly_limit_micros"`
+	MonthlyLimitMicros        *int64                `json:"monthly_limit_micros"`
+	LongContextPricing        bool                  `json:"long_context_pricing_enabled"`
+	PeakRateEnabled           bool                  `json:"peak_rate_enabled"`
+	PeakStart                 string                `json:"peak_start"`
+	PeakEnd                   string                `json:"peak_end"`
+	PeakRateMultiplier        float64               `json:"peak_rate_multiplier"`
+	FallbackGroupID           *int64                `json:"fallback_group_id"`
+	InvalidFallbackGroupID    *int64                `json:"fallback_group_id_on_invalid_request"`
 	ClaudeCodeOnly            bool                  `json:"claude_code_only"`
 	RequireOAuthOnly          bool                  `json:"require_oauth_only"`
 	AllowMessagesDispatch     bool                  `json:"allow_messages_dispatch"`
 	AllowBatchImageGeneration bool                  `json:"allow_batch_image_generation"`
 	DefaultMappedModel        string                `json:"default_mapped_model"`
-	MaxReasoningEffort      string                `json:"max_reasoning_effort"`
-	ModelAllowlist          modelAllowlistWire    `json:"model_allowlist"`
-	ModelPricing            []channelModelPricing `json:"model_pricing"`
-	AccountCount            int64                 `json:"account_count"`
-	ActiveAccountCount      int64                 `json:"active_account_count"`
-	RateLimitedAccountCount int64                 `json:"rate_limited_account_count"`
-	ErrorAccountCount       int64                 `json:"error_account_count"`
-	ConcurrencyUsed         int                   `json:"concurrency_used"`
-	ConcurrencyMax          int                   `json:"concurrency_max"`
-	RPMUsed                 int                   `json:"rpm_used"`
-	RPMMax                  int                   `json:"rpm_max"`
-	Health                  string                `json:"health"`
-	HealthScore             *float64              `json:"health_score"`
-	TodayCostMicros         int64                 `json:"today_cost_micros"`
-	TotalCostMicros         int64                 `json:"total_cost_micros"`
-	SortOrder               int                   `json:"sort_order"`
-	CreatedAt               string                `json:"created_at"`
-	UpdatedAt               string                `json:"updated_at"`
+	MaxReasoningEffort        string                `json:"max_reasoning_effort"`
+	ModelAllowlist            modelAllowlistWire    `json:"model_allowlist"`
+	ModelPricing              []channelModelPricing `json:"model_pricing"`
+	AccountCount              int64                 `json:"account_count"`
+	ActiveAccountCount        int64                 `json:"active_account_count"`
+	RateLimitedAccountCount   int64                 `json:"rate_limited_account_count"`
+	ErrorAccountCount         int64                 `json:"error_account_count"`
+	ConcurrencyUsed           int                   `json:"concurrency_used"`
+	ConcurrencyMax            int                   `json:"concurrency_max"`
+	RPMUsed                   int                   `json:"rpm_used"`
+	RPMMax                    int                   `json:"rpm_max"`
+	Health                    string                `json:"health"`
+	HealthScore               *float64              `json:"health_score"`
+	TodayCostMicros           int64                 `json:"today_cost_micros"`
+	TotalCostMicros           int64                 `json:"total_cost_micros"`
+	SortOrder                 int                   `json:"sort_order"`
+	CreatedAt                 string                `json:"created_at"`
+	UpdatedAt                 string                `json:"updated_at"`
 }
 
 func projectAdminGroup(g adminGroupWire) (adminGroupView, error) {
@@ -170,7 +170,7 @@ func projectAdminGroup(g adminGroupWire) (adminGroupView, error) {
 		Status: g.Status, SubscriptionType: subType,
 		DailyLimitMicros: g.DailyLimitMicros, WeeklyLimitMicros: g.WeeklyLimitMicros, MonthlyLimitMicros: g.MonthlyLimitMicros,
 		LongContextPricing: g.LongContextPricing,
-		PeakRateEnabled: g.PeakRateEnabled, PeakStart: g.PeakStart, PeakEnd: g.PeakEnd, PeakRateMultiplier: g.PeakRateMultiplier,
+		PeakRateEnabled:    g.PeakRateEnabled, PeakStart: g.PeakStart, PeakEnd: g.PeakEnd, PeakRateMultiplier: g.PeakRateMultiplier,
 		FallbackGroupID: g.FallbackGroupID, InvalidFallbackGroupID: g.InvalidFallbackGroupID,
 		ClaudeCodeOnly: g.ClaudeCodeOnly, RequireOAuthOnly: g.RequireOAuthOnly,
 		AllowMessagesDispatch: g.AllowMessagesDispatch, AllowBatchImageGeneration: g.AllowBatchImageGeneration, DefaultMappedModel: g.DefaultMappedModel,
@@ -182,25 +182,25 @@ func projectAdminGroup(g adminGroupWire) (adminGroupView, error) {
 }
 
 type groupInput struct {
-	Name                     string                 `json:"name,omitempty"`
-	Description              *string                `json:"description,omitempty"`
-	Platform                 string                 `json:"platform,omitempty"`
-	RateMultiplier           *float64               `json:"rate_multiplier,omitempty"`
-	RPMLimit                 *int                   `json:"rpm_limit,omitempty"`
-	IsExclusive              *bool                  `json:"is_exclusive,omitempty"`
-	Status                   string                 `json:"status,omitempty"`
-	SubscriptionType         string                 `json:"subscription_type,omitempty"`
-	DailyLimitMicros         *int64                 `json:"daily_limit_micros,omitempty"`
-	WeeklyLimitMicros        *int64                 `json:"weekly_limit_micros,omitempty"`
-	MonthlyLimitMicros       *int64                 `json:"monthly_limit_micros,omitempty"`
-	ClearDailyLimit          bool                   `json:"clear_daily_limit,omitempty"`
-	ClearWeeklyLimit         bool                   `json:"clear_weekly_limit,omitempty"`
-	ClearMonthlyLimit        bool                   `json:"clear_monthly_limit,omitempty"`
-	LongContextPricing       *bool                  `json:"long_context_pricing_enabled,omitempty"`
-	PeakRateEnabled          *bool                  `json:"peak_rate_enabled,omitempty"`
-	PeakStart                string                 `json:"peak_start,omitempty"`
-	PeakEnd                  string                 `json:"peak_end,omitempty"`
-	PeakRateMultiplier       *float64               `json:"peak_rate_multiplier,omitempty"`
+	Name                      string                 `json:"name,omitempty"`
+	Description               *string                `json:"description,omitempty"`
+	Platform                  string                 `json:"platform,omitempty"`
+	RateMultiplier            *float64               `json:"rate_multiplier,omitempty"`
+	RPMLimit                  *int                   `json:"rpm_limit,omitempty"`
+	IsExclusive               *bool                  `json:"is_exclusive,omitempty"`
+	Status                    string                 `json:"status,omitempty"`
+	SubscriptionType          string                 `json:"subscription_type,omitempty"`
+	DailyLimitMicros          *int64                 `json:"daily_limit_micros,omitempty"`
+	WeeklyLimitMicros         *int64                 `json:"weekly_limit_micros,omitempty"`
+	MonthlyLimitMicros        *int64                 `json:"monthly_limit_micros,omitempty"`
+	ClearDailyLimit           bool                   `json:"clear_daily_limit,omitempty"`
+	ClearWeeklyLimit          bool                   `json:"clear_weekly_limit,omitempty"`
+	ClearMonthlyLimit         bool                   `json:"clear_monthly_limit,omitempty"`
+	LongContextPricing        *bool                  `json:"long_context_pricing_enabled,omitempty"`
+	PeakRateEnabled           *bool                  `json:"peak_rate_enabled,omitempty"`
+	PeakStart                 string                 `json:"peak_start,omitempty"`
+	PeakEnd                   string                 `json:"peak_end,omitempty"`
+	PeakRateMultiplier        *float64               `json:"peak_rate_multiplier,omitempty"`
 	FallbackGroupID           *int64                 `json:"fallback_group_id,omitempty"`
 	ClearFallbackGroup        bool                   `json:"clear_fallback_group,omitempty"`
 	InvalidFallbackGroupID    *int64                 `json:"fallback_group_id_on_invalid_request,omitempty"`
@@ -209,11 +209,11 @@ type groupInput struct {
 	RequireOAuthOnly          *bool                  `json:"require_oauth_only,omitempty"`
 	AllowMessagesDispatch     *bool                  `json:"allow_messages_dispatch,omitempty"`
 	AllowBatchImageGeneration *bool                  `json:"allow_batch_image_generation,omitempty"`
-	DefaultMappedModel       *string                `json:"default_mapped_model,omitempty"`
-	MaxReasoningEffort       *string                `json:"max_reasoning_effort,omitempty"`
-	ModelAllowlist           *modelAllowlistWire    `json:"model_allowlist,omitempty"`
-	ModelPricing             *[]channelModelPricing `json:"model_pricing,omitempty"`
-	CopyAccountsFromGroupIDs []int64                `json:"copy_accounts_from_group_ids,omitempty"`
+	DefaultMappedModel        *string                `json:"default_mapped_model,omitempty"`
+	MaxReasoningEffort        *string                `json:"max_reasoning_effort,omitempty"`
+	ModelAllowlist            *modelAllowlistWire    `json:"model_allowlist,omitempty"`
+	ModelPricing              *[]channelModelPricing `json:"model_pricing,omitempty"`
+	CopyAccountsFromGroupIDs  []int64                `json:"copy_accounts_from_group_ids,omitempty"`
 }
 
 func (in groupInput) toBody(create bool) (map[string]any, error) {

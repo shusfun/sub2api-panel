@@ -12,11 +12,11 @@ import (
 // officialPublicSettings mirrors the public DTO returned by GET /api/v1/settings/public.
 type officialPublicSettings struct {
 	core.SettingsWire
-	TencentRegion               string `json:"tencent_captcha_region"`
-	PaymentBalanceDisabled      bool   `json:"payment_balance_disabled"`
-	SubscriptionEnabled         bool   `json:"subscription_enabled"`
-	PurchaseURL                 string `json:"purchase_subscription_url"`
-	AllowUserViewErrorRequests  bool   `json:"allow_user_view_error_requests"`
+	TencentRegion              string `json:"tencent_captcha_region"`
+	PaymentBalanceDisabled     bool   `json:"payment_balance_disabled"`
+	SubscriptionEnabled        bool   `json:"subscription_enabled"`
+	PurchaseURL                string `json:"purchase_subscription_url"`
+	AllowUserViewErrorRequests bool   `json:"allow_user_view_error_requests"`
 }
 
 // StandaloneCaptchaView mirrors standaloneCaptchaSchema in web/src/schemas/common.ts.

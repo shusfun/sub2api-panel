@@ -133,11 +133,11 @@ type SuccessView struct {
 // Read/write fields align with official PUT /api/v1/user (threshold_type and extra_emails are omitted
 // because PUT /api/v1/user does not accept them).
 type UserProfileView struct {
-	ID                     string   `json:"id"`
-	Email                  string   `json:"email"`
-	Username               string   `json:"username"`
-	Role                   string   `json:"role"`
-	AvatarURL              string   `json:"avatar_url,omitempty"`
+	ID                           string   `json:"id"`
+	Email                        string   `json:"email"`
+	Username                     string   `json:"username"`
+	Role                         string   `json:"role"`
+	AvatarURL                    string   `json:"avatar_url,omitempty"`
 	BalanceMicros                int64    `json:"balance_micros"`
 	FrozenBalanceMicros          int64    `json:"frozen_balance_micros"`
 	Concurrency                  int      `json:"concurrency"`
@@ -147,9 +147,9 @@ type UserProfileView struct {
 	BalanceNotifyEnabled         bool     `json:"balance_notify_enabled"`
 	BalanceNotifyThresholdMicros *int64   `json:"balance_notify_threshold_micros"`
 	TotalRechargedMicros         int64    `json:"total_recharged_micros"`
-	LastActiveAt           *string  `json:"last_active_at,omitempty"`
-	CreatedAt              string   `json:"created_at"`
-	UpdatedAt              string   `json:"updated_at"`
+	LastActiveAt                 *string  `json:"last_active_at,omitempty"`
+	CreatedAt                    string   `json:"created_at"`
+	UpdatedAt                    string   `json:"updated_at"`
 }
 
 // APIKeyGroupView is the allowlisted group summary nested on API keys and usage items.
@@ -366,33 +366,33 @@ type SubscriptionProgressListView struct {
 
 // GroupView is the strictly projected view of an available user group.
 type GroupView struct {
-	ID                           string   `json:"id"`
-	Name                         string   `json:"name"`
-	Description                  string   `json:"description"`
-	Platform                     string   `json:"platform"`
-	RateMultiplier               float64  `json:"rate_multiplier"`
-	IsExclusive                  bool     `json:"is_exclusive"`
-	Status                       string   `json:"status"`
-	SubscriptionType             string   `json:"subscription_type"`
-	DailyLimitMicros             *int64   `json:"daily_limit_micros"`
-	WeeklyLimitMicros            *int64   `json:"weekly_limit_micros"`
-	MonthlyLimitMicros           *int64   `json:"monthly_limit_micros"`
-	LongContextPricingEnabled    bool     `json:"long_context_pricing_enabled"`
-	AllowImageGeneration         bool     `json:"allow_image_generation"`
-	AllowBatchImageGeneration    bool     `json:"allow_batch_image_generation"`
-	ImageRateIndependent         bool     `json:"image_rate_independent"`
-	ImageRateMultiplier          float64  `json:"image_rate_multiplier"`
-	PeakRateEnabled              bool     `json:"peak_rate_enabled"`
-	PeakStart                    string   `json:"peak_start"`
-	PeakEnd                      string   `json:"peak_end"`
-	PeakRateMultiplier           float64  `json:"peak_rate_multiplier"`
-	ClaudeCodeOnly               bool     `json:"claude_code_only"`
-	RPMLimit                     int      `json:"rpm_limit"`
-	MaxReasoningEffort           string   `json:"max_reasoning_effort,omitempty"`
-	AllowMessagesDispatch        bool     `json:"allow_messages_dispatch"`
-	AllowLive                    bool     `json:"allow_live"`
-	CreatedAt                    string   `json:"created_at"`
-	UpdatedAt                    string   `json:"updated_at"`
+	ID                        string  `json:"id"`
+	Name                      string  `json:"name"`
+	Description               string  `json:"description"`
+	Platform                  string  `json:"platform"`
+	RateMultiplier            float64 `json:"rate_multiplier"`
+	IsExclusive               bool    `json:"is_exclusive"`
+	Status                    string  `json:"status"`
+	SubscriptionType          string  `json:"subscription_type"`
+	DailyLimitMicros          *int64  `json:"daily_limit_micros"`
+	WeeklyLimitMicros         *int64  `json:"weekly_limit_micros"`
+	MonthlyLimitMicros        *int64  `json:"monthly_limit_micros"`
+	LongContextPricingEnabled bool    `json:"long_context_pricing_enabled"`
+	AllowImageGeneration      bool    `json:"allow_image_generation"`
+	AllowBatchImageGeneration bool    `json:"allow_batch_image_generation"`
+	ImageRateIndependent      bool    `json:"image_rate_independent"`
+	ImageRateMultiplier       float64 `json:"image_rate_multiplier"`
+	PeakRateEnabled           bool    `json:"peak_rate_enabled"`
+	PeakStart                 string  `json:"peak_start"`
+	PeakEnd                   string  `json:"peak_end"`
+	PeakRateMultiplier        float64 `json:"peak_rate_multiplier"`
+	ClaudeCodeOnly            bool    `json:"claude_code_only"`
+	RPMLimit                  int     `json:"rpm_limit"`
+	MaxReasoningEffort        string  `json:"max_reasoning_effort,omitempty"`
+	AllowMessagesDispatch     bool    `json:"allow_messages_dispatch"`
+	AllowLive                 bool    `json:"allow_live"`
+	CreatedAt                 string  `json:"created_at"`
+	UpdatedAt                 string  `json:"updated_at"`
 }
 
 // GroupsListView wraps GET /api/user/groups.

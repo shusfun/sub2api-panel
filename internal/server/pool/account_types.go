@@ -105,22 +105,22 @@ func (in AccountExtraInput) applyToPatch(dst map[string]any) {
 }
 
 type AccountExtraWire struct {
-	Codex5h                 *float64                  `json:"codex_5h_used_percent"`
-	Codex5hReset            *string                   `json:"codex_5h_reset_at"`
-	Codex7d                 *float64                  `json:"codex_7d_used_percent"`
-	Codex7dReset            *string                   `json:"codex_7d_reset_at"`
-	Kimi5h                  *float64                  `json:"kimi_5h_used_percent"`
-	Kimi5hReset             *string                   `json:"kimi_5h_reset_at"`
-	KimiWeek                *float64                  `json:"kimi_weekly_used_percent"`
-	KimiWeekReset           *string                   `json:"kimi_weekly_reset_at"`
-	Zhipu5h                 *float64                  `json:"zhipu_5h_used_percent"`
-	Zhipu5hReset            *string                   `json:"zhipu_5h_reset_at"`
-	ZhipuWeek               *float64                  `json:"zhipu_weekly_used_percent"`
-	ZhipuWeekReset          *string                   `json:"zhipu_weekly_reset_at"`
-	MiniMax5h               *float64                  `json:"minimax_5h_used_percent"`
-	MiniMax5hReset          *string                   `json:"minimax_5h_reset_at"`
-	MiniMaxWeek             *float64                  `json:"minimax_weekly_used_percent"`
-	MiniMaxWeekReset        *string                   `json:"minimax_weekly_reset_at"`
+	Codex5h                       *float64                  `json:"codex_5h_used_percent"`
+	Codex5hReset                  *string                   `json:"codex_5h_reset_at"`
+	Codex7d                       *float64                  `json:"codex_7d_used_percent"`
+	Codex7dReset                  *string                   `json:"codex_7d_reset_at"`
+	Kimi5h                        *float64                  `json:"kimi_5h_used_percent"`
+	Kimi5hReset                   *string                   `json:"kimi_5h_reset_at"`
+	KimiWeek                      *float64                  `json:"kimi_weekly_used_percent"`
+	KimiWeekReset                 *string                   `json:"kimi_weekly_reset_at"`
+	Zhipu5h                       *float64                  `json:"zhipu_5h_used_percent"`
+	Zhipu5hReset                  *string                   `json:"zhipu_5h_reset_at"`
+	ZhipuWeek                     *float64                  `json:"zhipu_weekly_used_percent"`
+	ZhipuWeekReset                *string                   `json:"zhipu_weekly_reset_at"`
+	MiniMax5h                     *float64                  `json:"minimax_5h_used_percent"`
+	MiniMax5hReset                *string                   `json:"minimax_5h_reset_at"`
+	MiniMaxWeek                   *float64                  `json:"minimax_weekly_used_percent"`
+	MiniMaxWeekReset              *string                   `json:"minimax_weekly_reset_at"`
 	DeepseekBalanceMicros         *int64                    `json:"deepseek_balance_micros"`
 	DeepseekCurrency              string                    `json:"deepseek_balance_currency"`
 	DeepseekAvailable             *bool                     `json:"deepseek_balance_available"`
@@ -133,13 +133,13 @@ type AccountExtraWire struct {
 	WindowCostStickyReserveMicros *int64                    `json:"window_cost_sticky_reserve_micros"`
 	DailyQuotaMicros              *int64                    `json:"daily_quota_micros"`
 	TotalQuotaMicros              *int64                    `json:"total_quota_micros"`
-	MaxSessions             *int                      `json:"max_sessions"`
-	RPMLimit                *int                      `json:"rpm_limit"`
-	CodexCLIOnly            bool                      `json:"codex_cli_only"`
-	TLSFingerprint          bool                      `json:"tls_fingerprint"`
-	TLSProfileID            *int64                    `json:"tls_fingerprint_profile_id"`
-	InterceptWarmup         bool                      `json:"intercept_warmup"`
-	ModelAllowlist          []string                  `json:"model_allowlist"`
+	MaxSessions                   *int                      `json:"max_sessions"`
+	RPMLimit                      *int                      `json:"rpm_limit"`
+	CodexCLIOnly                  bool                      `json:"codex_cli_only"`
+	TLSFingerprint                bool                      `json:"tls_fingerprint"`
+	TLSProfileID                  *int64                    `json:"tls_fingerprint_profile_id"`
+	InterceptWarmup               bool                      `json:"intercept_warmup"`
+	ModelAllowlist                []string                  `json:"model_allowlist"`
 }
 
 type AccountDetailWire struct {

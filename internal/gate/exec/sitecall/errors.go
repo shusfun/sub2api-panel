@@ -22,12 +22,12 @@ const (
 
 	ErrCodeSiteStepUpRequired = "site_step_up_required"
 
-	ErrCodeBadRequest   = "upstream_bad_request"
-	ErrCodeUnauthorized = "upstream_unauthorized"
-	ErrCodeForbidden    = "upstream_forbidden"
-	ErrCodeNotFound     = "upstream_not_found"
-	ErrCodeConflict     = "upstream_conflict"
-	ErrCodeRateLimited  = "upstream_rate_limited"
+	ErrCodeBadRequest        = "upstream_bad_request"
+	ErrCodeUnauthorized      = "upstream_unauthorized"
+	ErrCodeForbidden         = "upstream_forbidden"
+	ErrCodeNotFound          = "upstream_not_found"
+	ErrCodeConflict          = "upstream_conflict"
+	ErrCodeRateLimited       = "upstream_rate_limited"
 	ErrCodeTimeout           = "upstream_timeout"
 	ErrCodeUnavailable       = "upstream_unavailable"
 	ErrCodeUpstreamErr       = "upstream_error"

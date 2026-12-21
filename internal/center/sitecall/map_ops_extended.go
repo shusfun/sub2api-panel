@@ -70,8 +70,8 @@ type OpsAccountConcurrencyItemView struct {
 
 // OpsConcurrencyRawView wraps GET /api/v1/admin/ops/concurrency.
 type OpsConcurrencyRawView struct {
-	Enabled   bool                                     `json:"enabled"`
-	Timestamp string                                   `json:"timestamp,omitempty"`
+	Enabled   bool                                      `json:"enabled"`
+	Timestamp string                                    `json:"timestamp,omitempty"`
 	Platform  map[string]OpsPlatformConcurrencyItemView `json:"platform"`
 	Group     map[string]OpsGroupConcurrencyItemView    `json:"group"`
 	Account   map[string]OpsAccountConcurrencyItemView  `json:"account"`
@@ -90,8 +90,8 @@ type OpsUserConcurrencyItemView struct {
 
 // OpsUserConcurrencyView wraps GET /api/v1/admin/ops/user-concurrency.
 type OpsUserConcurrencyView struct {
-	Enabled   bool                                 `json:"enabled"`
-	Timestamp string                               `json:"timestamp,omitempty"`
+	Enabled   bool                                  `json:"enabled"`
+	Timestamp string                                `json:"timestamp,omitempty"`
 	User      map[string]OpsUserConcurrencyItemView `json:"user"`
 }
 

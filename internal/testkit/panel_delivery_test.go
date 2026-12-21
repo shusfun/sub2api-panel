@@ -66,18 +66,18 @@ func TestBalanceSourceClassification(t *testing.T) {
 func TestHistoryDocumentRouting(t *testing.T) {
 	handler := router.SPAFileServer(fstest.MapFS{"index.html": {Data: []byte("<html>app</html>")}})
 	cases := map[string]int{
-		"/":                               200,
-		"/login":                          200,
-		"/auth/callback":                  404,
+		"/":                                200,
+		"/login":                           200,
+		"/auth/callback":                   404,
 		"/admin/accounts/14?sort=activity": 200,
-		"/custom/docs":                    200,
-		"/keys/7":                         404,
-		"/api/nonexistent":                404,
-		"/assets/no.js":                   404,
-		"/admin/accounts/not-id":          404,
-		"/channels/available":             404,
-		"/channels/monitor":               404,
-		"/admin/promo-codes":              404,
+		"/custom/docs":                     200,
+		"/keys/7":                          404,
+		"/api/nonexistent":                 404,
+		"/assets/no.js":                    404,
+		"/admin/accounts/not-id":           404,
+		"/channels/available":              404,
+		"/channels/monitor":                404,
+		"/admin/promo-codes":               404,
 	}
 	for route, status := range cases {
 		out := httptest.NewRecorder()

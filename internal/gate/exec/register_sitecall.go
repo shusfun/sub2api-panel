@@ -13,8 +13,8 @@ import (
 
 // SiteCallDeps carries the local Sub2API target and credentials used by sitecall executors.
 type SiteCallDeps struct {
-	OfficialBaseURL string
-	AdminAPIKey     string
+	OfficialBaseURL  string
+	AdminAPIKey      string
 	HTTPClient       *http.Client
 	Registry         *sitecall.Registry
 	Logger           *slog.Logger
@@ -28,9 +28,9 @@ func RegisterSiteCall(reg *gate.ExecutorRegistry, deps SiteCallDeps) {
 		return
 	}
 	client, err := sitecall.NewClient(sitecall.Config{
-		BaseURL:     deps.OfficialBaseURL,
-		AdminAPIKey: deps.AdminAPIKey,
-		HTTPClient:  deps.HTTPClient,
+		BaseURL:          deps.OfficialBaseURL,
+		AdminAPIKey:      deps.AdminAPIKey,
+		HTTPClient:       deps.HTTPClient,
 		Registry:         deps.Registry,
 		Logger:           deps.Logger,
 		FetchPluginStage: deps.FetchPluginStage,

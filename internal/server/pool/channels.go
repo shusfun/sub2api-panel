@@ -124,9 +124,9 @@ func (h *handler) channelMonitor(w http.ResponseWriter, r *http.Request, a core.
 		return platform.Fail(http.StatusNotFound, "not_found")
 	}
 	view := struct {
-		Mode   string                           `json:"mode"`
+		Mode   string                            `json:"mode"`
 		Active []sitecall.PoolMonitorSummaryView `json:"active"`
-		Health []sitecall.PoolMonitorHealthItem `json:"health"`
+		Health []sitecall.PoolMonitorHealthItem  `json:"health"`
 	}{
 		Mode:   "v1",
 		Active: []sitecall.PoolMonitorSummaryView{},

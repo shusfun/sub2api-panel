@@ -44,16 +44,16 @@ type ProbeProvider func(ctx context.Context, siteID int64, sinceUnix int64) (*bo
 
 // Options configures an upgrade.Service.
 type Options struct {
-	Store      Store
-	Releases   ReleaseSource
-	Dispatcher CommandDispatcher
-	Presence   PresenceReader
-	KV         platform.KV
-	DB          *ent.Client
-	Repo        string
-	AssetName   string
-	VerifyTOTP  TOTPVerifier
-	AuditFn     AuditFunc
+	Store              Store
+	Releases           ReleaseSource
+	Dispatcher         CommandDispatcher
+	Presence           PresenceReader
+	KV                 platform.KV
+	DB                 *ent.Client
+	Repo               string
+	AssetName          string
+	VerifyTOTP         TOTPVerifier
+	AuditFn            AuditFunc
 	ProbeFn            ProbeProvider
 	GateWindow         time.Duration
 	LeaseTTL           time.Duration

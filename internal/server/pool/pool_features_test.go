@@ -93,9 +93,9 @@ type fakeEntDriver struct {
 }
 
 func (d *fakeEntDriver) Exec(context.Context, string, any, any) error { return nil }
-func (d *fakeEntDriver) Tx(context.Context) (dialect.Tx, error)     { return nil, errors.New("no tx") }
-func (d *fakeEntDriver) Close() error                               { return nil }
-func (d *fakeEntDriver) Dialect() string                            { return dialect.Postgres }
+func (d *fakeEntDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
+func (d *fakeEntDriver) Close() error                                 { return nil }
+func (d *fakeEntDriver) Dialect() string                              { return dialect.Postgres }
 func (d *fakeEntDriver) Query(_ context.Context, query string, args, v any) error {
 	cols, rows, err := d.queryFn(query, args)
 	if err != nil {

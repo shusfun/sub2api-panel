@@ -261,58 +261,58 @@ type fixtureUsageRow struct {
 }
 
 type fixture struct {
-	app               http.Handler
-	panel             *core.Server
-	upstreamURL       string
-	issues            atomic.Int64
-	issueStatus       atomic.Int64
-	invitation        atomic.Bool
-	scheduled         atomic.Bool
-	usageRows         []fixtureUsageRow
-	previewKeys       map[int64][]map[string]any
-	preview           *previewCatalog
-	previewNotices    []map[string]any
-	previewPromos     []map[string]any
-	previewNoticeRead map[int64]map[int64]time.Time
-	previewContentID  int64
-	previewRebates      map[int64]float64
-	previewPayment      map[int64]mockPaymentOrder
-	previewOrderRefunds map[int64]float64
-	previewOrders       int64
-	previewPaymentPlans []map[string]any
-	previewPlanSeq      int64
-	previewBackups      []system.BackupRow
-	previewBackupSeq    int64
-	previewBackupS3     *mockBackupStorage
-	previewBackupSched  *mockBackupSchedule
-	previewImageStore   *mockImageStorageState
-	previewDM           *mockDataManagementState
+	app                     http.Handler
+	panel                   *core.Server
+	upstreamURL             string
+	issues                  atomic.Int64
+	issueStatus             atomic.Int64
+	invitation              atomic.Bool
+	scheduled               atomic.Bool
+	usageRows               []fixtureUsageRow
+	previewKeys             map[int64][]map[string]any
+	preview                 *previewCatalog
+	previewNotices          []map[string]any
+	previewPromos           []map[string]any
+	previewNoticeRead       map[int64]map[int64]time.Time
+	previewContentID        int64
+	previewRebates          map[int64]float64
+	previewPayment          map[int64]mockPaymentOrder
+	previewOrderRefunds     map[int64]float64
+	previewOrders           int64
+	previewPaymentPlans     []map[string]any
+	previewPlanSeq          int64
+	previewBackups          []system.BackupRow
+	previewBackupSeq        int64
+	previewBackupS3         *mockBackupStorage
+	previewBackupSched      *mockBackupSchedule
+	previewImageStore       *mockImageStorageState
+	previewDM               *mockDataManagementState
 	previewProxies          []map[string]any
 	previewPassthroughRules []map[string]any
 	previewPassthroughSeq   int64
 	previewTLSProfiles      []map[string]any
 	previewTLSSeq           int64
-	previewRules        map[int64]mockChannelRule
-	previewRuleID       int64
-	previewRisk         *system.RiskConfigView
-	previewRiskLogs     []system.RiskLogRow
-	previewRoutes     map[string]previewUsageRoute
-	previewMu         sync.Mutex
-	previewUserGroups   map[int64][]int64
-	previewUserBalances map[int64]int64
-	previewBindings   map[int64]int64
-	totpState         map[int64]bool
-	profileNames      map[int64]string
-	previewSettings   map[string]any
-	previewSubSources map[string]map[string]any
-	previewAdminKey   string
-	previewAccessKeys []map[string]any
-	previewAuditLogs  []system.AuditEntry
-	previewMCPGrants  []mockMCPGrant
-	previewQuotas     map[int64][]mockPlatformQuota
-	previewAttrs      map[int64][]mockUserAttributeValue
-	previewWrites     previewWriteState
-	previewWriteMu    sync.Mutex
-	previewSubscribed atomic.Bool
-	totpFeature       atomic.Bool
+	previewRules            map[int64]mockChannelRule
+	previewRuleID           int64
+	previewRisk             *system.RiskConfigView
+	previewRiskLogs         []system.RiskLogRow
+	previewRoutes           map[string]previewUsageRoute
+	previewMu               sync.Mutex
+	previewUserGroups       map[int64][]int64
+	previewUserBalances     map[int64]int64
+	previewBindings         map[int64]int64
+	totpState               map[int64]bool
+	profileNames            map[int64]string
+	previewSettings         map[string]any
+	previewSubSources       map[string]map[string]any
+	previewAdminKey         string
+	previewAccessKeys       []map[string]any
+	previewAuditLogs        []system.AuditEntry
+	previewMCPGrants        []mockMCPGrant
+	previewQuotas           map[int64][]mockPlatformQuota
+	previewAttrs            map[int64][]mockUserAttributeValue
+	previewWrites           previewWriteState
+	previewWriteMu          sync.Mutex
+	previewSubscribed       atomic.Bool
+	totpFeature             atomic.Bool
 }

@@ -371,6 +371,7 @@ func (s *Server) StepUpEnabled(ctx context.Context, operatorID int64) bool {
 //   - center: checks console operator TOTP status/code in PostgreSQL.
 //   - standalone: checks official /api/v1/user/totp/status and verifies /api/v1/user/totp/step-up
 //     on every sensitive write without caching any window.
+//
 // Any lookup failure denies (403 totp_required).
 func (s *Server) VerifyOptionalOperatorStepUp(ctx context.Context, operatorID int64, code string, now time.Time) error {
 	if s == nil {

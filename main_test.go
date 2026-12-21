@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"go/ast"
+	"go/format"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -64,8 +65,8 @@ func TestArchGuard(t *testing.T) {
 		"internal/server/system/settings_totp.go": "totpDisable strictly verifies TOTP after confirming op.TotpEnabled == true from DB",
 	}
 	allowedVerifyTOTPCalls := map[string]string{
-		"internal/server/core/server.go":   "unified step-up entry point (RequireOptionalStepUp / VerifyOptionalOperatorStepUp)",
-		"internal/server/auth/session.go":  "login and 2FA challenge verification flow before an operator session is issued",
+		"internal/server/core/server.go":  "unified step-up entry point (RequireOptionalStepUp / VerifyOptionalOperatorStepUp)",
+		"internal/server/auth/session.go": "login and 2FA challenge verification flow before an operator session is issued",
 	}
 	viewTypeSuffix := regexp.MustCompile(`(View|Row|Summary|Response)$`)
 	moneyFloatTags := map[string]bool{
@@ -666,6 +667,48 @@ func TestArchGuard(t *testing.T) {
 				t.Errorf("%s must not reference removed legacy token %q", filepath.ToSlash(docPath), tok)
 			}
 		}
+	}
+	// 7. 校验仓库内全部 .go 文件（含 ent/、official/）已通过 go/format.Source 格式化（不依赖外部 gofmt）
+	checkGoFormat(t)
+}
+
+func checkGoFormat(t *testing.T) {
+	t.Helper()
+	var unformatted []string
+	err := filepath.WalkDir(".", func(path string, d fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if name != "." && (strings.HasPrefix(name, ".") || name == "node_modules" || name == "vendor" || name == "dist" || name == "web") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), ".go") {
+			return nil
+		}
+		rel := filepath.ToSlash(path)
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		formatted, err := format.Source(raw)
+		if err != nil {
+			t.Errorf("go/format.Source failed for %s: %v", rel, err)
+			return nil
+		}
+		if !bytes.Equal(raw, formatted) {
+			unformatted = append(unformatted, rel)
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk Go files for format check: %v", err)
+	}
+	if len(unformatted) > 0 {
+		t.Errorf("%d Go file(s) not gofmt-formatted (run gofmt -w):\n%s", len(unformatted), strings.Join(unformatted, "\n"))
 	}
 }
 

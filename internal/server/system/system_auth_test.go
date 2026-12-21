@@ -47,7 +47,7 @@ type fakeSystemSiteRows struct {
 	idx  int
 }
 
-func (r *fakeSystemSiteRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeSystemSiteRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeSystemSiteRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeSystemSiteRows) NextResultSet() bool                     { return false }
 func (r *fakeSystemSiteRows) Close() error                            { return nil }
@@ -81,9 +81,11 @@ func (r *fakeSystemSiteRows) Scan(dest ...any) error {
 
 type fakeSystemSiteDriver struct{ sites map[string]int64 }
 
-func (d *fakeSystemSiteDriver) Close() error                       { return nil }
-func (d *fakeSystemSiteDriver) Dialect() string                    { return dialect.Postgres }
-func (d *fakeSystemSiteDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
+func (d *fakeSystemSiteDriver) Close() error    { return nil }
+func (d *fakeSystemSiteDriver) Dialect() string { return dialect.Postgres }
+func (d *fakeSystemSiteDriver) Tx(context.Context) (dialect.Tx, error) {
+	return nil, errors.New("no tx")
+}
 func (d *fakeSystemSiteDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeSystemSiteDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

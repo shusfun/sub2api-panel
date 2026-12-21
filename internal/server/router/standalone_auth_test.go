@@ -34,7 +34,7 @@ type fakeRows struct {
 	idx  int
 }
 
-func (r *fakeRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeRows) NextResultSet() bool                     { return false }
 func (r *fakeRows) Close() error                            { return nil }
@@ -85,8 +85,8 @@ func (fakeResult) RowsAffected() (int64, error) { return 1, nil }
 
 type fakeRouterDriver struct{}
 
-func (fakeRouterDriver) Close() error                       { return nil }
-func (fakeRouterDriver) Dialect() string                    { return dialect.Postgres }
+func (fakeRouterDriver) Close() error                           { return nil }
+func (fakeRouterDriver) Dialect() string                        { return dialect.Postgres }
 func (fakeRouterDriver) Tx(context.Context) (dialect.Tx, error) { return nil, errors.New("no tx") }
 func (fakeRouterDriver) Exec(_ context.Context, _ string, _, v any) error {
 	if res, ok := v.(*sql.Result); ok {

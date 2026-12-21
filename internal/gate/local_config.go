@@ -15,11 +15,11 @@ const (
 	// DefaultSiteOfficialPort is the default loopback port of a local Sub2API instance.
 	DefaultSiteOfficialPort = 8080
 
-	envSiteAdminKeyFile     = "GATE_SITE_ADMIN_KEY_FILE"
-	envSiteOfficialURL      = "GATE_SITE_OFFICIAL_URL"
-	envSiteOfficialPort     = "GATE_SITE_OFFICIAL_PORT"
-	envOfficialDatabaseURL  = "GATE_OFFICIAL_DATABASE_URL"
-	maxAdminKeyFileBytes    = 4096
+	envSiteAdminKeyFile    = "GATE_SITE_ADMIN_KEY_FILE"
+	envSiteOfficialURL     = "GATE_SITE_OFFICIAL_URL"
+	envSiteOfficialPort    = "GATE_SITE_OFFICIAL_PORT"
+	envOfficialDatabaseURL = "GATE_OFFICIAL_DATABASE_URL"
+	maxAdminKeyFileBytes   = 4096
 )
 
 var (

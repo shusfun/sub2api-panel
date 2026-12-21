@@ -17,13 +17,13 @@ var reasonMap = map[string]struct {
 	code   string
 }{
 	// Credentials & account state
-	"INVALID_CREDENTIALS":    {http.StatusUnauthorized, "invalid_credentials"},
-	"USER_NOT_ACTIVE":        {http.StatusForbidden, "account_disabled"},
-	"ACCOUNT_DISABLED":       {http.StatusForbidden, "account_disabled"},
-	"INVALID_USER":           {http.StatusUnauthorized, "invalid_credentials"},
+	"INVALID_CREDENTIALS":     {http.StatusUnauthorized, "invalid_credentials"},
+	"USER_NOT_ACTIVE":         {http.StatusForbidden, "account_disabled"},
+	"ACCOUNT_DISABLED":        {http.StatusForbidden, "account_disabled"},
+	"INVALID_USER":            {http.StatusUnauthorized, "invalid_credentials"},
 	"BACKEND_MODE_ADMIN_ONLY": {http.StatusForbidden, "account_disabled"},
-	"EMAIL_NOT_VERIFIED":     {http.StatusForbidden, "email_not_verified"},
-	"EMAIL_VERIFY_REQUIRED":  {http.StatusForbidden, "email_not_verified"},
+	"EMAIL_NOT_VERIFIED":      {http.StatusForbidden, "email_not_verified"},
+	"EMAIL_VERIFY_REQUIRED":   {http.StatusForbidden, "email_not_verified"},
 
 	// Captcha
 	"CAPTCHA_REQUIRED":          {http.StatusBadRequest, "captcha_required"},
@@ -35,17 +35,17 @@ var reasonMap = map[string]struct {
 	"TURNSTILE_FAILED":          {http.StatusBadRequest, "captcha_invalid"},
 
 	// TOTP & challenge tokens
-	"INVALID_TOTP_CODE":       {http.StatusUnauthorized, "totp_invalid"},
-	"TOTP_INVALID":            {http.StatusUnauthorized, "totp_invalid"},
-	"INVALID_2FA_SESSION":     {http.StatusUnauthorized, "challenge_expired"},
-	"INVALID_TOKEN":           {http.StatusUnauthorized, "challenge_expired"},
-	"TOKEN_EXPIRED":           {http.StatusUnauthorized, "challenge_expired"},
-	"ACCESS_TOKEN_EXPIRED":    {http.StatusUnauthorized, "sign_in_required"},
-	"TOKEN_REVOKED":           {http.StatusUnauthorized, "sign_in_required"},
-	"TOKEN_TOO_LARGE":         {http.StatusUnauthorized, "challenge_expired"},
-	"REFRESH_TOKEN_INVALID":   {http.StatusUnauthorized, "sign_in_required"},
-	"REFRESH_TOKEN_EXPIRED":   {http.StatusUnauthorized, "sign_in_required"},
-	"REFRESH_TOKEN_REUSED":    {http.StatusUnauthorized, "sign_in_required"},
+	"INVALID_TOTP_CODE":     {http.StatusUnauthorized, "totp_invalid"},
+	"TOTP_INVALID":          {http.StatusUnauthorized, "totp_invalid"},
+	"INVALID_2FA_SESSION":   {http.StatusUnauthorized, "challenge_expired"},
+	"INVALID_TOKEN":         {http.StatusUnauthorized, "challenge_expired"},
+	"TOKEN_EXPIRED":         {http.StatusUnauthorized, "challenge_expired"},
+	"ACCESS_TOKEN_EXPIRED":  {http.StatusUnauthorized, "sign_in_required"},
+	"TOKEN_REVOKED":         {http.StatusUnauthorized, "sign_in_required"},
+	"TOKEN_TOO_LARGE":       {http.StatusUnauthorized, "challenge_expired"},
+	"REFRESH_TOKEN_INVALID": {http.StatusUnauthorized, "sign_in_required"},
+	"REFRESH_TOKEN_EXPIRED": {http.StatusUnauthorized, "sign_in_required"},
+	"REFRESH_TOKEN_REUSED":  {http.StatusUnauthorized, "sign_in_required"},
 
 	// Registration & verification
 	"REGISTRATION_DISABLED":           {http.StatusForbidden, "registration_disabled"},

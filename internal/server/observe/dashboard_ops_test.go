@@ -39,7 +39,7 @@ type obsRows struct {
 	idx  int
 }
 
-func (r *obsRows) Columns() ([]string, error)               { return r.cols, nil }
+func (r *obsRows) Columns() ([]string, error)                 { return r.cols, nil }
 func (r *obsRows) ColumnTypes() ([]*stdsql.ColumnType, error) { return nil, nil }
 func (r *obsRows) NextResultSet() bool                        { return false }
 func (r *obsRows) Close() error                               { return nil }

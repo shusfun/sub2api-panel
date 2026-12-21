@@ -32,10 +32,10 @@ func TestPoolAccountProjectionAndRedaction(t *testing.T) {
 		Extra: pool.AccountExtraWire{
 			WindowCostLimitMicros:         &wcl,
 			WindowCostStickyReserveMicros: &sticky,
-			RPMLimit:                &rpm,
-			TLSFingerprint:          true,
-			InterceptWarmup:         true,
-			ModelAllowlist:          []string{"claude-sonnet-4-5"},
+			RPMLimit:                      &rpm,
+			TLSFingerprint:                true,
+			InterceptWarmup:               true,
+			ModelAllowlist:                []string{"claude-sonnet-4-5"},
 		},
 	}
 

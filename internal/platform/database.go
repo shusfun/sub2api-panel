@@ -70,9 +70,9 @@ func MigrateDatabase(ctx context.Context, raw string) error {
 // migrateLegacyGateCommands clears plaintext payloads from legacy gate_commands
 // rows in bounded cursor batches regardless of column type.
 //   - If payload is still json/jsonb, all non-NULL payloads are cleared (non-terminal
-//     rows expired) and the column is converted to text NOT NULL DEFAULT ''.
-//   - If payload is already text, any row with payload_sha256 = '' and non-empty
-//     payload is cleared (non-terminal rows expired). Rows with payload_sha256 <> ''
+//     rows expired) and the column is converted to text NOT NULL with default empty string.
+//   - If payload is already text, any row with an empty payload_sha256 and non-empty
+//     payload is cleared (non-terminal rows expired). Rows with a non-empty payload_sha256
 //     are encrypted commands and remain untouched. Re-running on a clean table performs
 //     zero row updates.
 func migrateLegacyGateCommands(ctx context.Context, db *sql.DB) error {

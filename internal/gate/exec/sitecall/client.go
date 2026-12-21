@@ -24,9 +24,9 @@ const (
 
 // Config configures a Gate-side local Sub2API sitecall Client.
 type Config struct {
-	BaseURL     string
-	AdminAPIKey string
-	HTTPClient  *http.Client
+	BaseURL          string
+	AdminAPIKey      string
+	HTTPClient       *http.Client
 	Registry         *Registry
 	Logger           *slog.Logger
 	FetchPluginStage PluginStageFetcher
@@ -68,9 +68,9 @@ func NewClient(cfg Config) (*Client, error) {
 		logger = slog.Default()
 	}
 	return &Client{
-		baseURL:     base,
-		adminAPIKey: strings.TrimSpace(cfg.AdminAPIKey),
-		httpClient:  hc,
+		baseURL:          base,
+		adminAPIKey:      strings.TrimSpace(cfg.AdminAPIKey),
+		httpClient:       hc,
 		registry:         reg,
 		logger:           logger,
 		fetchPluginStage: cfg.FetchPluginStage,

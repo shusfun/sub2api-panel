@@ -76,15 +76,15 @@ func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request,
 		if path == subPath {
 			if f.previewSubSources == nil {
 				f.previewSubSources = map[string]map[string]any{
-					"/admin/settings/registration-email-blacklist":            {"emails": []string{}},
-					"/admin/settings/panel-rate-limit":                        {"enabled": true, "user_rpm": 120, "heavy_rpm": 30, "public_ip_rpm": 60, "exempt_admin": true},
-					"/admin/settings/overload-cooldown":                       {"enabled": true, "cooldown_minutes": 5},
-					"/admin/settings/rate-limit-429-cooldown":                 {"enabled": true, "cooldown_seconds": 45},
+					"/admin/settings/registration-email-blacklist":             {"emails": []string{}},
+					"/admin/settings/panel-rate-limit":                         {"enabled": true, "user_rpm": 120, "heavy_rpm": 30, "public_ip_rpm": 60, "exempt_admin": true},
+					"/admin/settings/overload-cooldown":                        {"enabled": true, "cooldown_minutes": 5},
+					"/admin/settings/rate-limit-429-cooldown":                  {"enabled": true, "cooldown_seconds": 45},
 					"/admin/settings/openai-images-oauth-unavailable-cooldown": {"cooldown_minutes": 10},
-					"/admin/settings/stream-timeout":                          {"enabled": true, "action": "temp_unsched", "temp_unsched_minutes": 5, "threshold_count": 3, "threshold_window_minutes": 10},
-					"/admin/settings/rectifier":                               {"enabled": true, "thinking_signature_enabled": true, "thinking_budget_enabled": true, "apikey_signature_enabled": false, "apikey_signature_patterns": []string{}},
-					"/admin/settings/beta-policy":                             {"rules": []any{}},
-					"/admin/settings/web-search-emulation":                    {"enabled": false, "providers": []any{}},
+					"/admin/settings/stream-timeout":                           {"enabled": true, "action": "temp_unsched", "temp_unsched_minutes": 5, "threshold_count": 3, "threshold_window_minutes": 10},
+					"/admin/settings/rectifier":                                {"enabled": true, "thinking_signature_enabled": true, "thinking_budget_enabled": true, "apikey_signature_enabled": false, "apikey_signature_patterns": []string{}},
+					"/admin/settings/beta-policy":                              {"rules": []any{}},
+					"/admin/settings/web-search-emulation":                     {"enabled": false, "providers": []any{}},
 				}
 			}
 			cur := f.previewSubSources[path]

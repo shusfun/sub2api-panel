@@ -105,14 +105,14 @@ func TestStandaloneAuthContractFixtures(t *testing.T) {
 	}
 
 	fixtures := map[string][]byte{
-		"standalone_login_ok.json":                   rrLogin.Body.Bytes(),
-		"standalone_login_2fa.json":                  rr2FA.Body.Bytes(),
-		"standalone_login_2fa_ok.json":               rr2FAOK.Body.Bytes(),
-		"standalone_err_invalid_creds.json":          rrErrCred.Body.Bytes(),
-		"standalone_err_challenge_exp.json":          rrErrExpired.Body.Bytes(),
-		"standalone_config_degraded.json":            rrCfgDown.Body.Bytes(),
-		"standalone_oauth_payload_keys.json":         oauthKeysJSON,
-		"standalone_oauth_complete_email_bind.json":  bindFixture,
+		"standalone_login_ok.json":                  rrLogin.Body.Bytes(),
+		"standalone_login_2fa.json":                 rr2FA.Body.Bytes(),
+		"standalone_login_2fa_ok.json":              rr2FAOK.Body.Bytes(),
+		"standalone_err_invalid_creds.json":         rrErrCred.Body.Bytes(),
+		"standalone_err_challenge_exp.json":         rrErrExpired.Body.Bytes(),
+		"standalone_config_degraded.json":           rrCfgDown.Body.Bytes(),
+		"standalone_oauth_payload_keys.json":        oauthKeysJSON,
+		"standalone_oauth_complete_email_bind.json": bindFixture,
 	}
 	for _, body := range fixtures {
 		text := strings.TrimSpace(string(body))

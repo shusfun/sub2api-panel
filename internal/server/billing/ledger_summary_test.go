@@ -31,7 +31,7 @@ type fakeSummaryRows struct {
 	idx  int
 }
 
-func (r *fakeSummaryRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeSummaryRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeSummaryRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeSummaryRows) NextResultSet() bool                     { return false }
 func (r *fakeSummaryRows) Close() error                            { return nil }
@@ -74,9 +74,9 @@ type fakeSummaryDriver struct {
 	now          int64
 }
 
-func (d *fakeSummaryDriver) Close() error                                { return nil }
-func (d *fakeSummaryDriver) Dialect() string                             { return dialect.Postgres }
-func (d *fakeSummaryDriver) Tx(context.Context) (dialect.Tx, error)      { return nil, errors.New("no tx") }
+func (d *fakeSummaryDriver) Close() error                                 { return nil }
+func (d *fakeSummaryDriver) Dialect() string                              { return dialect.Postgres }
+func (d *fakeSummaryDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
 func (d *fakeSummaryDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeSummaryDriver) Query(_ context.Context, query string, args, v any) error {
 	out, ok := v.(*entsql.Rows)

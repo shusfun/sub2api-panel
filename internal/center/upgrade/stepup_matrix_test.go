@@ -31,10 +31,10 @@ type fakeOpRows struct {
 	idx  int
 }
 
-func (r *fakeOpRows) Columns() ([]string, error)            { return r.cols, nil }
+func (r *fakeOpRows) Columns() ([]string, error)              { return r.cols, nil }
 func (r *fakeOpRows) ColumnTypes() ([]*sql.ColumnType, error) { return nil, nil }
 func (r *fakeOpRows) NextResultSet() bool                     { return false }
-func (r *fakeOpRows) Close() error               { return nil }
+func (r *fakeOpRows) Close() error                            { return nil }
 func (r *fakeOpRows) Next() bool {
 	if r.idx >= len(r.data) {
 		return false

@@ -176,9 +176,9 @@ type accountGroupFixture struct {
 }
 
 func (f *fakeDB) Exec(context.Context, string, any, any) error { return nil }
-func (f *fakeDB) Tx(context.Context) (dialect.Tx, error)     { return nil, errors.New("no tx") }
-func (f *fakeDB) Close() error                               { return nil }
-func (f *fakeDB) Dialect() string                            { return dialect.Postgres }
+func (f *fakeDB) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
+func (f *fakeDB) Close() error                                 { return nil }
+func (f *fakeDB) Dialect() string                              { return dialect.Postgres }
 
 func (f *fakeDB) Query(_ context.Context, query string, args, v any) error {
 	var argSlice []any
@@ -615,11 +615,11 @@ func TestCollectCatalogRedactsAPIKeysAndExtractsProbe(t *testing.T) {
 
 	client := officialent.NewClient(officialent.Driver(db))
 	svc, err := New(Config{
-		OfficialDB:      client,
-		BatchSize:       1, // Force tie-breaking across batches for identical updated_at!
+		OfficialDB:           client,
+		BatchSize:            1, // Force tie-breaking across batches for identical updated_at!
 		MaxBatchesPerCollect: 4,
-		VersionProvider: func(context.Context) (string, error) { return "0.2.23", nil },
-		Now:             func() time.Time { return t0 },
+		VersionProvider:      func(context.Context) (string, error) { return "0.2.23", nil },
+		Now:                  func() time.Time { return t0 },
 	})
 	if err != nil {
 		t.Fatalf("New failed: %v", err)

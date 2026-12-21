@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"sub2api-panel/internal/gate/collect/compat"
@@ -66,8 +67,18 @@ type HostUpgradeRunner struct {
 	composeEnvFile              string
 	skipPullForLocalCompose     bool
 	skipDownloadForLocalCompose bool
+	aclRestoreFailed            atomic.Bool
 	now                         func() time.Time
 	log                         *slog.Logger
+}
+
+// ACLRestoreFailed reports whether the most recent DB-restore rollback failed
+// to restore object-level ACL grants and requires re-running official-grants-ro.sql.
+func (r *HostUpgradeRunner) ACLRestoreFailed() bool {
+	if r == nil {
+		return false
+	}
+	return r.aclRestoreFailed.Load()
 }
 
 // NewHostUpgradeRunner constructs a production UpgradeRunner with safe defaults.
@@ -363,51 +374,6 @@ func (r *HostUpgradeRunner) composeArgs(composeFile string, rest ...string) []st
 	return append(args, rest...)
 }
 
-func (r *HostUpgradeRunner) loadBackupManifest(backupRef string) (string, backupManifest, error) {
-	if !validBackupRef(backupRef) {
-		return "", backupManifest{}, newUpgradeError(errCodeInvalidInput, "invalid backup reference", false, errors.New("invalid ref"))
-	}
-	dir := filepath.Join(r.backupRoot, backupRef)
-	manifestRaw, err := r.ufs.ReadFile(filepath.Join(dir, backupManifestFile))
-	if err != nil {
-		return "", backupManifest{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest not found", false, err)
-	}
-	var m backupManifest
-	if err := json.Unmarshal(manifestRaw, &m); err != nil {
-		return "", backupManifest{}, newUpgradeError(errCodeUpgradeRollbackFailed, "backup manifest corrupted", false, err)
-	}
-	return dir, m, nil
-}
-
-func (r *HostUpgradeRunner) backupDumpSize(dir string, m backupManifest) int64 {
-	if m.DBBackupSizeBytes > 0 {
-		return m.DBBackupSizeBytes
-	}
-	if m.DBBackupFile == "" {
-		return 0
-	}
-	if st, err := r.ufs.Stat(filepath.Join(dir, m.DBBackupFile)); err == nil && !st.IsDir() {
-		return st.Size()
-	}
-	return 0
-}
-
-// PlanRollbackTimeout determines whether rolling back backupRef requires a
-// database restore and returns the corresponding timeout budget.
-func (r *HostUpgradeRunner) PlanRollbackTimeout(ctx context.Context, deploy DeploymentInfo, backupRef string) (time.Duration, bool) {
-	dir, m, err := r.loadBackupManifest(backupRef)
-	if err != nil || m.DBBackupFile == "" || m.PreMigrationID == "" {
-		return DefaultAppRollbackTimeout, false
-	}
-	probeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), migrationProbeWindow)
-	defer cancel()
-	curMigration := r.readMigrationState(probeCtx, deploy, m)
-	if curMigration == "" || curMigration == m.PreMigrationID {
-		return DefaultAppRollbackTimeout, false
-	}
-	return DeriveDBRollbackTimeout(r.backupDumpSize(dir, m), r.maxDBRollbackTimeout), true
-}
-
 // Rollback implements UpgradeRunner.Rollback delegating to RollbackWithOutcome.
 func (r *HostUpgradeRunner) Rollback(ctx context.Context, deploy DeploymentInfo, backupRef string) error {
 	_, err := r.RollbackWithOutcome(ctx, deploy, backupRef)
@@ -416,8 +382,9 @@ func (r *HostUpgradeRunner) Rollback(ctx context.Context, deploy DeploymentInfo,
 
 // RollbackWithOutcome restores program and config from backupRef. When schema
 // migrations are confirmed to have changed, it enforces strict ordering:
-// stop_app -> terminate_db_connections -> restore_db -> restore_app_config ->
-// start_app -> health_wait, and cleans up orphaned DB sessions on restore failure.
+// stop_app -> terminate_db_connections -> restore_db -> restore_acl ->
+// restore_app_config -> start_app -> health_wait, and cleans up orphaned DB
+// sessions on restore failure.
 func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy DeploymentInfo, backupRef string) (RollbackOutcome, error) {
 	dir, m, err := r.loadBackupManifest(backupRef)
 	if err != nil {
@@ -473,6 +440,7 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 		addStep("restore_app_config", "ok", "", "program and config restored", t0)
 		outcome.DBRestoreReason = dbSkipReason
 		addStep("restore_db", "skipped", "", dbSkipDetail, r.now().UTC())
+		addStep("restore_acl", "skipped", "", "database restore skipped", r.now().UTC())
 		return outcome, nil
 	}
 
@@ -497,11 +465,12 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 
 	// 3. Restore database with size-derived timeout; clean up orphaned backends on failure.
 	t0 = r.now().UTC()
-	dbTimeout := DeriveDBRollbackTimeout(r.backupDumpSize(dir, m), r.maxDBRollbackTimeout)
+	dumpPath := filepath.Join(dir, m.DBBackupFile)
+	dbTimeout := DeriveDBRollbackTimeout(r.backupDumpSize(dir, m), r.effectiveMaxDBRollbackTimeout(ctx))
 	restoreCtx, restoreCancel := context.WithTimeout(ctx, dbTimeout)
-	restoreDBErr := r.restoreDatabase(restoreCtx, filepath.Join(dir, m.DBBackupFile), deploy)
-	restoreCancel()
+	restoreDBErr := r.restoreDatabase(restoreCtx, dumpPath, deploy)
 	if restoreDBErr != nil {
+		restoreCancel()
 		outcome.DBRestoreReason = "migration_changed_restore_failed"
 		ce := controlledUpgradeError(restoreDBErr, errCodeUpgradeRollbackFailed, "database restore failed")
 		addStep("restore_db", "failed", ce.Code, ce.Message, t0)
@@ -518,7 +487,28 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 	outcome.DBRestoreReason = "migration_changed"
 	addStep("restore_db", "ok", "", "database restored after migration change", t0)
 
-	// 4. Restore program binary / compose manifest and config files.
+	// 4. Restore object-level ACLs (excluding DEFAULT ACL). If ACL restore fails,
+	// still bring the official site back online, record acl_restore_failed explicitly,
+	// flag heartbeat reporting, and return the controlled error after health check.
+	var aclCE error
+	t0 = r.now().UTC()
+	aclSkipped, aclErr := r.restoreDatabaseACL(restoreCtx, dumpPath, deploy)
+	restoreCancel()
+	if aclErr != nil {
+		r.aclRestoreFailed.Store(true)
+		outcome.DBRestoreReason = errCodeUpgradeACLRestoreFailed
+		ce := controlledUpgradeError(aclErr, errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed)
+		aclCE = ce
+		addStep("restore_acl", "failed", ce.Code, ce.Message, t0)
+	} else if aclSkipped {
+		r.aclRestoreFailed.Store(false)
+		addStep("restore_acl", "skipped", "", "no object acl entries in backup", t0)
+	} else {
+		r.aclRestoreFailed.Store(false)
+		addStep("restore_acl", "ok", "", "database object acls restored", t0)
+	}
+
+	// 5. Restore program binary / compose manifest and config files.
 	t0 = r.now().UTC()
 	if err := r.restoreAppConfigOnly(dir, deploy, m); err != nil {
 		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to restore program and config")
@@ -527,7 +517,7 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 	}
 	addStep("restore_app_config", "ok", "", "program and config restored", t0)
 
-	// 5. Start app.
+	// 6. Start app.
 	t0 = r.now().UTC()
 	if err := r.startApp(ctx, deploy, m); err != nil {
 		ce := controlledUpgradeError(err, errCodeUpgradeRollbackFailed, "failed to start app after restore")
@@ -536,7 +526,7 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 	}
 	addStep("start_app", "ok", "", "app started after restore", t0)
 
-	// 6. Wait for official health check.
+	// 7. Wait for official health check.
 	t0 = r.now().UTC()
 	hr, herr := r.WaitHealthy(ctx, m.PreviousVersion, defaultHealthWaitWindow)
 	outcome.Health = hr
@@ -551,6 +541,9 @@ func (r *HostUpgradeRunner) RollbackWithOutcome(ctx context.Context, deploy Depl
 		return outcome, ce
 	}
 	addStep("health_wait", "ok", "", "service healthy after rollback", t0)
+	if aclCE != nil {
+		return outcome, aclCE
+	}
 	return outcome, nil
 }
 

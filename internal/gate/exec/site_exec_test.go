@@ -293,10 +293,11 @@ func TestSiteUpgradeAndRollbackExecutors(t *testing.T) {
 
 	// Reject unsupported target version.
 	badVer, _ := json.Marshal(SiteUpgradePayload{
-		PlanID:      "upg_1",
-		Version:     "0.2.21",
-		AssetSHA256: strings.Repeat("a", 64),
-		URLs:        []string{"https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.21/app.tar.gz"},
+		PlanID:                  "upg_1",
+		Version:                 "0.2.21",
+		AssetSHA256:             strings.Repeat("a", 64),
+		URLs:                    []string{"https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.21/app.tar.gz"},
+		MaxDBRollbackTimeoutSec: 3600,
 	})
 	if _, err := upgExec(context.Background(), fleetproto.CommandEnvelope{Payload: badVer}); err == nil {
 		t.Fatal("expected unsupported version rejection")
@@ -304,10 +305,11 @@ func TestSiteUpgradeAndRollbackExecutors(t *testing.T) {
 
 	// Unhealthy after upgrade triggers automatic rollback.
 	goodPayload, _ := json.Marshal(SiteUpgradePayload{
-		PlanID:      "upg_1",
-		Version:     "0.2.23",
-		AssetSHA256: strings.Repeat("b", 64),
-		URLs:        []string{"https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.23/app.tar.gz"},
+		PlanID:                  "upg_1",
+		Version:                 "0.2.23",
+		AssetSHA256:             strings.Repeat("b", 64),
+		URLs:                    []string{"https://github.com/Wei-Shaw/sub2api/releases/download/v0.2.23/app.tar.gz"},
+		MaxDBRollbackTimeoutSec: 3600,
 	})
 	raw, err := upgExec(context.Background(), fleetproto.CommandEnvelope{Payload: goodPayload})
 	if err == nil {
@@ -320,7 +322,7 @@ func TestSiteUpgradeAndRollbackExecutors(t *testing.T) {
 	}
 
 	// Reject path-traversal backup_ref in rollback.
-	badRB, _ := json.Marshal(SiteRollbackPayload{PlanID: "upg_1", BackupRef: "../etc/passwd"})
+	badRB, _ := json.Marshal(SiteRollbackPayload{PlanID: "upg_1", BackupRef: "../etc/passwd", MaxDBRollbackTimeoutSec: 3600})
 	if _, err := rbExec(context.Background(), fleetproto.CommandEnvelope{Payload: badRB}); err == nil {
 		t.Fatal("expected traversal backup_ref rejection")
 	}

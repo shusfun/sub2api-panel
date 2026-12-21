@@ -208,8 +208,8 @@ func TestAttachLocalServicesMissingCapabilitiesAndControlledErrors(t *testing.T)
 		{fleetproto.CommandSiteMutate, `{"op":"users.update","params":{"id":1}}`},
 		{fleetproto.CommandSiteConfigCheck, `{"desired":{}}`},
 		{fleetproto.CommandSiteConfigApply, `{"desired":{}}`},
-		{fleetproto.CommandSiteUpgrade, `{"plan_id":"p1","version":"0.2.25","asset_sha256":"` + strings.Repeat("a", 64) + `","urls":["https://example.com/a.tar.gz"]}`},
-		{fleetproto.CommandSiteRollback, `{"plan_id":"p1","backup_ref":"bak-1"}`},
+		{fleetproto.CommandSiteUpgrade, `{"plan_id":"p1","version":"0.2.25","asset_sha256":"` + strings.Repeat("a", 64) + `","urls":["https://example.com/a.tar.gz"],"max_db_rollback_timeout_sec":3600}`},
+		{fleetproto.CommandSiteRollback, `{"plan_id":"p1","backup_ref":"bak-1","max_db_rollback_timeout_sec":3600}`},
 		{fleetproto.CommandPatrolRun, `{}`},
 		{fleetproto.CommandUninstall, `{}`},
 	}

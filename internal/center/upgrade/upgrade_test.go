@@ -218,11 +218,12 @@ func (r fakeReleases) Tag(_ context.Context, _, tag string) (ghrelease.Release, 
 func (r fakeReleases) URLs(raw string) ([]string, error) { return []string{raw}, nil }
 
 type fakeCmdDisp struct {
-	mu    sync.Mutex
-	cmds  map[string]*gatehub.CommandRecord
-	seq   int
-	kinds []fleetproto.CommandKind
-	ttls  []time.Duration
+	mu       sync.Mutex
+	cmds     map[string]*gatehub.CommandRecord
+	seq      int
+	kinds    []fleetproto.CommandKind
+	ttls     []time.Duration
+	payloads []json.RawMessage
 }
 
 func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind fleetproto.CommandKind, payload any, ttl time.Duration) (*gatehub.CommandRecord, bool, error) {
@@ -242,6 +243,7 @@ func (d *fakeCmdDisp) EnqueueCommand(_ context.Context, dev, opID string, kind f
 	d.cmds[rec.CommandID] = rec
 	d.kinds = append(d.kinds, kind)
 	d.ttls = append(d.ttls, ttl)
+	d.payloads = append(d.payloads, append(json.RawMessage(nil), raw...))
 	return rec, true, nil
 }
 func (d *fakeCmdDisp) GetCommand(_ context.Context, id string) (*gatehub.CommandRecord, error) {

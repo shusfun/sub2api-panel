@@ -172,6 +172,14 @@ type PlanSummaryView struct {
 	CreatedAt   int64  `json:"created_at"`
 }
 
+func (s *Service) maxDBRollbackTimeoutSec() int {
+	sec := int(s.maxDBRollbackTimeout / time.Second)
+	if sec <= 0 {
+		sec = int(fleetproto.DefaultMaxDBRollbackTimeout / time.Second)
+	}
+	return sec
+}
+
 func (s *Service) upgradeCommandTTL() time.Duration {
 	return fleetproto.UpgradeCommandTTL(s.maxDBRollbackTimeout)
 }
@@ -482,6 +490,8 @@ func missingUpgradeReasonLabel(caps []string) string {
 			parts = append(parts, "缺少 pg_dump 备份工具")
 		case "upgrade_reason:official_url_missing":
 			parts = append(parts, "未配置官方站点地址")
+		case "upgrade_reason:acl_restore_failed":
+			parts = append(parts, "回滚后只读授权未恢复，需重跑 deploy/official-grants-ro.sql")
 		}
 	}
 	if len(parts) == 0 {

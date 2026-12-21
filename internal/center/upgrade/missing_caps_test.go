@@ -56,3 +56,11 @@ func TestCreatePlanRejectsSiteMissingUpgradeCapability(t *testing.T) {
 		t.Fatalf("expected clear waves field error, got status=%d fields=%+v", prob.Status, prob.Fields)
 	}
 }
+
+func TestMissingUpgradeReasonLabelACLRestoreFailed(t *testing.T) {
+	got := missingUpgradeReasonLabel([]string{"upgrade_reason:acl_restore_failed"})
+	want := "回滚后只读授权未恢复，需重跑 deploy/official-grants-ro.sql"
+	if got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}

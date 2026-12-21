@@ -51,11 +51,12 @@ func TestOfflineDevSnapshotComposeUpgrade(t *testing.T) {
 	}
 	execFn := newSiteUpgradeExecutor(deps)
 	payload, _ := json.Marshal(SiteUpgradePayload{
-		PlanID:           "upg_snapshot_offline",
-		Version:          "0.2.30",
-		AssetSHA256:      strings.Repeat("0", 64),
-		URLs:             []string{"https://localhost.invalid/offline.tar.gz"},
-		HealthTimeoutSec: 60,
+		PlanID:                  "upg_snapshot_offline",
+		Version:                 "0.2.30",
+		AssetSHA256:             strings.Repeat("0", 64),
+		URLs:                    []string{"https://localhost.invalid/offline.tar.gz"},
+		HealthTimeoutSec:        60,
+		MaxDBRollbackTimeoutSec: 3600,
 	})
 	raw, err := execFn(context.Background(), fleetproto.CommandEnvelope{Payload: payload})
 	if err != nil {

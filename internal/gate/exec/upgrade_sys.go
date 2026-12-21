@@ -29,6 +29,7 @@ type CommandExecutor interface {
 	Run(ctx context.Context, env []string, name string, args ...string) (stdout, stderr []byte, err error)
 	RunStreamToFile(ctx context.Context, env []string, dstPath string, maxBytes int64, name string, args ...string) (int64, error)
 	RunStreamFromFile(ctx context.Context, env []string, srcPath string, name string, args ...string) error
+	RunStreamFromFileOutput(ctx context.Context, env []string, srcPath string, name string, args ...string) (stdout, stderr []byte, err error)
 	LookPath(file string) (string, error)
 }
 
@@ -142,10 +143,15 @@ func (OSCommandExecutor) RunStreamToFile(ctx context.Context, env []string, dstP
 	return n, nil
 }
 
-func (OSCommandExecutor) RunStreamFromFile(ctx context.Context, env []string, srcPath string, name string, args ...string) error {
+func (e OSCommandExecutor) RunStreamFromFile(ctx context.Context, env []string, srcPath string, name string, args ...string) error {
+	_, _, err := e.RunStreamFromFileOutput(ctx, env, srcPath, name, args...)
+	return err
+}
+
+func (OSCommandExecutor) RunStreamFromFileOutput(ctx context.Context, env []string, srcPath string, name string, args ...string) ([]byte, []byte, error) {
 	f, err := os.Open(srcPath)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	defer f.Close()
 	cmd := exec.CommandContext(ctx, name, args...)
@@ -153,11 +159,13 @@ func (OSCommandExecutor) RunStreamFromFile(ctx context.Context, env []string, sr
 	if len(env) > 0 {
 		cmd.Env = append(os.Environ(), env...)
 	}
+	stdout := &limitedBuffer{limit: maxCapturedOutputBytes}
 	stderr := &limitedBuffer{limit: maxCapturedOutputBytes}
 	cmd.Stdin = f
-	cmd.Stdout = &limitedBuffer{limit: maxCapturedOutputBytes}
+	cmd.Stdout = stdout
 	cmd.Stderr = stderr
-	return cmd.Run()
+	err = cmd.Run()
+	return stdout.buf.Bytes(), stderr.buf.Bytes(), err
 }
 
 // OSUpgradeFS implements UpgradeFS on the local operating system.

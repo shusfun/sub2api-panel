@@ -244,15 +244,31 @@ type fakeCmdExec struct {
 	failMatch   string
 	migrationID string
 	restoreErr  error
+	aclPrepOut  string
+	aclPrepErr  error
+	aclApplyErr error
+	tocOutput   string
 	restoreHook func(ctx context.Context) error
 	runCtxErrs  map[string]error
 	ufs         *memUpgradeFS
 }
 
+const defaultFakeTOC = `;
+; Archive created at 2026-12-22 02:00:00 UTC
+5558; 0 0 ACL - SCHEMA public pg_database_owner
+5567; 0 0 ACL public TABLE accounts sub2api
+5787; 0 0 ACL public TABLE usage_logs sub2api
+5825; 0 0 ACL public TABLE users sub2api
+2637; 826 57362 DEFAULT ACL public DEFAULT PRIVILEGES FOR TABLES postgres
+100; 1259 16384 TABLE public acl_audit sub2api
+`
+
 func newFakeCmdExec(ufs *memUpgradeFS) *fakeCmdExec {
 	return &fakeCmdExec{
 		lookOK:      map[string]bool{"systemctl": true, "docker": true, "pg_dump": true, "pg_restore": true, "psql": true},
 		migrationID: "252:252_init.sql",
+		aclPrepOut:  "/tmp/panel-acl.Test01\n4\n",
+		tocOutput:   defaultFakeTOC,
 		runCtxErrs:  map[string]error{},
 		ufs:         ufs,
 	}
@@ -274,9 +290,13 @@ func (f *fakeCmdExec) Run(ctx context.Context, _ []string, name string, args ...
 	}
 	mig := f.migrationID
 	failMatch := f.failMatch
+	aclApplyErr := f.aclApplyErr
 	f.mu.Unlock()
 	if failMatch != "" && strings.Contains(line, failMatch) {
 		return nil, []byte("simulated secret stderr"), errors.New("command failed")
+	}
+	if aclApplyErr != nil && name == "pg_restore" && strings.Contains(line, "-L ") {
+		return nil, []byte("permission denied"), aclApplyErr
 	}
 	if strings.Contains(line, "pg_terminate_backend") {
 		return []byte("2\n"), nil, nil
@@ -291,29 +311,58 @@ func (f *fakeCmdExec) RunStreamToFile(_ context.Context, _ []string, dstPath str
 	line := name + " " + strings.Join(args, " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
+	toc := f.tocOutput
+	failMatch := f.failMatch
 	f.mu.Unlock()
+	if failMatch != "" && strings.Contains(line, failMatch) {
+		return 0, errors.New("command failed")
+	}
+	if name == "pg_restore" && len(args) > 0 && args[0] == "-l" {
+		f.ufs.setFile(dstPath, toc)
+		return int64(len(toc)), nil
+	}
 	dump := []byte("-- fake pg_dump\nSELECT 1;\n")
 	f.ufs.setFile(dstPath, string(dump))
 	return int64(len(dump)), nil
 }
 
-func (f *fakeCmdExec) RunStreamFromFile(ctx context.Context, _ []string, srcPath string, name string, args ...string) error {
+func (f *fakeCmdExec) RunStreamFromFile(ctx context.Context, env []string, srcPath string, name string, args ...string) error {
+	_, _, err := f.RunStreamFromFileOutput(ctx, env, srcPath, name, args...)
+	return err
+}
+
+func (f *fakeCmdExec) RunStreamFromFileOutput(ctx context.Context, _ []string, srcPath string, name string, args ...string) ([]byte, []byte, error) {
 	line := name + " " + strings.Join(args, " ")
 	f.mu.Lock()
 	f.calls = append(f.calls, line)
 	hook := f.restoreHook
 	rerr := f.restoreErr
+	aclPrepOut := f.aclPrepOut
+	aclPrepErr := f.aclPrepErr
+	aclApplyErr := f.aclApplyErr
 	f.mu.Unlock()
 	if _, ok := f.ufs.getFile(srcPath); !ok {
-		return fs.ErrNotExist
+		return nil, nil, fs.ErrNotExist
+	}
+	if strings.Contains(line, "mktemp /tmp/panel-toc") {
+		if aclPrepErr != nil {
+			return nil, []byte("prep failed"), aclPrepErr
+		}
+		return []byte(aclPrepOut), nil, nil
+	}
+	if strings.Contains(line, "pg_restore -L") {
+		if aclApplyErr != nil {
+			return nil, []byte("acl apply failed"), aclApplyErr
+		}
+		return nil, nil, nil
 	}
 	if hook != nil {
-		return hook(ctx)
+		return nil, nil, hook(ctx)
 	}
 	if rerr != nil {
-		return rerr
+		return nil, nil, rerr
 	}
-	return nil
+	return nil, nil, nil
 }
 
 func (f *fakeCmdExec) hasCall(substr string) bool {
@@ -421,11 +470,12 @@ func TestHostUpgradeRunnerSystemdSuccessAndRetention(t *testing.T) {
 	}
 	execFn := newSiteUpgradeExecutor(deps)
 	payload, _ := json.Marshal(SiteUpgradePayload{
-		PlanID:           "upg_sys_ok",
-		Version:          "0.2.30",
-		AssetSHA256:      tarSHA,
-		URLs:             []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
-		HealthTimeoutSec: 2,
+		PlanID:                  "upg_sys_ok",
+		Version:                 "0.2.30",
+		AssetSHA256:             tarSHA,
+		URLs:                    []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
+		HealthTimeoutSec:        2,
+		MaxDBRollbackTimeoutSec: 3600,
 	})
 	raw, err := execFn(context.Background(), fleetproto.CommandEnvelope{Payload: payload})
 	if err != nil {
@@ -441,8 +491,8 @@ func TestHostUpgradeRunnerSystemdSuccessAndRetention(t *testing.T) {
 	if gotBin, _ := ufs.getFile("/opt/sub2api/sub2api"); gotBin != "new-binary-v0.2.30" {
 		t.Fatalf("expected replaced binary, got %q", gotBin)
 	}
-	if !cmd.hasCall("pg_dump -Fc --no-owner --no-acl") || !cmd.hasCall("systemctl stop sub2api.service") || !cmd.hasCall("systemctl start sub2api.service") {
-		t.Fatalf("missing expected systemd/pg_dump commands: %v", cmd.calls)
+	if !cmd.hasCall("pg_dump -Fc --no-owner") || cmd.hasCall("pg_dump -Fc --no-owner --no-acl") || !cmd.hasCall("systemctl stop sub2api.service") || !cmd.hasCall("systemctl start sub2api.service") {
+		t.Fatalf("missing expected systemd/pg_dump commands (must keep --no-owner and omit --no-acl): %v", cmd.calls)
 	}
 	if len(res.Steps) < 6 {
 		t.Fatalf("expected all upgrade steps recorded, got %+v", res.Steps)
@@ -481,7 +531,7 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			wantDBRestored: false,
 			wantReason:     "migration_unchanged",
 			wantRestore:    false,
-			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "restore_app_config", "restore_db", "rollback"},
+			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "restore_app_config", "restore_db", "restore_acl", "rollback"},
 		},
 		{
 			name:           "changed_restores_db",
@@ -489,7 +539,7 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			wantDBRestored: true,
 			wantReason:     "migration_changed",
 			wantRestore:    true,
-			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "stop_app", "terminate_db_connections", "restore_db", "restore_app_config", "start_app", "health_wait", "rollback"},
+			wantSteps:      []string{"validate", "detect_deploy", "backup", "download_verify", "apply_upgrade", "health_wait", "stop_app", "terminate_db_connections", "restore_db", "restore_acl", "restore_app_config", "start_app", "health_wait", "rollback"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -548,11 +598,12 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 
 			execFn := newSiteUpgradeExecutor(SiteExecutorDeps{UpgradeRunner: runner, DeployFS: ufs})
 			payload, _ := json.Marshal(SiteUpgradePayload{
-				PlanID:           "upg_rb",
-				Version:          "0.2.30",
-				AssetSHA256:      tarSHA,
-				URLs:             []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
-				HealthTimeoutSec: 1,
+				PlanID:                  "upg_rb",
+				Version:                 "0.2.30",
+				AssetSHA256:             tarSHA,
+				URLs:                    []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
+				HealthTimeoutSec:        1,
+				MaxDBRollbackTimeoutSec: 3600,
 			})
 			raw, err := execFn(context.Background(), fleetproto.CommandEnvelope{Payload: payload})
 			var ce *fleetproto.CommandError
@@ -574,8 +625,11 @@ func TestHostUpgradeRunnerSystemdRollbackMigrationGated(t *testing.T) {
 			if gotBin, _ := ufs.getFile("/opt/sub2api/sub2api"); gotBin != "old-binary-v0.2.29" {
 				t.Fatalf("expected binary restored, got %q", gotBin)
 			}
-			if got := cmd.hasCall("pg_restore --clean --if-exists --single-transaction --no-owner --no-acl -d sub2api"); got != tc.wantRestore {
+			if got := cmd.hasCall("pg_restore --clean --if-exists --single-transaction --no-owner --no-acl --exit-on-error -d sub2api"); got != tc.wantRestore {
 				t.Fatalf("pg_restore called=%v, want=%v (calls=%v)", got, tc.wantRestore, cmd.calls)
+			}
+			if got := cmd.hasCall("pg_restore -L "); got != tc.wantRestore {
+				t.Fatalf("pg_restore -L (acl) called=%v, want=%v (calls=%v)", got, tc.wantRestore, cmd.calls)
 			}
 			gotSteps := make([]string, 0, len(res.Steps))
 			for _, s := range res.Steps {
@@ -631,11 +685,12 @@ func TestHostUpgradeRunnerComposeSuccessAndRollback(t *testing.T) {
 	})
 	execFn := newSiteUpgradeExecutor(SiteExecutorDeps{UpgradeRunner: runner, DeployFS: ufs})
 	payload, _ := json.Marshal(SiteUpgradePayload{
-		PlanID:           "upg_cmp_ok",
-		Version:          "0.2.30",
-		AssetSHA256:      tarSHA,
-		URLs:             []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
-		HealthTimeoutSec: 2,
+		PlanID:                  "upg_cmp_ok",
+		Version:                 "0.2.30",
+		AssetSHA256:             tarSHA,
+		URLs:                    []string{dlSrv.URL + "/sub2api_0.2.30_linux_amd64.tar.gz"},
+		HealthTimeoutSec:        2,
+		MaxDBRollbackTimeoutSec: 3600,
 	})
 	raw, err := execFn(context.Background(), fleetproto.CommandEnvelope{Payload: payload})
 	if err != nil {
@@ -714,10 +769,11 @@ func TestHostUpgradeRunnerRejectsChecksumAndVersion(t *testing.T) {
 
 			// Unsupported version
 			badVerPayload, _ := json.Marshal(SiteUpgradePayload{
-				PlanID:      "p1",
-				Version:     "0.2.21",
-				AssetSHA256: strings.Repeat("a", 64),
-				URLs:        []string{dlSrv.URL + "/a.tar.gz"},
+				PlanID:                  "p1",
+				Version:                 "0.2.21",
+				AssetSHA256:             strings.Repeat("a", 64),
+				URLs:                    []string{dlSrv.URL + "/a.tar.gz"},
+				MaxDBRollbackTimeoutSec: 3600,
 			})
 			_, err := execFn(context.Background(), fleetproto.CommandEnvelope{Payload: badVerPayload})
 			var ce *fleetproto.CommandError
@@ -727,10 +783,11 @@ func TestHostUpgradeRunnerRejectsChecksumAndVersion(t *testing.T) {
 
 			// Checksum mismatch
 			badSHAPayload, _ := json.Marshal(SiteUpgradePayload{
-				PlanID:      "p2",
-				Version:     "0.2.30",
-				AssetSHA256: strings.Repeat("f", 64),
-				URLs:        []string{dlSrv.URL + "/a.tar.gz"},
+				PlanID:                  "p2",
+				Version:                 "0.2.30",
+				AssetSHA256:             strings.Repeat("f", 64),
+				URLs:                    []string{dlSrv.URL + "/a.tar.gz"},
+				MaxDBRollbackTimeoutSec: 3600,
 			})
 			_, err = execFn(context.Background(), fleetproto.CommandEnvelope{Payload: badSHAPayload})
 			if !errors.As(err, &ce) || ce.Code != errCodeUpgradeInvalidChecksum {
@@ -889,5 +946,55 @@ func TestComposeSkipPullPassesPullNever(t *testing.T) {
 	}
 	if count != 2 {
 		t.Fatalf("expected %q for both apply and rollback (got %d): %v", wantUp, count, cmd.calls)
+	}
+}
+
+func TestHostUpgradeRunnerSystemdACLRestoreFailureAndCleanup(t *testing.T) {
+	ufs := newMemUpgradeFS()
+	ufs.setFile("/etc/systemd/system/sub2api.service", "[Service]\nWorkingDirectory=/opt/sub2api\nExecStart=/opt/sub2api/sub2api\n")
+	ufs.setFile("/opt/sub2api/sub2api", "old-binary-v0.2.29")
+	cmd := newFakeCmdExec(ufs)
+	var healthy atomic.Bool
+	healthy.Store(true)
+	var curVer atomic.Value
+	curVer.Store("0.2.29")
+	offSrv := newOfficialVersionServer(t, &curVer, &healthy)
+	defer offSrv.Close()
+
+	runner := NewHostUpgradeRunner(HostUpgradeRunnerOptions{
+		DataDir:             "/var/lib/gate",
+		OfficialURL:         offSrv.URL,
+		OfficialDatabaseURL: "postgres://sub2api:secret@127.0.0.1:5432/sub2api?sslmode=disable",
+		OfficialHTTPClient:  offSrv.Client(),
+		UpgradeFS:           ufs,
+		Cmd:                 cmd,
+		HealthPollInterval:  5 * time.Millisecond,
+	})
+	deploy := DeploymentInfo{
+		Mode:       DeployModeSystemd,
+		WorkDir:    "/opt/sub2api",
+		UnitPath:   "/etc/systemd/system/sub2api.service",
+		BinaryPath: "/opt/sub2api/sub2api",
+	}
+	bakRef, err := runner.Backup(context.Background(), deploy)
+	if err != nil {
+		t.Fatalf("backup failed: %v", err)
+	}
+	cmd.migrationID = "253:253_new.sql"
+	cmd.aclApplyErr = errors.New("grant denied")
+	outcome, rbErr := runner.RollbackWithOutcome(context.Background(), deploy, bakRef)
+	var ce *fleetproto.CommandError
+	if !errors.As(rbErr, &ce) || ce.Code != errCodeUpgradeACLRestoreFailed || !strings.Contains(ce.Message, "deploy/official-grants-ro.sql") {
+		t.Fatalf("expected acl_restore_failed, got %v", rbErr)
+	}
+	if !outcome.DBRestored || outcome.DBRestoreReason != errCodeUpgradeACLRestoreFailed || !outcome.Health.Healthy {
+		t.Fatalf("unexpected outcome: %+v", outcome)
+	}
+	bakDir := filepath.Join("/var/lib/gate/upgrade-backups", bakRef)
+	entries, _ := ufs.ReadDir(bakDir)
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), ".toc-") || strings.HasPrefix(e.Name(), ".acl-") {
+			t.Fatalf("temp file %s was not cleaned up from backup dir", e.Name())
+		}
 	}
 }

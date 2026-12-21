@@ -2,6 +2,7 @@ package exec
 
 import (
 	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -9,10 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,7 +23,10 @@ import (
 	"sub2api-panel/internal/gate/collect/compat"
 )
 
-const timeSecond = time.Second
+const (
+	timeSecond      = time.Second
+	maxACLListBytes = 64 << 20 // 64 MiB safety cap for pg_restore -l TOC output
+)
 
 // upgradeStepError carries a controlled wire error code and safe summary while
 // keeping the underlying cause strictly local for structured logging.
@@ -53,6 +59,10 @@ func controlledUpgradeError(err error, fallbackCode, fallbackMsg string) *fleetp
 	return newCmdError(fallbackCode, fallbackMsg, false)
 }
 
+func isValidMaxDBRollbackTimeoutSec(sec int) bool {
+	return sec > 0 && int64(sec) <= math.MaxInt64/int64(time.Second)
+}
+
 func validateUpgradePayloadCmdError(p SiteUpgradePayload, _ error) *fleetproto.CommandError {
 	if _, err := compat.Check(p.Version); err != nil {
 		return newCmdError(errCodeUpgradeUnsupportedVersion, "target version is outside supported compatibility range", false)
@@ -60,7 +70,81 @@ func validateUpgradePayloadCmdError(p SiteUpgradePayload, _ error) *fleetproto.C
 	if !isLowerHexSHA256(p.AssetSHA256) {
 		return newCmdError(errCodeUpgradeInvalidChecksum, "valid lowercase sha256 digest is required", false)
 	}
+	if !isValidMaxDBRollbackTimeoutSec(p.MaxDBRollbackTimeoutSec) {
+		return newCmdError(errCodeInvalidInput, "max_db_rollback_timeout_sec is required and must be positive", false)
+	}
 	return newCmdError(errCodeInvalidInput, "invalid upgrade payload", false)
+}
+
+// filterACLEntries extracts object-level ACL entries from `pg_restore -l` output
+// while strictly excluding DEFAULT ACL entries (which fail under non-superuser
+// site DB roles) and comments.
+func filterACLEntries(toc []byte) ([]byte, int) {
+	var buf bytes.Buffer
+	count := 0
+	for _, rawLine := range strings.Split(string(toc), "\n") {
+		line := strings.TrimSpace(strings.TrimSuffix(rawLine, "\r"))
+		if line == "" || strings.HasPrefix(line, ";") {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) < 4 {
+			continue
+		}
+		if !isTOCNumber(strings.TrimSuffix(fields[0], ";")) || !strings.HasSuffix(fields[0], ";") {
+			continue
+		}
+		if !isTOCNumber(fields[1]) || !isTOCNumber(fields[2]) {
+			continue
+		}
+		if fields[3] != "ACL" {
+			continue
+		}
+		buf.WriteString(line)
+		buf.WriteByte('\n')
+		count++
+	}
+	return buf.Bytes(), count
+}
+
+func isTOCNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < '0' || s[i] > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func parseComposeACLPrepOutput(out []byte) (string, int, error) {
+	var lines []string
+	for _, raw := range strings.Split(string(out), "\n") {
+		t := strings.TrimSpace(strings.TrimSuffix(raw, "\r"))
+		if t != "" {
+			lines = append(lines, t)
+		}
+	}
+	if len(lines) != 2 {
+		return "", 0, errors.New("unexpected acl prep output format")
+	}
+	listPath := lines[0]
+	if !strings.HasPrefix(listPath, "/tmp/panel-acl.") || strings.Contains(listPath, "..") || len(listPath) > 128 {
+		return "", 0, errors.New("invalid container acl list path")
+	}
+	for i := 0; i < len(listPath); i++ {
+		c := listPath[i]
+		if !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' || c == '-' || c == '_') {
+			return "", 0, errors.New("unsafe container acl list path")
+		}
+	}
+	count, err := strconv.Atoi(lines[1])
+	if err != nil || count < 0 {
+		return "", 0, errors.New("invalid acl entry count")
+	}
+	return listPath, count, nil
 }
 
 type backupConfigEntry struct {

@@ -107,11 +107,12 @@ func (s *Service) dispatchWave(ctx context.Context, plan *PlanRecord, wave *Wave
 			return s.pauseWithFailure(ctx, plan, wave, fmt.Sprintf("站点「%s」无法升级：%s", st.SiteName, reason), now)
 		}
 		payload := map[string]any{
-			"plan_id":      plan.PlanID,
-			"wave_index":   wave.WaveIndex,
-			"version":      plan.Version,
-			"asset_sha256": plan.AssetSHA256,
-			"urls":         urls,
+			"plan_id":                     plan.PlanID,
+			"wave_index":                  wave.WaveIndex,
+			"version":                     plan.Version,
+			"asset_sha256":                plan.AssetSHA256,
+			"urls":                        urls,
+			"max_db_rollback_timeout_sec": s.maxDBRollbackTimeoutSec(),
 		}
 		rec, _, err := s.dispatcher.EnqueueCommand(ctx, sn.DeviceID, st.OpID, fleetproto.CommandSiteUpgrade, payload, s.upgradeCommandTTL())
 		if err != nil {
@@ -266,8 +267,9 @@ func (s *Service) triggerWaveRollback(ctx context.Context, plan *PlanRecord, wav
 		}
 		opID := fmt.Sprintf("%s-w%d-s%d-rb", plan.PlanID, wave.WaveIndex, st.SiteID)
 		rec, _, err := s.dispatcher.EnqueueCommand(ctx, st.DeviceID, opID, fleetproto.CommandSiteRollback, map[string]any{
-			"plan_id":    plan.PlanID,
-			"backup_ref": st.BackupRef,
+			"plan_id":                     plan.PlanID,
+			"backup_ref":                  st.BackupRef,
+			"max_db_rollback_timeout_sec": s.maxDBRollbackTimeoutSec(),
 		}, s.rollbackCommandTTL())
 		if err == nil && rec != nil {
 			st.RollbackCommandID = rec.CommandID

@@ -373,6 +373,8 @@ docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapsho
      - `GATE_SITE_COMPOSE_DIRS` / `site_compose_dirs`（环境变量用逗号分隔）
      - `GATE_SITE_SYSTEMD_UNITS` / `site_systemd_units`（环境变量用逗号分隔）
    - 能力缺失上报：若未配置官方地址或管理密钥，或当前宿主未注入 `UpgradeRunner`（当前版本尚未内置默认宿主备份/升级/回滚执行器）以及未实现的 `patrol.run` / `gate.uninstall`，对应指令会明确返回 `capability_unavailable` 受控错误码，并在心跳的 `missing_capabilities` 字段中上报，不静默、不 panic。
+   - 升级与数据库回滚：数据库备份使用 `pg_dump -Fc --no-owner`（保留对象级 ACL）；数据库回滚分两步执行，`restore_db` 使用 `pg_restore --clean --if-exists --single-transaction --no-owner --no-acl --exit-on-error`，随后 `restore_acl` 从 `pg_restore -l` 清单中仅筛出对象 `ACL` 条目（排除 `DEFAULT ACL`）并用 `pg_restore -L <list> --single-transaction --no-owner --exit-on-error` 恢复。Compose 模式下清单生成与清理均在 PostgreSQL 容器内完成，不向宿主机落临时文件。若 `restore_acl` 失败，结果标记为 `acl_restore_failed` 并在心跳 `missing_capabilities` 上报 `upgrade_reason:acl_restore_failed`，需在站点库重跑 `deploy/official-grants-ro.sql`。
+   - 回滚超时上限由中心在 `site.upgrade` / `site.rollback` 指令 payload 中通过 `max_db_rollback_timeout_sec` 统一下发（缺省或非正值将被 Gate 以 `invalid_input` 拒绝）；Gate 本机环境变量 `GATE_UPGRADE_MAX_ROLLBACK_TIMEOUT` 仅可调低该上限，无法高于中心下发值。
 
 ### 清洗清单
 

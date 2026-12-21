@@ -112,7 +112,7 @@ func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, depl
 		if _, err := r.cmd.LookPath("pg_dump"); err != nil {
 			return newUpgradeError(errCodeUpgradeBackupFailed, "pg_dump tool is unavailable", false, err)
 		}
-		written, err := r.cmd.RunStreamToFile(ctx, env, dumpPath, r.maxDBBackupBytes, "pg_dump", "-Fc", "--no-owner", "--no-acl")
+		written, err := r.cmd.RunStreamToFile(ctx, env, dumpPath, r.maxDBBackupBytes, "pg_dump", "-Fc", "--no-owner")
 		if err != nil {
 			return newUpgradeError(errCodeUpgradeBackupFailed, "database backup failed", false, err)
 		}
@@ -128,7 +128,7 @@ func (r *HostUpgradeRunner) backupDatabase(ctx context.Context, dir string, depl
 		if err == nil {
 			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
 				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc,
-					"sh", "-c", `pg_dump -Fc --no-owner --no-acl -U "${POSTGRES_USER:-sub2api}" "${POSTGRES_DB:-sub2api}"`)
+					"sh", "-c", `pg_dump -Fc --no-owner -U "${POSTGRES_USER:-sub2api}" "${POSTGRES_DB:-sub2api}"`)
 				written, err := r.cmd.RunStreamToFile(ctx, nil, dumpPath, r.maxDBBackupBytes, "docker", args...)
 				if err != nil {
 					return newUpgradeError(errCodeUpgradeBackupFailed, "compose database backup failed", false, err)
@@ -353,25 +353,102 @@ func (r *HostUpgradeRunner) cleanupAfterFailedDBRestore(deploy DeploymentInfo) (
 	return terminated, err
 }
 
+const (
+	composePrepACLScript = `set -e; raw=$(mktemp /tmp/panel-toc.XXXXXX); acl=$(mktemp /tmp/panel-acl.XXXXXX); trap 'rm -f "$raw"' EXIT; if ! pg_restore -l > "$raw"; then rm -f "$acl"; exit 1; fi; if ! awk '$1 ~ /^[0-9]+;$/ && $2 ~ /^[0-9]+$/ && $3 ~ /^[0-9]+$/ && $4 == "ACL" { print }' "$raw" > "$acl"; then rm -f "$acl"; exit 1; fi; printf '%s\n' "$acl"; wc -l < "$acl"`
+
+	composeRestoreACLScript = `set -e; acl="$1"; trap 'rm -f "$acl"' EXIT; pg_restore -L "$acl" --single-transaction --no-owner --exit-on-error -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`
+
+	composeRemoveACLScript = `rm -f "$1"`
+)
+
 func (r *HostUpgradeRunner) restoreDatabase(ctx context.Context, dumpPath string, deploy DeploymentInfo) error {
 	if r.officialDBURL != "" {
 		env, dbName, ok := parsePostgresEnv(r.officialDBURL)
 		if !ok {
 			return errors.New("invalid official database url")
 		}
-		return r.cmd.RunStreamFromFile(ctx, env, dumpPath, "pg_restore", "--clean", "--if-exists", "--single-transaction", "--no-owner", "--no-acl", "-d", dbName)
+		return r.cmd.RunStreamFromFile(ctx, env, dumpPath, "pg_restore", "--clean", "--if-exists", "--single-transaction", "--no-owner", "--no-acl", "--exit-on-error", "-d", dbName)
 	}
 	if (deploy.Mode == DeployModeDockerCompose || deploy.Mode == DeployMode1Panel) && deploy.ComposeFile != "" {
 		raw, err := r.ufs.ReadFile(deploy.ComposeFile)
 		if err == nil {
 			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
 				args := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc,
-					"sh", "-c", `pg_restore --clean --if-exists --single-transaction --no-owner --no-acl -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`)
+					"sh", "-c", `pg_restore --clean --if-exists --single-transaction --no-owner --no-acl --exit-on-error -U "${POSTGRES_USER:-sub2api}" -d "${POSTGRES_DB:-sub2api}"`)
 				return r.cmd.RunStreamFromFile(ctx, nil, dumpPath, "docker", args...)
 			}
 		}
 	}
 	return errors.New("database restore channel unavailable")
+}
+
+// restoreDatabaseACL restores only object-level ACL entries (excluding DEFAULT ACL)
+// from a custom-format (-Fc) backup dump. In compose/1panel mode the TOC list is
+// generated, filtered, and removed strictly inside the PostgreSQL container without
+// creating host temp files; in direct/systemd mode temp files stay inside the Gate
+// backup directory and are removed before returning.
+func (r *HostUpgradeRunner) restoreDatabaseACL(ctx context.Context, dumpPath string, deploy DeploymentInfo) (skipped bool, err error) {
+	if r.officialDBURL != "" {
+		env, dbName, ok := parsePostgresEnv(r.officialDBURL)
+		if !ok {
+			return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, errors.New("invalid official database url"))
+		}
+		dir := filepath.Dir(dumpPath)
+		tocPath := filepath.Join(dir, ".toc-"+filepath.Base(dir)+".list")
+		aclPath := filepath.Join(dir, ".acl-"+filepath.Base(dir)+".list")
+		defer func() { _ = r.ufs.Remove(tocPath) }()
+		defer func() { _ = r.ufs.Remove(aclPath) }()
+
+		if _, err := r.cmd.RunStreamToFile(ctx, env, tocPath, maxACLListBytes, "pg_restore", "-l", dumpPath); err != nil {
+			return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+		}
+		tocRaw, err := r.ufs.ReadFile(tocPath)
+		if err != nil {
+			return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+		}
+		aclBytes, count := filterACLEntries(tocRaw)
+		if count == 0 {
+			return true, nil
+		}
+		if err := r.ufs.WriteFileAtomic(aclPath, aclBytes, 0o600); err != nil {
+			return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+		}
+		if _, _, err := r.cmd.Run(ctx, env, "pg_restore", "-L", aclPath, "--single-transaction", "--no-owner", "--exit-on-error", "-d", dbName, dumpPath); err != nil {
+			return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+		}
+		return false, nil
+	}
+	if (deploy.Mode == DeployModeDockerCompose || deploy.Mode == DeployMode1Panel) && deploy.ComposeFile != "" {
+		raw, err := r.ufs.ReadFile(deploy.ComposeFile)
+		if err == nil {
+			if pgSvc := detectComposePostgresService(string(raw)); pgSvc != "" {
+				prepArgs := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc, "sh", "-c", composePrepACLScript)
+				out, _, err := r.cmd.RunStreamFromFileOutput(ctx, nil, dumpPath, "docker", prepArgs...)
+				if err != nil {
+					return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+				}
+				listPath, count, err := parseComposeACLPrepOutput(out)
+				if err != nil {
+					return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+				}
+				defer func() {
+					cleanCtx, cancel := context.WithTimeout(context.Background(), dbCleanupTimeout)
+					defer cancel()
+					rmArgs := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc, "sh", "-c", composeRemoveACLScript, "_", listPath)
+					_, _, _ = r.cmd.Run(cleanCtx, nil, "docker", rmArgs...)
+				}()
+				if count == 0 {
+					return true, nil
+				}
+				applyArgs := r.composeArgs(deploy.ComposeFile, "exec", "-T", pgSvc, "sh", "-c", composeRestoreACLScript, "_", listPath)
+				if err := r.cmd.RunStreamFromFile(ctx, nil, dumpPath, "docker", applyArgs...); err != nil {
+					return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, err)
+				}
+				return false, nil
+			}
+		}
+	}
+	return false, newUpgradeError(errCodeUpgradeACLRestoreFailed, msgACLRestoreFailed, false, errors.New("database acl restore channel unavailable"))
 }
 
 func (r *HostUpgradeRunner) readMigrationState(ctx context.Context, deploy DeploymentInfo, _ backupManifest) string {

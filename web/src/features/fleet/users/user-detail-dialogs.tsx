@@ -1,10 +1,10 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api, describeError} from "@/lib/http";
-import {moneyMicros} from "@/lib/money";
+import {MICROS, moneyMicros, parseUsdToMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty} from "@/schemas/common";
-import type {AdminUserDetail} from "@/schemas/users";
+import {userRow, type AdminUserDetail} from "@/schemas/users";
 import {
   fleetKeyPurposeUpdateResponseSchema,
   type FleetKeyPurpose,
@@ -30,7 +30,7 @@ import {
   withSiteKey,
 } from "@/ui";
 
-const looseResultSchema = z.object({}).passthrough();
+const MAX_BALANCE_MICROS = 1_000_000 * MICROS;
 
 export function UserBalanceDialog({
   open,
@@ -72,17 +72,17 @@ export function UserBalanceDialog({
       fieldErrors={op.fieldErrors}
       onClose={onClose}
       onConfirm={({totp}) => void op.run(async () => {
-        const parsed = Number(amount.trim());
-        if (!Number.isFinite(parsed) || parsed < 0 || parsed > 1_000_000 || (operation !== "set" && parsed === 0)) {
-          throw new Error(operation === "set" ? "请输入 0 到 1,000,000 之间的金额。" : "请输入大于 0 且不超过 1,000,000 的金额。");
+        const balanceMicros = parseUsdToMicros(amount, false);
+        if (balanceMicros === null || balanceMicros < 0 || balanceMicros > MAX_BALANCE_MICROS || (operation !== "set" && balanceMicros === 0)) {
+          throw new Error(operation === "set" ? "请输入 0 到 1,000,000 之间的金额（最多 6 位小数）。" : "请输入大于 0 且不超过 1,000,000 的金额（最多 6 位小数）。");
         }
         await api(
           withSiteKey(`/admin/users/${user.id}/balance`, siteKey),
-          looseResultSchema,
+          userRow,
           "POST",
           {
             operation,
-            balance: parsed,
+            balance_micros: balanceMicros,
             ...(notes.trim() ? {notes: notes.trim()} : {}),
             ...(totp.trim() ? {totp: totp.trim()} : {}),
           },
@@ -100,13 +100,10 @@ export function UserBalanceDialog({
             <option value="set">设置为指定金额</option>
           </Select>
         </Field>
-        <Field label="金额（USD）" name="balance">
+        <Field label="金额（USD）" name="balance_micros">
           <Input
-            name="balance"
-            type="number"
-            min={operation === "set" ? "0" : "0.000001"}
-            max="1000000"
-            step="0.01"
+            name="balance_micros"
+            inputMode="decimal"
             prefix="$"
             value={amount}
             onChange={e => setAmount(e.currentTarget.value)}
@@ -162,7 +159,7 @@ export function UserEditDialog({
   if (!open) return null;
 
   const submitBody = async (body: Record<string, unknown>) => {
-    await api(withSiteKey(`/admin/users/${user.id}`, siteKey), looseResultSchema, "PUT", body);
+    await api(withSiteKey(`/admin/users/${user.id}`, siteKey), userRow, "PUT", body);
     toast("用户资料已更新");
     setRoleStepUpBody(null);
     onDone();
@@ -302,7 +299,7 @@ export function UserGroupsDialog({
   const handleSavePrivate = () => void op.run(async () => {
     await api(
       withSiteKey(`/admin/users/${user.id}/private-groups`, siteKey),
-      looseResultSchema,
+      userRow,
       "PUT",
       {group_ids: privateIDs},
     );

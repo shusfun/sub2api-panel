@@ -58,6 +58,8 @@ func (d *usersStepUpDriver) Query(_ context.Context, query string, args, v any) 
 			}
 		}
 		*out = entsql.Rows{ColumnScanner: &fakeUserSiteRows{cols: []string{site.FieldID}, data: rows}}
+	case strings.Contains(query, `"site_users"`):
+		*out = entsql.Rows{ColumnScanner: &fakeUserSiteRows{cols: []string{"count"}, data: nil}}
 	default:
 		*out = entsql.Rows{ColumnScanner: &fakeUserSiteRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
 	}
@@ -266,4 +268,106 @@ func TestAdminUserDetailProjectionAndAuth(t *testing.T) {
 	mismatchReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/99?site_key="+siteKey, nil)
 	mismatchReq.SetPathValue("user", "99")
 	assertProblemStatus(t, h.adminUserDetail(httptest.NewRecorder(), mismatchReq, viewer), http.StatusBadGateway, "invalid_upstream")
+}
+
+func TestAdminUserMicrosEndpointsAndValidation(t *testing.T) {
+	var lastEndpoint string
+	var lastBody string
+	s, siteID, siteKey, cleanup := startFakeGate(t, func(cmd fleetproto.CommandEnvelope) (bool, json.RawMessage, *fleetproto.CommandError) {
+		var p fleetproto.SiteCallParams
+		_ = json.Unmarshal(cmd.Payload, &p)
+		lastEndpoint = p.EndpointID
+		lastBody = string(p.Body)
+		switch p.EndpointID {
+		case "users.list":
+			return true, json.RawMessage(`{"code":0,"data":{"items":[{"id":7,"email":"alice@example.com","role":"user","status":"active","balance":15.5}],"pages":1,"total":1}}`), nil
+		case "users.create":
+			return true, json.RawMessage(`{"code":0,"data":{"id":8,"email":"bob@example.com","role":"user","status":"active","balance":5.0}}`), nil
+		case "users.update":
+			return true, json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","role":"user","status":"disabled","balance":15.5}}`), nil
+		case "users.balance.adjust":
+			return true, json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","role":"user","status":"active","balance":27.845678}}`), nil
+		case "users.balance.history":
+			return true, json.RawMessage(`{"code":0,"data":{"items":[{"id":1,"type":"admin_balance","value":12.345678,"status":"used","notes":"topup","used_at":null,"created_at":"2026-12-20T00:00:00Z"}],"pages":1,"total":1}}`), nil
+		default:
+			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
+		}
+	})
+	defer cleanup()
+	s.Database = ent.NewClient(ent.Driver(&usersStepUpDriver{sites: map[string]int64{siteKey: siteID}}))
+
+	h := &handler{s: s}
+	owner := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 1, Email: "owner@panel.test", RoleCode: platform.RoleOwner, Status: platform.OperatorStatusActive,
+	}}
+	viewer := core.SessionAuth{Operator: platform.OperatorPrincipal{
+		ID: 2, RoleCode: platform.RoleViewer, Status: platform.OperatorStatusActive,
+		Grants: []platform.OperatorGrant{{RoleCode: platform.RoleViewer, SiteID: siteID}},
+	}}
+
+	// 1. adminUsersList emits balance_micros without float balance.
+	listRec := httptest.NewRecorder()
+	if err := h.adminUsersList(listRec, httptest.NewRequest(http.MethodGet, "/api/admin/users?site_key="+siteKey, nil), viewer); err != nil {
+		t.Fatalf("adminUsersList error: %v", err)
+	}
+	if strings.Contains(listRec.Body.String(), `"balance":`) || !strings.Contains(listRec.Body.String(), `"balance_micros":15500000`) {
+		t.Fatalf("unexpected adminUsersList body: %s", listRec.Body.String())
+	}
+
+	// 2. createAdminUser accepts balance_micros and rejects legacy float balance.
+	badCreate := httptest.NewRequest(http.MethodPost, "/api/admin/users?site_key="+siteKey, strings.NewReader(`{"email":"bob@example.com","password":"secret","balance":5.0}`))
+	badCreate.Header.Set("Content-Type", "application/json")
+	assertProblemStatus(t, h.createAdminUser(httptest.NewRecorder(), badCreate, owner), http.StatusBadRequest, "invalid_input")
+
+	createReq := httptest.NewRequest(http.MethodPost, "/api/admin/users?site_key="+siteKey, strings.NewReader(`{"email":"bob@example.com","password":"secret","balance_micros":5000000}`))
+	createReq.Header.Set("Content-Type", "application/json")
+	createRec := httptest.NewRecorder()
+	if err := h.createAdminUser(createRec, createReq, owner); err != nil {
+		t.Fatalf("createAdminUser error: %v", err)
+	}
+	if strings.Contains(createRec.Body.String(), `"balance":`) || !strings.Contains(createRec.Body.String(), `"balance_micros":5000000`) {
+		t.Fatalf("unexpected createAdminUser body: %s", createRec.Body.String())
+	}
+
+	// 3. adjustAdminUserBalance: viewer -> 403, invalid bodies -> 400, valid micros -> 200.
+	adjReq := httptest.NewRequest(http.MethodPost, "/api/admin/users/7/balance?site_key="+siteKey, strings.NewReader(`{"balance_micros":12345678,"operation":"add","notes":"topup"}`))
+	adjReq.Header.Set("Content-Type", "application/json")
+	adjReq.SetPathValue("user", "7")
+	assertProblemStatus(t, h.adjustAdminUserBalance(httptest.NewRecorder(), adjReq, viewer), http.StatusForbidden, "not_allowed")
+
+	for _, bad := range []string{
+		`{"balance":10,"operation":"add"}`,
+		`{"operation":"set"}`,
+		`{"balance_micros":0,"operation":"add"}`,
+		`{"balance_micros":-1,"operation":"set"}`,
+		`{"balance_micros":1.5,"operation":"add"}`,
+		`{"balance_micros":1000000000001,"operation":"add"}`,
+	} {
+		br := httptest.NewRequest(http.MethodPost, "/api/admin/users/7/balance?site_key="+siteKey, strings.NewReader(bad))
+		br.Header.Set("Content-Type", "application/json")
+		br.SetPathValue("user", "7")
+		assertProblemStatus(t, h.adjustAdminUserBalance(httptest.NewRecorder(), br, owner), http.StatusBadRequest, "invalid_input")
+	}
+
+	adjRec := httptest.NewRecorder()
+	if err := h.adjustAdminUserBalance(adjRec, adjReq, owner); err != nil {
+		t.Fatalf("adjustAdminUserBalance error: %v", err)
+	}
+	if lastEndpoint != "users.balance.adjust" || !strings.Contains(lastBody, `"balance_micros":12345678`) {
+		t.Fatalf("unexpected Gate call: endpoint=%s body=%s", lastEndpoint, lastBody)
+	}
+	if strings.Contains(adjRec.Body.String(), `"balance":`) || !strings.Contains(adjRec.Body.String(), `"balance_micros":27845678`) {
+		t.Fatalf("unexpected adjustAdminUserBalance response: %s", adjRec.Body.String())
+	}
+
+	// 4. adminUserBalanceHistory emits value_micros without float value.
+	histReq := httptest.NewRequest(http.MethodGet, "/api/admin/users/7/balance-history?site_key="+siteKey, nil)
+	histReq.SetPathValue("user", "7")
+	histRec := httptest.NewRecorder()
+	if err := h.adminUserBalanceHistory(histRec, histReq, viewer); err != nil {
+		t.Fatalf("adminUserBalanceHistory error: %v", err)
+	}
+	if strings.Contains(histRec.Body.String(), `"value":`) || !strings.Contains(histRec.Body.String(), `"value_micros":12345678`) {
+		t.Fatalf("unexpected adminUserBalanceHistory response: %s", histRec.Body.String())
+	}
 }

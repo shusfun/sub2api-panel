@@ -9,9 +9,12 @@ import (
 	"sub2api-panel/ent"
 	"sub2api-panel/ent/siteuser"
 	"sub2api-panel/internal/center/sitecall"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 )
+
+const maxUserBalanceMicros int64 = 1_000_000 * fleetproto.MicroScale
 
 func RegisterRoutes(mux *http.ServeMux, s *core.Server) {
 	h := &handler{s: s}
@@ -119,7 +122,6 @@ func (h *handler) listUsersFromSnapshot(ctx context.Context, siteID int64, page 
 	}
 	items := make([]adminUserView, 0, len(rows))
 	for _, u := range rows {
-		bal := microsToFloat(u.BalanceMicros)
 		balMicros := u.BalanceMicros
 		r := u.Role
 		if r == "" {
@@ -131,7 +133,6 @@ func (h *handler) listUsersFromSnapshot(ctx context.Context, siteID int64, page 
 			Username:      u.Username,
 			Role:          r,
 			Status:        u.Status,
-			Balance:       &bal,
 			BalanceMicros: &balMicros,
 			Concurrency:   u.Concurrency,
 			AllowedGroups: []int64{},
@@ -284,20 +285,20 @@ func (h *handler) createAdminUser(w http.ResponseWriter, r *http.Request, a core
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Email         string   `json:"email"`
-		Password      string   `json:"password"`
-		Username      string   `json:"username,omitempty"`
-		Notes         string   `json:"notes,omitempty"`
-		Role          string   `json:"role,omitempty"`
-		Balance       *float64 `json:"balance,omitempty"`
-		Concurrency   *int     `json:"concurrency,omitempty"`
-		RPMLimit      *int     `json:"rpm_limit,omitempty"`
-		AllowedGroups []int64  `json:"allowed_groups,omitempty"`
+		Email         string  `json:"email"`
+		Password      string  `json:"password"`
+		Username      string  `json:"username,omitempty"`
+		Notes         string  `json:"notes,omitempty"`
+		Role          string  `json:"role,omitempty"`
+		BalanceMicros *int64  `json:"balance_micros,omitempty"`
+		Concurrency   *int    `json:"concurrency,omitempty"`
+		RPMLimit      *int    `json:"rpm_limit,omitempty"`
+		AllowedGroups []int64 `json:"allowed_groups,omitempty"`
 	}](r)
 	if err != nil || strings.TrimSpace(input.Email) == "" || len(input.Email) > 120 ||
 		len(input.Password) < 6 || len(input.Password) > 128 ||
 		input.Role != "" && input.Role != "user" && input.Role != "admin" ||
-		input.Balance != nil && *input.Balance < 0 ||
+		input.BalanceMicros != nil && (*input.BalanceMicros < 0 || *input.BalanceMicros > maxUserBalanceMicros) ||
 		input.Concurrency != nil && (*input.Concurrency < 0 || *input.Concurrency > 10000) ||
 		input.RPMLimit != nil && (*input.RPMLimit < 0 || *input.RPMLimit > 100000) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
@@ -478,14 +479,15 @@ func (h *handler) adjustAdminUserBalance(w http.ResponseWriter, r *http.Request,
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Balance   float64 `json:"balance"`
-		Operation string  `json:"operation"`
-		Notes     string  `json:"notes,omitempty"`
-		TOTP      string  `json:"totp,omitempty"`
+		BalanceMicros *int64 `json:"balance_micros"`
+		Operation     string `json:"operation"`
+		Notes         string `json:"notes,omitempty"`
+		TOTP          string `json:"totp,omitempty"`
 	}](r)
-	if err != nil || input.Balance < 0 || input.Balance > 1_000_000 || len(input.Notes) > 255 ||
+	if err != nil || input.BalanceMicros == nil ||
+		*input.BalanceMicros < 0 || *input.BalanceMicros > maxUserBalanceMicros || len(input.Notes) > 255 ||
 		(input.Operation != "add" && input.Operation != "subtract" && input.Operation != "set") ||
-		(input.Operation != "set" && input.Balance == 0) {
+		(input.Operation != "set" && *input.BalanceMicros == 0) {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -493,13 +495,13 @@ func (h *handler) adjustAdminUserBalance(w http.ResponseWriter, r *http.Request,
 		return err
 	}
 	payload := struct {
-		Balance   float64 `json:"balance"`
-		Operation string  `json:"operation"`
-		Notes     string  `json:"notes,omitempty"`
+		BalanceMicros int64  `json:"balance_micros"`
+		Operation     string `json:"operation"`
+		Notes         string `json:"notes,omitempty"`
 	}{
-		Balance:   input.Balance,
-		Operation: input.Operation,
-		Notes:     input.Notes,
+		BalanceMicros: *input.BalanceMicros,
+		Operation:     input.Operation,
+		Notes:         input.Notes,
 	}
 	view, err := siteMutateAs[adminUserView](r.Context(), h.s, siteID, "users.balance.adjust", idParam(id), nil, payload, "")
 	h.auditWrite(r, a, "user.balance_adjust", siteID, "site_user", errTargetID(id), err)

@@ -452,6 +452,10 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":{"id":3,"group_name":"Pro","expires_at":"2027-01-01T00:00:00Z","expires_in_days":12,"daily":{"limit_usd":10,"used_usd":2.5,"remaining_usd":7.5,"percentage":25,"window_start":"2026-12-20T00:00:00Z","resets_at":"2026-12-21T00:00:00Z","resets_in_seconds":3600}}}`)
 	case endpointID == "pool.groups.live_capability":
 		return json.RawMessage(`{"code":0,"data":{"supported":true}}`)
+	case endpointID == "users.list":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":7,"email":"alice@example.com","username":"alice","role":"user","status":"active","balance":12.345678,"frozen_balance":1.25,"total_recharged":100,"concurrency":5,"current_concurrency":1,"rpm_limit":60,"allowed_groups":[2],"restrict_public_groups":true,"notes":"VIP","last_used_at":"2026-12-20T01:00:00Z","last_active_at":"2026-12-20T01:05:00Z","created_at":"2026-12-01T00:00:00Z","password_hash":"drop-me","totp_secret":"drop-me","access_token":"drop-me"}],"total":1,"pages":1}}`)
+	case endpointID == "users.balance.history":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"id":1,"type":"admin_balance","value":50.25,"status":"used","notes":"topup","used_at":"2026-12-20T01:00:00Z","created_at":"2026-12-20T01:00:00Z"},{"id":2,"type":"admin_concurrency","value":5,"status":"used","notes":"conc","used_at":null,"created_at":"2026-12-20T01:05:00Z"}],"total":2,"pages":1}}`)
 	case endpointID == "users.get":
 		return json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","username":"alice","role":"user","status":"active","balance":12.345678,"frozen_balance":1.25,"total_recharged":100,"concurrency":5,"current_concurrency":1,"rpm_limit":60,"allowed_groups":[2],"restrict_public_groups":true,"notes":"VIP","last_used_at":"2026-12-20T01:00:00Z","last_active_at":"2026-12-20T01:05:00Z","created_at":"2026-12-01T00:00:00Z","password_hash":"drop-me","totp_secret":"drop-me","access_token":"drop-me"}}`)
 	case endpointID == "groups.all":
@@ -704,7 +708,9 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_usage.json":             doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
 		"admin_subscription_progress.json": doReq(http.MethodGet, "/api/admin/subscriptions/3/progress?site_key=site-alpha", nil),
 		"admin_group_live_capability.json": doReq(http.MethodGet, "/api/admin/groups/live-capability?site_key=site-alpha", nil),
+		"admin_users.json":                 doReq(http.MethodGet, "/api/admin/users?site_key=site-alpha", nil),
 		"admin_user_detail.json":           doReq(http.MethodGet, "/api/admin/users/7?site_key=site-alpha", nil),
+		"admin_user_balance_history.json":  doReq(http.MethodGet, "/api/admin/users/7/balance-history?site_key=site-alpha", nil),
 		"admin_user_keys.json":             doReq(http.MethodGet, "/api/admin/users/7/keys?site_key=site-alpha", nil),
 		"admin_user_rpm_status.json":       doReq(http.MethodGet, "/api/admin/users/7/rpm-status?site_key=site-alpha", nil),
 		"admin_dashboard_user_breakdown.json": doReq(http.MethodGet, "/api/admin/dashboard/user-breakdown?site_key=site-alpha", nil),

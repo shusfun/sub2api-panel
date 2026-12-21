@@ -133,6 +133,12 @@ func (c *Client) executeWithOpID(ctx context.Context, kind fleetproto.CommandKin
 	if err != nil {
 		return nil, err
 	}
+	if ce.ep.TransformBody != nil {
+		bodyBytes, err = ce.ep.TransformBody(bodyBytes)
+		if err != nil {
+			return nil, err
+		}
+	}
 	if ce.ep.LocalExec != nil {
 		return ce.ep.LocalExec(c, ctx, opID, bodyBytes)
 	}

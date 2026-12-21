@@ -171,7 +171,9 @@ try {
     ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
     ["admin_subscription_progress.json", mods["users"].subscriptionProgressSchema],
     ["admin_group_live_capability.json", mods["pool"].groupLiveCapabilitySchema],
+    ["admin_users.json", mods["common"].page(mods["users"].userRow)],
     ["admin_user_detail.json", mods["users"].adminUserDetailSchema],
+    ["admin_user_balance_history.json", mods["common"].page(mods["users"].balanceHistoryRow)],
     ["admin_user_keys.json", mods["common"].page(mods["users"].keyRow)],
     ["admin_user_rpm_status.json", mods["users"].userRpmStatusSchema],
     ["admin_dashboard_user_breakdown.json", mods["observe"].dashboardUserBreakdownSchema],
@@ -620,18 +622,28 @@ try {
     negativeCases++;
   }
 
+  const adminUsersFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_users.json"), "utf8"));
   const adminUserDetailFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_user_detail.json"), "utf8"));
+  const adminUserBalanceHistoryFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_user_balance_history.json"), "utf8"));
   const adminUserKeysFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_user_keys.json"), "utf8"));
   const adminUserDetailRejectChecks = [
+    ["admin_users legacy float balance", mods["users"].userRow, {...adminUsersFixture.items[0], balance: 12.5}],
+    ["admin_users float balance_micros", mods["users"].userRow, {...adminUsersFixture.items[0], balance_micros: 1.5}],
     ["admin_user_detail site_id leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_id: 1}],
     ["admin_user_detail password_hash leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, password_hash: "leak"}],
     ["admin_user_detail totp_secret leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, totp_secret: "leak"}],
     ["admin_user_detail access_token leak", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, access_token: "leak"}],
+    ["admin_user_detail legacy float balance", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, balance: 12.5}],
     ["admin_user_detail float balance_micros", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, balance_micros: 1.5}],
     ["admin_user_detail numeric site_key", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_key: 1}],
     ["admin_user_detail invalid site_key", mods["users"].adminUserDetailSchema, {...adminUserDetailFixture, site_key: "bad!key"}],
+    ["admin_user_balance_history legacy float value", mods["users"].balanceHistoryRow, {...adminUserBalanceHistoryFixture.items[0], value: 50.25}],
+    ["admin_user_balance_history float value_micros", mods["users"].balanceHistoryRow, {...adminUserBalanceHistoryFixture.items[0], value_micros: 1.5}],
     ["admin_user_keys plaintext key leak", mods["users"].keyRow, {...adminUserKeysFixture.items[0], key: "sk-plaintext"}],
     ["admin_user_keys site_id leak", mods["users"].keyRow, {...adminUserKeysFixture.items[0], site_id: 1}],
+    ["admin_user_keys legacy float quota", mods["users"].keyRow, {...adminUserKeysFixture.items[0], quota: 50}],
+    ["admin_user_keys float quota_micros", mods["users"].keyRow, {...adminUserKeysFixture.items[0], quota_micros: 1.5}],
+    ["admin_user_keys legacy float today_actual_cost", mods["users"].keyRow, {...adminUserKeysFixture.items[0], today_actual_cost: 1.2}],
   ];
   for (const [label, schema, sample] of adminUserDetailRejectChecks) {
     if (schema.safeParse(sample).success) {

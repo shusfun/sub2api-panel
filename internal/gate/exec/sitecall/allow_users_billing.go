@@ -42,8 +42,9 @@ func RegisterUsersBilling(r *Registry) {
 		Kind:              fleetproto.CommandSiteMutate,
 		Method:            http.MethodPost,
 		PathTemplate:      "/api/v1/admin/users",
-		AllowedBody:       []string{"email", "password", "username", "notes", "role", "balance", "concurrency", "rpm_limit", "allowed_groups"},
+		AllowedBody:       []string{"email", "password", "username", "notes", "role", "balance_micros", "concurrency", "rpm_limit", "allowed_groups"},
 		RedactResponseLog: true,
+		TransformBody:     transformUsersCreateBody,
 	})
 	r.MustRegister(Endpoint{
 		ID:                "users.update",
@@ -62,12 +63,13 @@ func RegisterUsersBilling(r *Registry) {
 		PathParams:   map[string]ParamRule{"id": ParamDigits},
 	})
 	r.MustRegister(Endpoint{
-		ID:           "users.balance.adjust",
-		Kind:         fleetproto.CommandSiteMutate,
-		Method:       http.MethodPost,
-		PathTemplate: "/api/v1/admin/users/:id/balance",
-		PathParams:   map[string]ParamRule{"id": ParamDigits},
-		AllowedBody:  []string{"balance", "operation", "notes"},
+		ID:            "users.balance.adjust",
+		Kind:          fleetproto.CommandSiteMutate,
+		Method:        http.MethodPost,
+		PathTemplate:  "/api/v1/admin/users/:id/balance",
+		PathParams:    map[string]ParamRule{"id": ParamDigits},
+		AllowedBody:   []string{"balance_micros", "operation", "notes"},
+		TransformBody: transformUsersBalanceAdjustBody,
 	})
 	r.MustRegister(Endpoint{
 		ID:           "users.balance.history",

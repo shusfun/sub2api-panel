@@ -39,6 +39,30 @@ export function moneyMicros(value: number | null | undefined): string {
   return money(fromMicros(value));
 }
 
+/**
+ * Parse a decimal USD string (up to 6 fractional digits) into an exact safe integer
+ * micro-unit count (1e-6) using BigInt arithmetic without floating-point rounding.
+ * Rejects scientific notation, non-numeric input, >6 decimals, and unsafe integers.
+ */
+export function parseUsdToMicros(input: string, allowNegative = false): number | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const pattern = allowNegative ? /^(-?)(\d+)(?:\.(\d{1,6}))?$/ : /^()(\d+)(?:\.(\d{1,6}))?$/;
+  const match = pattern.exec(trimmed);
+  if (!match) return null;
+  const [, sign, wholeStr, fracStr = ""] = match;
+  const scale = BigInt(MICROS);
+  const whole = BigInt(wholeStr);
+  const frac = BigInt(fracStr.padEnd(6, "0"));
+  let micros = whole * scale + frac;
+  if (sign === "-") {
+    micros = -micros;
+  }
+  const maxSafe = BigInt(Number.MAX_SAFE_INTEGER);
+  if (micros > maxSafe || micros < -maxSafe) return null;
+  return Number(micros) === 0 ? 0 : Number(micros);
+}
+
 export function moneyPerMillion(value: number | null | undefined): string {
   if (value == null || !Number.isFinite(value)) return "未知";
   return `${money(value * MICROS)} / 百万 Token`;

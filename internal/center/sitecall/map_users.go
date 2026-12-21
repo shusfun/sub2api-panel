@@ -3,6 +3,7 @@ package sitecall
 import (
 	"encoding/json"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -41,24 +42,23 @@ type PageView[T any] struct {
 // AdminUserView is the strictly allowlisted view for admin user endpoints.
 // Password hashes, TOTP secrets, and auth tokens are never included.
 type AdminUserView struct {
-	ID                   int64    `json:"id"`
-	Email                string   `json:"email"`
-	Username             string   `json:"username"`
-	Role                 string   `json:"role"`
-	Status               string   `json:"status"`
-	Balance              *float64 `json:"balance"`
-	BalanceMicros        *int64   `json:"balance_micros"`
-	FrozenBalanceMicros  *int64   `json:"frozen_balance_micros,omitempty"`
-	TotalRechargedMicros *int64   `json:"total_recharged_micros,omitempty"`
-	Concurrency          int      `json:"concurrency"`
-	CurrentConcurrency   int      `json:"current_concurrency"`
-	RPMLimit             int      `json:"rpm_limit"`
-	AllowedGroups        []int64  `json:"allowed_groups"`
-	RestrictPublic       bool     `json:"restrict_public_groups"`
-	Notes                string   `json:"notes"`
-	LastUsedAt           *string  `json:"last_used_at,omitempty"`
-	LastActiveAt         *string  `json:"last_active_at,omitempty"`
-	CreatedAt            string   `json:"created_at,omitempty"`
+	ID                   int64   `json:"id"`
+	Email                string  `json:"email"`
+	Username             string  `json:"username"`
+	Role                 string  `json:"role"`
+	Status               string  `json:"status"`
+	BalanceMicros        *int64  `json:"balance_micros"`
+	FrozenBalanceMicros  *int64  `json:"frozen_balance_micros,omitempty"`
+	TotalRechargedMicros *int64  `json:"total_recharged_micros,omitempty"`
+	Concurrency          int     `json:"concurrency"`
+	CurrentConcurrency   int     `json:"current_concurrency"`
+	RPMLimit             int     `json:"rpm_limit"`
+	AllowedGroups        []int64 `json:"allowed_groups"`
+	RestrictPublic       bool    `json:"restrict_public_groups"`
+	Notes                string  `json:"notes"`
+	LastUsedAt           *string `json:"last_used_at,omitempty"`
+	LastActiveAt         *string `json:"last_active_at,omitempty"`
+	CreatedAt            string  `json:"created_at,omitempty"`
 }
 
 // AdminGroupMetaView is the strictly allowlisted group metadata view.
@@ -71,15 +71,18 @@ type AdminGroupMetaView struct {
 }
 
 // BalanceHistoryItemView is a single row from users.balance.history.
+// Balance entries expose value_micros (int64 micro-USD); non-monetary entries
+// (concurrency / subscription) expose quantity (int64).
 type BalanceHistoryItemView struct {
-	ID        int64   `json:"id"`
-	Type      string  `json:"type"`
-	Value     float64 `json:"value"`
-	Status    string  `json:"status"`
-	Notes     string  `json:"notes"`
-	UsedAt    *string `json:"used_at"`
-	CreatedAt string  `json:"created_at"`
-	Group     *struct {
+	ID          int64   `json:"id"`
+	Type        string  `json:"type"`
+	ValueMicros *int64  `json:"value_micros,omitempty"`
+	Quantity    *int64  `json:"quantity,omitempty"`
+	Status      string  `json:"status"`
+	Notes       string  `json:"notes"`
+	UsedAt      *string `json:"used_at"`
+	CreatedAt   string  `json:"created_at"`
+	Group       *struct {
 		ID   int64  `json:"id"`
 		Name string `json:"name"`
 	} `json:"group,omitempty"`
@@ -93,28 +96,29 @@ type APIKeyUpdateResultView struct {
 
 // MaskedUserKeyView is the strictly allowlisted view for users.keys.list.
 // Plaintext API keys are masked at the trust boundary so they never leave the mapper.
+// Monetary quotas, limits, and usage are converted to int64 micro-units (1e-6).
 type MaskedUserKeyView struct {
-	ID          int64      `json:"id"`
-	Name        string     `json:"name"`
-	Masked      string     `json:"masked"`
-	Status      string     `json:"status"`
-	GroupID     *int64     `json:"group_id"`
-	BatchImage  bool       `json:"batch_image,omitempty"`
-	Owner       int64      `json:"user_id"`
-	IPWhitelist []string   `json:"ip_whitelist"`
-	IPBlacklist []string   `json:"ip_blacklist"`
-	Quota       float64    `json:"quota"`
-	QuotaUsed   float64    `json:"quota_used"`
-	Expires     *time.Time `json:"expires_at"`
-	LastUsed    *time.Time `json:"last_used_at"`
-	LastIP      *string    `json:"last_used_ip"`
-	Concurrency int64      `json:"current_concurrency"`
-	Limit5h     float64    `json:"rate_limit_5h"`
-	Limit1d     float64    `json:"rate_limit_1d"`
-	Limit7d     float64    `json:"rate_limit_7d"`
-	Usage5h     float64    `json:"usage_5h"`
-	Usage1d     float64    `json:"usage_1d"`
-	Usage7d     float64    `json:"usage_7d"`
+	ID              int64      `json:"id"`
+	Name            string     `json:"name"`
+	Masked          string     `json:"masked"`
+	Status          string     `json:"status"`
+	GroupID         *int64     `json:"group_id"`
+	BatchImage      bool       `json:"batch_image,omitempty"`
+	Owner           int64      `json:"user_id"`
+	IPWhitelist     []string   `json:"ip_whitelist"`
+	IPBlacklist     []string   `json:"ip_blacklist"`
+	QuotaMicros     int64      `json:"quota_micros"`
+	QuotaUsedMicros int64      `json:"quota_used_micros"`
+	Expires         *time.Time `json:"expires_at"`
+	LastUsed        *time.Time `json:"last_used_at"`
+	LastIP          *string    `json:"last_used_ip"`
+	Concurrency     int64      `json:"current_concurrency"`
+	Limit5hMicros   int64      `json:"rate_limit_5h_micros"`
+	Limit1dMicros   int64      `json:"rate_limit_1d_micros"`
+	Limit7dMicros   int64      `json:"rate_limit_7d_micros"`
+	Usage5hMicros   int64      `json:"usage_5h_micros"`
+	Usage1dMicros   int64      `json:"usage_1d_micros"`
+	Usage7dMicros   int64      `json:"usage_7d_micros"`
 }
 
 // UserAttributeOptionView defines a select option for user attributes.
@@ -181,7 +185,7 @@ func RegisterUsersBilling(r *Registry) {
 	r.MustRegister("users.update", ubMapData(mapAdminUserItem))
 	r.MustRegister("users.delete", mapAck)
 	r.MustRegister("users.balance.adjust", ubMapData(mapAdminUserItem))
-	r.MustRegister("users.balance.history", mapPageIdentity[BalanceHistoryItemView]())
+	r.MustRegister("users.balance.history", mapPage(mapBalanceHistoryItem))
 	r.MustRegister("users.replace_group", mapDataIdentity[MigratedKeysView]())
 	r.MustRegister("users.batch_limits", mapDataIdentity[AffectedView]())
 	r.MustRegister("users.batch_disable", mapDataIdentity[AffectedView]())
@@ -285,7 +289,9 @@ type officialAdminUser struct {
 
 const microUSDScale = 1_000_000.0
 
-func floatPtrToMicros(p *float64) (*int64, error) {
+// FloatPtrToMicros converts an optional official USD float into int64 micro-units (1e-6),
+// rejecting NaN, Inf, and values that would overflow int64/2.
+func FloatPtrToMicros(p *float64) (*int64, error) {
 	if p == nil {
 		return nil, nil
 	}
@@ -300,19 +306,29 @@ func floatPtrToMicros(p *float64) (*int64, error) {
 	return &v, nil
 }
 
+// FloatToMicros converts an official USD float into int64 micro-units (1e-6),
+// rejecting NaN, Inf, and overflow.
+func FloatToMicros(v float64) (int64, error) {
+	p, err := FloatPtrToMicros(&v)
+	if err != nil {
+		return 0, err
+	}
+	return *p, nil
+}
+
 func mapAdminUserItem(u officialAdminUser) (AdminUserView, error) {
 	if u.ID < 1 || u.Email == "" {
 		return AdminUserView{}, ErrInvalidPayload
 	}
-	balMicros, err := floatPtrToMicros(u.Balance)
+	balMicros, err := FloatPtrToMicros(u.Balance)
 	if err != nil {
 		return AdminUserView{}, err
 	}
-	frozenMicros, err := floatPtrToMicros(u.FrozenBalance)
+	frozenMicros, err := FloatPtrToMicros(u.FrozenBalance)
 	if err != nil {
 		return AdminUserView{}, err
 	}
-	rechargedMicros, err := floatPtrToMicros(u.TotalRecharged)
+	rechargedMicros, err := FloatPtrToMicros(u.TotalRecharged)
 	if err != nil {
 		return AdminUserView{}, err
 	}
@@ -330,7 +346,6 @@ func mapAdminUserItem(u officialAdminUser) (AdminUserView, error) {
 		Username:             u.Username,
 		Role:                 role,
 		Status:               u.Status,
-		Balance:              u.Balance,
 		BalanceMicros:        balMicros,
 		FrozenBalanceMicros:  frozenMicros,
 		TotalRechargedMicros: rechargedMicros,
@@ -344,6 +359,51 @@ func mapAdminUserItem(u officialAdminUser) (AdminUserView, error) {
 		LastActiveAt:         u.LastActiveAt,
 		CreatedAt:            u.CreatedAt,
 	}, nil
+}
+
+type officialBalanceHistoryItem struct {
+	ID        int64    `json:"id"`
+	Type      string   `json:"type"`
+	Value     *float64 `json:"value"`
+	Status    string   `json:"status"`
+	Notes     string   `json:"notes"`
+	UsedAt    *string  `json:"used_at"`
+	CreatedAt string   `json:"created_at"`
+	Group     *struct {
+		ID   int64  `json:"id"`
+		Name string `json:"name"`
+	} `json:"group,omitempty"`
+}
+
+func mapBalanceHistoryItem(item officialBalanceHistoryItem) (BalanceHistoryItemView, error) {
+	if item.ID < 1 {
+		return BalanceHistoryItemView{}, ErrInvalidPayload
+	}
+	out := BalanceHistoryItemView{
+		ID:        item.ID,
+		Type:      item.Type,
+		Status:    item.Status,
+		Notes:     item.Notes,
+		UsedAt:    item.UsedAt,
+		CreatedAt: item.CreatedAt,
+		Group:     item.Group,
+	}
+	if strings.Contains(item.Type, "concurrency") || item.Type == "subscription" {
+		if item.Value != nil {
+			if math.IsNaN(*item.Value) || math.IsInf(*item.Value, 0) || *item.Value > float64(math.MaxInt64/2) || *item.Value < float64(math.MinInt64/2) {
+				return BalanceHistoryItemView{}, ErrInvalidPayload
+			}
+			q := int64(math.Round(*item.Value))
+			out.Quantity = &q
+		}
+		return out, nil
+	}
+	valMicros, err := FloatPtrToMicros(item.Value)
+	if err != nil {
+		return BalanceHistoryItemView{}, err
+	}
+	out.ValueMicros = valMicros
+	return out, nil
 }
 
 type officialUserKey struct {
@@ -374,11 +434,49 @@ type officialUserKey struct {
 	Usage7d     float64    `json:"usage_7d"`
 }
 
+func nonNegativeFloatToMicros(v float64) (int64, error) {
+	if math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
+		return 0, ErrInvalidPayload
+	}
+	return FloatToMicros(v)
+}
+
 func mapUserKeysList(raw json.RawMessage) (any, error) {
 	return mapPage(func(k officialUserKey) (MaskedUserKeyView, error) {
-		if k.ID < 1 || k.Name == "" || k.Quota < 0 || k.QuotaUsed < 0 || k.Concurrency < 0 ||
-			k.Limit5h < 0 || k.Limit1d < 0 || k.Limit7d < 0 || k.Usage5h < 0 || k.Usage1d < 0 || k.Usage7d < 0 {
+		if k.ID < 1 || k.Name == "" || k.Concurrency < 0 {
 			return MaskedUserKeyView{}, ErrInvalidPayload
+		}
+		quotaMicros, err := nonNegativeFloatToMicros(k.Quota)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		quotaUsedMicros, err := nonNegativeFloatToMicros(k.QuotaUsed)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		limit5hMicros, err := nonNegativeFloatToMicros(k.Limit5h)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		limit1dMicros, err := nonNegativeFloatToMicros(k.Limit1d)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		limit7dMicros, err := nonNegativeFloatToMicros(k.Limit7d)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		usage5hMicros, err := nonNegativeFloatToMicros(k.Usage5h)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		usage1dMicros, err := nonNegativeFloatToMicros(k.Usage1d)
+		if err != nil {
+			return MaskedUserKeyView{}, err
+		}
+		usage7dMicros, err := nonNegativeFloatToMicros(k.Usage7d)
+		if err != nil {
+			return MaskedUserKeyView{}, err
 		}
 		masked := k.Mask
 		if masked == "" {
@@ -393,27 +491,27 @@ func mapUserKeysList(raw json.RawMessage) (any, error) {
 			bl = []string{}
 		}
 		return MaskedUserKeyView{
-			ID:          k.ID,
-			Name:        k.Name,
-			Masked:      masked,
-			Status:      k.Status,
-			GroupID:     k.GroupID,
-			BatchImage:  k.BatchGroup != nil && k.BatchGroup.Platform == "gemini" && k.BatchGroup.Enabled,
-			Owner:       k.Owner,
-			IPWhitelist: wl,
-			IPBlacklist: bl,
-			Quota:       k.Quota,
-			QuotaUsed:   k.QuotaUsed,
-			Expires:     k.Expires,
-			LastUsed:    k.LastUsed,
-			LastIP:      k.LastIP,
-			Concurrency: k.Concurrency,
-			Limit5h:     k.Limit5h,
-			Limit1d:     k.Limit1d,
-			Limit7d:     k.Limit7d,
-			Usage5h:     k.Usage5h,
-			Usage1d:     k.Usage1d,
-			Usage7d:     k.Usage7d,
+			ID:              k.ID,
+			Name:            k.Name,
+			Masked:          masked,
+			Status:          k.Status,
+			GroupID:         k.GroupID,
+			BatchImage:      k.BatchGroup != nil && k.BatchGroup.Platform == "gemini" && k.BatchGroup.Enabled,
+			Owner:           k.Owner,
+			IPWhitelist:     wl,
+			IPBlacklist:     bl,
+			QuotaMicros:     quotaMicros,
+			QuotaUsedMicros: quotaUsedMicros,
+			Expires:         k.Expires,
+			LastUsed:        k.LastUsed,
+			LastIP:          k.LastIP,
+			Concurrency:     k.Concurrency,
+			Limit5hMicros:   limit5hMicros,
+			Limit1dMicros:   limit1dMicros,
+			Limit7dMicros:   limit7dMicros,
+			Usage5hMicros:   usage5hMicros,
+			Usage1dMicros:   usage1dMicros,
+			Usage7dMicros:   usage7dMicros,
 		}, nil
 	})(raw)
 }

@@ -389,8 +389,8 @@ export const adminImageStorageStateSchema = z.object({
 export const adminPaymentOrderSchema = z.object({
   id: z.number(),
   amount_micros: z.number().int().safe(),
+  bonus_amount_micros: z.number().int().safe(),
   pay_amount_micros: z.number().int().safe(),
-  currency: z.string(),
   payment_type: z.string(),
   order_type: z.string(),
   status: z.string(),

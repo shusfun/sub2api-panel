@@ -290,7 +290,6 @@ func (h *handler) adminPaymentPlansCreate(w http.ResponseWriter, r *http.Request
 		Description         string `json:"description,omitempty"`
 		PriceMicros         int64  `json:"price_micros"`
 		OriginalPriceMicros *int64 `json:"original_price_micros,omitempty"`
-		Currency            string `json:"currency,omitempty"`
 		ValidityDays        int    `json:"validity_days"`
 		ValidityUnit        string `json:"validity_unit,omitempty"`
 		Features            string `json:"features,omitempty"`
@@ -321,9 +320,6 @@ func (h *handler) adminPaymentPlansCreate(w http.ResponseWriter, r *http.Request
 	if input.OriginalPriceMicros != nil {
 		payload["original_price_micros"] = *input.OriginalPriceMicros
 	}
-	if cur := strings.TrimSpace(input.Currency); cur != "" {
-		payload["currency"] = cur
-	}
 	if unit := strings.TrimSpace(input.ValidityUnit); unit != "" {
 		payload["validity_unit"] = unit
 	}
@@ -353,7 +349,6 @@ func (h *handler) adminPaymentPlansUpdate(w http.ResponseWriter, r *http.Request
 		Description         *string `json:"description,omitempty"`
 		PriceMicros         *int64  `json:"price_micros,omitempty"`
 		OriginalPriceMicros *int64  `json:"original_price_micros,omitempty"`
-		Currency            *string `json:"currency,omitempty"`
 		ValidityDays        *int    `json:"validity_days,omitempty"`
 		ValidityUnit        *string `json:"validity_unit,omitempty"`
 		Features            *string `json:"features,omitempty"`
@@ -384,9 +379,6 @@ func (h *handler) adminPaymentPlansUpdate(w http.ResponseWriter, r *http.Request
 	}
 	if input.OriginalPriceMicros != nil {
 		payload["original_price_micros"] = *input.OriginalPriceMicros
-	}
-	if input.Currency != nil {
-		payload["currency"] = strings.TrimSpace(*input.Currency)
 	}
 	if input.ValidityDays != nil {
 		payload["validity_days"] = *input.ValidityDays

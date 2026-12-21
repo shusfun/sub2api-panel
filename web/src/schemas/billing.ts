@@ -48,30 +48,28 @@ export const issue = z.object({
   request_id: z.string().optional(),
 });
 
-const currencyAmountsMicrosSchema = z.record(z.string(), z.number().int().safe());
-
 export const paymentDashboardSchema = z.object({
-  today_amount_micros: currencyAmountsMicrosSchema,
-  total_amount_micros: currencyAmountsMicrosSchema,
+  today_amount_micros: z.number().int().safe(),
+  total_amount_micros: z.number().int().safe(),
   today_count: z.number(),
   total_count: z.number(),
-  avg_amount_micros: currencyAmountsMicrosSchema,
+  avg_amount_micros: z.number().int().safe(),
   pending_orders: z.number(),
   daily_series: z.array(z.object({
     date: z.string(),
-    amount_micros: currencyAmountsMicrosSchema,
+    amount_micros: z.number().int().safe(),
     count: z.number(),
   }).strict()),
   payment_methods: z.array(z.object({
     type: z.string(),
-    amount_micros: currencyAmountsMicrosSchema,
+    amount_micros: z.number().int().safe(),
     count: z.number(),
   }).strict()),
-  top_users: z.record(z.string(), z.array(z.object({
+  top_users: z.array(z.object({
     user_id: z.number(),
     email: z.string(),
     amount_micros: z.number().int().safe(),
-  }).strict())),
+  }).strict()),
 }).strict();
 
 export const paymentConfigSchema = z.object({
@@ -116,7 +114,6 @@ export const paymentPlanSchema = z.object({
   description: z.string(),
   price_micros: z.number().int().safe(),
   original_price_micros: z.number().int().safe().nullable().optional(),
-  currency: z.string(),
   validity_days: z.number(),
   validity_unit: z.string(),
   features: z.string(),

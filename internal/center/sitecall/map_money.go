@@ -21,18 +21,28 @@ func FloatPtrToNonNegMicros(p *float64) (*int64, error) {
 	return FloatPtrToMicros(p)
 }
 
-// FloatMapToMicros converts a currency->float64 map into currency->int64 micro-units,
-// rejecting NaN, Inf, and out-of-range values.
-func FloatMapToMicros(src map[string]float64) (map[string]int64, error) {
-	out := make(map[string]int64, len(src))
-	for cur, v := range src {
+func addMicrosChecked(a, b int64) (int64, error) {
+	if (b > 0 && a > math.MaxInt64-b) || (b < 0 && a < math.MinInt64-b) {
+		return 0, ErrInvalidPayload
+	}
+	return a + b, nil
+}
+
+// sumFloatMapMicros collapses a currency->float64 map into a single credited-wallet
+// int64 micro-unit total, rejecting NaN, Inf, and int64 overflow.
+func sumFloatMapMicros(src map[string]float64) (int64, error) {
+	var total int64
+	for _, v := range src {
 		m, err := FloatToMicros(v)
 		if err != nil {
-			return nil, err
+			return 0, err
 		}
-		out[cur] = m
+		total, err = addMicrosChecked(total, m)
+		if err != nil {
+			return 0, err
+		}
 	}
-	return out, nil
+	return total, nil
 }
 
 // FloatToInt64Quantity converts an official non-monetary numeric quantity (e.g.

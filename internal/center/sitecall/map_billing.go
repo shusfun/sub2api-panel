@@ -60,12 +60,7 @@ type AffiliateInviteView struct {
 }
 
 // AffiliateRebateView is the allowlisted affiliate rebate row.
-// Per Wei-Shaw/sub2api (DeepWiki): GET /api/v1/admin/affiliates/rebates returns
-// po.amount (order_amount), po.pay_amount (pay_amount), and ual.amount (rebate_amount)
-// without a currency field, and payment_orders has no currency column. order_amount
-// and rebate_amount are credited USD/quota units (displayed with "$" upstream),
-// whereas pay_amount is in the gateway currency (which may be CNY, displayed with "¥"
-// upstream). Currency is allowlisted as optional so non-USD or missing values render "未知".
+// All monetary fields are unified to credited wallet micro-units displayed as "$".
 type AffiliateRebateView struct {
 	OrderID            *int64    `json:"order_id"`
 	OutTradeNo         string    `json:"out_trade_no"`
@@ -77,7 +72,6 @@ type AffiliateRebateView struct {
 	InviteeUsername    string    `json:"invitee_username"`
 	OrderAmountMicros  *int64    `json:"order_amount_micros"`
 	PayAmountMicros    *int64    `json:"pay_amount_micros"`
-	Currency           string    `json:"currency,omitempty"`
 	RebateAmountMicros int64     `json:"rebate_amount_micros"`
 	PaymentType        string    `json:"payment_type"`
 	OrderStatus        string    `json:"order_status"`
@@ -125,11 +119,14 @@ type AffiliateWithdrawResultView struct {
 }
 
 // PaymentOrderView is the strictly allowlisted payment order view.
+// AmountMicros is the credited wallet amount (including multiplier and bonus);
+// BonusAmountMicros is the bonus portion; PaidMicros is the gateway payment amount;
+// RefundAmountMicros follows the credited amount scale.
 type PaymentOrderView struct {
 	ID                 int64      `json:"id"`
 	AmountMicros       int64      `json:"amount_micros"`
+	BonusAmountMicros  int64      `json:"bonus_amount_micros"`
 	PaidMicros         int64      `json:"pay_amount_micros"`
-	Currency           string     `json:"currency"`
 	Method             string     `json:"payment_type"`
 	Type               string     `json:"order_type"`
 	Status             string     `json:"status"`

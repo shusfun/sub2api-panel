@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -389,5 +390,132 @@ func TestStandalonePreviewMCPFlow(t *testing.T) {
 	rrRev := doReq(http.MethodDelete, "/api/user/mcp/grants/mcp_grant_demo_01", nil, adminCookie, adminCSRF)
 	if rrRev.Code != http.StatusOK || !strings.Contains(rrRev.Body.String(), `"revoked":true`) {
 		t.Fatalf("DELETE grant unexpected: %d %s", rrRev.Code, rrRev.Body.String())
+	}
+}
+
+func TestStandalonePreviewPluginUIAndUploadAuth(t *testing.T) {
+	origin := "http://" + browserFixtureAddr
+	static := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><body>standalone</body></html>")}}
+	scopedURL, _ := pgtest.IsolatedSchema(t, "standalone_preview_plugins")
+	f := setupFixtureWithURL(t, http.FileServerFS(static), nil, scopedURL, origin)
+	f.applyDefaultPreviewSeed(true)
+	mock, err := configureStandalonePreview(t, f, http.FileServerFS(static), nil, origin, "standalone-preview-test-plugin-key-32b")
+	if err != nil {
+		t.Fatalf("configureStandalonePreview: %v", err)
+	}
+	mux := newPreviewMux(f, mock)
+
+	doJSON := func(method, target string, body any, cookie *http.Cookie, csrf string) *httptest.ResponseRecorder {
+		t.Helper()
+		var buf bytes.Reader
+		if body != nil {
+			raw, err := json.Marshal(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			buf = *bytes.NewReader(raw)
+		}
+		req := httptest.NewRequest(method, origin+target, &buf)
+		if body != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if method != http.MethodGet && method != http.MethodHead {
+			req.Header.Set("Origin", origin)
+		}
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		return rr
+	}
+	doUpload := func(cookie *http.Cookie, csrf, totp string) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		mw := multipart.NewWriter(&body)
+		part, err := mw.CreateFormFile("plugin", "fx5-demo.s2plugin")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write([]byte{'P', 'K', 0x03, 0x04, 0x14, 0x00, 0x00, 0x00}); err != nil {
+			t.Fatal(err)
+		}
+		if totp != "" {
+			if err := mw.WriteField("totp", totp); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := mw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, origin+"/api/admin/gateway-plugins/upload?site_key="+previewSingleSiteKey, &body)
+		req.Header.Set("Content-Type", mw.FormDataContentType())
+		req.Header.Set("Origin", origin)
+		if cookie != nil {
+			req.AddCookie(cookie)
+		}
+		if csrf != "" {
+			req.Header.Set("X-CSRF-Token", csrf)
+		}
+		rr := httptest.NewRecorder()
+		mux.ServeHTTP(rr, req)
+		return rr
+	}
+	sessionCookie := func(rr *httptest.ResponseRecorder) *http.Cookie {
+		for _, ck := range rr.Result().Cookies() {
+			if ck.Name == standalone.CookieName {
+				return ck
+			}
+		}
+		t.Fatalf("missing standalone session cookie")
+		return nil
+	}
+
+	// Admin login (with 2FA).
+	rrChal := doJSON(http.MethodPost, "/api/session/login", map[string]any{"email": standalonePreviewAdminEmail, "password": fixturePassword}, nil, "")
+	chal := object(t, rrChal.Body.Bytes())
+	rrAdmin := doJSON(http.MethodPost, "/api/session/login/2fa", map[string]any{"challenge_id": chal["challenge_id"], "totp_code": standalonePreviewTOTPCode}, nil, "")
+	adminSess := object(t, rrAdmin.Body.Bytes())
+	adminCSRF, _ := adminSess["csrf"].(string)
+	adminCookie := sessionCookie(rrAdmin)
+
+	// Admin can create plugin UI session and load the proxied iframe document from previewMux.
+	rrUI := doJSON(http.MethodPost, "/api/admin/gateway-plugins/1/ui-session?site_key="+previewSingleSiteKey, map[string]any{}, adminCookie, adminCSRF)
+	if rrUI.Code != http.StatusOK {
+		t.Fatalf("admin ui-session expected 200, got %d (%s)", rrUI.Code, rrUI.Body.String())
+	}
+	uiData := object(t, rrUI.Body.Bytes())
+	uiURL, _ := uiData["url"].(string)
+	uiPath, _, _ := strings.Cut(uiURL, "#")
+	if !strings.HasPrefix(uiPath, "/api/v1/plugin-ui/") {
+		t.Fatalf("unexpected plugin ui url: %q", uiURL)
+	}
+	rrFrame := doJSON(http.MethodGet, uiPath, nil, nil, "")
+	if rrFrame.Code != http.StatusOK || !strings.Contains(rrFrame.Header().Get("Content-Type"), "text/html") {
+		t.Fatalf("GET %s expected 200 text/html, got %d (%s)", uiPath, rrFrame.Code, rrFrame.Header().Get("Content-Type"))
+	}
+
+	// Admin can upload a valid .s2plugin ZIP package.
+	rrUp := doUpload(adminCookie, adminCSRF, standalonePreviewTOTPCode)
+	if rrUp.Code != http.StatusCreated {
+		t.Fatalf("admin plugin upload expected 201, got %d (%s)", rrUp.Code, rrUp.Body.String())
+	}
+
+	// Regular user receives 403 on both ui-session and upload.
+	rrUser := doJSON(http.MethodPost, "/api/session/login", map[string]any{"email": standalonePreviewUserEmail, "password": fixturePassword}, nil, "")
+	userSess := object(t, rrUser.Body.Bytes())
+	userCSRF, _ := userSess["csrf"].(string)
+	userCookie := sessionCookie(rrUser)
+
+	rrUserUI := doJSON(http.MethodPost, "/api/admin/gateway-plugins/1/ui-session?site_key="+previewSingleSiteKey, map[string]any{}, userCookie, userCSRF)
+	if rrUserUI.Code != http.StatusForbidden {
+		t.Fatalf("regular user ui-session expected 403, got %d (%s)", rrUserUI.Code, rrUserUI.Body.String())
+	}
+	rrUserUp := doUpload(userCookie, userCSRF, "")
+	if rrUserUp.Code != http.StatusForbidden {
+		t.Fatalf("regular user plugin upload expected 403, got %d (%s)", rrUserUp.Code, rrUserUp.Body.String())
 	}
 }

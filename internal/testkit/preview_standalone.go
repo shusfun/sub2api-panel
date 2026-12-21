@@ -1,6 +1,7 @@
 package testkit
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -10,6 +11,22 @@ import (
 
 	"sub2api-panel/internal/platform"
 )
+
+type standaloneAuthContextKey struct{}
+
+type standaloneAuthIdentity struct {
+	role   string
+	userID int64
+}
+
+func withStandaloneIdentity(ctx context.Context, role string, userID int64) context.Context {
+	return context.WithValue(ctx, standaloneAuthContextKey{}, standaloneAuthIdentity{role: role, userID: userID})
+}
+
+func standaloneIdentityFromContext(ctx context.Context) (standaloneAuthIdentity, bool) {
+	id, ok := ctx.Value(standaloneAuthContextKey{}).(standaloneAuthIdentity)
+	return id, ok
+}
 
 const (
 	standalonePreviewAdminEmail    = "admin@example.test"
@@ -403,6 +420,12 @@ func (m *standaloneOfficialMock) ServeHTTP(w http.ResponseWriter, r *http.Reques
 	path := strings.TrimPrefix(r.URL.Path, "/api/v1")
 	if strings.HasPrefix(path, "/admin/") || path == "/channels/status" || path == "/channel-monitor-v2/matrix" {
 		if m.fallback != nil {
+			m.mu.Lock()
+			u, _, ok := m.authUserLocked(r)
+			m.mu.Unlock()
+			if ok {
+				r = r.WithContext(withStandaloneIdentity(r.Context(), u.role, u.id))
+			}
 			m.fallback(w, r)
 			return
 		}

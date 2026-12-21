@@ -40,15 +40,9 @@ func (c *Client) UploadPluginMultipart(ctx context.Context, accessToken, filenam
 	if err := mw.Close(); err != nil {
 		return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/v1/admin/plugins/upload", &buf)
+	req, _, err := c.newRequest(ctx, http.MethodPost, "/api/v1/admin/plugins/upload", mw.FormDataContentType(), tok, &buf)
 	if err != nil {
 		return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-	}
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("Content-Type", mw.FormDataContentType())
-	req.Header.Set("Authorization", "Bearer "+tok)
-	if info := platform.Meta(ctx); info.Trace != "" {
-		req.Header.Set("X-Request-ID", info.Trace)
 	}
 	res, err := c.httpClient.Do(req)
 	if err != nil {

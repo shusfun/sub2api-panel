@@ -298,7 +298,8 @@ type fixture struct {
 	previewRiskLogs     []system.RiskLogRow
 	previewRoutes     map[string]previewUsageRoute
 	previewMu         sync.Mutex
-	previewUserGroups map[int64][]int64
+	previewUserGroups   map[int64][]int64
+	previewUserBalances map[int64]int64
 	previewBindings   map[int64]int64
 	totpState         map[int64]bool
 	profileNames      map[int64]string

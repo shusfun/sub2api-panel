@@ -84,6 +84,7 @@ export function PluginUploadDialog({
             onChange={next => {
               setFiles(next);
               setProgress(0);
+              act.clearError();
             }}
           />
           {file && !validationError && (
@@ -98,7 +99,7 @@ export function PluginUploadDialog({
               <progress className="plugin-upload-progress" max={100} value={progress} />
             </div>
           )}
-          <ErrorLine value={act.error} />
+          <ErrorLine value={act.fieldErrors.plugin || act.error} />
         </Stack>
       </Overlay>
 
@@ -109,7 +110,8 @@ export function PluginUploadDialog({
           description={file ? `即将上传 ${file.name} 到目标站点。` : undefined}
           actionLabel="上传"
           busy={act.busy}
-          error={act.error}
+          error={act.fieldErrors.plugin || act.error}
+          fieldErrors={act.fieldErrors}
           onClose={() => setConfirmOpen(false)}
           onConfirm={({totp}) => doUpload(totp)}
         />

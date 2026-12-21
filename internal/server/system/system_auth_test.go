@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"sub2api-panel/ent/site"
 	gatesitecall "sub2api-panel/internal/gate/exec/sitecall"
 	"sub2api-panel/internal/platform"
+	"sub2api-panel/internal/platform/pgtest"
 	"sub2api-panel/internal/server/core"
 )
 
@@ -186,6 +188,84 @@ func TestSystemAuthAndAuditAppendOnly(t *testing.T) {
 			t.Fatalf("unexpected connectionInfo: %+v", out)
 		}
 	})
+
+	t.Run("auditEntryFromView masks IPv4 and IPv6 client IPs", func(t *testing.T) {
+		v4 := auditEntryFromView(platform.AuditEventView{ID: 1, CreatedAt: time.Now().UTC().Format(time.RFC3339), IP: "203.0.113.42"})
+		if v4.IP != "203.0.113.0/24" {
+			t.Fatalf("expected IPv4 masked to /24, got %q", v4.IP)
+		}
+		v6 := auditEntryFromView(platform.AuditEventView{ID: 2, CreatedAt: time.Now().UTC().Format(time.RFC3339), IP: "2001:db8:abcd:1234::9"})
+		if v6.IP != "2001:db8:abcd:1234::/64" {
+			t.Fatalf("expected IPv6 masked to /64, got %q", v6.IP)
+		}
+	})
+}
+
+func TestAuditLogHandlersMaskClientIP(t *testing.T) {
+	ctx := context.Background()
+	scopedURL, _ := pgtest.IsolatedSchema(t, "system_audit_ip")
+	db, err := platform.OpenDatabase(ctx, scopedURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+	h := &handler{s: &core.Server{Origin: "http://127.0.0.1:28741", DataDir: t.TempDir(), Database: db}}
+	owner := core.SessionAuth{
+		Operator: platform.OperatorPrincipal{
+			ID:       1,
+			Email:    "owner@example.com",
+			RoleCode: platform.RoleOwner,
+			Status:   platform.OperatorStatusActive,
+		},
+	}
+	ev, err := db.AuditEvent.Create().
+		SetOperatorID(1).
+		SetOperatorEmail("owner@example.com").
+		SetRoleCode(string(platform.RoleOwner)).
+		SetAction("site.update").
+		SetSiteID(0).
+		SetResult("success").
+		SetMethod(http.MethodPut).
+		SetPath("/api/admin/settings/site?foo=bar").
+		SetRequestID(platform.RandomHex(16)).
+		SetIP("198.51.100.77").
+		SetStatusCode(http.StatusOK).
+		SetCreatedAt(time.Now().Unix()).
+		Save(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	recList := httptest.NewRecorder()
+	reqList := httptest.NewRequest(http.MethodGet, "/api/admin/audit-logs", nil)
+	if err := h.auditLogList(recList, reqList, owner); err != nil {
+		t.Fatalf("auditLogList error: %v", err)
+	}
+	var listOut struct {
+		Items []AuditEntry `json:"items"`
+	}
+	if err := json.Unmarshal(recList.Body.Bytes(), &listOut); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(listOut.Items) != 1 || listOut.Items[0].IP != "198.51.100.0/24" {
+		t.Fatalf("auditLogList expected masked IPv4 198.51.100.0/24, got %+v", listOut.Items)
+	}
+	rec := httptest.NewRecorder()
+	idStr := strconv.Itoa(ev.ID)
+	req := httptest.NewRequest(http.MethodGet, "/api/admin/audit-logs/"+idStr, nil)
+	req.SetPathValue("id", idStr)
+	if err := h.auditLogDetail(rec, req, owner); err != nil {
+		t.Fatalf("auditLogDetail error: %v", err)
+	}
+	var out AuditEntry
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode detail: %v", err)
+	}
+	if out.IP != "198.51.100.0/24" {
+		t.Fatalf("auditLogDetail expected masked IPv4 198.51.100.0/24, got %q", out.IP)
+	}
 }
 
 func TestSettingCatalogKeysRegisteredInGateAllowlist(t *testing.T) {

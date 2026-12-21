@@ -243,6 +243,27 @@ func (c *Client) DoJSON(ctx context.Context, method, path, bearerToken string, r
 	return nil
 }
 
+func (c *Client) newRequest(ctx context.Context, method, path, contentType, bearerToken string, body io.Reader) (*http.Request, platform.CallMeta, error) {
+	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	if err != nil {
+		return nil, platform.CallMeta{}, err
+	}
+	req.Header.Set("Accept", "application/json")
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if tok := strings.TrimSpace(bearerToken); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+	info := platform.Meta(ctx)
+	if info.Trace != "" {
+		span := platform.RandomHex(8)
+		req.Header.Set("X-Request-ID", info.Trace)
+		req.Header.Set("traceparent", "00-"+info.Trace+"-"+span+"-01")
+	}
+	return req, info, nil
+}
+
 // DoEnvelope executes a loopback HTTP request against path (must start with "/")
 // and returns the raw JSON "data" field from an official {code: 0, data: ...} envelope.
 func (c *Client) DoEnvelope(ctx context.Context, method, path, bearerToken string, reqBody any) (json.RawMessage, error) {
@@ -262,20 +283,9 @@ func (c *Client) DoEnvelope(ctx context.Context, method, path, bearerToken strin
 		body = bytes.NewReader(encoded)
 		contentType = "application/json"
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	req, info, err := c.newRequest(ctx, method, path, contentType, bearerToken, body)
 	if err != nil {
 		return nil, platform.Fail(http.StatusBadRequest, "invalid_input")
-	}
-	req.Header.Set("Accept", "application/json")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if tok := strings.TrimSpace(bearerToken); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-	info := platform.Meta(ctx)
-	if info.Trace != "" {
-		req.Header.Set("X-Request-ID", info.Trace)
 	}
 	start := time.Now()
 	res, err := c.httpClient.Do(req)
@@ -363,25 +373,14 @@ func (c *Client) DoAuth(ctx context.Context, method, path, bearerToken string, r
 		body = bytes.NewReader(encoded)
 		contentType = "application/json"
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, body)
+	req, info, err := c.newRequest(ctx, method, path, contentType, bearerToken, body)
 	if err != nil {
 		return AuthResult{}, &UpstreamError{Status: http.StatusBadRequest}
-	}
-	req.Header.Set("Accept", "application/json")
-	if contentType != "" {
-		req.Header.Set("Content-Type", contentType)
-	}
-	if tok := strings.TrimSpace(bearerToken); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
 	}
 	for _, ck := range cookies {
 		if ck != nil && ck.Name != "" {
 			req.AddCookie(ck)
 		}
-	}
-	info := platform.Meta(ctx)
-	if info.Trace != "" {
-		req.Header.Set("X-Request-ID", info.Trace)
 	}
 	start := time.Now()
 	res, err := c.httpClient.Do(req)

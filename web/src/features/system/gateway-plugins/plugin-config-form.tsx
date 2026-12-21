@@ -1,5 +1,5 @@
 import {useMemo} from "react";
-import {Badge, Field, Input, InsetGroup, InsetRow, PasswordInput, Select, Switch, Textarea} from "@/ui";
+import {Badge, Input, InsetGroup, InsetRow, PasswordInput, Select, Switch, Textarea} from "@/ui";
 
 export const PLUGIN_SECRET_MASK = "••••••••";
 
@@ -72,8 +72,9 @@ export function PluginConfigForm({
           const rawStr = typeof val === "string" ? val : "";
           const keepingMask = rawStr === PLUGIN_SECRET_MASK;
           return (
-            <Field
+            <InsetRow
               key={key}
+              vertical
               label={
                 <span className="inline-flex items-center gap-2">
                   <span>{label}</span>
@@ -90,7 +91,7 @@ export function PluginConfigForm({
                 value={keepingMask ? "" : rawStr}
                 onChange={e => onChange({...draft, [key]: e.target.value})}
               />
-            </Field>
+            </InsetRow>
           );
         }
 
@@ -109,7 +110,7 @@ export function PluginConfigForm({
 
         if (prop?.enum && prop.enum.length > 0) {
           return (
-            <Field key={key} label={label}>
+            <InsetRow key={key} vertical label={label}>
               <Select
                 aria-label={label}
                 disabled={disabled}
@@ -120,13 +121,13 @@ export function PluginConfigForm({
                   <option key={opt} value={opt}>{opt}</option>
                 ))}
               </Select>
-            </Field>
+            </InsetRow>
           );
         }
 
         if (prop?.type === "integer" || prop?.type === "number" || typeof val === "number") {
           return (
-            <Field key={key} label={label}>
+            <InsetRow key={key} vertical label={label}>
               <Input
                 aria-label={label}
                 type="number"
@@ -134,14 +135,14 @@ export function PluginConfigForm({
                 value={val === undefined || val === null ? "" : String(val)}
                 onChange={e => onChange({...draft, [key]: e.target.value === "" ? "" : Number(e.target.value)})}
               />
-            </Field>
+            </InsetRow>
           );
         }
 
         if (val !== null && typeof val === "object") {
           const textValue = typeof val === "string" ? val : JSON.stringify(val, null, 2);
           return (
-            <Field key={key} label={label}>
+            <InsetRow key={key} vertical label={label}>
               <Textarea
                 aria-label={label}
                 rows={4}
@@ -156,12 +157,12 @@ export function PluginConfigForm({
                   }
                 }}
               />
-            </Field>
+            </InsetRow>
           );
         }
 
         return (
-          <Field key={key} label={label}>
+          <InsetRow key={key} vertical label={label}>
             <Input
               aria-label={label}
               type="text"
@@ -169,7 +170,7 @@ export function PluginConfigForm({
               value={val === undefined || val === null ? "" : String(val)}
               onChange={e => onChange({...draft, [key]: e.target.value})}
             />
-          </Field>
+          </InsetRow>
         );
       })}
     </InsetGroup>

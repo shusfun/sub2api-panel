@@ -466,3 +466,30 @@ func TestSessionVerifyReadOnlyAndDBRevocation(t *testing.T) {
 		t.Fatal("expected Verify(nil) to fail closed")
 	}
 }
+
+func TestMaskClientIP(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"", ""},
+		{"   ", ""},
+		{"203.0.113.42", "203.0.113.0/24"},
+		{" 198.51.100.7 ", "198.51.100.0/24"},
+		{"::ffff:203.0.113.42", "203.0.113.0/24"},
+		{"203.0.113.42/32", "203.0.113.0/24"},
+		{"203.0.113.42/24", "203.0.113.0/24"},
+		{"203.0.113.42/16", "203.0.0.0/16"},
+		{"::ffff:203.0.113.42/128", "203.0.113.0/24"},
+		{"2001:db8:abcd:1234:5678::9", "2001:db8:abcd:1234::/64"},
+		{"2001:db8:abcd:1234:5678::9/128", "2001:db8:abcd:1234::/64"},
+		{"2001:db8:abcd:1234::/64", "2001:db8:abcd:1234::/64"},
+		{"2001:db8:abcd::/48", "2001:db8:abcd::/48"},
+		{"not-an-ip-secret=abc", ""},
+	}
+	for _, tc := range cases {
+		if got := MaskClientIP(tc.in); got != tc.want {
+			t.Errorf("MaskClientIP(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}

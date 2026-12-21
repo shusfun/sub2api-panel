@@ -250,7 +250,7 @@ export function OpsSecurityHealthPanel({
         />
       )}
 
-      <Panel title="入口拒绝聚合明细（IPv6 按 /64 聚合）" padded={false}>
+      <Panel title="入口拒绝聚合明细（IPv4 按 /24、IPv6 按 /64 脱敏）" padded={false}>
         <FilterBar>
           <div className="obs-filter-row">
             <FilterSlot>
@@ -274,7 +274,7 @@ export function OpsSecurityHealthPanel({
                 ))}
               </Select>
             </FilterSlot>
-            <SearchInput value={clientIP} onChange={setClientIP} placeholder="按 IP 或 /64 前缀筛选…" ariaLabel="筛选客户端 IP" />
+            <SearchInput value={clientIP} onChange={setClientIP} placeholder="按 IP 或前缀筛选…" ariaLabel="筛选客户端 IP" />
           </div>
         </FilterBar>
 

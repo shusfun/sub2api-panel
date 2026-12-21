@@ -66,7 +66,7 @@ export function UserBalanceDialog({
       title="调整用户余额"
       description={`当前余额：${moneyMicros(user.balance_micros)}。确认后将经目标站点 Gate 调用官方接口调整。`}
       labels={[user.email, user.site_key]}
-      actionLabel="确认调账"
+      actionLabel="调账"
       busy={op.busy}
       error={op.error}
       fieldErrors={op.fieldErrors}

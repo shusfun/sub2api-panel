@@ -116,6 +116,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		return true
 	case path == "/admin/ops/realtime-traffic":
 		officialSuccess(w, map[string]any{
+			"enabled": true,
 			"summary": map[string]any{
 				"qps": map[string]any{"current": 3.4, "peak": 9.2, "avg": 2.1},
 				"tps": map[string]any{"current": 1420, "peak": 4800, "avg": 980},
@@ -420,8 +421,14 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case path == "/admin/proxies/3/accounts":
 		officialSuccess(w, []any{map[string]any{"id": 5, "name": "Demo upstream", "platform": "openai", "type": "oauth"}})
 		return true
-	case path == "/admin/users/2/balance" || (path == "/admin/users/2" && r.Method == "PUT"):
-		officialSuccess(w, map[string]any{"id": 2, "role": "user", "email": "user@example.test", "balance": 62.5, "status": "active", "concurrency": 5, "secret": fixtureLeak})
+	case strings.HasPrefix(path, "/admin/users/") && strings.HasSuffix(path, "/balance") && r.Method == http.MethodPost:
+		f.serveFixtureUserBalance(w, r, path)
+		return true
+	case path == "/admin/users/2" && r.Method == "PUT":
+		officialSuccess(w, map[string]any{
+			"id": 2, "role": "user", "email": "user@example.test",
+			"balance": f.userBalanceDecimal(2), "status": "active", "concurrency": 5, "secret": fixtureLeak,
+		})
 		return true
 	case path == "/admin/users" && r.Method == "POST":
 		var in map[string]any

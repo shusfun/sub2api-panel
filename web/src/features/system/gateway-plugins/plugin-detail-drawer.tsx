@@ -12,7 +12,7 @@ import {
 } from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  Badge, Button, ErrorLine, Field, InlineStack, Input, InsetGroup, InsetRow,
+  Badge, Button, ErrorLine, InlineStack, Input, InsetGroup, InsetRow,
   Overlay, RefreshButton, Resource, Stack, Status, StepUpDialog, Switch, toast,
 } from "@/ui";
 import {PLUGIN_SECRET_MASK, PluginConfigForm} from "./plugin-config-form";
@@ -203,7 +203,7 @@ export function PluginDetailDrawer({
 
           {canWrite && !enabled && (
             <InsetGroup title="启用策略">
-              <Field label="灰度比例（0–100%）">
+              <InsetRow label="灰度比例（0–100%）" vertical>
                 <Input
                   aria-label="灰度比例"
                   type="number"
@@ -212,7 +212,7 @@ export function PluginDetailDrawer({
                   value={String(rollout)}
                   onChange={e => setRollout(Number(e.target.value))}
                 />
-              </Field>
+              </InsetRow>
               {!plugin.compatibility.tested && (
                 <InsetRow label="已知未在当前宿主版本测试，允许强行启用">
                   <Switch label="确认接受未测试风险" checked={acceptUntested} onChange={setAcceptUntested} />
@@ -230,7 +230,7 @@ export function PluginDetailDrawer({
                   </Button>
                 </InsetRow>
               ) : (
-                <div className="muted text-fine">插件自定义界面请在该站点的单站面板中打开</div>
+                <InsetRow label="沙箱隔离界面" hint="插件自定义界面请在该站点的单站面板中打开" />
               )}
             </InsetGroup>
           )}

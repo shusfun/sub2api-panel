@@ -117,11 +117,20 @@ func TestValidOpsAlertRule(t *testing.T) {
 }
 
 func TestMaskClientIPForDisplay(t *testing.T) {
-	if got := maskClientIPForDisplay("203.0.113.42"); got != "203.0.113.42" {
-		t.Fatalf("expected IPv4 unchanged, got %q", got)
+	if got := maskClientIPForDisplay("203.0.113.42"); got != "203.0.113.0/24" {
+		t.Fatalf("expected IPv4 masked to /24, got %q", got)
+	}
+	if got := maskClientIPForDisplay("::ffff:203.0.113.42"); got != "203.0.113.0/24" {
+		t.Fatalf("expected IPv4-mapped IPv6 masked to /24, got %q", got)
 	}
 	if got := maskClientIPForDisplay("2001:db8:abcd:1234:5678::9"); got != "2001:db8:abcd:1234::/64" {
 		t.Fatalf("expected IPv6 masked to /64, got %q", got)
+	}
+	if got := maskClientIPForDisplay("2001:db8:abcd:1234::/64"); got != "2001:db8:abcd:1234::/64" {
+		t.Fatalf("expected IPv6 /64 prefix preserved, got %q", got)
+	}
+	if got := maskClientIPForDisplay("bad-ip"); got != "" {
+		t.Fatalf("expected invalid IP masked to empty, got %q", got)
 	}
 	if got := maskClientIPForDisplay(""); got != "" {
 		t.Fatalf("expected empty string, got %q", got)

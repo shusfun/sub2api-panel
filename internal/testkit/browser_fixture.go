@@ -203,18 +203,24 @@ func RunBrowserFixture(t *testing.T) {
 		t.Fatalf("start preview gates: %v", err)
 	}
 	t.Logf("started %d in-process preview gate agents (%d intentionally offline: %s)", onlineCount, offlineCount, previewOfflineSiteKey)
-	previewMux := http.NewServeMux()
-	previewMux.Handle("/", f.app)
-	if standaloneMock != nil {
-		previewMux.HandleFunc("GET /v1/usage", standaloneMock.servePublicKeyUsage)
-	} else {
-		previewMux.HandleFunc("GET /v1/usage", f.previewPublicKeyUsage)
-	}
+	previewMux := newPreviewMux(f, standaloneMock)
 	server := &http.Server{Handler: previewMux, ReadHeaderTimeout: 5 * time.Second}
 	t.Logf("browser fixture ready at http://%s (mode=%s)", listener.Addr(), previewMode)
 	if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
 		t.Fatal(err)
 	}
+}
+
+func newPreviewMux(f *fixture, standaloneMock *standaloneOfficialMock) *http.ServeMux {
+	previewMux := http.NewServeMux()
+	previewMux.Handle("/", f.app)
+	if standaloneMock != nil {
+		previewMux.HandleFunc("GET /v1/usage", standaloneMock.servePublicKeyUsage)
+		previewMux.HandleFunc("GET /api/v1/plugin-ui/", standaloneMock.ServeHTTP)
+	} else {
+		previewMux.HandleFunc("GET /v1/usage", f.previewPublicKeyUsage)
+	}
+	return previewMux
 }
 
 func defaultProtocolForPlatform(plat string) string {

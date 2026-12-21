@@ -266,7 +266,7 @@ func (h *handler) ledgerAlertList(w http.ResponseWriter, r *http.Request, a core
 				name = walletOrigins[*row.WalletID]
 			}
 			if name == "" {
-				name = fmt.Sprintf("上游账号 %d", accountID)
+				name = "未知"
 			}
 		}
 		item := LedgerAlertView{

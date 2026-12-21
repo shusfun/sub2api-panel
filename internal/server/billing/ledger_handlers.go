@@ -117,6 +117,7 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 	}
 	localMicros := lc.localMultipliers[acct.AccountID]
 	if lc.localMultipliers == nil && lc.db != nil {
+		// catalog:history
 		q := lc.db.SiteAccount.Query().Where(siteaccount.AccountIDEQ(acct.AccountID))
 		if lc.siteID > 0 {
 			q = q.Where(siteaccount.SiteIDEQ(lc.siteID))
@@ -215,6 +216,7 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 		if len(siteIDs) == 0 {
 			return platform.Send(w, http.StatusOK, emptyView(), nil)
 		}
+		// catalog:history
 		saRows, err := db.SiteAccount.Query().
 			Where(siteaccount.SiteIDIn(siteIDs...)).
 			Select(siteaccount.FieldAccountID).

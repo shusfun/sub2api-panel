@@ -210,6 +210,9 @@ func TestArchGuard(t *testing.T) {
 
 		inCorePkg := strings.HasPrefix(rel, "internal/server/core/")
 		inPlatformPkg := strings.HasPrefix(rel, "internal/platform/")
+		if !isCatalogFilterExemptPath(rel) {
+			checkCatalogDeletedFilters(t, fset, rel, fileAST)
+		}
 		ast.Inspect(fileAST, func(n ast.Node) bool {
 			// 守卫生产代码不得读取或引用 PANEL_TEST_DATABASE_URL / PANEL_REQUIRE_DB_TESTS，且不得复活已移除的 PANEL_ISSUER_SECRET / PANEL_ISSUER_ADDR
 			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
@@ -953,5 +956,177 @@ func TestOfficialReadOnlyGrantsCoverAllSchemaTables(t *testing.T) {
 	checkOfficialReadOnlyGrants(t, []string{
 		filepath.Join("deploy", "official-grants-ro.sql"),
 		filepath.Join("deploy", "dev-snapshot", "grants-ro.sql"),
+	})
+}
+
+var catalogEntityFilters = map[string]struct {
+	pkg  string
+	pred string
+	arg  string
+}{
+	"SiteAPIKey":  {pkg: "siteapikey", pred: "StatusNEQ", arg: `"deleted"`},
+	"SiteGroup":   {pkg: "sitegroup", pred: "StatusNEQ", arg: `"deleted"`},
+	"SiteAccount": {pkg: "siteaccount", pred: "StatusNEQ", arg: `"deleted"`},
+	"SiteUser":    {pkg: "siteuser", pred: "DeletedEQ", arg: "false"},
+}
+
+func isCatalogFilterExemptPath(rel string) bool {
+	if strings.HasSuffix(rel, "_test.go") {
+		return true
+	}
+	parts := strings.Split(rel, "/")
+	for _, p := range parts {
+		if p == "fleetstore" || p == "ingest" || p == "testkit" {
+			return true
+		}
+	}
+	return false
+}
+
+func hasCatalogHistoryMarker(fset *token.FileSet, fileAST *ast.File, fn *ast.FuncDecl, callLine int) bool {
+	if fn != nil && fn.Doc != nil && strings.Contains(fn.Doc.Text(), "catalog:history") {
+		return true
+	}
+	for _, cg := range fileAST.Comments {
+		for _, c := range cg.List {
+			if !strings.Contains(c.Text, "catalog:history") {
+				continue
+			}
+			line := fset.Position(c.Pos()).Line
+			if line <= callLine && callLine-line <= 4 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func nodeHasCatalogFilter(n ast.Node, pkg, pred, arg string) bool {
+	found := false
+	ast.Inspect(n, func(cur ast.Node) bool {
+		if found {
+			return false
+		}
+		call, ok := cur.(*ast.CallExpr)
+		if !ok || len(call.Args) != 1 {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != pred {
+			return true
+		}
+		id, ok := sel.X.(*ast.Ident)
+		if !ok || id.Name != pkg {
+			return true
+		}
+		switch a := call.Args[0].(type) {
+		case *ast.BasicLit:
+			if a.Value == arg {
+				found = true
+			}
+		case *ast.Ident:
+			if a.Name == arg {
+				found = true
+			}
+		}
+		return !found
+	})
+	return found
+}
+
+func exprReferencesIdent(expr ast.Expr, name string) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func checkCatalogDeletedFilters(t *testing.T, fset *token.FileSet, rel string, fileAST *ast.File) {
+	t.Helper()
+	ast.Inspect(fileAST, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			return true
+		}
+		// Inspect every statement in the function, tracking its immediate enclosing AssignStmt/ExprStmt.
+		ast.Inspect(fn.Body, func(sn ast.Node) bool {
+			var stmtNode ast.Node
+			var assignedVar string
+			switch s := sn.(type) {
+			case *ast.AssignStmt:
+				stmtNode = s
+				if len(s.Lhs) >= 1 && len(s.Rhs) == 1 {
+					if id, ok := s.Lhs[0].(*ast.Ident); ok && id.Name != "_" {
+						assignedVar = id.Name
+					}
+				}
+			case *ast.ExprStmt:
+				stmtNode = s
+			case *ast.ReturnStmt:
+				stmtNode = s
+			default:
+				return true
+			}
+			// Only inspect direct catalog .Query() calls belonging to this statement (not nested closures' statements).
+			ast.Inspect(stmtNode, func(cn ast.Node) bool {
+				if cn != stmtNode {
+					if _, isStmt := cn.(ast.Stmt); isStmt {
+						return false
+					}
+				}
+				call, ok := cn.(*ast.CallExpr)
+				if !ok || len(call.Args) != 0 {
+					return true
+				}
+				sel, ok := call.Fun.(*ast.SelectorExpr)
+				if !ok || sel.Sel.Name != "Query" {
+					return true
+				}
+				entitySel, ok := sel.X.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				rule, isCatalog := catalogEntityFilters[entitySel.Sel.Name]
+				if !isCatalog {
+					return true
+				}
+				callLine := fset.Position(call.Pos()).Line
+				if hasCatalogHistoryMarker(fset, fileAST, fn, callLine) {
+					return true
+				}
+				if nodeHasCatalogFilter(stmtNode, rule.pkg, rule.pred, rule.arg) {
+					return true
+				}
+				if assignedVar != "" {
+					matched := false
+					ast.Inspect(fn.Body, func(bn ast.Node) bool {
+						if matched {
+							return false
+						}
+						as, ok := bn.(*ast.AssignStmt)
+						if !ok || as == stmtNode || len(as.Rhs) != 1 {
+							return true
+						}
+						if exprReferencesIdent(as.Rhs[0], assignedVar) && nodeHasCatalogFilter(as.Rhs[0], rule.pkg, rule.pred, rule.arg) {
+							matched = true
+							return false
+						}
+						return true
+					})
+					if matched {
+						return true
+					}
+				}
+				t.Errorf("%s:%d %s.Query() must explicitly filter %s.%s(%s) or carry // catalog:history", rel, callLine, entitySel.Sel.Name, rule.pkg, rule.pred, rule.arg)
+				return true
+			})
+			return true
+		})
+		return true
 	})
 }

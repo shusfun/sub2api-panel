@@ -293,6 +293,7 @@ func (h *handler) resolveSiteUserLabels(ctx context.Context, siteID int64, userI
 	if h.s.Database == nil || siteID <= 0 || len(userIDs) == 0 {
 		return out
 	}
+	// catalog:history
 	rows, err := h.s.Database.SiteUser.Query().
 		Where(siteuser.SiteIDEQ(siteID), siteuser.UserIDIn(userIDs...)).
 		Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).

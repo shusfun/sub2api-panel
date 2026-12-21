@@ -36,12 +36,12 @@ func (h *handler) adminGroupStats(w http.ResponseWriter, r *http.Request, a core
 	stats := adminGroupStatsView{}
 	if h.s.Database != nil {
 		if total, kErr := h.s.Database.SiteAPIKey.Query().
-			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id)).
+			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id), siteapikey.StatusNEQ("deleted")).
 			Count(r.Context()); kErr == nil {
 			stats.TotalKeys = int64(total)
 		}
 		if active, kErr := h.s.Database.SiteAPIKey.Query().
-			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id), siteapikey.StatusEQ("active")).
+			Where(siteapikey.SiteIDEQ(siteID), siteapikey.GroupIDEQ(id), siteapikey.StatusNEQ("deleted"), siteapikey.StatusEQ("active")).
 			Count(r.Context()); kErr == nil {
 			stats.ActiveKeys = int64(active)
 		}

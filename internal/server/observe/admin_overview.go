@@ -160,6 +160,7 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 	}
 
 	// Groups snapshot counts exclude soft-deleted tombstones while preserving names for historical TopGroups attribution.
+	// catalog:history
 	gq := s.Database.SiteGroup.Query()
 	if !allSites {
 		gq = gq.Where(sitegroup.SiteIDIn(siteIDs...))
@@ -381,6 +382,7 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	if err != nil || len(keyDays) == 0 {
 		return []overviewUserRank{}, err
 	}
+	// catalog:history
 	kq := s.Database.SiteAPIKey.Query()
 	if !allSites {
 		kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
@@ -393,11 +395,12 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 	for _, k := range keys {
 		keyOwner[fleetstore.KeyRef{SiteID: k.SiteID, KeyID: k.KeyID}] = k.UserID
 	}
+	// catalog:history
 	uq := s.Database.SiteUser.Query()
 	if !allSites {
 		uq = uq.Where(siteuser.SiteIDIn(siteIDs...))
 	}
-	users, err := uq.Select(siteuser.FieldSiteID, siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).Limit(20000).All(ctx)
+	users, err := uq.Select(siteuser.FieldSiteID, siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername, siteuser.FieldDeleted).Limit(20000).All(ctx)
 	if err != nil {
 		return []overviewUserRank{}, err
 	}
@@ -406,6 +409,13 @@ func computeTopUsers(ctx context.Context, s *core.Server, allSites bool, siteIDs
 		label := strings.TrimSpace(u.Email)
 		if label == "" {
 			label = strings.TrimSpace(u.Username)
+		}
+		if u.Deleted {
+			if label == "" {
+				label = "未知用户（已删除）"
+			} else {
+				label += "（已删除）"
+			}
 		}
 		userLabels[fleetstore.KeyRef{SiteID: u.SiteID, KeyID: u.UserID}] = label
 	}

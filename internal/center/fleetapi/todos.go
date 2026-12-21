@@ -120,7 +120,7 @@ func (h *Handler) evaluateTodos(r *http.Request, scope siteScope) ([]TodoItemVie
 	emptyGroupSiteMap := make(map[int64]TodoSiteRefView)
 	emptyGroupTotal := 0
 	for _, g := range groups {
-		if g.Status == "deleted" || strings.EqualFold(g.Status, "disabled") {
+		if strings.EqualFold(g.Status, "disabled") {
 			continue
 		}
 		if usableByGroup[fleetstore.KeyRef{SiteID: g.SiteID, KeyID: g.GroupID}] == 0 {

@@ -84,6 +84,7 @@ func verifyDashboardKey(s *core.Server, ctx context.Context, allSites bool, site
 	}
 	// Historical usage lookup intentionally retains deleted API key tombstones
 	// so operators can inspect past usage; display labels annotate deleted keys.
+	// catalog:history
 	q := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDEQ(key))
 	if !allSites {
 		q = q.Where(siteapikey.SiteIDIn(siteIDs...))
@@ -181,6 +182,7 @@ func queryRollupRecords(ctx context.Context, s *core.Server, allSites bool, site
 			q = q.Where(usagekeyhour.KeyIDEQ(filter.Key))
 		} else if target > 0 {
 			// Retain deleted keys owned by the user for historical usage attribution.
+			// catalog:history
 			kq := s.Database.SiteAPIKey.Query().Where(siteapikey.UserIDEQ(target))
 			if !allSites {
 				kq = kq.Where(siteapikey.SiteIDIn(siteIDs...))
@@ -326,6 +328,7 @@ func loadUsageKeyLabels(ctx context.Context, s *core.Server, allSites bool, site
 	if len(keyIDs) == 0 {
 		return labels, nil
 	}
+	// catalog:history
 	q := s.Database.SiteAPIKey.Query().Where(siteapikey.KeyIDIn(keyIDs...))
 	if !allSites {
 		q = q.Where(siteapikey.SiteIDIn(siteIDs...))

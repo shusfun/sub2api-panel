@@ -396,6 +396,7 @@ func (h *handler) computeCenterProfit(
 	keyToUser := make(map[fleetstore.KeyRef]int64)
 	userEmail := make(map[int64]string)
 	if len(keyRows) > 0 {
+		// catalog:history
 		akQ := db.SiteAPIKey.Query()
 		suQ := db.SiteUser.Query()
 		if !allSites {
@@ -407,12 +408,25 @@ func (h *handler) computeCenterProfit(
 				keyToUser[fleetstore.KeyRef{SiteID: ak.SiteID, KeyID: ak.KeyID}] = ak.UserID
 			}
 		}
-		if suRows, err := suQ.All(ctx); err == nil {
+		if suRows, err := suQ.Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername, siteuser.FieldDeleted).All(ctx); err == nil {
 			for _, su := range suRows {
-				if su.Email != "" {
-					userEmail[su.UserID] = su.Email
-				} else if su.Username != "" && userEmail[su.UserID] == "" {
-					userEmail[su.UserID] = su.Username
+				email := strings.TrimSpace(su.Email)
+				username := strings.TrimSpace(su.Username)
+				label := email
+				if label == "" {
+					label = username
+				}
+				if su.Deleted {
+					if label == "" {
+						label = "未知用户（已删除）"
+					} else {
+						label += "（已删除）"
+					}
+				}
+				if email != "" {
+					userEmail[su.UserID] = label
+				} else if label != "" && userEmail[su.UserID] == "" {
+					userEmail[su.UserID] = label
 				}
 			}
 		}
@@ -493,6 +507,7 @@ func (h *handler) computeCenterProfit(
 
 	acctMeta := make(map[int64]*ent.SiteAccount)
 	if len(byAcct) > 0 {
+		// catalog:history
 		saQ := db.SiteAccount.Query()
 		if !allSites {
 			saQ = saQ.Where(siteaccount.SiteIDIn(siteIDs...))

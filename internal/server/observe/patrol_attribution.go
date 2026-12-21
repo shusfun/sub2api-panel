@@ -30,6 +30,7 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, siteID, accou
 		return ""
 	}
 	if s != nil && s.Database != nil && siteID > 0 {
+		// catalog:history
 		if acct, err := s.Database.SiteAccount.Query().
 			Where(siteaccount.SiteIDEQ(siteID), siteaccount.AccountIDEQ(accountID), siteaccount.NameNEQ("")).
 			First(ctx); err == nil && strings.TrimSpace(acct.Name) != "" {

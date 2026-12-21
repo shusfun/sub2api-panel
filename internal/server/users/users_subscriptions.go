@@ -49,6 +49,7 @@ func (h *handler) resolveGroupMeta(ctx context.Context, siteID int64, missingIDs
 
 	// Prefer center DB SiteGroup snapshots before dispatching Gate queries.
 	if h.s != nil && h.s.Database != nil {
+		// catalog:history
 		if rows, err := h.s.Database.SiteGroup.Query().
 			Where(sitegroup.SiteIDEQ(siteID), sitegroup.GroupIDIn(unique...)).
 			All(ctx); err == nil {

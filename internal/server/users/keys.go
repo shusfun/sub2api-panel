@@ -201,7 +201,7 @@ func (h *handler) listKeysFromSnapshot(ctx context.Context, siteID, userID int64
 		return platform.PageResult[KeyView]{}, false, nil
 	}
 	q := h.s.Database.SiteAPIKey.Query().
-		Where(siteapikey.SiteIDEQ(siteID), siteapikey.UserIDEQ(userID))
+		Where(siteapikey.SiteIDEQ(siteID), siteapikey.UserIDEQ(userID), siteapikey.StatusNEQ("deleted"))
 	total, err := q.Clone().Count(ctx)
 	if err != nil || total == 0 {
 		return platform.PageResult[KeyView]{}, false, err

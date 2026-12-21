@@ -212,3 +212,86 @@ func TestAdminOverviewExcludesDeletedCountsAndKeepsAttribution(t *testing.T) {
 		t.Fatalf("expected 1 deleted group row persisted, n=%d err=%v", n, err)
 	}
 }
+
+func TestComputeTopUsersMarksDeletedUsers(t *testing.T) {
+	dbURL := pgtest.IsolatedURL(t, "admin_overview_top_users_del")
+	ctx := context.Background()
+	db, err := platform.OpenDatabase(ctx, dbURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if err := db.Schema.Create(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &core.Server{Database: db}
+	now := time.Now().In(s.UsageZone())
+	nowUnix := now.Unix()
+	dayStr := now.Format(UsageDateLayout)
+
+	st, err := db.Site.Create().
+		SetSiteKey("top-user-del").
+		SetName("Top User Deleted").
+		SetCreatedAt(nowUnix).
+		SetUpdatedAt(nowUnix).
+		Save(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	siteID := int64(st.ID)
+
+	users := []struct {
+		uid      int64
+		email    string
+		username string
+		deleted  bool
+		cost     int64
+	}{
+		{1, "live@example.com", "live_u", false, 400_000},
+		{2, "gone@example.com", "gone_u", true, 300_000},
+		{3, "", "ghost_nick", true, 200_000},
+		{4, "", "", true, 100_000},
+	}
+	for _, u := range users {
+		if _, err := db.SiteUser.Create().
+			SetSiteID(siteID).SetUserID(u.uid).SetEmail(u.email).SetUsername(u.username).SetDeleted(u.deleted).SetStatus("active").SetUpdatedAt(nowUnix).
+			Save(ctx); err != nil {
+			t.Fatal(err)
+		}
+		kid := 100 + u.uid
+		if _, err := db.SiteAPIKey.Create().
+			SetSiteID(siteID).SetKeyID(kid).SetUserID(u.uid).SetName("K").SetStatus("active").SetUpdatedAt(nowUnix).
+			Save(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := db.UsageDay.Create().
+			SetSiteID(siteID).SetDay(dayStr).SetDimension(usageday.DimensionKey).SetRefID(kid).SetModel("claude-sonnet").
+			SetRequests(1).SetActualMicros(u.cost).SetUpdatedAt(nowUnix).
+			Save(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	got, err := computeTopUsers(ctx, s, false, []int64{siteID}, dayStr, dayStr, 10)
+	if err != nil {
+		t.Fatalf("computeTopUsers failed: %v", err)
+	}
+	want := []struct {
+		uid   int64
+		email string
+	}{
+		{1, "live@example.com"},
+		{2, "gone@example.com（已删除）"},
+		{3, "ghost_nick（已删除）"},
+		{4, "未知用户（已删除）"},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("got %d users, want %d: %+v", len(got), len(want), got)
+	}
+	for i, w := range want {
+		if got[i].UserID != w.uid || got[i].Email != w.email {
+			t.Fatalf("rank[%d] got=(%d,%q), want=(%d,%q)", i, got[i].UserID, got[i].Email, w.uid, w.email)
+		}
+	}
+}

@@ -140,7 +140,7 @@ func (h *handler) accountsFromCenterDB(ctx context.Context, siteID int64, query 
 	if h.s.Database == nil || siteID <= 0 {
 		return []AccountAdminView{}, nil
 	}
-	q := h.s.Database.SiteAccount.Query().Where(siteaccount.SiteIDEQ(siteID))
+	q := h.s.Database.SiteAccount.Query().Where(siteaccount.SiteIDEQ(siteID), siteaccount.StatusNEQ("deleted"))
 	if plat := strings.TrimSpace(query.Get("platform")); plat != "" {
 		q = q.Where(siteaccount.PlatformEQ(plat))
 	}
@@ -187,7 +187,7 @@ func (h *handler) accountsFromCenterDB(ctx context.Context, siteID int64, query 
 	}
 	groupByID := map[int64]string{}
 	if groups, err := h.s.Database.SiteGroup.Query().
-		Where(sitegroup.SiteIDEQ(siteID)).
+		Where(sitegroup.SiteIDEQ(siteID), sitegroup.StatusNEQ("deleted")).
 		Limit(500).
 		All(ctx); err == nil {
 		for _, g := range groups {
@@ -206,13 +206,15 @@ func (h *handler) accountsFromCenterDB(ctx context.Context, siteID int64, query 
 	out := make([]AccountAdminView, 0, len(records))
 	for _, rec := range records {
 		gIDs := accGroups[rec.AccountID]
-		if gIDs == nil {
-			gIDs = []int64{}
-		}
+		liveGIDs := make([]int64, 0, len(gIDs))
 		gItems := make([]platform.NamedItem, 0, len(gIDs))
 		for _, gid := range gIDs {
-			gItems = append(gItems, platform.NamedItem{ID: gid, Name: groupByID[gid]})
+			if name, ok := groupByID[gid]; ok {
+				liveGIDs = append(liveGIDs, gid)
+				gItems = append(gItems, platform.NamedItem{ID: gid, Name: name})
+			}
 		}
+		gIDs = liveGIDs
 		updatedAt := ""
 		if rec.SiteUpdatedAt > 0 {
 			updatedAt = time.Unix(rec.SiteUpdatedAt, 0).UTC().Format(time.RFC3339)

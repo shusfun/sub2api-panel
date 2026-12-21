@@ -123,6 +123,53 @@ func TestUsageDashboardDeletedKeySemantics(t *testing.T) {
 	if len(byKey.Items) != 1 || byKey.Items[0].KeyID != 102 || byKey.Items[0].KeyName != "Old Key（已删除）" {
 		t.Fatalf("unexpected deleted key lookup result: %+v", byKey.Items)
 	}
+
+	// 5. BuildAdminUsageSummary returns filtered_key_name (including deleted marker) even with 0 rows in range.
+	op := platform.OperatorPrincipal{
+		ID:       1,
+		Email:    "owner@panel.test",
+		RoleCode: platform.RoleOwner,
+		Status:   platform.OperatorStatusActive,
+	}
+	emptyStart := now.AddDate(0, 0, -30).Format("2006-01-02")
+	emptyEnd := now.AddDate(0, 0, -25).Format("2006-01-02")
+	sumDelEmpty, err := BuildAdminUsageSummary(s, ctx, op, url.Values{
+		"site_key":   {"dash-del-site"},
+		"start_date": {emptyStart},
+		"end_date":   {emptyEnd},
+		"api_key_id": {"102"},
+	}, 1)
+	if err != nil {
+		t.Fatalf("BuildAdminUsageSummary(deleted key empty range) failed: %v", err)
+	}
+	if sumDelEmpty.Totals.Requests != 0 || sumDelEmpty.FilteredKeyName != "Old Key（已删除）" {
+		t.Fatalf("expected 0 requests and FilteredKeyName='Old Key（已删除）', got reqs=%d name=%q", sumDelEmpty.Totals.Requests, sumDelEmpty.FilteredKeyName)
+	}
+	sumLiveEmpty, err := BuildAdminUsageSummary(s, ctx, op, url.Values{
+		"site_key":   {"dash-del-site"},
+		"start_date": {emptyStart},
+		"end_date":   {emptyEnd},
+		"api_key_id": {"101"},
+	}, 1)
+	if err != nil {
+		t.Fatalf("BuildAdminUsageSummary(live key empty range) failed: %v", err)
+	}
+	if sumLiveEmpty.FilteredKeyName != "Live Key" {
+		t.Fatalf("expected FilteredKeyName='Live Key', got %q", sumLiveEmpty.FilteredKeyName)
+	}
+	sumWrongUser, err := BuildAdminUsageSummary(s, ctx, op, url.Values{
+		"site_key":   {"dash-del-site"},
+		"start_date": {emptyStart},
+		"end_date":   {emptyEnd},
+		"user_id":    {"999"},
+		"api_key_id": {"102"},
+	}, 1)
+	if err != nil {
+		t.Fatalf("BuildAdminUsageSummary(wrong user) failed: %v", err)
+	}
+	if sumWrongUser.FilteredKeyName != "" {
+		t.Fatalf("expected empty FilteredKeyName for mismatched user_id, got %q", sumWrongUser.FilteredKeyName)
+	}
 }
 
 func TestOpsConcurrencyExcludesDeletedGroupsAndAccounts(t *testing.T) {

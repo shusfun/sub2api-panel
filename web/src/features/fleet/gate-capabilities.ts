@@ -7,6 +7,7 @@ const UPGRADE_REASON_LABELS: Record<string, string> = {
   "upgrade_reason:compose_unwritable": "compose 配置目录不可写",
   "upgrade_reason:pg_dump_unavailable": "缺少 pg_dump 备份工具",
   "upgrade_reason:official_url_missing": "未配置官方站点地址",
+  "upgrade_reason:acl_restore_failed": "上次回滚后只读授权未恢复，需在站点重跑 deploy/official-grants-ro.sql",
 };
 
 export function hasMissingUpgradeCapability(caps: readonly string[] | undefined): boolean {

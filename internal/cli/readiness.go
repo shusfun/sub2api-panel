@@ -28,21 +28,12 @@ func withReadiness(next http.Handler, db *ent.Client, service, version string) h
 	return mux
 }
 
-func readyDatabase(ctx context.Context, db *ent.Client, service string) error {
+func readyDatabase(ctx context.Context, db *ent.Client, _ string) error {
 	if _, err := db.RuntimeSetting.Query().Exist(ctx); err != nil {
 		return err
 	}
-	if service == "issuer" {
-		for _, probe := range []func(context.Context) (bool, error){
-			db.Grant.Query().Exist, db.Issue.Query().Exist, db.GrantAudit.Query().Exist,
-		} {
-			if _, err := probe(ctx); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
 	for _, probe := range []func(context.Context) (bool, error){
+		db.Grant.Query().Exist, db.Issue.Query().Exist, db.GrantAudit.Query().Exist,
 		db.UsageCursor.Query().Exist, db.UsageObservation.Query().Exist,
 		db.UsageSnapshot.Query().Exist, db.UsageVersion.Query().Exist,
 		db.PatrolPolicy.Query().Exist, db.PatrolRun.Query().Exist, db.ProbeTemplate.Query().Exist,

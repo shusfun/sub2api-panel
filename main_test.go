@@ -144,10 +144,14 @@ func TestArchGuard(t *testing.T) {
 		inCorePkg := strings.HasPrefix(rel, "internal/server/core/")
 		inPlatformPkg := strings.HasPrefix(rel, "internal/platform/")
 		ast.Inspect(fileAST, func(n ast.Node) bool {
-			// 守卫生产代码不得读取或引用 PANEL_TEST_DATABASE_URL / PANEL_REQUIRE_DB_TESTS
-			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING && isProdCode {
+			// 守卫生产代码不得读取或引用 PANEL_TEST_DATABASE_URL / PANEL_REQUIRE_DB_TESTS，且不得复活已移除的 PANEL_ISSUER_SECRET / PANEL_ISSUER_ADDR
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
 				if val, uErr := strconv.Unquote(lit.Value); uErr == nil {
-					if strings.Contains(val, "PANEL_TEST_DATABASE_URL") || strings.Contains(val, "PANEL_REQUIRE_DB_TESTS") {
+					if strings.Contains(val, "PANEL_ISSUER_SECRET") || strings.Contains(val, "PANEL_ISSUER_ADDR") {
+						pos := fset.Position(lit.Pos())
+						t.Errorf("%s:%d forbidden legacy env var %q; use PANEL_SECRET_KEY", rel, pos.Line, val)
+					}
+					if isProdCode && (strings.Contains(val, "PANEL_TEST_DATABASE_URL") || strings.Contains(val, "PANEL_REQUIRE_DB_TESTS")) {
 						pos := fset.Position(lit.Pos())
 						t.Errorf("%s:%d production code must not reference test database env var %q", rel, pos.Line, val)
 					}
@@ -349,6 +353,14 @@ func TestArchGuard(t *testing.T) {
 		inCorePkg := strings.HasPrefix(rel, "internal/server/core/")
 		inPlatformPkg := strings.HasPrefix(rel, "internal/platform/")
 		ast.Inspect(fileAST, func(n ast.Node) bool {
+			if lit, ok := n.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if val, uErr := strconv.Unquote(lit.Value); uErr == nil {
+					if strings.Contains(val, "PANEL_ISSUER_SECRET") || strings.Contains(val, "PANEL_ISSUER_ADDR") {
+						pos := fset.Position(lit.Pos())
+						t.Errorf("%s:%d forbidden legacy env var %q in test; use PANEL_SECRET_KEY", rel, pos.Line, val)
+					}
+				}
+			}
 			if call, ok := n.(*ast.CallExpr); ok && isTestDBEnvAccess(call) {
 				pos := fset.Position(call.Pos())
 				t.Errorf("%s:%d test must use pgtest.RequireURL / pgtest.IsolatedURL instead of accessing PANEL_TEST_DATABASE_URL/PANEL_REQUIRE_DB_TESTS directly", rel, pos.Line)
@@ -532,6 +544,31 @@ func TestArchGuard(t *testing.T) {
 		lower := strings.ToLower(spec.OfficialPath)
 		if strings.Contains(lower, "/admin/") || strings.HasPrefix(lower, "/api/v1/admin") || strings.HasSuffix(lower, "/admin") {
 			t.Errorf("userproxy route %s %s targets forbidden admin path %q", spec.Method, spec.PanelPath, spec.OfficialPath)
+		}
+	}
+
+	// 6. 禁止已移除的旧 issuer 进程配置与环境变量复活
+	removedIssuerUnit := filepath.Join("deploy", "systemd", "sub2api-panel-issuer.service")
+	if _, statErr := os.Stat(removedIssuerUnit); statErr == nil {
+		t.Errorf("removed legacy systemd unit %s must not exist", removedIssuerUnit)
+	}
+	legacyTokens := []string{"PANEL_ISSUER_SECRET", "PANEL_ISSUER_ADDR", "panel_issuer", "sub2api-panel-issuer.service"}
+	for _, docPath := range []string{
+		"README.md",
+		filepath.Join("deploy", "postgres-grants.sql"),
+		filepath.Join("docs", "panel-release.md"),
+		filepath.Join("docs", "postgres-roles.md"),
+	} {
+		raw, err := os.ReadFile(docPath)
+		if err != nil {
+			t.Errorf("read %s: %v", docPath, err)
+			continue
+		}
+		text := string(raw)
+		for _, tok := range legacyTokens {
+			if strings.Contains(text, tok) {
+				t.Errorf("%s must not reference removed legacy token %q", filepath.ToSlash(docPath), tok)
+			}
 		}
 	}
 }

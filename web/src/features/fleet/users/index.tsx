@@ -308,12 +308,14 @@ export function UsersPage({
         >
           {(data, {stale}) => {
             if (!data.items.length) return empty;
+            const canSelectUser = (row: FleetUser): boolean => canWriteUser(row) || canWriteKeyPurpose(row);
+            const canSelectAny = data.items.some(canSelectUser);
             const selectedSet = new Set(selectedKeys);
-            const selectedUsers = data.items.filter(item => selectedSet.has(userRowKey(item)));
+            const selectedUsers = data.items.filter(item => canSelectUser(item) && selectedSet.has(userRowKey(item)));
             const canWriteSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteUser);
             const canWritePurposeSelected = selectedUsers.length > 0 && selectedUsers.every(canWriteKeyPurpose);
 
-            const batchBar = (
+            const batchBar = canSelectAny ? (
               <BatchBar count={selectedUsers.length} onClear={() => setSelectedKeys([])}>
                 <Button size="sm" variant="outline" disabled={!canWriteSelected} onClick={() => setBatchAction("adjust_balance")}>
                   调余额
@@ -345,7 +347,7 @@ export function UsersPage({
                   <span className="muted text-xs">所选包含无操作权限的站点</span>
                 )}
               </BatchBar>
-            );
+            ) : null;
 
             if (layout === "cards") {
               return (
@@ -354,7 +356,8 @@ export function UsersPage({
                   <DataCardGrid ariaLabel="用户卡片列表">
                     {data.items.map(row => {
                       const key = userRowKey(row);
-                      const checked = selectedSet.has(key);
+                      const selectable = canSelectUser(row);
+                      const checked = selectable && selectedSet.has(key);
                       const st = userStatusView(row.status);
                       const daily = row.daily_spend_7d_micros.map(v => Math.max(0, fromMicros(v) ?? 0));
                       return (
@@ -362,11 +365,16 @@ export function UsersPage({
                           key={key}
                           selected={checked}
                           leading={
-                            <Checkbox
-                              checked={checked}
-                              label={`选择用户 ${row.email}`}
-                              onChange={next => toggleOne(key, next)}
-                            />
+                            canSelectAny ? (
+                              <Checkbox
+                                checked={checked}
+                                disabled={!selectable}
+                                label={`选择用户 ${row.email}`}
+                                onChange={next => {
+                                  if (selectable) toggleOne(key, next);
+                                }}
+                              />
+                            ) : undefined
                           }
                           title={row.email}
                           subtitle={
@@ -433,10 +441,11 @@ export function UsersPage({
                   label="用户列表"
                   stale={stale}
                   pinActions
-                  selection={{
+                  selection={canSelectAny ? {
                     selected: selectedKeys,
                     onChange: setSelectedKeys,
-                  }}
+                    canSelectRow: canSelectUser,
+                  } : undefined}
                   empty={empty}
                 />
               </div>

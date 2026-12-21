@@ -18,7 +18,7 @@ pnpm --dir web build
 go build -tags panel_release -o sub2api-panel .
 ```
 
-正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。配置 `PANEL_REDIS_URL` 时，会话（由 `PANEL_SESSION_SECRET` 或默认 `PANEL_ISSUER_SECRET` 签名加密）与运行态协同状态持久化在 Redis（`sub2api-panel:` 键前缀 + ACL），服务重启后保持登录态；未配置 Redis 时会话仅用于受限场景（如单机测试）。站点主数据、账本、审计和运行配置统一保存在 PostgreSQL 中。
+正式二进制内嵌前端。调试构建可省略 `panel_release` 标签，并通过 `PANEL_WEB_DIST` 指向静态文件。配置 `PANEL_REDIS_URL` 时，会话（由 `PANEL_SESSION_SECRET` 或默认 `PANEL_SECRET_KEY` 签名加密）与运行态协同状态持久化在 Redis（`sub2api-panel:` 键前缀 + ACL），服务重启后保持登录态；未配置 Redis 时会话仅用于受限场景（如单机测试）。站点主数据、账本、审计和运行配置统一保存在 PostgreSQL 中。
 
 `sub2api-panel --help` 查看命令，`sub2api-panel version` 查看版本。下载对应平台与架构的发布包后，先对照发布的 `checksums.txt` 验证压缩包。面板的 `update check` 和 `update install` 使用本地 JSON 清单，其字段为 `version`、`os`、`arch` 和候选二进制的 `sha256`。安装命令需要指定现行二进制路径，恢复时使用 `update rollback --target`。更换前停止服务管理器中的面板进程，更换完成后启动。官方实例版本在「设置 → 系统信息」查看和管理。
 
@@ -150,7 +150,7 @@ server {
 | `PANEL_ADDR` | `center` / `standalone` | 回环监听地址，如 `127.0.0.1:8741` |
 | `PANEL_ORIGIN` | `center` / `standalone` | 浏览器访问源：`standalone` 为站点域名（如 `https://site.example.com`），`center` 为中控台域名 |
 | `PANEL_OFFICIAL_ORIGIN` | `center` / `standalone` | `standalone` 为本机官方回环地址（如 `http://127.0.0.1:8080`）；`center` 为外部 HTTPS 地址 |
-| `PANEL_ISSUER_SECRET` | `center` / `standalone` | 至少 32 字符随机密钥，可用 `openssl rand -hex 32` 生成（未设 `PANEL_SESSION_SECRET` 时复用作会话加密密钥） |
+| `PANEL_SECRET_KEY` | `center` / `standalone` | 至少 32 字符随机主密钥，可用 `openssl rand -hex 32` 生成；用于加密 TOTP 密钥、Gate 指令与配对密钥、上游余额配置、计算账本 HMAC 指纹，并在未设 `PANEL_SESSION_SECRET` 时作为会话加密/签名密钥 |
 | `PANEL_SESSION_SECRET` | `center` / `standalone` | 可选。会话加密/签名密钥（至少 32 字符） |
 | `PANEL_REDIS_URL` | `center` / `standalone` | 可选。Redis 连接串（配合 `sub2api-panel:` 键前缀与 ACL），承载会话、挑战、限流、租约锁与 SSE Pub/Sub |
 | `PANEL_WEB_DIST` | `center` / `standalone` | 调试构建的外置前端目录，例如 `/opt/sub2api-panel/web/dist` |

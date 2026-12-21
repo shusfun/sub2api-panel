@@ -194,12 +194,12 @@ export function AccountsView({
     >
       {(data, {stale}) => {
         if (!data.items.length) return empty;
+        const canSelectAccount = (row: FleetAccount) => canActionAt(session, "batch.execute", row.site_key);
+        const canSelectAny = data.items.some(canSelectAccount);
         const selectedSet = new Set(selectedKeys);
-        const selectedAccounts = data.items.filter(item => selectedSet.has(accountRowKey(item)));
-        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(acc =>
-          canActionAt(session, "batch.execute", acc.site_key),
-        );
-        const batchBar = (
+        const selectedAccounts = data.items.filter(item => canSelectAccount(item) && selectedSet.has(accountRowKey(item)));
+        const canBatchSelected = selectedAccounts.length > 0 && selectedAccounts.every(canSelectAccount);
+        const batchBar = canSelectAny ? (
           <BatchBar count={selectedAccounts.length} onClear={() => onSelectedKeysChange([])}>
             <Button size="sm" variant="outline" disabled={!canBatchSelected} onClick={() => onBatchAction("account_test", selectedAccounts)}>
               测活
@@ -217,7 +217,7 @@ export function AccountsView({
               <span className="muted text-xs">所选账号包含无批量执行权限的站点</span>
             )}
           </BatchBar>
-        );
+        ) : null;
 
         if (layout === "cards") {
           return (
@@ -226,7 +226,8 @@ export function AccountsView({
               <DataCardGrid ariaLabel="上游账号卡片列表">
                 {data.items.map(row => {
                   const key = accountRowKey(row);
-                  const checked = selectedSet.has(key);
+                  const selectable = canSelectAccount(row);
+                  const checked = selectable && selectedSet.has(key);
                   const st = accountStatusDisplay(row);
                   const mismatch = hasRateMismatch(row.rate_micros, row.upstream_rate_micros, row.official);
                   const officialDeviation = hasOfficialRateDeviation(row.rate_micros, row.effective_rate_micros, row.official);
@@ -249,11 +250,16 @@ export function AccountsView({
                       onClick={() => onOpenAccount(row)}
                       ariaLabel={`查看账号 ${row.name}`}
                       leading={
-                        <Checkbox
-                          checked={checked}
-                          label={`选择账号 ${row.name}`}
-                          onChange={next => toggleOne(key, next)}
-                        />
+                        canSelectAny ? (
+                          <Checkbox
+                            checked={checked}
+                            disabled={!selectable}
+                            label={`选择账号 ${row.name}`}
+                            onChange={next => {
+                              if (selectable) toggleOne(key, next);
+                            }}
+                          />
+                        ) : undefined
                       }
                       title={
                         <InlineStack density="compact">
@@ -332,10 +338,11 @@ export function AccountsView({
               rowID={accountRowKey}
               label="上游账号列表"
               stale={stale}
-              selection={{
+              selection={canSelectAny ? {
                 selected: selectedKeys,
                 onChange: next => onSelectedKeysChange(next),
-              }}
+                canSelectRow: canSelectAccount,
+              } : undefined}
               onRowClick={onOpenAccount}
               empty={empty}
             />

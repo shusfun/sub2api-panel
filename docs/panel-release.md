@@ -26,20 +26,19 @@
 
 需要 Linux amd64/arm64、systemd、Caddy 以及与数据库版本匹配的 PostgreSQL 客户端。发布包与更新校验由面板直接核对 GitHub Immutable Release 状态、严格 HTTPS 域名与重定向白名单、GitHub Releases API 原生 `asset.digest`（SHA-256）及 `checksums.txt` 双重摘要，不依赖本机安装 `gh` CLI、外部令牌或 TUF 证书链。首次安装和替换更新执行器使用同一个已验证的面板构建。执行器独立安装，常规面板更新只切换应用目录。
 
-1. 创建系统组 `panel-update-client` 和独立系统用户/组 `panel-serve`、`panel-issuer`、`panel-migrate`。更新 socket 归 `root:panel-update-client`，只有 `serve` 才通过 unit 加入该组。将 `deploy/systemd/` 中的 unit 以 0644 安装到 `/etc/systemd/system/`。文件和应用目录由 root 拥有，应用用户具备读取和执行权限。
-2. 把同一安装包中的 `sub2api-panel` 和 `postgres-grants.sql` 安装到 `/opt/sub2api-panel/releases/<产品版本>/`，让相对符号链接 `current` 和 `pending` 指向 `releases/<产品版本>`。后续迁移使用目标版本自带的授权文件。将执行器二进制安装为 `/opt/sub2api-panel/executor/sub2api-panel`。创建面板数据目录 `/var/lib/sub2api-panel`，所有者为 `panel-serve`。维护标记目录 `/var/lib/sub2api-panel-maintenance` 设为 root 拥有、0755。已有 RC 实例先备份数据库及当前部署配置，并在换服务管理方式前停止旧面板的两个进程。初始化后，两进程使用同一面板数据库。
+1. 创建系统组 `panel-update-client` 和独立系统用户/组 `panel-serve`、`panel-migrate`。更新 socket 归 `root:panel-update-client`，只有 `serve` 才通过 unit 加入该组。将 `deploy/systemd/` 中的 unit 以 0644 安装到 `/etc/systemd/system/`。文件和应用目录由 root 拥有，应用用户具备读取和执行权限。
+2. 把同一安装包中的 `sub2api-panel` 和 `postgres-grants.sql` 安装到 `/opt/sub2api-panel/releases/<产品版本>/`，让相对符号链接 `current` 和 `pending` 指向 `releases/<产品版本>`。后续迁移使用目标版本自带的授权文件。将执行器二进制安装为 `/opt/sub2api-panel/executor/sub2api-panel`。创建面板数据目录 `/var/lib/sub2api-panel`，所有者为 `panel-serve`。维护标记目录 `/var/lib/sub2api-panel-maintenance` 设为 root 拥有、0755。已有 RC 实例先备份数据库及当前部署配置，并在换服务管理方式前停止旧面板进程。初始化后，面板进程使用受限运行角色连接同一面板数据库。
 3. 在 `/etc/sub2api-panel/` 中创建下列 root 所有、0600 的环境文件。迁移和备份使用 libpq 环境参数，凭据文件权限限制到对应服务用户，连接到同一个面板数据库。数据库运行角色和 DDL 所有者事先按 [角色边界](postgres-roles.md) 配置。
 
 | 文件 | 内容 |
 | --- | --- |
-| `serve.env` | README 的 `serve` 变量。使用 `panel_serve` 连接，`PANEL_DATA_DIR=/var/lib/sub2api-panel` |
-| `issuer.env` | README 的 `issuer` 变量。使用 `panel_issuer` 连接，官方管理 Key 只在本文件 |
-| `updater.env` | 与两个应用服务相同的 `PANEL_ADDR`、`PANEL_ISSUER_ADDR` 与 `PANEL_UPDATE_SOCKET`。生产默认 `PANEL_UPDATE_CHANNEL=stable`，预发布可设 `rc`（校验发布产物不依赖 `GH_TOKEN`） |
+| `serve.env` | README 的 `center` / `standalone` 变量（含 `PANEL_SECRET_KEY`）。使用 `panel_serve` 连接，`PANEL_DATA_DIR=/var/lib/sub2api-panel` |
+| `updater.env` | 与面板服务相同的 `PANEL_ADDR` 与 `PANEL_UPDATE_SOCKET`。生产默认 `PANEL_UPDATE_CHANNEL=stable`，预发布可设 `rc`（校验发布产物不依赖 `GH_TOKEN`） |
 | `migrate.env` | 同一个迁移角色的 `PANEL_DATABASE_URL` 和供 psql 使用的 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSFILE`，按数据库要求配置 TLS |
 | `backup.env` | 面板库备份角色的 libpq 连接参数。该账号可读整座面板数据库，并能完整导出 schema、数据和对象权限 |
 
-4. 执行 `systemctl daemon-reload`，为新安装或首次切换创建数据库备份后运行 `systemctl start sub2api-panel-migrate.service`，并确认迁移和授权都成功。启动面板。全新数据库先启动 `serve`，通过原有首次设置确认官方网关，再启动 `issuer`。验收两个应用进程后启用 `sub2api-panel-serve.service`、`sub2api-panel-issuer.service` 和 `sub2api-panel-updater.service`，并启用 `sub2api-panel-updater.socket`。如果原地由已发布的 RC 迁移，部署侧负责这次安装，已有稳定版以后可从面板发起。
-5. 按 `deploy/Caddyfile.example` 配置面板独立 HTTPS 域名。将 `/internal/*` 留在回环地址，维护窗口回 503。确认登录、TOTP、发码和用量，并从两个回环入口检查运行版本。官方 Sub2API 的反代、数据库和服务由现有部署维护。
+4. 执行 `systemctl daemon-reload`，为新安装或首次切换创建数据库备份后运行 `systemctl start sub2api-panel-migrate.service`，并确认迁移和授权都成功。启动面板并验收后启用 `sub2api-panel-serve.service` 和 `sub2api-panel-updater.service`，并启用 `sub2api-panel-updater.socket`。如果原地由已发布的 RC 迁移，部署侧负责这次安装，已有稳定版以后可从面板发起。
+5. 按 `deploy/Caddyfile.example` 配置面板独立 HTTPS 域名。将 `/internal/*` 留在回环地址，维护窗口回 503。确认登录、TOTP、发码和用量，并从回环入口检查运行版本。官方 Sub2API 的反代、数据库和服务由现有部署维护。
 
 ## 更新与恢复
 

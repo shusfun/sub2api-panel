@@ -1,4 +1,5 @@
 import {z} from "zod";
+import {formatUsdPaymentAmount} from "@/features/billing/currency-display";
 import {date} from "@/lib/format";
 import {money} from "@/lib/money";
 import {Badge, EntityLink, type Column} from "@/ui";
@@ -74,6 +75,12 @@ export function buildInviteColumns(onInspectUser: (target: AffUserTarget) => voi
   ];
 }
 
+export function formatAffiliatePayAmount(amount: number | null | undefined, currency: string | null | undefined): string {
+  // Official sub2api GET /api/v1/admin/affiliates/rebates omits currency, while pay_amount
+  // is denominated in the payment gateway currency (may be CNY). Missing or non-USD renders "未知".
+  return amount != null && Number.isFinite(amount) ? formatUsdPaymentAmount(amount, currency) : "未知";
+}
+
 export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => void): Column<AffRebate>[] {
   return [
     {id: "order", title: "订单号", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">{row.out_trade_no || (row.order_id != null ? `#${row.order_id}` : "—")}</span>},
@@ -90,7 +97,8 @@ export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => voi
         </div>
       ),
     },
-    {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${money(row.pay_amount)} / ${money(row.order_amount)}`}</span>},
+    // order_amount and rebate_amount are credited USD/quota units; pay_amount uses gateway currency.
+    {id: "pay", title: "实付 / 订单额", width: "number", align: "number", hideWhenNarrow: true, render: row => <span className="weir-digits">{`${formatAffiliatePayAmount(row.pay_amount, row.currency)} / ${money(row.order_amount)}`}</span>},
     {id: "rebate", title: "返利", width: "number", align: "number", render: row => <span className="weir-digits">{money(row.rebate_amount)}</span>},
     {id: "status", title: "订单状态", width: "status", align: "center", hideWhenCompact: true, render: row => <Badge variant="tag">{formatAffiliateOrderStatus(row.order_status)}</Badge>},
     {id: "at", title: "时间", width: "time", hideWhenNarrow: true, render: row => stamp(row.created_at)},

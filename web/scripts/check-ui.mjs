@@ -3,6 +3,7 @@ import {createRequire} from "node:module";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import ts from "typescript";
+import {isPermissionGatedSelection, unwrapExpr} from "./table-selection-guard.mjs";
 
 // Use the CSS parser that Vite resolves under pnpm.
 const require = createRequire(import.meta.url);
@@ -79,17 +80,6 @@ function typeReferencesColumn(typeNode) {
     if (!found && typeReferencesColumn(child)) found = true;
   });
   return found;
-}
-
-function unwrapExpr(node) {
-  let current = node;
-  while (
-    current &&
-    (ts.isAsExpression(current) || ts.isSatisfiesExpression(current) || ts.isParenthesizedExpression(current))
-  ) {
-    current = current.expression;
-  }
-  return current;
 }
 
 function checkColumnArray(expr, ast, file) {
@@ -404,21 +394,15 @@ for (const {file, text} of sources) {
       if (tag === "input") {
         fail(node, "页面禁止直接使用原生 <input>，请使用 Input / PasswordInput / FilePicker / Checkbox");
       }
-      if (tag === "RemoteTable") {
+      if (tag === "RemoteTable" || tag === "DataTable") {
         for (const prop of node.attributes.properties) {
-          if (ts.isJsxAttribute(prop) && prop.name.getText(ast) === "loadPage") {
+          if (tag === "RemoteTable" && ts.isJsxAttribute(prop) && prop.name.getText(ast) === "loadPage") {
             fail(prop, "RemoteTable 禁止传入 loadPage 属性，请统一使用 platform.PageResult 分页契约");
           }
           if (ts.isJsxAttribute(prop) && prop.name.getText(ast) === "selection" && prop.initializer) {
             const expr = ts.isJsxExpression(prop.initializer) ? unwrapExpr(prop.initializer.expression) : undefined;
-            const isPermissionGated =
-              expr &&
-              ts.isConditionalExpression(expr) &&
-              ts.isIdentifier(unwrapExpr(expr.whenFalse)) &&
-              unwrapExpr(expr.whenFalse).text === "undefined" &&
-              /\bcan[A-Z]\w*/.test(expr.condition.getText(ast));
-            if (!isPermissionGated) {
-              fail(prop, "RemoteTable 的 selection 必须按写权限条件渲染（例如 selection={canWrite ? {...} : undefined}），禁止向只读角色显示勾选框");
+            if (!isPermissionGatedSelection(expr, ast)) {
+              fail(prop, `${tag} 的 selection 必须按写权限条件渲染（例如 selection={canWrite ? {...} : undefined} 或 selection={{..., canSelectRow: canSelectFn}}），禁止向只读角色显示勾选框`);
             }
           }
         }

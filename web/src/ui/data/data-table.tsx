@@ -51,10 +51,38 @@ export type Column<Row> = {
   card?: ColumnCardConfig<Row>;
 };
 
-export type TableSelection<ID extends string | number = number> = {
+export type TableSelection<ID extends string | number = number, Row = never> = {
   selected: readonly ID[];
   onChange: (next: ID[]) => void;
+  /** 可选：逐行判断是否允许勾选；返回 false 的行不可勾选，全部不可勾选时隐藏勾选列。 */
+  canSelectRow?: (row: Row) => boolean;
 };
+
+export function computeTableSelection<Row, ID extends string | number>(
+  rows: readonly Row[],
+  rowID: (row: Row) => ID,
+  selection?: TableSelection<ID, Row>,
+): {
+  showSelection: boolean;
+  selectableIDs: ID[];
+  selectableSet: Set<ID>;
+  allVisibleSelected: boolean;
+} {
+  if (!selection) {
+    return {showSelection: false, selectableIDs: [], selectableSet: new Set(), allVisibleSelected: false};
+  }
+  const selectableIDs = selection.canSelectRow
+    ? rows.filter(selection.canSelectRow).map(row => rowID(row))
+    : rows.map(row => rowID(row));
+  const showSelection = !selection.canSelectRow || selectableIDs.length > 0;
+  const allVisibleSelected = selectableIDs.length > 0 && selectableIDs.every(id => selection.selected.includes(id));
+  return {
+    showSelection,
+    selectableIDs,
+    selectableSet: new Set(selectableIDs),
+    allVisibleSelected,
+  };
+}
 
 export function DataTable<Row, ID extends string | number = string | number>({
   columns,
@@ -77,7 +105,7 @@ export function DataTable<Row, ID extends string | number = string | number>({
   label: string;
   onRowClick?: (row: Row) => void;
   activeRowID?: string | number;
-  selection?: TableSelection<ID>;
+  selection?: TableSelection<ID, Row>;
   sort?: TableSort;
   onSort?: (next: TableSort | undefined) => void;
   stale?: boolean;
@@ -87,22 +115,19 @@ export function DataTable<Row, ID extends string | number = string | number>({
 }) {
   if (!rows.length) return <>{empty ?? <EmptyState title="暂无记录" />}</>;
 
-  const visibleIDs = rows.map(row => rowID(row));
-  const allVisibleSelected = selection
-    ? visibleIDs.length > 0 && visibleIDs.every(id => selection.selected.includes(id))
-    : false;
+  const {showSelection, selectableIDs, selectableSet, allVisibleSelected} = computeTableSelection(rows, rowID, selection);
 
   const toggleAll = (checked: boolean) => {
-    if (!selection) return;
+    if (!selection || !showSelection) return;
     if (checked) {
-      selection.onChange([...new Set([...selection.selected, ...visibleIDs])]);
+      selection.onChange([...new Set([...selection.selected, ...selectableIDs])]);
     } else {
-      selection.onChange(selection.selected.filter(id => !visibleIDs.includes(id)));
+      selection.onChange(selection.selected.filter(id => !selectableSet.has(id)));
     }
   };
 
   const toggleOne = (id: ID, checked: boolean) => {
-    if (!selection) return;
+    if (!selection || !selectableSet.has(id)) return;
     selection.onChange(
       checked
         ? [...new Set([...selection.selected, id])]
@@ -120,10 +145,10 @@ export function DataTable<Row, ID extends string | number = string | number>({
   return (
     <div className="obs-table-wrap" data-stale={stale || undefined}>
       {stale && <div className="obs-loading-bar" aria-hidden />}
-      <Table aria-label={label} data-selection={!!selection || undefined} data-pin-actions={pinActions || undefined} data-compact={columns.length <= 7 || undefined}>
+      <Table aria-label={label} data-selection={showSelection || undefined} data-pin-actions={pinActions || undefined} data-compact={columns.length <= 7 || undefined}>
         <TableHeader>
           <TableRow>
-            {selection && (
+            {showSelection && (
               <TableHead scope="col" className="swift-select-col">
                 <Checkbox checked={allVisibleSelected} onChange={toggleAll} label={`全选当前页 ${label}`} />
               </TableHead>
@@ -167,7 +192,8 @@ export function DataTable<Row, ID extends string | number = string | number>({
           {rows.map(row => {
             const id = rowID(row);
             const selected = activeRowID !== undefined && activeRowID === id;
-            const checked = selection ? selection.selected.includes(id) : false;
+            const selectable = selectableSet.has(id);
+            const checked = selection && selectable ? selection.selected.includes(id) : false;
             return (
               <TableRow
                 key={id}
@@ -182,9 +208,9 @@ export function DataTable<Row, ID extends string | number = string | number>({
                   onRowClick(row);
                 } : undefined}
               >
-                {selection && (
+                {showSelection && (
                   <TableCell className="swift-select-col" onClick={e => e.stopPropagation()}>
-                    <Checkbox checked={checked} onChange={next => toggleOne(id, next)} label={`选择 ${String(id)}`} />
+                    <Checkbox checked={checked} disabled={!selectable} onChange={next => toggleOne(id, next)} label={`选择 ${String(id)}`} />
                   </TableCell>
                 )}
                 {columns.map((column, index) => {
@@ -238,7 +264,7 @@ export function PagedTable<Row, ID extends string | number = string | number>({
   onChange: (page: number) => void;
   onRowClick?: (row: Row) => void;
   activeRowID?: string | number;
-  selection?: TableSelection<ID>;
+  selection?: TableSelection<ID, Row>;
   sort?: TableSort;
   onSort?: (next: TableSort | undefined) => void;
   empty?: ReactNode;

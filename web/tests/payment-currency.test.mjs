@@ -79,3 +79,11 @@ test("formatUsdPaymentMap never formats CNY buckets as USD and deduplicates 未�
   assert.equal(formatUsdPaymentMap({CNY: 19.9, EUR: 5}), "未知");
   assert.equal(formatUsdPaymentMap({USD: 25, CNY: 100}), "$25.00 · 未知");
 });
+
+test("affiliate rebate table formats pay_amount via formatUsdPaymentAmount so missing/CNY shows 未知", () => {
+  const src = readFileSync(join(webDir, "src", "features", "users", "affiliates", "affiliate-tables.tsx"), "utf8");
+  assert.match(src, /from\s+"@\/features\/billing\/currency-display"/);
+  assert.match(src, /formatAffiliatePayAmount\(row\.pay_amount,\s*row\.currency\)/);
+  assert.doesNotMatch(src, /money\(row\.pay_amount\)/);
+  assert.match(src, /formatUsdPaymentAmount\(amount,\s*currency\)/);
+});

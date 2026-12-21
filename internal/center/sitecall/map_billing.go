@@ -60,6 +60,12 @@ type AffiliateInviteView struct {
 }
 
 // AffiliateRebateView is the allowlisted affiliate rebate row.
+// Per Wei-Shaw/sub2api (DeepWiki): GET /api/v1/admin/affiliates/rebates returns
+// po.amount (order_amount), po.pay_amount (pay_amount), and ual.amount (rebate_amount)
+// without a currency field, and payment_orders has no currency column. order_amount
+// and rebate_amount are credited USD/quota units (displayed with "$" upstream),
+// whereas pay_amount is in the gateway currency (which may be CNY, displayed with "¥"
+// upstream). Currency is allowlisted as optional so non-USD or missing values render "未知".
 type AffiliateRebateView struct {
 	OrderID         *int64    `json:"order_id"`
 	OutTradeNo      string    `json:"out_trade_no"`
@@ -71,6 +77,7 @@ type AffiliateRebateView struct {
 	InviteeUsername string    `json:"invitee_username"`
 	OrderAmount     *float64  `json:"order_amount"`
 	PayAmount       *float64  `json:"pay_amount"`
+	Currency        string    `json:"currency,omitempty"`
 	RebateAmount    float64   `json:"rebate_amount"`
 	PaymentType     string    `json:"payment_type"`
 	OrderStatus     string    `json:"order_status"`

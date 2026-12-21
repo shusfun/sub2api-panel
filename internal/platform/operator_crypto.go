@@ -236,6 +236,15 @@ func (b *SecretBox) Seal(aad string, plain []byte) string {
 	return base64.RawStdEncoding.EncodeToString(sealed)
 }
 
+// PatrolAPIKeyPrefix marks AES-256-GCM ciphertexts stored in patrol_policies.patrol_api_key_enc.
+const PatrolAPIKeyPrefix = "enc:v1:"
+
+// PatrolAPIKeyAAD returns domain-separated associated data binding an encrypted
+// patrol API key to its owning site ID.
+func PatrolAPIKeyAAD(siteID int64) string {
+	return fmt.Sprintf("patrol-api-key:%d", siteID)
+}
+
 func (b *SecretBox) Open(aad, encoded string) ([]byte, error) {
 	if encoded == "" {
 		return nil, errors.New("empty ciphertext")

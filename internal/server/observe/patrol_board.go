@@ -32,6 +32,9 @@ type patrolBarItem struct {
 
 type patrolGroupBoardRow struct {
 	PolicyID         int64                    `json:"policy_id"`
+	SiteKey          string                   `json:"site_key"`
+	SiteName         string                   `json:"site_name"`
+	SiteOnline       bool                     `json:"site_online"`
 	PlanName         string                   `json:"plan_name,omitempty"`
 	TargetType       string                   `json:"target_type"`
 	GroupID          int64                    `json:"group_id"`
@@ -85,6 +88,8 @@ type patrolBoardOverview struct {
 
 type patrolRunDetailView struct {
 	ID                int64    `json:"id"`
+	SiteKey           string   `json:"site_key"`
+	SiteName          string   `json:"site_name"`
 	GroupName         string   `json:"group_name"`
 	Trigger           string   `json:"trigger"`
 	Verdict           string   `json:"verdict"`
@@ -111,6 +116,7 @@ type patrolRunDetailView struct {
 
 type patrolPolicyView struct {
 	ID                  int64   `json:"id"`
+	SiteKey             string  `json:"site_key"`
 	Name                string  `json:"name"`
 	TargetType          string  `json:"target_type"`
 	GroupID             int64   `json:"group_id"`
@@ -129,6 +135,7 @@ type patrolPolicyView struct {
 	Effort              string  `json:"effort"`
 	InspectorPreset     string  `json:"inspector_preset"`
 	HasPatrolKey        bool    `json:"has_patrol_key"`
+	PatrolKeyMask       string  `json:"patrol_key_mask"`
 	WindowMinutes       int     `json:"window_minutes"`
 	MinActiveUsers      int     `json:"min_active_users"`
 	MinWindowRequests   int     `json:"min_window_requests"`
@@ -156,13 +163,15 @@ type probeTemplateView struct {
 	MaxTTFTMs          int64  `json:"max_ttft_ms"`
 }
 
-func projectPatrolPolicy(row *ent.PatrolPolicy) patrolPolicyView {
+func projectPatrolPolicy(s *core.Server, row *ent.PatrolPolicy, siteKey string) patrolPolicyView {
 	targetType := row.TargetType
 	if targetType != "account" {
 		targetType = "group"
 	}
+	hasKey, keyMask := maskPatrolAPIKey(s, row.SiteID, row.PatrolAPIKeyEnc)
 	return patrolPolicyView{
 		ID:                  int64(row.ID),
+		SiteKey:             siteKey,
 		Name:                row.Name,
 		TargetType:          targetType,
 		GroupID:             row.GroupID,
@@ -180,7 +189,8 @@ func projectPatrolPolicy(row *ent.PatrolPolicy) patrolPolicyView {
 		Protocol:            row.Protocol,
 		Effort:              row.Effort,
 		InspectorPreset:     row.InspectorPreset,
-		HasPatrolKey:        row.PatrolAPIKey != "",
+		HasPatrolKey:        hasKey,
+		PatrolKeyMask:       keyMask,
 		WindowMinutes:       row.WindowMinutes,
 		MinActiveUsers:      row.MinActiveUsers,
 		MinWindowRequests:   row.MinWindowRequests,
@@ -211,9 +221,11 @@ func projectProbeTemplate(row *ent.ProbeTemplate) probeTemplateView {
 	}
 }
 
-func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView {
+func projectPatrolRunDetail(row *ent.PatrolRun, siteKey, siteName string, admin bool) patrolRunDetailView {
 	view := patrolRunDetailView{
 		ID:              int64(row.ID),
+		SiteKey:         siteKey,
+		SiteName:        siteName,
 		GroupName:       row.GroupName,
 		Trigger:         row.Trigger,
 		Verdict:         row.Verdict,
@@ -246,7 +258,7 @@ func projectPatrolRunDetail(row *ent.PatrolRun, admin bool) patrolRunDetailView 
 	return view
 }
 
-func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (patrolBoardOverview, error) {
+func buildPatrolBoard(s *core.Server, ctx context.Context, allSites bool, siteIDs []int64, publicOnly bool) (patrolBoardOverview, error) {
 	enabled, _, _, _, _ := s.PatrolVisibility()
 	now := time.Now().UTC()
 	board := patrolBoardOverview{
@@ -254,24 +266,49 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		SyncedAt: now.Format(time.RFC3339),
 		Groups:   []patrolGroupBoardRow{},
 	}
-	if s.Database == nil {
+	if s.Database == nil || (!allSites && len(siteIDs) == 0) {
 		return board, nil
 	}
 	q := s.Database.PatrolPolicy.Query()
+	if !allSites {
+		q = q.Where(patrolpolicy.SiteIDIn(siteIDs...))
+	}
 	if publicOnly {
 		q = q.Where(patrolpolicy.EnabledEQ(true), patrolpolicy.PublicVisibleEQ(true), patrolpolicy.TargetTypeEQ("group"))
 	}
-	policies, err := q.Order(ent.Asc(patrolpolicy.FieldID)).All(ctx)
+	policies, err := q.Order(ent.Asc(patrolpolicy.FieldSiteID), ent.Asc(patrolpolicy.FieldID)).All(ctx)
 	if err != nil {
 		return board, err
+	}
+
+	siteIDSet := make(map[int64]struct{}, len(policies))
+	policySiteIDs := make([]int64, 0, len(policies))
+	for _, pol := range policies {
+		if _, ok := siteIDSet[pol.SiteID]; !ok {
+			siteIDSet[pol.SiteID] = struct{}{}
+			policySiteIDs = append(policySiteIDs, pol.SiteID)
+		}
+	}
+	siteMeta := lookupSiteMetaByIDs(ctx, s.Database, policySiteIDs)
+	siteOnline := make(map[int64]bool, len(policySiteIDs))
+	for _, sid := range policySiteIDs {
+		if s.GateHub == nil {
+			siteOnline[sid] = false
+			continue
+		}
+		online, oErr := s.GateHub.IsSiteOnline(ctx, sid)
+		siteOnline[sid] = oErr == nil && online
 	}
 
 	loc := s.UsageZone()
 	nowLocal := now.In(loc)
 	dayStart := time.Date(nowLocal.Year(), nowLocal.Month(), nowLocal.Day(), 0, 0, 0, 0, loc)
-	if skippedToday, cErr := s.Database.PatrolRun.Query().
-		Where(patrolrun.CreatedAtGTE(dayStart), patrolrun.VerdictEQ("skipped_idle")).
-		Count(ctx); cErr == nil {
+	skipQ := s.Database.PatrolRun.Query().
+		Where(patrolrun.CreatedAtGTE(dayStart), patrolrun.VerdictEQ("skipped_idle"))
+	if !allSites {
+		skipQ = skipQ.Where(patrolrun.SiteIDIn(siteIDs...))
+	}
+	if skippedToday, cErr := skipQ.Count(ctx); cErr == nil {
 		board.IdleSkippedToday = skippedToday
 		board.EstimatedSavedToken = int64(skippedToday) * 4200
 	}
@@ -282,7 +319,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 	var minNext int64
 	for _, pol := range policies {
 		runs, rErr := s.Database.PatrolRun.Query().
-			Where(patrolrun.PolicyIDEQ(pol.ID)).
+			Where(patrolrun.SiteIDEQ(pol.SiteID), patrolrun.PolicyIDEQ(pol.ID)).
 			Order(ent.Desc(patrolrun.FieldCreatedAt), ent.Desc(patrolrun.FieldID)).
 			Limit(60).
 			All(ctx)
@@ -291,7 +328,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 		}
 		if len(runs) == 0 && pol.TargetType != "account" && pol.GroupID > 0 {
 			if fallback, fErr := s.Database.PatrolRun.Query().
-				Where(patrolrun.GroupIDEQ(pol.GroupID), patrolrun.PolicyIDIsNil()).
+				Where(patrolrun.SiteIDEQ(pol.SiteID), patrolrun.GroupIDEQ(pol.GroupID), patrolrun.PolicyIDIsNil()).
 				Order(ent.Desc(patrolrun.FieldCreatedAt), ent.Desc(patrolrun.FieldID)).
 				Limit(60).
 				All(ctx); fErr == nil {
@@ -390,8 +427,12 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, publicOnly bool) (pat
 				displayName = pol.GroupName
 			}
 		}
+		meta := siteMeta[pol.SiteID]
 		row := patrolGroupBoardRow{
 			PolicyID:       int64(pol.ID),
+			SiteKey:        meta.Key,
+			SiteName:       meta.Name,
+			SiteOnline:     siteOnline[pol.SiteID],
 			PlanName:       displayName,
 			TargetType:     targetType,
 			GroupID:        pol.GroupID,
@@ -446,20 +487,22 @@ func adminPatrolBoard(s *core.Server) core.Task {
 		if !platform.CanAny(a.Operator, platform.ActionPoolRead) {
 			return platform.Fail(http.StatusForbidden, "not_allowed")
 		}
-		if q := r.URL.Query(); q.Has("site_key") || q.Has("site") || q.Has("site_id") {
-			siteID, err := s.ResolveSiteID(r.Context(), r, a.Operator)
-			if err != nil {
-				return err
-			}
+		q := r.URL.Query()
+		explicitSite := q.Has("site_key") || q.Has("site") || q.Has("site_id")
+		allSites, siteIDs, err := resolvePatrolReadScope(r.Context(), s, r, a.Operator)
+		if err != nil {
+			return err
+		}
+		if explicitSite && !s.IsStandalone() && len(siteIDs) == 1 {
 			if s.GateHub == nil {
 				return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
 			}
-			online, err := s.GateHub.IsSiteOnline(r.Context(), siteID)
-			if err != nil {
-				if errors.Is(err, gatehub.ErrSiteNotFound) {
+			online, oErr := s.GateHub.IsSiteOnline(r.Context(), siteIDs[0])
+			if oErr != nil {
+				if errors.Is(oErr, gatehub.ErrSiteNotFound) {
 					return platform.Fail(http.StatusNotFound, "not_found")
 				}
-				if errors.Is(err, gatehub.ErrGateOffline) {
+				if errors.Is(oErr, gatehub.ErrGateOffline) {
 					return platform.Fail(http.StatusServiceUnavailable, "gate_offline")
 				}
 				return platform.Fail(http.StatusServiceUnavailable, "service_unavailable")
@@ -468,7 +511,7 @@ func adminPatrolBoard(s *core.Server) core.Task {
 				return platform.Fail(http.StatusServiceUnavailable, "gate_offline")
 			}
 		}
-		board, err := buildPatrolBoard(s, r.Context(), false)
+		board, err := buildPatrolBoard(s, r.Context(), allSites, siteIDs, false)
 		return platform.Send(w, http.StatusOK, board, err)
 	}
 }
@@ -481,6 +524,21 @@ func adminPatrolRunDetail(s *core.Server) core.Task {
 		if s.Database == nil {
 			return platform.Fail(http.StatusNotFound, "not_found")
 		}
+		q := r.URL.Query()
+		if q.Has("site") || q.Has("site_id") {
+			return platform.FailField("site_key", "请使用 site_key 参数，不支持数字 site 或 site_id")
+		}
+		var filterSiteID int64
+		if q.Has("site_key") || s.IsStandalone() {
+			sid, sErr := s.ResolveSiteID(r.Context(), r, a.Operator)
+			if sErr != nil {
+				return sErr
+			}
+			if err := platform.CheckAccess(a.Operator, platform.ActionPoolRead, sid); err != nil {
+				return err
+			}
+			filterSiteID = sid
+		}
 		id, err := platform.PathID(r, "id")
 		if err != nil {
 			return err
@@ -489,7 +547,15 @@ func adminPatrolRunDetail(s *core.Server) core.Task {
 		if err != nil {
 			return platform.Fail(http.StatusNotFound, "not_found")
 		}
-		platform.WriteJSON(w, http.StatusOK, projectPatrolRunDetail(run, true))
+		if filterSiteID > 0 {
+			if run.SiteID != filterSiteID {
+				return platform.Fail(http.StatusNotFound, "not_found")
+			}
+		} else if err := platform.CheckAccess(a.Operator, platform.ActionPoolRead, run.SiteID); err != nil {
+			return err
+		}
+		meta := lookupSiteMetaByIDs(r.Context(), s.Database, []int64{run.SiteID})[run.SiteID]
+		platform.WriteJSON(w, http.StatusOK, projectPatrolRunDetail(run, meta.Key, meta.Name, true))
 		return nil
 	}
 }

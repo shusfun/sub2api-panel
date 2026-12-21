@@ -9,10 +9,12 @@ import {empty, patrolPolicySchema, patrolRunDetailSchema} from "@/schemas";
 import {
   Badge, Button, ConfirmDialog, DataTable, EmptyState, EntityLink, ErrorLine, InlineStack,
   Panel, PlatformBadge, RefreshButton, Resource, SearchInput, Segmented, Stack, Switch,
-  useSiteKey, withSiteKey, type Column,
+  withSiteKey, type Column, type SiteGateStatus, type SiteScope,
 } from "@/ui";
+import {PatrolSiteWriteGate} from "./index";
 import {effortLabel, engineLabel} from "./patrol-board";
 import {PatrolRunDetailDialog} from "./patrol-details";
+import {buildPatrolPath, formatPatrolSiteLabel, patrolSingleSiteKey} from "./patrol-scope";
 
 type PatrolPolicy = z.infer<typeof patrolPolicySchema>;
 
@@ -23,27 +25,36 @@ function formatPlanInterval(mins: number) {
 }
 
 export function PatrolPlansTable({
+  scope,
+  sites = [],
+  fixedSiteKey,
   revision,
+  canCreate = false,
   onNew,
   onEdit,
   onOpenTemplates,
   onChanged,
 }: {
+  scope?: SiteScope;
+  sites?: readonly SiteGateStatus[];
+  fixedSiteKey?: string;
   revision: number;
+  canCreate?: boolean;
   onNew: () => void;
-  onEdit: (policyID: number) => void;
+  onEdit: (policyID: number, siteKey: string) => void;
   onOpenTemplates: () => void;
   onChanged: () => void;
 }) {
-  const siteKey = useSiteKey();
+  const singleSite = patrolSingleSiteKey(scope, fixedSiteKey);
+  const isSingleSite = Boolean(singleSite);
   const [localRev, bump] = useState(0);
   const [targetFilter, setTargetFilter] = useState<"all" | "group" | "account">("all");
   const [statusFilter, setStatusFilter] = useState<"all" | "enabled" | "paused">("all");
   const [search, setSearch] = useState("");
   const [deleting, setDeleting] = useState<PatrolPolicy>();
-  const [detailRunID, setDetailRunID] = useState<number>();
+  const [detailTarget, setDetailTarget] = useState<{id: number; siteKey: string}>();
 
-  const listPath = withSiteKey("/admin/patrol/policies", siteKey);
+  const listPath = buildPatrolPath("/admin/patrol/policies", scope, fixedSiteKey);
   const act = useAction();
   const list = useResource(
     () => api(listPath, z.array(patrolPolicySchema)),
@@ -59,7 +70,8 @@ export function PatrolPlansTable({
 
   const toggleEnabled = (row: PatrolPolicy, next: boolean) => {
     void act.run(async () => {
-      await api(withSiteKey(`/admin/patrol/policies/${row.id}`, siteKey), patrolPolicySchema, "PUT", {
+      await api(withSiteKey(`/admin/patrol/policies/${row.id}`, row.site_key), patrolPolicySchema, "PUT", {
+        site_key: row.site_key,
         name: row.name,
         target_type: row.target_type,
         group_id: row.group_id,
@@ -91,134 +103,150 @@ export function PatrolPlansTable({
     });
   };
 
-  const columns = useMemo<Column<PatrolPolicy>[]>(() => [
-    {
-      id: "plan",
-      title: "计划名称与目标",
-      width: "primary",
-      render: row => {
-        const isAccount = row.target_type === "account";
-        const targetLabel = isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`);
-        return (
-          <Stack>
-            <InlineStack density="compact" wrap>
-              <PlatformBadge platform={row.platform} />
-              <Badge variant="soft" tone={isAccount ? "info" : "neutral"}>{isAccount ? "上游账号" : "渠道分组"}</Badge>
-              <strong>{row.name || targetLabel}</strong>
-            </InlineStack>
-            <InlineStack density="compact" className="text-fine muted">
-              {isAccount && row.account_id > 0 ? (
-                <EntityLink kind="account" id={row.account_id} label={targetLabel} />
-              ) : row.group_id > 0 ? (
-                <EntityLink kind="group" id={row.group_id} label={targetLabel} />
-              ) : (
-                <span>{targetLabel}</span>
-              )}
-              {!isAccount && <span>· 倍率 {row.rate_multiplier}×</span>}
-            </InlineStack>
-          </Stack>
-        );
+  const columns = useMemo<Column<PatrolPolicy>[]>(() => {
+    const cols: Column<PatrolPolicy>[] = [];
+    if (!isSingleSite) {
+      cols.push({
+        id: "site",
+        title: "站点",
+        width: "status",
+        render: row => <Badge variant="tag">{formatPatrolSiteLabel(row.site_key, undefined, sites)}</Badge>,
+      });
+    }
+    cols.push(
+      {
+        id: "plan",
+        title: "计划名称与目标",
+        width: "primary",
+        render: row => {
+          const isAccount = row.target_type === "account";
+          const targetLabel = isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`);
+          return (
+            <Stack>
+              <InlineStack density="compact" wrap>
+                <PlatformBadge platform={row.platform} />
+                <Badge variant="soft" tone={isAccount ? "info" : "neutral"}>{isAccount ? "上游账号" : "渠道分组"}</Badge>
+                <strong>{row.name || targetLabel}</strong>
+              </InlineStack>
+              <InlineStack density="compact" className="text-fine muted">
+                {isAccount && row.account_id > 0 ? (
+                  <EntityLink kind="account" id={row.account_id} label={targetLabel} />
+                ) : row.group_id > 0 ? (
+                  <EntityLink kind="group" id={row.group_id} label={targetLabel} />
+                ) : (
+                  <span>{targetLabel}</span>
+                )}
+                {!isAccount && <span>· 倍率 {row.rate_multiplier}×</span>}
+              </InlineStack>
+            </Stack>
+          );
+        },
       },
-    },
-    {
-      id: "engine",
-      title: "引擎与模型",
-      width: "text",
-      render: row => (
-        <Stack>
-          <span className="code-mono">{row.model || "默认模型"}</span>
-          <span className="text-fine muted">
-            {engineLabel(row.engine)}
-            {row.effort ? ` · ${effortLabel(row.effort)}` : ""}
-          </span>
-        </Stack>
-      ),
-    },
-    {
-      id: "schedule",
-      title: "周期与在用门控",
-      width: "text",
-      render: row => {
-        const isAccount = row.target_type === "account";
-        return (
+      {
+        id: "engine",
+        title: "引擎与模型",
+        width: "text",
+        render: row => (
           <Stack>
-            <InlineStack density="compact" wrap>
-              <span>{formatPlanInterval(row.interval_minutes)}</span>
-              <Badge variant="soft" tone={row.active_only ? "ok" : "neutral"}>
-                {row.active_only ? "仅在用触发" : "固定周期"}
-              </Badge>
-            </InlineStack>
+            <span className="code-mono">{row.model || "默认模型"}</span>
             <span className="text-fine muted">
-              {row.active_only
-                ? isAccount
-                  ? `近 ${row.window_minutes}m ≥ ${row.min_window_requests} 次调用唤醒`
-                  : `近 ${row.window_minutes}m ≥ ${row.min_active_users} 人或 ${row.min_window_requests} 次调用`
-                : "不判断流量，按固定间隔执行"}
+              {engineLabel(row.engine)}
+              {row.effort ? ` · ${effortLabel(row.effort)}` : ""}
             </span>
           </Stack>
-        );
+        ),
       },
-    },
-    {
-      id: "budget",
-      title: "日熔断与凭据",
-      width: "number",
-      render: row => (
-        <Stack>
-          <span className="weir-digits text-fine">
-            {money(row.daily_budget_cents / 100)} · {compactTokens(row.daily_token_limit)} Tok
-          </span>
-          <span className="text-fine muted">
-            {row.target_type === "account"
-              ? "单号临时隔离沙箱"
-              : row.has_patrol_key
-                ? "已绑定限额巡检 Key"
-                : "未绑定常驻巡检 Key"}
-          </span>
-        </Stack>
-      ),
-    },
-    {
-      id: "enabled",
-      title: "启用",
-      width: "status",
-      align: "center",
-      render: row => (
-        <Switch
-          label={`切换计划 ${row.name || row.id}`}
-          checked={row.enabled}
-          disabled={act.busy}
-          onChange={next => toggleEnabled(row, next)}
-        />
-      ),
-    },
-    {
-      id: "actions",
-      title: "操作",
-      width: "action",
-      align: "end",
-      render: row => (
-        <InlineStack density="compact" className="row-actions">
-          <Button
-            size="xs"
-            variant="outline"
-            busy={act.busy}
-            onClick={() => void act.run(async () => {
-              const run = await api(withSiteKey(`/admin/patrol/policies/${row.id}/run`, siteKey), patrolRunDetailSchema, "POST", {});
-              reload();
-              setDetailRunID(run.id);
-            })}
-          >
-            <Play aria-hidden />测一次
-          </Button>
-          <Button size="xs" variant="ghost" onClick={() => onEdit(row.id)}>编辑</Button>
-          <Button size="xs" variant="destructive" onClick={() => { act.clearError(); setDeleting(row); }}>
-            <Trash2 aria-hidden />删除
-          </Button>
-        </InlineStack>
-      ),
-    },
-  ], [act.busy]);
+      {
+        id: "schedule",
+        title: "周期与在用门控",
+        width: "text",
+        render: row => {
+          const isAccount = row.target_type === "account";
+          return (
+            <Stack>
+              <InlineStack density="compact" wrap>
+                <span>{formatPlanInterval(row.interval_minutes)}</span>
+                <Badge variant="soft" tone={row.active_only ? "ok" : "neutral"}>
+                  {row.active_only ? "仅在用触发" : "固定周期"}
+                </Badge>
+              </InlineStack>
+              <span className="text-fine muted">
+                {row.active_only
+                  ? isAccount
+                    ? `近 ${row.window_minutes}m ≥ ${row.min_window_requests} 次调用唤醒`
+                    : `近 ${row.window_minutes}m ≥ ${row.min_active_users} 人或 ${row.min_window_requests} 次调用`
+                  : "不判断流量，按固定间隔执行"}
+              </span>
+            </Stack>
+          );
+        },
+      },
+      {
+        id: "budget",
+        title: "日熔断与凭据",
+        width: "number",
+        render: row => (
+          <Stack>
+            <span className="weir-digits text-fine">
+              {money(row.daily_budget_cents / 100)} · {compactTokens(row.daily_token_limit)} Tok
+            </span>
+            <span className="text-fine muted">
+              {row.target_type === "account"
+                ? "单号临时隔离沙箱"
+                : row.has_patrol_key
+                  ? (row.patrol_key_mask ? `已绑定 ${row.patrol_key_mask}` : "已绑定限额巡检 Key")
+                  : "未绑定常驻巡检 Key"}
+            </span>
+          </Stack>
+        ),
+      },
+      {
+        id: "enabled",
+        title: "启用",
+        width: "status",
+        align: "center",
+        render: row => (
+          <PatrolSiteWriteGate siteKey={row.site_key} fallback={<Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "暂停"}</Badge>}>
+            <Switch
+              label={`切换计划 ${row.name || row.id}`}
+              checked={row.enabled}
+              disabled={act.busy}
+              onChange={next => toggleEnabled(row, next)}
+            />
+          </PatrolSiteWriteGate>
+        ),
+      },
+      {
+        id: "actions",
+        title: "操作",
+        width: "action",
+        align: "end",
+        render: row => (
+          <PatrolSiteWriteGate siteKey={row.site_key}>
+            <InlineStack density="compact" className="row-actions">
+              <Button
+                size="xs"
+                variant="outline"
+                busy={act.busy}
+                onClick={() => void act.run(async () => {
+                  const run = await api(withSiteKey(`/admin/patrol/policies/${row.id}/run`, row.site_key), patrolRunDetailSchema, "POST", {});
+                  reload();
+                  setDetailTarget({id: run.id, siteKey: row.site_key});
+                })}
+              >
+                <Play aria-hidden />测一次
+              </Button>
+              <Button size="xs" variant="ghost" onClick={() => onEdit(row.id, row.site_key)}>编辑</Button>
+              <Button size="xs" variant="destructive" onClick={() => { act.clearError(); setDeleting(row); }}>
+                <Trash2 aria-hidden />删除
+              </Button>
+            </InlineStack>
+          </PatrolSiteWriteGate>
+        ),
+      },
+    );
+    return cols;
+  }, [act.busy, isSingleSite, sites]);
 
   return (
     <Stack>
@@ -241,8 +269,8 @@ export function PatrolPlansTable({
               onChange={setStatusFilter}
             />
             <SearchInput value={search} onChange={setSearch} placeholder="搜计划名、模型或目标…" ariaLabel="搜索巡检计划" />
-            <Button size="sm" variant="outline" onClick={onOpenTemplates}><Settings2 aria-hidden />探针模板</Button>
-            <Button size="sm" onClick={onNew}><Plus aria-hidden />新增计划</Button>
+            {canCreate && <Button size="sm" variant="outline" onClick={onOpenTemplates}><Settings2 aria-hidden />探针模板</Button>}
+            {canCreate && <Button size="sm" onClick={onNew}><Plus aria-hidden />新增计划</Button>}
             <RefreshButton iconOnly size="sm" variant="ghost" label="刷新计划列表" onClick={reload} />
           </InlineStack>
         }
@@ -256,7 +284,7 @@ export function PatrolPlansTable({
               if (statusFilter === "enabled" && !row.enabled) return false;
               if (statusFilter === "paused" && row.enabled) return false;
               if (needle) {
-                const hay = `${row.name} ${row.group_name} ${row.account_name} ${row.model} ${row.platform}`.toLowerCase();
+                const hay = `${row.site_key} ${row.name} ${row.group_name} ${row.account_name} ${row.model} ${row.platform}`.toLowerCase();
                 if (!hay.includes(needle)) return false;
               }
               return true;
@@ -271,7 +299,7 @@ export function PatrolPlansTable({
                   <EmptyState
                     title={items.length === 0 ? "暂无巡检计划" : "没有匹配的巡检计划"}
                     description={items.length === 0 ? "点击右上角「新增计划」，按渠道或指定上游账号创建省 Token 巡检计划。" : "请尝试调整筛选条件或清空搜索关键词。"}
-                    action={items.length === 0 ? <Button size="sm" onClick={onNew}><Plus aria-hidden />新增首个计划</Button> : undefined}
+                    action={items.length === 0 && canCreate ? <Button size="sm" onClick={onNew}><Plus aria-hidden />新增首个计划</Button> : undefined}
                   />
                 }
               />
@@ -291,13 +319,17 @@ export function PatrolPlansTable({
         onConfirm={() => {
           if (!deleting) return;
           void act.run(async () => {
-            await api(withSiteKey(`/admin/patrol/policies/${deleting.id}`, siteKey), empty, "DELETE");
+            await api(withSiteKey(`/admin/patrol/policies/${deleting.id}`, deleting.site_key), empty, "DELETE");
             setDeleting(undefined);
             reload();
           });
         }}
       />
-      <PatrolRunDetailDialog runID={detailRunID} onClose={() => setDetailRunID(undefined)} />
+      <PatrolRunDetailDialog
+        runID={detailTarget?.id}
+        siteKey={detailTarget?.siteKey}
+        onClose={() => setDetailTarget(undefined)}
+      />
     </Stack>
   );
 }

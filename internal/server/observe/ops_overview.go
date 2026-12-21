@@ -285,6 +285,9 @@ func fetchOpsOverview(s *core.Server, ctx context.Context, allSites bool, siteID
 
 	// Latency & TTFT percentiles from recent PatrolRun samples when present.
 	pq := s.Database.PatrolRun.Query().Where(patrolrun.CreatedAtGTE(start), patrolrun.VerdictNEQ("skipped_idle"))
+	if !allSites {
+		pq = pq.Where(patrolrun.SiteIDIn(siteIDs...))
+	}
 	if groupFilter != nil {
 		pq = pq.Where(patrolrun.GroupIDEQ(*groupFilter))
 	}

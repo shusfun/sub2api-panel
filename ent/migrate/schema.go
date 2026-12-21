@@ -708,6 +708,7 @@ var (
 	// PatrolPoliciesColumns holds the columns for the "patrol_policies" table.
 	PatrolPoliciesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
 		{Name: "name", Type: field.TypeString, Default: ""},
 		{Name: "target_type", Type: field.TypeString, Default: "group"},
 		{Name: "group_id", Type: field.TypeInt64, Default: 0},
@@ -725,7 +726,7 @@ var (
 		{Name: "protocol", Type: field.TypeString, Default: "responses"},
 		{Name: "effort", Type: field.TypeString, Default: ""},
 		{Name: "inspector_preset", Type: field.TypeString, Default: "fast"},
-		{Name: "patrol_api_key", Type: field.TypeString, Default: ""},
+		{Name: "patrol_api_key_enc", Type: field.TypeString, Default: ""},
 		{Name: "window_minutes", Type: field.TypeInt, Default: 15},
 		{Name: "min_active_users", Type: field.TypeInt, Default: 3},
 		{Name: "min_window_requests", Type: field.TypeInt, Default: 15},
@@ -745,30 +746,36 @@ var (
 		PrimaryKey: []*schema.Column{PatrolPoliciesColumns[0]},
 		Indexes: []*schema.Index{
 			{
+				Name:    "patrolpolicy_site_id_enabled_next_check_at",
+				Unique:  false,
+				Columns: []*schema.Column{PatrolPoliciesColumns[1], PatrolPoliciesColumns[10], PatrolPoliciesColumns[29]},
+			},
+			{
 				Name:    "patrolpolicy_enabled_next_check_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[9], PatrolPoliciesColumns[28]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[10], PatrolPoliciesColumns[29]},
 			},
 			{
-				Name:    "patrolpolicy_public_visible",
+				Name:    "patrolpolicy_site_id_public_visible",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[10]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[1], PatrolPoliciesColumns[11]},
 			},
 			{
-				Name:    "patrolpolicy_target_type_group_id",
+				Name:    "patrolpolicy_site_id_target_type_group_id",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[2], PatrolPoliciesColumns[3]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[1], PatrolPoliciesColumns[3], PatrolPoliciesColumns[4]},
 			},
 			{
-				Name:    "patrolpolicy_target_type_account_id",
+				Name:    "patrolpolicy_site_id_target_type_account_id",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolPoliciesColumns[2], PatrolPoliciesColumns[5]},
+				Columns: []*schema.Column{PatrolPoliciesColumns[1], PatrolPoliciesColumns[3], PatrolPoliciesColumns[6]},
 			},
 		},
 	}
 	// PatrolRunsColumns holds the columns for the "patrol_runs" table.
 	PatrolRunsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
 		{Name: "policy_id", Type: field.TypeInt, Nullable: true},
 		{Name: "group_id", Type: field.TypeInt64, Default: 0},
 		{Name: "group_name", Type: field.TypeString, Default: ""},
@@ -801,19 +808,24 @@ var (
 		PrimaryKey: []*schema.Column{PatrolRunsColumns[0]},
 		Indexes: []*schema.Index{
 			{
-				Name:    "patrolrun_policy_id_created_at",
+				Name:    "patrolrun_site_id_policy_id_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolRunsColumns[1], PatrolRunsColumns[24]},
+				Columns: []*schema.Column{PatrolRunsColumns[1], PatrolRunsColumns[2], PatrolRunsColumns[25]},
 			},
 			{
-				Name:    "patrolrun_group_id_created_at",
+				Name:    "patrolrun_site_id_group_id_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolRunsColumns[2], PatrolRunsColumns[24]},
+				Columns: []*schema.Column{PatrolRunsColumns[1], PatrolRunsColumns[3], PatrolRunsColumns[25]},
+			},
+			{
+				Name:    "patrolrun_policy_id_created_at",
+				Unique:  false,
+				Columns: []*schema.Column{PatrolRunsColumns[2], PatrolRunsColumns[25]},
 			},
 			{
 				Name:    "patrolrun_created_at",
 				Unique:  false,
-				Columns: []*schema.Column{PatrolRunsColumns[24]},
+				Columns: []*schema.Column{PatrolRunsColumns[25]},
 			},
 		},
 	}

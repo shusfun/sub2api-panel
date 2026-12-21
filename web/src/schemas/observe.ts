@@ -444,7 +444,7 @@ export const patrolBarSchema = z.object({
   confidence: z.number().nullable().optional(),
   routed_account_id: z.number().nullable().optional(),
   routed_account_name: z.string().optional(),
-});
+}).strict();
 
 export const patrolAccountBreakdownSchema = z.object({
   account_id: z.number(),
@@ -454,10 +454,13 @@ export const patrolAccountBreakdownSchema = z.object({
   degraded_runs: z.number(),
   failed_runs: z.number(),
   healthy_rate: z.number().nullable(),
-});
+}).strict();
 
 export const patrolGroupBoardSchema = z.object({
   policy_id: id,
+  site_key: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+  site_name: z.string().optional().default(""),
+  site_online: z.boolean().optional().default(true),
   plan_name: z.string().optional().default(""),
   target_type: z.enum(["group", "account"]).optional().default("group"),
   group_id: z.number().int().nonnegative(),
@@ -487,7 +490,7 @@ export const patrolGroupBoardSchema = z.object({
   interval_minutes: z.number(),
   bars: z.array(patrolBarSchema),
   account_breakdown: z.array(patrolAccountBreakdownSchema).optional(),
-});
+}).strict();
 
 export const patrolBoardSchema = z.object({
   enabled: z.boolean(),
@@ -507,10 +510,12 @@ export const patrolBoardSchema = z.object({
   idle_skipped_today: z.number(),
   estimated_saved_tokens: z.number(),
   groups: z.array(patrolGroupBoardSchema),
-});
+}).strict();
 
 export const patrolRunDetailSchema = z.object({
   id: z.number(),
+  site_key: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
+  site_name: z.string().optional().default(""),
   group_name: z.string(),
   trigger: z.string(),
   verdict: z.string(),
@@ -533,10 +538,11 @@ export const patrolRunDetailSchema = z.object({
   created_at: z.string(),
   routed_account_id: z.number().nullable().optional(),
   routed_account_name: z.string().optional(),
-});
+}).strict();
 
 export const patrolPolicySchema = z.object({
   id,
+  site_key: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/),
   name: z.string().optional().default(""),
   target_type: z.enum(["group", "account"]).optional().default("group"),
   group_id: z.number().int().nonnegative(),
@@ -555,6 +561,7 @@ export const patrolPolicySchema = z.object({
   effort: z.string(),
   inspector_preset: z.string(),
   has_patrol_key: z.boolean(),
+  patrol_key_mask: z.string().optional().default(""),
   window_minutes: z.number(),
   min_active_users: z.number(),
   min_window_requests: z.number(),
@@ -565,7 +572,7 @@ export const patrolPolicySchema = z.object({
   daily_token_limit: z.number(),
   daily_budget_cents: z.number(),
   next_check_at: z.number(),
-});
+}).strict();
 
 export const probeTemplateSchema = z.object({
   id: z.number(),
@@ -580,4 +587,4 @@ export const probeTemplateSchema = z.object({
   expected: z.string(),
   min_reasoning_tokens: z.number(),
   max_ttft_ms: z.number(),
-});
+}).strict();

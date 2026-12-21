@@ -54,6 +54,11 @@ func IDLTE(id int) predicate.PatrolRun {
 	return predicate.PatrolRun(sql.FieldLTE(FieldID, id))
 }
 
+// SiteID applies equality check predicate on the "site_id" field. It's identical to SiteIDEQ.
+func SiteID(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldEQ(FieldSiteID, v))
+}
+
 // PolicyID applies equality check predicate on the "policy_id" field. It's identical to PolicyIDEQ.
 func PolicyID(v int) predicate.PatrolRun {
 	return predicate.PatrolRun(sql.FieldEQ(FieldPolicyID, v))
@@ -172,6 +177,46 @@ func ReplyExcerpt(v string) predicate.PatrolRun {
 // CreatedAt applies equality check predicate on the "created_at" field. It's identical to CreatedAtEQ.
 func CreatedAt(v time.Time) predicate.PatrolRun {
 	return predicate.PatrolRun(sql.FieldEQ(FieldCreatedAt, v))
+}
+
+// SiteIDEQ applies the EQ predicate on the "site_id" field.
+func SiteIDEQ(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldEQ(FieldSiteID, v))
+}
+
+// SiteIDNEQ applies the NEQ predicate on the "site_id" field.
+func SiteIDNEQ(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldNEQ(FieldSiteID, v))
+}
+
+// SiteIDIn applies the In predicate on the "site_id" field.
+func SiteIDIn(vs ...int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldIn(FieldSiteID, vs...))
+}
+
+// SiteIDNotIn applies the NotIn predicate on the "site_id" field.
+func SiteIDNotIn(vs ...int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldNotIn(FieldSiteID, vs...))
+}
+
+// SiteIDGT applies the GT predicate on the "site_id" field.
+func SiteIDGT(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldGT(FieldSiteID, v))
+}
+
+// SiteIDGTE applies the GTE predicate on the "site_id" field.
+func SiteIDGTE(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldGTE(FieldSiteID, v))
+}
+
+// SiteIDLT applies the LT predicate on the "site_id" field.
+func SiteIDLT(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldLT(FieldSiteID, v))
+}
+
+// SiteIDLTE applies the LTE predicate on the "site_id" field.
+func SiteIDLTE(v int64) predicate.PatrolRun {
+	return predicate.PatrolRun(sql.FieldLTE(FieldSiteID, v))
 }
 
 // PolicyIDEQ applies the EQ predicate on the "policy_id" field.

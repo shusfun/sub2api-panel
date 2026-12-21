@@ -14,6 +14,7 @@ import (
 
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/site"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
 	"sub2api-panel/internal/server/router"
@@ -233,8 +234,26 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 		return
 	}
 	ctx := context.Background()
+	sites, err := app.Database.Site.Query().Order(site.ByID()).All(ctx)
+	if err != nil || len(sites) == 0 {
+		return
+	}
+	siteByKey := make(map[string]int64, len(sites))
+	for _, st := range sites {
+		siteByKey[st.SiteKey] = int64(st.ID)
+	}
+	fallbackSiteID := int64(sites[0].ID)
+	siteIDFor := func(key string) int64 {
+		if id, ok := siteByKey[key]; ok {
+			return id
+		}
+		return fallbackSiteID
+	}
+
 	now := time.Now()
-	groups := []struct {
+	// Intentionally include the same group_id (8) across two different sites to verify isolation.
+	specs := []struct {
+		siteKey  string
 		id       int64
 		name     string
 		platform string
@@ -244,23 +263,35 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 		effort   string
 		minUsers int
 	}{
-		{8, "Example", "openai", 1.0, "lmfpd", "gpt-5.4", "low", 3},
-		{9, "Anthropic 编码直连池", "anthropic", 0.25, "lmfpd", "claude-sonnet-4-6", "medium", 3},
-		{10, "Gemini 轻量弹性组", "gemini", 0.12, "custom", "gemini-2.5-flash", "low", 5},
+		{previewSingleSiteKey, 8, "Example", "openai", 1.0, "lmfpd", "gpt-5.4", "low", 3},
+		{previewSingleSiteKey, 9, "Anthropic 编码直连池", "anthropic", 0.25, "lmfpd", "claude-sonnet-4-6", "medium", 3},
+		{"site-hk-01", 8, "HK-01 主力 OpenAI", "openai", 0.85, "lmfpd", "gpt-5.4", "low", 3},
+		{"site-sg-02", 10, "Gemini 轻量弹性组", "gemini", 0.12, "custom", "gemini-2.5-flash", "low", 5},
 	}
 	if n, err := app.Database.PatrolPolicy.Query().Count(ctx); err != nil {
 		return
 	} else if n > 0 {
-		if stale, _ := app.Database.PatrolPolicy.Query().Where(patrolpolicy.GroupIDEQ(8), patrolpolicy.GroupNameEQ("旗舰满血高并发主力通道 · 生产级粘性会话保障组")).Exist(ctx); stale {
-			for _, g := range groups {
-				_, _ = app.Database.PatrolPolicy.Update().Where(patrolpolicy.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
-				_, _ = app.Database.PatrolRun.Update().Where(patrolrun.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
+		for _, g := range specs {
+			sid := siteIDFor(g.siteKey)
+			if stale, _ := app.Database.PatrolPolicy.Query().Where(patrolpolicy.SiteIDEQ(sid), patrolpolicy.GroupIDEQ(g.id), patrolpolicy.GroupNameEQ("旗舰满血高并发主力通道 · 生产级粘性会话保障组")).Exist(ctx); stale {
+				_, _ = app.Database.PatrolPolicy.Update().Where(patrolpolicy.SiteIDEQ(sid), patrolpolicy.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
+				_, _ = app.Database.PatrolRun.Update().Where(patrolrun.SiteIDEQ(sid), patrolrun.GroupIDEQ(g.id)).SetGroupName(g.name).Save(ctx)
 			}
 		}
 		return
 	}
-	for _, g := range groups {
-		_, _ = app.Database.PatrolPolicy.Create().
+	seenKeys := make(map[string]bool)
+	for _, g := range specs {
+		sid := siteIDFor(g.siteKey)
+		// In single-site standalone mode, avoid duplicating two policies with the same group_id on one site.
+		dedupKey := fmt.Sprintf("%d:%d", sid, g.id)
+		if seenKeys[dedupKey] {
+			continue
+		}
+		seenKeys[dedupKey] = true
+
+		pol, pErr := app.Database.PatrolPolicy.Create().
+			SetSiteID(sid).
 			SetGroupID(g.id).
 			SetGroupName(g.name).
 			SetPlatform(g.platform).
@@ -283,6 +314,9 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 			SetNextCheckAt(now.Add(18 * time.Minute).Unix()).
 			SetUpdatedAt(now.Unix()).
 			Save(ctx)
+		if pErr != nil {
+			continue
+		}
 
 		for i := 59; i >= 0; i-- {
 			ts := now.Add(-time.Duration(i*30) * time.Minute)
@@ -304,6 +338,8 @@ func seedPreviewPatrol(t *testing.T, app *core.Server) {
 				summary = "流式输出特征疑似跨档降级，已触发短周期复检"
 			}
 			create := app.Database.PatrolRun.Create().
+				SetSiteID(sid).
+				SetPolicyID(pol.ID).
 				SetGroupID(g.id).
 				SetGroupName(g.name).
 				SetTrigger(trigger).

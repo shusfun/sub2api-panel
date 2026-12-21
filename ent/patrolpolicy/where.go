@@ -53,6 +53,11 @@ func IDLTE(id int) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldLTE(FieldID, id))
 }
 
+// SiteID applies equality check predicate on the "site_id" field. It's identical to SiteIDEQ.
+func SiteID(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldSiteID, v))
+}
+
 // Name applies equality check predicate on the "name" field. It's identical to NameEQ.
 func Name(v string) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldName, v))
@@ -138,9 +143,9 @@ func InspectorPreset(v string) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldInspectorPreset, v))
 }
 
-// PatrolAPIKey applies equality check predicate on the "patrol_api_key" field. It's identical to PatrolAPIKeyEQ.
-func PatrolAPIKey(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldEQ(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEnc applies equality check predicate on the "patrol_api_key_enc" field. It's identical to PatrolAPIKeyEncEQ.
+func PatrolAPIKeyEnc(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldPatrolAPIKeyEnc, v))
 }
 
 // WindowMinutes applies equality check predicate on the "window_minutes" field. It's identical to WindowMinutesEQ.
@@ -196,6 +201,46 @@ func NextCheckAt(v int64) predicate.PatrolPolicy {
 // UpdatedAt applies equality check predicate on the "updated_at" field. It's identical to UpdatedAtEQ.
 func UpdatedAt(v int64) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldEQ(FieldUpdatedAt, v))
+}
+
+// SiteIDEQ applies the EQ predicate on the "site_id" field.
+func SiteIDEQ(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldSiteID, v))
+}
+
+// SiteIDNEQ applies the NEQ predicate on the "site_id" field.
+func SiteIDNEQ(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldSiteID, v))
+}
+
+// SiteIDIn applies the In predicate on the "site_id" field.
+func SiteIDIn(vs ...int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldSiteID, vs...))
+}
+
+// SiteIDNotIn applies the NotIn predicate on the "site_id" field.
+func SiteIDNotIn(vs ...int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldSiteID, vs...))
+}
+
+// SiteIDGT applies the GT predicate on the "site_id" field.
+func SiteIDGT(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldSiteID, v))
+}
+
+// SiteIDGTE applies the GTE predicate on the "site_id" field.
+func SiteIDGTE(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldSiteID, v))
+}
+
+// SiteIDLT applies the LT predicate on the "site_id" field.
+func SiteIDLT(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldSiteID, v))
+}
+
+// SiteIDLTE applies the LTE predicate on the "site_id" field.
+func SiteIDLTE(v int64) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldSiteID, v))
 }
 
 // NameEQ applies the EQ predicate on the "name" field.
@@ -1048,69 +1093,69 @@ func InspectorPresetContainsFold(v string) predicate.PatrolPolicy {
 	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldInspectorPreset, v))
 }
 
-// PatrolAPIKeyEQ applies the EQ predicate on the "patrol_api_key" field.
-func PatrolAPIKeyEQ(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldEQ(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncEQ applies the EQ predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEQ(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyNEQ applies the NEQ predicate on the "patrol_api_key" field.
-func PatrolAPIKeyNEQ(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldNEQ(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncNEQ applies the NEQ predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncNEQ(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNEQ(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyIn applies the In predicate on the "patrol_api_key" field.
-func PatrolAPIKeyIn(vs ...string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldIn(FieldPatrolAPIKey, vs...))
+// PatrolAPIKeyEncIn applies the In predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldIn(FieldPatrolAPIKeyEnc, vs...))
 }
 
-// PatrolAPIKeyNotIn applies the NotIn predicate on the "patrol_api_key" field.
-func PatrolAPIKeyNotIn(vs ...string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldNotIn(FieldPatrolAPIKey, vs...))
+// PatrolAPIKeyEncNotIn applies the NotIn predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncNotIn(vs ...string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldNotIn(FieldPatrolAPIKeyEnc, vs...))
 }
 
-// PatrolAPIKeyGT applies the GT predicate on the "patrol_api_key" field.
-func PatrolAPIKeyGT(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldGT(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncGT applies the GT predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncGT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGT(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyGTE applies the GTE predicate on the "patrol_api_key" field.
-func PatrolAPIKeyGTE(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldGTE(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncGTE applies the GTE predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncGTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldGTE(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyLT applies the LT predicate on the "patrol_api_key" field.
-func PatrolAPIKeyLT(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldLT(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncLT applies the LT predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncLT(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLT(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyLTE applies the LTE predicate on the "patrol_api_key" field.
-func PatrolAPIKeyLTE(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldLTE(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncLTE applies the LTE predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncLTE(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldLTE(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyContains applies the Contains predicate on the "patrol_api_key" field.
-func PatrolAPIKeyContains(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldContains(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncContains applies the Contains predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncContains(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContains(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyHasPrefix applies the HasPrefix predicate on the "patrol_api_key" field.
-func PatrolAPIKeyHasPrefix(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldHasPrefix(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncHasPrefix applies the HasPrefix predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncHasPrefix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasPrefix(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyHasSuffix applies the HasSuffix predicate on the "patrol_api_key" field.
-func PatrolAPIKeyHasSuffix(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldHasSuffix(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncHasSuffix applies the HasSuffix predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncHasSuffix(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldHasSuffix(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyEqualFold applies the EqualFold predicate on the "patrol_api_key" field.
-func PatrolAPIKeyEqualFold(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldEqualFold(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncEqualFold applies the EqualFold predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncEqualFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldEqualFold(FieldPatrolAPIKeyEnc, v))
 }
 
-// PatrolAPIKeyContainsFold applies the ContainsFold predicate on the "patrol_api_key" field.
-func PatrolAPIKeyContainsFold(v string) predicate.PatrolPolicy {
-	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldPatrolAPIKey, v))
+// PatrolAPIKeyEncContainsFold applies the ContainsFold predicate on the "patrol_api_key_enc" field.
+func PatrolAPIKeyEncContainsFold(v string) predicate.PatrolPolicy {
+	return predicate.PatrolPolicy(sql.FieldContainsFold(FieldPatrolAPIKeyEnc, v))
 }
 
 // WindowMinutesEQ applies the EQ predicate on the "window_minutes" field.

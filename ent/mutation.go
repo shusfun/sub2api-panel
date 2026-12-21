@@ -1533,8 +1533,8 @@ func (m *BatchJobMutation) ResetOperation() {
 }
 
 // SetParams sets the "params" field.
-func (m *BatchJobMutation) SetParams(jm json.RawMessage) {
-	m.params = &jm
+func (m *BatchJobMutation) SetParams(j json.RawMessage) {
+	m.params = &j
 	m.appendparams = nil
 }
 
@@ -1564,9 +1564,9 @@ func (m *BatchJobMutation) OldParams(ctx context.Context) (v json.RawMessage, er
 	return oldValue.Params, nil
 }
 
-// AppendParams adds jm to the "params" field.
-func (m *BatchJobMutation) AppendParams(jm json.RawMessage) {
-	m.appendparams = append(m.appendparams, jm...)
+// AppendParams adds j to the "params" field.
+func (m *BatchJobMutation) AppendParams(j json.RawMessage) {
+	m.appendparams = append(m.appendparams, j...)
 }
 
 // AppendedParams returns the list of values that were appended to the "params" field in this mutation.
@@ -2846,8 +2846,8 @@ func (m *BatchJobItemMutation) ResetCommandID() {
 }
 
 // SetChanges sets the "changes" field.
-func (m *BatchJobItemMutation) SetChanges(jm json.RawMessage) {
-	m.changes = &jm
+func (m *BatchJobItemMutation) SetChanges(j json.RawMessage) {
+	m.changes = &j
 	m.appendchanges = nil
 }
 
@@ -2877,9 +2877,9 @@ func (m *BatchJobItemMutation) OldChanges(ctx context.Context) (v json.RawMessag
 	return oldValue.Changes, nil
 }
 
-// AppendChanges adds jm to the "changes" field.
-func (m *BatchJobItemMutation) AppendChanges(jm json.RawMessage) {
-	m.appendchanges = append(m.appendchanges, jm...)
+// AppendChanges adds j to the "changes" field.
+func (m *BatchJobItemMutation) AppendChanges(j json.RawMessage) {
+	m.appendchanges = append(m.appendchanges, j...)
 }
 
 // AppendedChanges returns the list of values that were appended to the "changes" field in this mutation.
@@ -4951,8 +4951,8 @@ func (m *DriftReportMutation) ResetFieldField() {
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (m *DriftReportMutation) SetTemplateValue(jm json.RawMessage) {
-	m.template_value = &jm
+func (m *DriftReportMutation) SetTemplateValue(j json.RawMessage) {
+	m.template_value = &j
 	m.appendtemplate_value = nil
 }
 
@@ -4982,9 +4982,9 @@ func (m *DriftReportMutation) OldTemplateValue(ctx context.Context) (v json.RawM
 	return oldValue.TemplateValue, nil
 }
 
-// AppendTemplateValue adds jm to the "template_value" field.
-func (m *DriftReportMutation) AppendTemplateValue(jm json.RawMessage) {
-	m.appendtemplate_value = append(m.appendtemplate_value, jm...)
+// AppendTemplateValue adds j to the "template_value" field.
+func (m *DriftReportMutation) AppendTemplateValue(j json.RawMessage) {
+	m.appendtemplate_value = append(m.appendtemplate_value, j...)
 }
 
 // AppendedTemplateValue returns the list of values that were appended to the "template_value" field in this mutation.
@@ -5016,8 +5016,8 @@ func (m *DriftReportMutation) ResetTemplateValue() {
 }
 
 // SetActualValue sets the "actual_value" field.
-func (m *DriftReportMutation) SetActualValue(jm json.RawMessage) {
-	m.actual_value = &jm
+func (m *DriftReportMutation) SetActualValue(j json.RawMessage) {
+	m.actual_value = &j
 	m.appendactual_value = nil
 }
 
@@ -5047,9 +5047,9 @@ func (m *DriftReportMutation) OldActualValue(ctx context.Context) (v json.RawMes
 	return oldValue.ActualValue, nil
 }
 
-// AppendActualValue adds jm to the "actual_value" field.
-func (m *DriftReportMutation) AppendActualValue(jm json.RawMessage) {
-	m.appendactual_value = append(m.appendactual_value, jm...)
+// AppendActualValue adds j to the "actual_value" field.
+func (m *DriftReportMutation) AppendActualValue(j json.RawMessage) {
+	m.appendactual_value = append(m.appendactual_value, j...)
 }
 
 // AppendedActualValue returns the list of values that were appended to the "actual_value" field in this mutation.
@@ -6427,8 +6427,8 @@ func (m *GateCommandMutation) ResetLeaseUntil() {
 }
 
 // SetResult sets the "result" field.
-func (m *GateCommandMutation) SetResult(jm json.RawMessage) {
-	m.result = &jm
+func (m *GateCommandMutation) SetResult(j json.RawMessage) {
+	m.result = &j
 	m.appendresult = nil
 }
 
@@ -6458,9 +6458,9 @@ func (m *GateCommandMutation) OldResult(ctx context.Context) (v json.RawMessage,
 	return oldValue.Result, nil
 }
 
-// AppendResult adds jm to the "result" field.
-func (m *GateCommandMutation) AppendResult(jm json.RawMessage) {
-	m.appendresult = append(m.appendresult, jm...)
+// AppendResult adds j to the "result" field.
+func (m *GateCommandMutation) AppendResult(j json.RawMessage) {
+	m.appendresult = append(m.appendresult, j...)
 }
 
 // AppendedResult returns the list of values that were appended to the "result" field in this mutation.
@@ -22923,6 +22923,8 @@ type PatrolPolicyMutation struct {
 	op                       Op
 	typ                      string
 	id                       *int
+	site_id                  *int64
+	addsite_id               *int64
 	name                     *string
 	target_type              *string
 	group_id                 *int64
@@ -22944,7 +22946,7 @@ type PatrolPolicyMutation struct {
 	protocol                 *string
 	effort                   *string
 	inspector_preset         *string
-	patrol_api_key           *string
+	patrol_api_key_enc       *string
 	window_minutes           *int
 	addwindow_minutes        *int
 	min_active_users         *int
@@ -23069,6 +23071,62 @@ func (m *PatrolPolicyMutation) IDs(ctx context.Context) ([]int, error) {
 	default:
 		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
 	}
+}
+
+// SetSiteID sets the "site_id" field.
+func (m *PatrolPolicyMutation) SetSiteID(i int64) {
+	m.site_id = &i
+	m.addsite_id = nil
+}
+
+// SiteID returns the value of the "site_id" field in the mutation.
+func (m *PatrolPolicyMutation) SiteID() (r int64, exists bool) {
+	v := m.site_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSiteID returns the old "site_id" field's value of the PatrolPolicy entity.
+// If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolPolicyMutation) OldSiteID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSiteID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSiteID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSiteID: %w", err)
+	}
+	return oldValue.SiteID, nil
+}
+
+// AddSiteID adds i to the "site_id" field.
+func (m *PatrolPolicyMutation) AddSiteID(i int64) {
+	if m.addsite_id != nil {
+		*m.addsite_id += i
+	} else {
+		m.addsite_id = &i
+	}
+}
+
+// AddedSiteID returns the value that was added to the "site_id" field in this mutation.
+func (m *PatrolPolicyMutation) AddedSiteID() (r int64, exists bool) {
+	v := m.addsite_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSiteID resets all changes to the "site_id" field.
+func (m *PatrolPolicyMutation) ResetSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
 }
 
 // SetName sets the "name" field.
@@ -23777,40 +23835,40 @@ func (m *PatrolPolicyMutation) ResetInspectorPreset() {
 	m.inspector_preset = nil
 }
 
-// SetPatrolAPIKey sets the "patrol_api_key" field.
-func (m *PatrolPolicyMutation) SetPatrolAPIKey(s string) {
-	m.patrol_api_key = &s
+// SetPatrolAPIKeyEnc sets the "patrol_api_key_enc" field.
+func (m *PatrolPolicyMutation) SetPatrolAPIKeyEnc(s string) {
+	m.patrol_api_key_enc = &s
 }
 
-// PatrolAPIKey returns the value of the "patrol_api_key" field in the mutation.
-func (m *PatrolPolicyMutation) PatrolAPIKey() (r string, exists bool) {
-	v := m.patrol_api_key
+// PatrolAPIKeyEnc returns the value of the "patrol_api_key_enc" field in the mutation.
+func (m *PatrolPolicyMutation) PatrolAPIKeyEnc() (r string, exists bool) {
+	v := m.patrol_api_key_enc
 	if v == nil {
 		return
 	}
 	return *v, true
 }
 
-// OldPatrolAPIKey returns the old "patrol_api_key" field's value of the PatrolPolicy entity.
+// OldPatrolAPIKeyEnc returns the old "patrol_api_key_enc" field's value of the PatrolPolicy entity.
 // If the PatrolPolicy object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *PatrolPolicyMutation) OldPatrolAPIKey(ctx context.Context) (v string, err error) {
+func (m *PatrolPolicyMutation) OldPatrolAPIKeyEnc(ctx context.Context) (v string, err error) {
 	if !m.op.Is(OpUpdateOne) {
-		return v, errors.New("OldPatrolAPIKey is only allowed on UpdateOne operations")
+		return v, errors.New("OldPatrolAPIKeyEnc is only allowed on UpdateOne operations")
 	}
 	if m.id == nil || m.oldValue == nil {
-		return v, errors.New("OldPatrolAPIKey requires an ID field in the mutation")
+		return v, errors.New("OldPatrolAPIKeyEnc requires an ID field in the mutation")
 	}
 	oldValue, err := m.oldValue(ctx)
 	if err != nil {
-		return v, fmt.Errorf("querying old value for OldPatrolAPIKey: %w", err)
+		return v, fmt.Errorf("querying old value for OldPatrolAPIKeyEnc: %w", err)
 	}
-	return oldValue.PatrolAPIKey, nil
+	return oldValue.PatrolAPIKeyEnc, nil
 }
 
-// ResetPatrolAPIKey resets all changes to the "patrol_api_key" field.
-func (m *PatrolPolicyMutation) ResetPatrolAPIKey() {
-	m.patrol_api_key = nil
+// ResetPatrolAPIKeyEnc resets all changes to the "patrol_api_key_enc" field.
+func (m *PatrolPolicyMutation) ResetPatrolAPIKeyEnc() {
+	m.patrol_api_key_enc = nil
 }
 
 // SetWindowMinutes sets the "window_minutes" field.
@@ -24463,7 +24521,10 @@ func (m *PatrolPolicyMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PatrolPolicyMutation) Fields() []string {
-	fields := make([]string, 0, 29)
+	fields := make([]string, 0, 30)
+	if m.site_id != nil {
+		fields = append(fields, patrolpolicy.FieldSiteID)
+	}
 	if m.name != nil {
 		fields = append(fields, patrolpolicy.FieldName)
 	}
@@ -24515,8 +24576,8 @@ func (m *PatrolPolicyMutation) Fields() []string {
 	if m.inspector_preset != nil {
 		fields = append(fields, patrolpolicy.FieldInspectorPreset)
 	}
-	if m.patrol_api_key != nil {
-		fields = append(fields, patrolpolicy.FieldPatrolAPIKey)
+	if m.patrol_api_key_enc != nil {
+		fields = append(fields, patrolpolicy.FieldPatrolAPIKeyEnc)
 	}
 	if m.window_minutes != nil {
 		fields = append(fields, patrolpolicy.FieldWindowMinutes)
@@ -24559,6 +24620,8 @@ func (m *PatrolPolicyMutation) Fields() []string {
 // schema.
 func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		return m.SiteID()
 	case patrolpolicy.FieldName:
 		return m.Name()
 	case patrolpolicy.FieldTargetType:
@@ -24593,8 +24656,8 @@ func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 		return m.Effort()
 	case patrolpolicy.FieldInspectorPreset:
 		return m.InspectorPreset()
-	case patrolpolicy.FieldPatrolAPIKey:
-		return m.PatrolAPIKey()
+	case patrolpolicy.FieldPatrolAPIKeyEnc:
+		return m.PatrolAPIKeyEnc()
 	case patrolpolicy.FieldWindowMinutes:
 		return m.WindowMinutes()
 	case patrolpolicy.FieldMinActiveUsers:
@@ -24626,6 +24689,8 @@ func (m *PatrolPolicyMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		return m.OldSiteID(ctx)
 	case patrolpolicy.FieldName:
 		return m.OldName(ctx)
 	case patrolpolicy.FieldTargetType:
@@ -24660,8 +24725,8 @@ func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.V
 		return m.OldEffort(ctx)
 	case patrolpolicy.FieldInspectorPreset:
 		return m.OldInspectorPreset(ctx)
-	case patrolpolicy.FieldPatrolAPIKey:
-		return m.OldPatrolAPIKey(ctx)
+	case patrolpolicy.FieldPatrolAPIKeyEnc:
+		return m.OldPatrolAPIKeyEnc(ctx)
 	case patrolpolicy.FieldWindowMinutes:
 		return m.OldWindowMinutes(ctx)
 	case patrolpolicy.FieldMinActiveUsers:
@@ -24693,6 +24758,13 @@ func (m *PatrolPolicyMutation) OldField(ctx context.Context, name string) (ent.V
 // type.
 func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSiteID(v)
+		return nil
 	case patrolpolicy.FieldName:
 		v, ok := value.(string)
 		if !ok {
@@ -24812,12 +24884,12 @@ func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetInspectorPreset(v)
 		return nil
-	case patrolpolicy.FieldPatrolAPIKey:
+	case patrolpolicy.FieldPatrolAPIKeyEnc:
 		v, ok := value.(string)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
-		m.SetPatrolAPIKey(v)
+		m.SetPatrolAPIKeyEnc(v)
 		return nil
 	case patrolpolicy.FieldWindowMinutes:
 		v, ok := value.(int)
@@ -24904,6 +24976,9 @@ func (m *PatrolPolicyMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *PatrolPolicyMutation) AddedFields() []string {
 	var fields []string
+	if m.addsite_id != nil {
+		fields = append(fields, patrolpolicy.FieldSiteID)
+	}
 	if m.addgroup_id != nil {
 		fields = append(fields, patrolpolicy.FieldGroupID)
 	}
@@ -24957,6 +25032,8 @@ func (m *PatrolPolicyMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *PatrolPolicyMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		return m.AddedSiteID()
 	case patrolpolicy.FieldGroupID:
 		return m.AddedGroupID()
 	case patrolpolicy.FieldAccountID:
@@ -24996,6 +25073,13 @@ func (m *PatrolPolicyMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *PatrolPolicyMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSiteID(v)
+		return nil
 	case patrolpolicy.FieldGroupID:
 		v, ok := value.(int64)
 		if !ok {
@@ -25137,6 +25221,9 @@ func (m *PatrolPolicyMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *PatrolPolicyMutation) ResetField(name string) error {
 	switch name {
+	case patrolpolicy.FieldSiteID:
+		m.ResetSiteID()
+		return nil
 	case patrolpolicy.FieldName:
 		m.ResetName()
 		return nil
@@ -25188,8 +25275,8 @@ func (m *PatrolPolicyMutation) ResetField(name string) error {
 	case patrolpolicy.FieldInspectorPreset:
 		m.ResetInspectorPreset()
 		return nil
-	case patrolpolicy.FieldPatrolAPIKey:
-		m.ResetPatrolAPIKey()
+	case patrolpolicy.FieldPatrolAPIKeyEnc:
+		m.ResetPatrolAPIKeyEnc()
 		return nil
 	case patrolpolicy.FieldWindowMinutes:
 		m.ResetWindowMinutes()
@@ -25282,6 +25369,8 @@ type PatrolRunMutation struct {
 	op                  Op
 	typ                 string
 	id                  *int
+	site_id             *int64
+	addsite_id          *int64
 	policy_id           *int
 	addpolicy_id        *int
 	group_id            *int64
@@ -25421,6 +25510,62 @@ func (m *PatrolRunMutation) IDs(ctx context.Context) ([]int, error) {
 	default:
 		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
 	}
+}
+
+// SetSiteID sets the "site_id" field.
+func (m *PatrolRunMutation) SetSiteID(i int64) {
+	m.site_id = &i
+	m.addsite_id = nil
+}
+
+// SiteID returns the value of the "site_id" field in the mutation.
+func (m *PatrolRunMutation) SiteID() (r int64, exists bool) {
+	v := m.site_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSiteID returns the old "site_id" field's value of the PatrolRun entity.
+// If the PatrolRun object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PatrolRunMutation) OldSiteID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSiteID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSiteID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSiteID: %w", err)
+	}
+	return oldValue.SiteID, nil
+}
+
+// AddSiteID adds i to the "site_id" field.
+func (m *PatrolRunMutation) AddSiteID(i int64) {
+	if m.addsite_id != nil {
+		*m.addsite_id += i
+	} else {
+		m.addsite_id = &i
+	}
+}
+
+// AddedSiteID returns the value that was added to the "site_id" field in this mutation.
+func (m *PatrolRunMutation) AddedSiteID() (r int64, exists bool) {
+	v := m.addsite_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSiteID resets all changes to the "site_id" field.
+func (m *PatrolRunMutation) ResetSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
 }
 
 // SetPolicyID sets the "policy_id" field.
@@ -26609,7 +26754,10 @@ func (m *PatrolRunMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *PatrolRunMutation) Fields() []string {
-	fields := make([]string, 0, 24)
+	fields := make([]string, 0, 25)
+	if m.site_id != nil {
+		fields = append(fields, patrolrun.FieldSiteID)
+	}
 	if m.policy_id != nil {
 		fields = append(fields, patrolrun.FieldPolicyID)
 	}
@@ -26690,6 +26838,8 @@ func (m *PatrolRunMutation) Fields() []string {
 // schema.
 func (m *PatrolRunMutation) Field(name string) (ent.Value, bool) {
 	switch name {
+	case patrolrun.FieldSiteID:
+		return m.SiteID()
 	case patrolrun.FieldPolicyID:
 		return m.PolicyID()
 	case patrolrun.FieldGroupID:
@@ -26747,6 +26897,8 @@ func (m *PatrolRunMutation) Field(name string) (ent.Value, bool) {
 // database failed.
 func (m *PatrolRunMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
 	switch name {
+	case patrolrun.FieldSiteID:
+		return m.OldSiteID(ctx)
 	case patrolrun.FieldPolicyID:
 		return m.OldPolicyID(ctx)
 	case patrolrun.FieldGroupID:
@@ -26804,6 +26956,13 @@ func (m *PatrolRunMutation) OldField(ctx context.Context, name string) (ent.Valu
 // type.
 func (m *PatrolRunMutation) SetField(name string, value ent.Value) error {
 	switch name {
+	case patrolrun.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSiteID(v)
+		return nil
 	case patrolrun.FieldPolicyID:
 		v, ok := value.(int)
 		if !ok {
@@ -26980,6 +27139,9 @@ func (m *PatrolRunMutation) SetField(name string, value ent.Value) error {
 // this mutation.
 func (m *PatrolRunMutation) AddedFields() []string {
 	var fields []string
+	if m.addsite_id != nil {
+		fields = append(fields, patrolrun.FieldSiteID)
+	}
 	if m.addpolicy_id != nil {
 		fields = append(fields, patrolrun.FieldPolicyID)
 	}
@@ -27027,6 +27189,8 @@ func (m *PatrolRunMutation) AddedFields() []string {
 // was not set, or was not defined in the schema.
 func (m *PatrolRunMutation) AddedField(name string) (ent.Value, bool) {
 	switch name {
+	case patrolrun.FieldSiteID:
+		return m.AddedSiteID()
 	case patrolrun.FieldPolicyID:
 		return m.AddedPolicyID()
 	case patrolrun.FieldGroupID:
@@ -27062,6 +27226,13 @@ func (m *PatrolRunMutation) AddedField(name string) (ent.Value, bool) {
 // type.
 func (m *PatrolRunMutation) AddField(name string, value ent.Value) error {
 	switch name {
+	case patrolrun.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSiteID(v)
+		return nil
 	case patrolrun.FieldPolicyID:
 		v, ok := value.(int)
 		if !ok {
@@ -27195,6 +27366,9 @@ func (m *PatrolRunMutation) ClearField(name string) error {
 // It returns an error if the field is not defined in the schema.
 func (m *PatrolRunMutation) ResetField(name string) error {
 	switch name {
+	case patrolrun.FieldSiteID:
+		m.ResetSiteID()
+		return nil
 	case patrolrun.FieldPolicyID:
 		m.ResetPolicyID()
 		return nil
@@ -40286,8 +40460,8 @@ func (m *UpgradeWaveMutation) ResetHealthDetail() {
 }
 
 // SetSites sets the "sites" field.
-func (m *UpgradeWaveMutation) SetSites(jm json.RawMessage) {
-	m.sites = &jm
+func (m *UpgradeWaveMutation) SetSites(j json.RawMessage) {
+	m.sites = &j
 	m.appendsites = nil
 }
 
@@ -40317,9 +40491,9 @@ func (m *UpgradeWaveMutation) OldSites(ctx context.Context) (v json.RawMessage, 
 	return oldValue.Sites, nil
 }
 
-// AppendSites adds jm to the "sites" field.
-func (m *UpgradeWaveMutation) AppendSites(jm json.RawMessage) {
-	m.appendsites = append(m.appendsites, jm...)
+// AppendSites adds j to the "sites" field.
+func (m *UpgradeWaveMutation) AppendSites(j json.RawMessage) {
+	m.appendsites = append(m.appendsites, j...)
 }
 
 // AppendedSites returns the list of values that were appended to the "sites" field in this mutation.

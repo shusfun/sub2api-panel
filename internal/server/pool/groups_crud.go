@@ -172,7 +172,7 @@ func (h *handler) enrichAdminGroups(r *http.Request, siteID int64, items []admin
 			items[i].Health, items[i].HealthScore = hv.Health, hv.Score
 		}
 	}
-	h.applyFallbackGroupHealth(r.Context(), items)
+	h.applyFallbackGroupHealth(r.Context(), siteID, items)
 	return items
 }
 

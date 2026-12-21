@@ -580,11 +580,11 @@ func TestEnrichAdminGroupsHealthFallbackViaGateAndPatrol(t *testing.T) {
 	panelDB := ent.NewClient(ent.Driver(&fakeEntDriver{
 		queryFn: func(query string, _ any) ([]string, [][]any, error) {
 			if strings.Contains(query, "patrol_runs") {
-				return []string{"id", "policy_id", "group_id", "group_name", "account_id", "account_name", "trigger", "verdict", "engine", "model", "effort", "active_users", "window_requests", "duration_ms", "ttft_ms", "input_tokens", "output_tokens", "reasoning_tokens", "cached_tokens", "estimated_micros", "confidence", "predicted_model", "summary", "reply_excerpt", "created_at"},
+				return []string{"id", "site_id", "policy_id", "group_id", "group_name", "account_id", "account_name", "trigger", "verdict", "engine", "model", "effort", "active_users", "window_requests", "duration_ms", "ttft_ms", "input_tokens", "output_tokens", "reasoning_tokens", "cached_tokens", "estimated_micros", "confidence", "predicted_model", "summary", "reply_excerpt", "created_at"},
 					[][]any{
-						{1, nil, int64(2), "G2", int64(0), "", "scheduled", "ok", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
-						{2, nil, int64(2), "G2", int64(0), "", "scheduled", "degraded", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
-						{3, nil, int64(3), "G3", int64(0), "", "scheduled", "failed", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
+						{1, siteID, nil, int64(2), "G2", int64(0), "", "scheduled", "ok", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
+						{2, siteID, nil, int64(2), "G2", int64(0), "", "scheduled", "degraded", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
+						{3, siteID, nil, int64(3), "G3", int64(0), "", "scheduled", "failed", "lmfpd", "m", "", 0, int64(0), int64(100), int64(50), int64(1), int64(1), int64(0), int64(0), int64(0), nil, "", "", "", now},
 					}, nil
 			}
 			return nil, nil, nil

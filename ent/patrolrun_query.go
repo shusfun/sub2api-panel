@@ -262,12 +262,12 @@ func (_q *PatrolRunQuery) Clone() *PatrolRunQuery {
 // Example:
 //
 //	var v []struct {
-//		PolicyID int `json:"policy_id,omitempty"`
+//		SiteID int64 `json:"site_id,omitempty"`
 //		Count int `json:"count,omitempty"`
 //	}
 //
 //	client.PatrolRun.Query().
-//		GroupBy(patrolrun.FieldPolicyID).
+//		GroupBy(patrolrun.FieldSiteID).
 //		Aggregate(ent.Count()).
 //		Scan(ctx, &v)
 func (_q *PatrolRunQuery) GroupBy(field string, fields ...string) *PatrolRunGroupBy {
@@ -285,11 +285,11 @@ func (_q *PatrolRunQuery) GroupBy(field string, fields ...string) *PatrolRunGrou
 // Example:
 //
 //	var v []struct {
-//		PolicyID int `json:"policy_id,omitempty"`
+//		SiteID int64 `json:"site_id,omitempty"`
 //	}
 //
 //	client.PatrolRun.Query().
-//		Select(patrolrun.FieldPolicyID).
+//		Select(patrolrun.FieldSiteID).
 //		Scan(ctx, &v)
 func (_q *PatrolRunQuery) Select(fields ...string) *PatrolRunSelect {
 	_q.ctx.Fields = append(_q.ctx.Fields, fields...)

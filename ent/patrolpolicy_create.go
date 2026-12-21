@@ -19,6 +19,12 @@ type PatrolPolicyCreate struct {
 	hooks    []Hook
 }
 
+// SetSiteID sets the "site_id" field.
+func (_c *PatrolPolicyCreate) SetSiteID(v int64) *PatrolPolicyCreate {
+	_c.mutation.SetSiteID(v)
+	return _c
+}
+
 // SetName sets the "name" field.
 func (_c *PatrolPolicyCreate) SetName(v string) *PatrolPolicyCreate {
 	_c.mutation.SetName(v)
@@ -257,16 +263,16 @@ func (_c *PatrolPolicyCreate) SetNillableInspectorPreset(v *string) *PatrolPolic
 	return _c
 }
 
-// SetPatrolAPIKey sets the "patrol_api_key" field.
-func (_c *PatrolPolicyCreate) SetPatrolAPIKey(v string) *PatrolPolicyCreate {
-	_c.mutation.SetPatrolAPIKey(v)
+// SetPatrolAPIKeyEnc sets the "patrol_api_key_enc" field.
+func (_c *PatrolPolicyCreate) SetPatrolAPIKeyEnc(v string) *PatrolPolicyCreate {
+	_c.mutation.SetPatrolAPIKeyEnc(v)
 	return _c
 }
 
-// SetNillablePatrolAPIKey sets the "patrol_api_key" field if the given value is not nil.
-func (_c *PatrolPolicyCreate) SetNillablePatrolAPIKey(v *string) *PatrolPolicyCreate {
+// SetNillablePatrolAPIKeyEnc sets the "patrol_api_key_enc" field if the given value is not nil.
+func (_c *PatrolPolicyCreate) SetNillablePatrolAPIKeyEnc(v *string) *PatrolPolicyCreate {
 	if v != nil {
-		_c.SetPatrolAPIKey(*v)
+		_c.SetPatrolAPIKeyEnc(*v)
 	}
 	return _c
 }
@@ -516,9 +522,9 @@ func (_c *PatrolPolicyCreate) defaults() {
 		v := patrolpolicy.DefaultInspectorPreset
 		_c.mutation.SetInspectorPreset(v)
 	}
-	if _, ok := _c.mutation.PatrolAPIKey(); !ok {
-		v := patrolpolicy.DefaultPatrolAPIKey
-		_c.mutation.SetPatrolAPIKey(v)
+	if _, ok := _c.mutation.PatrolAPIKeyEnc(); !ok {
+		v := patrolpolicy.DefaultPatrolAPIKeyEnc
+		_c.mutation.SetPatrolAPIKeyEnc(v)
 	}
 	if _, ok := _c.mutation.WindowMinutes(); !ok {
 		v := patrolpolicy.DefaultWindowMinutes
@@ -564,6 +570,14 @@ func (_c *PatrolPolicyCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *PatrolPolicyCreate) check() error {
+	if _, ok := _c.mutation.SiteID(); !ok {
+		return &ValidationError{Name: "site_id", err: errors.New(`ent: missing required field "PatrolPolicy.site_id"`)}
+	}
+	if v, ok := _c.mutation.SiteID(); ok {
+		if err := patrolpolicy.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.site_id": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.Name(); !ok {
 		return &ValidationError{Name: "name", err: errors.New(`ent: missing required field "PatrolPolicy.name"`)}
 	}
@@ -622,8 +636,8 @@ func (_c *PatrolPolicyCreate) check() error {
 	if _, ok := _c.mutation.InspectorPreset(); !ok {
 		return &ValidationError{Name: "inspector_preset", err: errors.New(`ent: missing required field "PatrolPolicy.inspector_preset"`)}
 	}
-	if _, ok := _c.mutation.PatrolAPIKey(); !ok {
-		return &ValidationError{Name: "patrol_api_key", err: errors.New(`ent: missing required field "PatrolPolicy.patrol_api_key"`)}
+	if _, ok := _c.mutation.PatrolAPIKeyEnc(); !ok {
+		return &ValidationError{Name: "patrol_api_key_enc", err: errors.New(`ent: missing required field "PatrolPolicy.patrol_api_key_enc"`)}
 	}
 	if _, ok := _c.mutation.WindowMinutes(); !ok {
 		return &ValidationError{Name: "window_minutes", err: errors.New(`ent: missing required field "PatrolPolicy.window_minutes"`)}
@@ -734,6 +748,10 @@ func (_c *PatrolPolicyCreate) createSpec() (*PatrolPolicy, *sqlgraph.CreateSpec)
 		_node = &PatrolPolicy{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(patrolpolicy.Table, sqlgraph.NewFieldSpec(patrolpolicy.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.SiteID(); ok {
+		_spec.SetField(patrolpolicy.FieldSiteID, field.TypeInt64, value)
+		_node.SiteID = value
+	}
 	if value, ok := _c.mutation.Name(); ok {
 		_spec.SetField(patrolpolicy.FieldName, field.TypeString, value)
 		_node.Name = value
@@ -802,9 +820,9 @@ func (_c *PatrolPolicyCreate) createSpec() (*PatrolPolicy, *sqlgraph.CreateSpec)
 		_spec.SetField(patrolpolicy.FieldInspectorPreset, field.TypeString, value)
 		_node.InspectorPreset = value
 	}
-	if value, ok := _c.mutation.PatrolAPIKey(); ok {
-		_spec.SetField(patrolpolicy.FieldPatrolAPIKey, field.TypeString, value)
-		_node.PatrolAPIKey = value
+	if value, ok := _c.mutation.PatrolAPIKeyEnc(); ok {
+		_spec.SetField(patrolpolicy.FieldPatrolAPIKeyEnc, field.TypeString, value)
+		_node.PatrolAPIKeyEnc = value
 	}
 	if value, ok := _c.mutation.WindowMinutes(); ok {
 		_spec.SetField(patrolpolicy.FieldWindowMinutes, field.TypeInt, value)

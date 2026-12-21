@@ -11,6 +11,8 @@ const (
 	Label = "patrol_policy"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldSiteID holds the string denoting the site_id field in the database.
+	FieldSiteID = "site_id"
 	// FieldName holds the string denoting the name field in the database.
 	FieldName = "name"
 	// FieldTargetType holds the string denoting the target_type field in the database.
@@ -45,8 +47,8 @@ const (
 	FieldEffort = "effort"
 	// FieldInspectorPreset holds the string denoting the inspector_preset field in the database.
 	FieldInspectorPreset = "inspector_preset"
-	// FieldPatrolAPIKey holds the string denoting the patrol_api_key field in the database.
-	FieldPatrolAPIKey = "patrol_api_key"
+	// FieldPatrolAPIKeyEnc holds the string denoting the patrol_api_key_enc field in the database.
+	FieldPatrolAPIKeyEnc = "patrol_api_key_enc"
 	// FieldWindowMinutes holds the string denoting the window_minutes field in the database.
 	FieldWindowMinutes = "window_minutes"
 	// FieldMinActiveUsers holds the string denoting the min_active_users field in the database.
@@ -76,6 +78,7 @@ const (
 // Columns holds all SQL columns for patrolpolicy fields.
 var Columns = []string{
 	FieldID,
+	FieldSiteID,
 	FieldName,
 	FieldTargetType,
 	FieldGroupID,
@@ -93,7 +96,7 @@ var Columns = []string{
 	FieldProtocol,
 	FieldEffort,
 	FieldInspectorPreset,
-	FieldPatrolAPIKey,
+	FieldPatrolAPIKeyEnc,
 	FieldWindowMinutes,
 	FieldMinActiveUsers,
 	FieldMinWindowRequests,
@@ -118,6 +121,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	SiteIDValidator func(int64) error
 	// DefaultName holds the default value on creation for the "name" field.
 	DefaultName string
 	// DefaultTargetType holds the default value on creation for the "target_type" field.
@@ -154,8 +159,8 @@ var (
 	DefaultEffort string
 	// DefaultInspectorPreset holds the default value on creation for the "inspector_preset" field.
 	DefaultInspectorPreset string
-	// DefaultPatrolAPIKey holds the default value on creation for the "patrol_api_key" field.
-	DefaultPatrolAPIKey string
+	// DefaultPatrolAPIKeyEnc holds the default value on creation for the "patrol_api_key_enc" field.
+	DefaultPatrolAPIKeyEnc string
 	// DefaultWindowMinutes holds the default value on creation for the "window_minutes" field.
 	DefaultWindowMinutes int
 	// WindowMinutesValidator is a validator for the "window_minutes" field. It is called by the builders before save.
@@ -204,6 +209,11 @@ type OrderOption func(*sql.Selector)
 // ByID orders the results by the id field.
 func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
+}
+
+// BySiteID orders the results by the site_id field.
+func BySiteID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSiteID, opts...).ToFunc()
 }
 
 // ByName orders the results by the name field.
@@ -291,9 +301,9 @@ func ByInspectorPreset(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldInspectorPreset, opts...).ToFunc()
 }
 
-// ByPatrolAPIKey orders the results by the patrol_api_key field.
-func ByPatrolAPIKey(opts ...sql.OrderTermOption) OrderOption {
-	return sql.OrderByField(FieldPatrolAPIKey, opts...).ToFunc()
+// ByPatrolAPIKeyEnc orders the results by the patrol_api_key_enc field.
+func ByPatrolAPIKeyEnc(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldPatrolAPIKeyEnc, opts...).ToFunc()
 }
 
 // ByWindowMinutes orders the results by the window_minutes field.

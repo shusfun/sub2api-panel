@@ -138,6 +138,7 @@ export {
   type SiteScope,
 } from "./domain/scope-select";
 export {
+  SiteKeyProvider,
   SiteOfflineEmptyState,
   SiteScopeEmptyState,
   SiteScopeGate,

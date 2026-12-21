@@ -16,6 +16,8 @@ type PatrolPolicy struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
+	// SiteID holds the value of the "site_id" field.
+	SiteID int64 `json:"site_id,omitempty"`
 	// Name holds the value of the "name" field.
 	Name string `json:"name,omitempty"`
 	// TargetType holds the value of the "target_type" field.
@@ -50,8 +52,8 @@ type PatrolPolicy struct {
 	Effort string `json:"effort,omitempty"`
 	// InspectorPreset holds the value of the "inspector_preset" field.
 	InspectorPreset string `json:"inspector_preset,omitempty"`
-	// PatrolAPIKey holds the value of the "patrol_api_key" field.
-	PatrolAPIKey string `json:"-"`
+	// PatrolAPIKeyEnc holds the value of the "patrol_api_key_enc" field.
+	PatrolAPIKeyEnc string `json:"-"`
 	// WindowMinutes holds the value of the "window_minutes" field.
 	WindowMinutes int `json:"window_minutes,omitempty"`
 	// MinActiveUsers holds the value of the "min_active_users" field.
@@ -86,9 +88,9 @@ func (*PatrolPolicy) scanValues(columns []string) ([]any, error) {
 			values[i] = new(sql.NullBool)
 		case patrolpolicy.FieldRateMultiplier:
 			values[i] = new(sql.NullFloat64)
-		case patrolpolicy.FieldID, patrolpolicy.FieldGroupID, patrolpolicy.FieldAccountID, patrolpolicy.FieldTemplateID, patrolpolicy.FieldWindowMinutes, patrolpolicy.FieldMinActiveUsers, patrolpolicy.FieldMinWindowRequests, patrolpolicy.FieldPeakActiveUsers, patrolpolicy.FieldIntervalMinutes, patrolpolicy.FieldPeakIntervalMinutes, patrolpolicy.FieldRecheckMinutes, patrolpolicy.FieldDailyTokenLimit, patrolpolicy.FieldDailyBudgetCents, patrolpolicy.FieldNextCheckAt, patrolpolicy.FieldUpdatedAt:
+		case patrolpolicy.FieldID, patrolpolicy.FieldSiteID, patrolpolicy.FieldGroupID, patrolpolicy.FieldAccountID, patrolpolicy.FieldTemplateID, patrolpolicy.FieldWindowMinutes, patrolpolicy.FieldMinActiveUsers, patrolpolicy.FieldMinWindowRequests, patrolpolicy.FieldPeakActiveUsers, patrolpolicy.FieldIntervalMinutes, patrolpolicy.FieldPeakIntervalMinutes, patrolpolicy.FieldRecheckMinutes, patrolpolicy.FieldDailyTokenLimit, patrolpolicy.FieldDailyBudgetCents, patrolpolicy.FieldNextCheckAt, patrolpolicy.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
-		case patrolpolicy.FieldName, patrolpolicy.FieldTargetType, patrolpolicy.FieldGroupName, patrolpolicy.FieldAccountName, patrolpolicy.FieldPlatform, patrolpolicy.FieldEngine, patrolpolicy.FieldModel, patrolpolicy.FieldProtocol, patrolpolicy.FieldEffort, patrolpolicy.FieldInspectorPreset, patrolpolicy.FieldPatrolAPIKey:
+		case patrolpolicy.FieldName, patrolpolicy.FieldTargetType, patrolpolicy.FieldGroupName, patrolpolicy.FieldAccountName, patrolpolicy.FieldPlatform, patrolpolicy.FieldEngine, patrolpolicy.FieldModel, patrolpolicy.FieldProtocol, patrolpolicy.FieldEffort, patrolpolicy.FieldInspectorPreset, patrolpolicy.FieldPatrolAPIKeyEnc:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -111,6 +113,12 @@ func (_m *PatrolPolicy) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int(value.Int64)
+		case patrolpolicy.FieldSiteID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field site_id", values[i])
+			} else if value.Valid {
+				_m.SiteID = value.Int64
+			}
 		case patrolpolicy.FieldName:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field name", values[i])
@@ -214,11 +222,11 @@ func (_m *PatrolPolicy) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.InspectorPreset = value.String
 			}
-		case patrolpolicy.FieldPatrolAPIKey:
+		case patrolpolicy.FieldPatrolAPIKeyEnc:
 			if value, ok := values[i].(*sql.NullString); !ok {
-				return fmt.Errorf("unexpected type %T for field patrol_api_key", values[i])
+				return fmt.Errorf("unexpected type %T for field patrol_api_key_enc", values[i])
 			} else if value.Valid {
-				_m.PatrolAPIKey = value.String
+				_m.PatrolAPIKeyEnc = value.String
 			}
 		case patrolpolicy.FieldWindowMinutes:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -322,6 +330,9 @@ func (_m *PatrolPolicy) String() string {
 	var builder strings.Builder
 	builder.WriteString("PatrolPolicy(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("site_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SiteID))
+	builder.WriteString(", ")
 	builder.WriteString("name=")
 	builder.WriteString(_m.Name)
 	builder.WriteString(", ")
@@ -375,7 +386,7 @@ func (_m *PatrolPolicy) String() string {
 	builder.WriteString("inspector_preset=")
 	builder.WriteString(_m.InspectorPreset)
 	builder.WriteString(", ")
-	builder.WriteString("patrol_api_key=<sensitive>")
+	builder.WriteString("patrol_api_key_enc=<sensitive>")
 	builder.WriteString(", ")
 	builder.WriteString("window_minutes=")
 	builder.WriteString(fmt.Sprintf("%v", _m.WindowMinutes))

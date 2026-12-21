@@ -68,15 +68,15 @@ func TestListIssuesResolvesCodeMaskAndActorName(t *testing.T) {
 				return []string{"count"}, [][]any{{int64(2)}}, nil
 			case strings.Contains(query, `"issues"`):
 				return []string{
-					issue.FieldID, issue.FieldOp, issue.FieldActor, issue.FieldSiteID, issue.FieldKind,
-					issue.FieldAmount, issue.FieldFaceValueMicros, issue.FieldBatchType, issue.FieldUnitReceivedMicros,
-					issue.FieldBonusMicros, issue.FieldBonusStatus, issue.FieldBonusUsedBy, issue.FieldBonusUsedAt,
-					issue.FieldBonusOpID, issue.FieldBonusError, issue.FieldBonusCreditedAt, issue.FieldGrantEpoch,
-					issue.FieldState, issue.FieldCodeID, issue.FieldCreated, issue.FieldTrace, issue.FieldRefunded,
-				}, [][]any{
-					{1, "op_bal", int64(7), siteID, "balance", int64(5000), int64(50_000_000), fleetstore.BatchTypeShopSale, int64(45_000_000), int64(0), "", nil, nil, "", "", nil, int64(0), "issued", int64(901), now, "tr-1", false},
-					{2, "op_inv", int64(99), siteID, "invitation", int64(0), int64(0), "", int64(0), int64(5_000_000), fleetstore.BonusStatusInactive, nil, nil, "", "", nil, int64(0), "issued", int64(911), now - 10, "tr-2", false},
-				}, nil
+						issue.FieldID, issue.FieldOp, issue.FieldActor, issue.FieldSiteID, issue.FieldKind,
+						issue.FieldAmount, issue.FieldFaceValueMicros, issue.FieldBatchType, issue.FieldUnitReceivedMicros,
+						issue.FieldBonusMicros, issue.FieldBonusStatus, issue.FieldBonusUsedBy, issue.FieldBonusUsedAt,
+						issue.FieldBonusOpID, issue.FieldBonusError, issue.FieldBonusCreditedAt, issue.FieldGrantEpoch,
+						issue.FieldState, issue.FieldCodeID, issue.FieldCreated, issue.FieldTrace, issue.FieldRefunded,
+					}, [][]any{
+						{1, "op_bal", int64(7), siteID, "balance", int64(5000), int64(50_000_000), fleetstore.BatchTypeShopSale, int64(45_000_000), int64(0), "", nil, nil, "", "", nil, int64(0), "issued", int64(901), now, "tr-1", false},
+						{2, "op_inv", int64(99), siteID, "invitation", int64(0), int64(0), "", int64(0), int64(5_000_000), fleetstore.BonusStatusInactive, nil, nil, "", "", nil, int64(0), "issued", int64(911), now - 10, "tr-2", false},
+					}, nil
 			case strings.Contains(query, `"sites"`):
 				return []string{site.FieldID, site.FieldSiteKey}, [][]any{{siteID, "site-alpha"}}, nil
 			case strings.Contains(query, `"operators"`):
@@ -138,14 +138,14 @@ func TestRetryInviteBonusRejectsForbiddenAndEmptyBodyAllowed(t *testing.T) {
 				}}, nil
 			case strings.Contains(query, `"issues"`):
 				return []string{
-					issue.FieldID, issue.FieldOp, issue.FieldActor, issue.FieldSiteID, issue.FieldKind,
-					issue.FieldAmount, issue.FieldFaceValueMicros, issue.FieldBatchType, issue.FieldUnitReceivedMicros,
-					issue.FieldBonusMicros, issue.FieldBonusStatus, issue.FieldBonusUsedBy, issue.FieldBonusUsedAt,
-					issue.FieldBonusOpID, issue.FieldBonusError, issue.FieldBonusCreditedAt, issue.FieldGrantEpoch,
-					issue.FieldState, issue.FieldCodeID, issue.FieldCreated, issue.FieldTrace, issue.FieldRefunded,
-				}, [][]any{
-					{1, opID, int64(1), int64(1), "invitation", int64(0), int64(0), "", int64(0), int64(5_000_000), fleetstore.BonusStatusCredited, int64(2), now, "invite-bonus:site-alpha:913", "", now, int64(0), "issued", int64(913), now, "tr-1", false},
-				}, nil
+						issue.FieldID, issue.FieldOp, issue.FieldActor, issue.FieldSiteID, issue.FieldKind,
+						issue.FieldAmount, issue.FieldFaceValueMicros, issue.FieldBatchType, issue.FieldUnitReceivedMicros,
+						issue.FieldBonusMicros, issue.FieldBonusStatus, issue.FieldBonusUsedBy, issue.FieldBonusUsedAt,
+						issue.FieldBonusOpID, issue.FieldBonusError, issue.FieldBonusCreditedAt, issue.FieldGrantEpoch,
+						issue.FieldState, issue.FieldCodeID, issue.FieldCreated, issue.FieldTrace, issue.FieldRefunded,
+					}, [][]any{
+						{1, opID, int64(1), int64(1), "invitation", int64(0), int64(0), "", int64(0), int64(5_000_000), fleetstore.BonusStatusCredited, int64(2), now, "invite-bonus:site-alpha:913", "", now, int64(0), "issued", int64(913), now, "tr-1", false},
+					}, nil
 			default:
 				return nil, nil, nil
 			}

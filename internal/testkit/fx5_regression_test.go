@@ -45,27 +45,27 @@ func TestStatefulUserBalanceFixture(t *testing.T) {
 		t.Fatalf("initial balance = %d, want 640000000", got)
 	}
 	// add 12.340000 -> 652.340000
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"add","balance_micros":12340000}`, http.StatusOK)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"add","source":"gift","balance_micros":12340000}`, http.StatusOK)
 	if got := readBalance(); got != 652_340_000 {
 		t.Fatalf("after add balance = %d, want 652340000", got)
 	}
 	// subtract 0.340000 -> 652.000000
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","balance_micros":340000}`, http.StatusOK)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","source":"correction_clawback","balance_micros":340000}`, http.StatusOK)
 	if got := readBalance(); got != 652_000_000 {
 		t.Fatalf("after subtract balance = %d, want 652000000", got)
 	}
 	// subtract exceeding balance -> 400 and balance unchanged
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","balance_micros":999000000}`, http.StatusBadRequest)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","source":"correction_clawback","balance_micros":999000000}`, http.StatusBadRequest)
 	if got := readBalance(); got != 652_000_000 {
 		t.Fatalf("after rejected subtract balance = %d, want 652000000", got)
 	}
 	// set 100.123456 (sub-cent micro precision) -> 100123456
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"set","balance_micros":100123456}`, http.StatusOK)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"set","source":"correction_clawback","balance_micros":100123456}`, http.StatusOK)
 	if got := readBalance(); got != 100_123_456 {
 		t.Fatalf("after set precision balance = %d, want 100123456", got)
 	}
 	// set 0 -> 0
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"set","balance_micros":0}`, http.StatusOK)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"set","source":"correction_clawback","balance_micros":0}`, http.StatusOK)
 	if got := readBalance(); got != 0 {
 		t.Fatalf("after set zero balance = %d, want 0", got)
 	}

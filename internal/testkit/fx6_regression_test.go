@@ -110,7 +110,7 @@ func TestPreviewUsersListAndDetailParity(t *testing.T) {
 	}
 
 	// Verify stateful balance adjustment is isolated per site and readable via detail.
-	adjRes := admin.request(http.MethodPost, withSiteKey("/admin/users/2/balance", "site-caowo"), `{"operation":"add","balance_micros":2500000}`)
+	adjRes := admin.request(http.MethodPost, withSiteKey("/admin/users/2/balance", "site-caowo"), `{"operation":"add","source":"gift","balance_micros":2500000}`)
 	checkResponse(t, adjRes, http.StatusOK)
 	afterCaowo := admin.expect(http.MethodGet, withSiteKey("/admin/users/2", "site-caowo"), "", http.StatusOK)
 	if afterCaowo["balance_micros"] != float64(642_500_000) {

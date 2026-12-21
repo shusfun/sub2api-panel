@@ -85,9 +85,9 @@ export const routeActionLabels: Record<string, string> = {
   "POST /api/settings/totp/enable": "启用两步验证",
   "POST /api/settings/totp/disable": "停用两步验证",
 
-  // 问题工单与发码授权
-  "POST /api/issues": "提交问题反馈",
-  "POST /api/admin/issues/{operation}/resolve": "标记问题已处理",
+  // 发码授权
+  "POST /api/issues": "发放兑换码",
+  "POST /api/admin/issues/{operation}/resolve": "对账确认发码结果",
   "POST /api/admin/issues/{operation}/retry-bonus": "重试邀请附带余额到账",
   "POST /api/admin/accounts/upstream-billing-probe/group-preview": "预览上游计费分组同步",
   "PUT /api/admin/grants/{user}": "配置发码额度授权",

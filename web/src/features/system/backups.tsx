@@ -15,6 +15,8 @@ import {
   WorkspaceContent, toast, useSiteKey, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 
+import {UsageCleanupPanel} from "@/features/observe/usage/usage-cleanup";
+import {DataManagementTab} from "./data-management-tab";
 import {ImageStorageSection} from "./image-storage";
 
 const base = "/admin/backups";
@@ -26,17 +28,19 @@ const downloadSchema = z.object({
 });
 type Row = z.infer<typeof rowSchema>;
 type Dialog = {kind: "create"} | {kind: "restore" | "delete" | "download"; row: Row};
-type BackupTab = "records" | "s3" | "image-s3" | "schedule";
+type BackupTab = "records" | "s3" | "image-s3" | "schedule" | "agent" | "cleanup";
 
 const BACKUP_TABS: readonly TabItem<BackupTab>[] = [
   {value: "records", label: "备份记录"},
   {value: "s3", label: "备份存储"},
   {value: "image-s3", label: "生图存储"},
   {value: "schedule", label: "定时计划"},
+  {value: "agent", label: "增强备份代理"},
+  {value: "cleanup", label: "用量清理任务"},
 ];
 
 function normalizeBackupTab(raw: string | null): BackupTab {
-  if (raw === "s3" || raw === "image-s3" || raw === "schedule") return raw;
+  if (raw === "s3" || raw === "image-s3" || raw === "schedule" || raw === "agent" || raw === "cleanup") return raw;
   return "records";
 }
 
@@ -134,6 +138,14 @@ export function BackupWorkspace({stepUpEnabled = true, queryString = ""}: {stepU
 
         {tab === "schedule" && (
           <Resource state={schedule}>{value => <ScheduleForm initial={value} />}</Resource>
+        )}
+
+        {tab === "agent" && (
+          <DataManagementTab canWrite={canWrite} stepUpEnabled={stepUpEnabled} />
+        )}
+
+        {tab === "cleanup" && (
+          <UsageCleanupPanel canWrite={canWrite} />
         )}
       </Stack>
 

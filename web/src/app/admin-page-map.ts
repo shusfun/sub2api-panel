@@ -75,7 +75,7 @@ export const CENTER_ADMIN_ROUTE_MAP: Readonly<Record<LegacyWorkspaceID, CenterAd
   "manage-announcements": {component: "manage-announcements", permissionPage: "manage-announcements", feature: "站点公告", requiresSiteScope: true},
   "audit-logs": {component: "audit-logs", permissionPage: "audit-logs", feature: "操作审计", requiresSiteScope: false},
   "risk-control": {component: "risk-control", permissionPage: "risk-control", feature: "风控与审计", requiresSiteScope: true},
-  backups: {component: "backups", permissionPage: "backups", feature: "备份与恢复", requiresSiteScope: true},
+  backups: {component: "backups", permissionPage: "backups", feature: "备份与数据管理", requiresSiteScope: true},
   "payment-orders": {component: "payment-orders", permissionPage: "payment-orders", feature: "支付订单", requiresSiteScope: true},
   subscriptions: {component: "subscriptions", permissionPage: "subscriptions", feature: "订阅", requiresSiteScope: true},
   channels: {component: "channels", permissionPage: "channels", feature: "渠道定价", requiresSiteScope: true},
@@ -134,6 +134,7 @@ export const STANDALONE_ADMIN_ROUTE_MAP: Readonly<Record<StandaloneAdminPageID, 
   "admin-orders-dashboard": {kind: "page", component: "orders-dashboard", feature: "订单仪表盘", requiresSiteScope: true},
   "admin-orders": {kind: "page", component: "payment-orders", feature: "订单列表", requiresSiteScope: true},
   "admin-orders-plans": {kind: "page", component: "orders-plans", feature: "套餐配置", requiresSiteScope: true},
+  "admin-backups": {kind: "page", component: "backups", feature: "备份与数据管理", requiresSiteScope: true},
 };
 
 /**
@@ -185,13 +186,14 @@ export function resolveStandaloneAdminPath(
       return STANDALONE_ADMIN_PATHS["admin-settings"];
     case "settings":
       return "/profile";
+    case "backups":
+      return STANDALONE_ADMIN_PATHS["admin-backups"];
     case "sites":
     case "supply":
     case "account":
     case "jobs":
     case "upgrade":
     case "system":
-    case "backups":
     case "upstream-rules":
       return STANDALONE_ADMIN_PATHS["admin-dashboard"];
   }

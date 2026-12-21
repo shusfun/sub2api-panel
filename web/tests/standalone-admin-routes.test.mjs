@@ -109,7 +109,7 @@ test("CENTER_ADMIN_ROUTE_MAP maps every legacy center route without duplication"
 
 test("resolveStandaloneAdminPath never leaks center-only or end-user paths", () => {
   const validAdminPaths = new Set(Object.values(routeTablesMod.STANDALONE_ADMIN_PATHS));
-  const forbidden = new Set(["/sites", "/users", "/supply", "/supply/accounts", "/jobs", "/upgrade", "/system", "/usage", "/admin/backups", "/admin/upstream-rules"]);
+  const forbidden = new Set(["/sites", "/users", "/supply", "/supply/accounts", "/jobs", "/upgrade", "/system", "/usage", "/admin/upstream-rules"]);
 
   for (const id of Object.keys(routeTablesMod.CENTER_WORKSPACE_PATHS)) {
     const resolved = adminMapMod.resolveStandaloneAdminPath(id);

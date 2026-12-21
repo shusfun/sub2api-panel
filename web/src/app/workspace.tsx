@@ -68,7 +68,7 @@ const PAGE_TITLES: Record<WorkspaceID, string> = {
   "manage-announcements": "站点公告",
   "audit-logs": "操作审计",
   "risk-control": "风控与审计",
-  backups: "备份与恢复",
+  backups: "备份与数据管理",
   "payment-orders": "支付订单",
   subscriptions: "订阅",
   channels: "渠道定价",

@@ -545,7 +545,6 @@ func TestArchGuard(t *testing.T) {
 		"/jobs",
 		"/upgrade",
 		"/system",
-		"/admin/backups",
 		"/admin/upstream-rules",
 	} {
 		if router.IsStandaloneDocumentRoute(standaloneRemoved) {

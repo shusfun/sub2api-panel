@@ -110,7 +110,7 @@ func IsStandaloneDocumentRoute(p string) bool {
 		"/admin/prompt-audit", "/admin/usage",
 		"/admin/affiliates", "/admin/affiliates/invites",
 		"/admin/affiliates/rebates", "/admin/affiliates/transfers",
-		"/admin/orders/dashboard", "/admin/orders", "/admin/orders/plans":
+		"/admin/orders/dashboard", "/admin/orders", "/admin/orders/plans", "/admin/backups":
 		return true
 	default:
 		trimmed := strings.TrimPrefix(p, "/")

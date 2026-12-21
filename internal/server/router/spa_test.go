@@ -62,7 +62,7 @@ func TestCenterAndStandaloneDocumentRoutes(t *testing.T) {
 		"/admin/risk-control", "/admin/prompt-audit", "/admin/usage",
 		"/admin/affiliates", "/admin/affiliates/invites",
 		"/admin/affiliates/rebates", "/admin/affiliates/transfers",
-		"/admin/orders/dashboard", "/admin/orders", "/admin/orders/plans",
+		"/admin/orders/dashboard", "/admin/orders", "/admin/orders/plans", "/admin/backups",
 	}
 	for _, p := range standaloneAllowed {
 		if !IsStandaloneDocumentRoute(p) {
@@ -74,7 +74,7 @@ func TestCenterAndStandaloneDocumentRoutes(t *testing.T) {
 		"/sites", "/sites/site-alpha", "/users", "/supply",
 		"/supply/accounts", "/supply/accounts/site-alpha/10",
 		"/jobs", "/upgrade", "/system", "/channels/status",
-		"/admin/backups", "/admin/upstream-rules",
+		"/admin/upstream-rules",
 		"/legal/bad/path", "/custom/bad/path", "/admin/accounts/0", "/admin/accounts/abc",
 		"/api/config", "/v1/chat/completions", "/unknown",
 		"/api/v1/mcp", "/api/v1/mcp/oauth/register", "/api/v1/mcp/oauth/token", "/api/v1/mcp/oauth/revoke",

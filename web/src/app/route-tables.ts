@@ -136,7 +136,8 @@ export type StandaloneAdminPageID =
   | "admin-affiliates-transfers"
   | "admin-orders-dashboard"
   | "admin-orders"
-  | "admin-orders-plans";
+  | "admin-orders-plans"
+  | "admin-backups";
 
 export type StandaloneDynamicPageID = "legal" | "custom";
 export type StandalonePageID =
@@ -217,6 +218,7 @@ export const STANDALONE_ADMIN_PATHS: Record<StandaloneAdminPageID, string> = {
   "admin-orders-dashboard": "/admin/orders/dashboard",
   "admin-orders": "/admin/orders",
   "admin-orders-plans": "/admin/orders/plans",
+  "admin-backups": "/admin/backups",
 };
 
 export const STANDALONE_REDIRECTS: Readonly<Record<string, string>> = {
@@ -296,6 +298,7 @@ export const STANDALONE_PAGE_TITLES: Record<StandalonePageID, string> = {
   "admin-orders-dashboard": "订单仪表盘",
   "admin-orders": "订单列表",
   "admin-orders-plans": "套餐配置",
+  "admin-backups": "备份与数据管理",
 };
 
 export const SLUG_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/;

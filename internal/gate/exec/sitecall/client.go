@@ -185,7 +185,7 @@ func (c *Client) doEndpoint(
 
 	if resp.StatusCode >= 400 {
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, maxLogErrorBytes))
-		code := mapHTTPStatus(resp.StatusCode)
+		code := mapUpstreamError(resp.StatusCode, snippet)
 		if redactResponseLog {
 			c.logger.Warn("sitecall upstream http error",
 				"endpoint_id", endpointID,

@@ -210,7 +210,18 @@
             "POST /api/admin/backups/s3-config/test",
             "PUT /api/admin/backups/schedule",
             "DELETE /api/admin/backups/{id}",
-            "POST /api/admin/backups/{id}/restore"
+            "POST /api/admin/backups/{id}/restore",
+            "PUT /api/admin/data-management/config",
+            "POST /api/admin/data-management/sources/{source_type}/profiles",
+            "PUT /api/admin/data-management/sources/{source_type}/profiles/{profile_id}",
+            "DELETE /api/admin/data-management/sources/{source_type}/profiles/{profile_id}",
+            "POST /api/admin/data-management/sources/{source_type}/profiles/{profile_id}/activate",
+            "POST /api/admin/data-management/s3/test",
+            "POST /api/admin/data-management/s3/profiles",
+            "PUT /api/admin/data-management/s3/profiles/{profile_id}",
+            "DELETE /api/admin/data-management/s3/profiles/{profile_id}",
+            "POST /api/admin/data-management/s3/profiles/{profile_id}/activate",
+            "POST /api/admin/data-management/backups"
           ]
         }
       }

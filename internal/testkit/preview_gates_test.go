@@ -229,6 +229,14 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 		"/admin/backups/s3-config?site_key=site-caowo",
 		"/admin/backups/schedule?site_key=site-caowo",
 		"/admin/backups/image-storage?site_key=site-caowo",
+		"/admin/data-management/agent/health?site_key=site-caowo",
+		"/admin/data-management/agent/health?site_key=site-sg-02",
+		"/admin/data-management/config?site_key=site-caowo",
+		"/admin/data-management/sources/postgres/profiles?site_key=site-caowo",
+		"/admin/data-management/sources/redis/profiles?site_key=site-caowo",
+		"/admin/data-management/s3/profiles?site_key=site-caowo",
+		"/admin/data-management/backups?site_key=site-caowo",
+		"/admin/data-management/backups/job-20261221-01?site_key=site-caowo",
 		"/admin/announcements?site_key=site-caowo",
 		"/admin/promo-codes?site_key=site-caowo",
 		"/admin/risk-control/config?site_key=site-caowo",
@@ -258,6 +266,26 @@ func TestPreviewInProcessGatesAndSingleSiteOperator(t *testing.T) {
 			lastCmd, _ := f.panel.Database.GateCommand.Query().Order(ent.Desc(gatecommand.FieldID)).First(ctx)
 			t.Errorf("GET %s returned %d: %s (cmd=%s hash=%s status=%s err=%s/%s)", target, res.Code, res.Body.String(), lastCmd.CommandID, lastCmd.PayloadSha256, lastCmd.Status, lastCmd.ErrorCode, lastCmd.ErrorMessage)
 		}
+		if strings.HasPrefix(target, "/admin/data-management/") {
+			body := res.Body.String()
+			for _, leaked := range []string{"socket_path", "backup_root", "sqlite_path", "local_path", "leak-pg-password", "leak-redis-password", "leak-s3-secret", "leak-idempotency-key", "topsecret"} {
+				if strings.Contains(body, leaked) {
+					t.Errorf("GET %s leaked forbidden value %q: %s", target, leaked, body)
+				}
+			}
+		}
+	}
+
+	// Verify agent-enabled and agent-disabled preview sites report opposite states.
+	dmEnabled := adminReq(http.MethodGet, "/admin/data-management/agent/health?site_key=site-caowo", "")
+	var dmEnabledBody map[string]any
+	if dmEnabled.Code != http.StatusOK || json.Unmarshal(dmEnabled.Body.Bytes(), &dmEnabledBody) != nil || dmEnabledBody["enabled"] != true {
+		t.Fatalf("expected site-caowo DM agent enabled=true, got %d %s", dmEnabled.Code, dmEnabled.Body.String())
+	}
+	dmDisabled := adminReq(http.MethodGet, "/admin/data-management/agent/health?site_key=site-sg-02", "")
+	var dmDisabledBody map[string]any
+	if dmDisabled.Code != http.StatusOK || json.Unmarshal(dmDisabled.Body.Bytes(), &dmDisabledBody) != nil || dmDisabledBody["enabled"] != false {
+		t.Fatalf("expected site-sg-02 DM agent enabled=false, got %d %s", dmDisabled.Code, dmDisabled.Body.String())
 	}
 
 	// Exercise at least one write endpoint end-to-end through Gate site.mutate.

@@ -399,6 +399,7 @@ func TestStepUpMachineForbiddenMappedToSiteStepUpRequired(t *testing.T) {
 		{"mcp oauth forbidden code", 403, `{"code":"STEP_UP_MCP_OAUTH_FORBIDDEN","message":"raw"}`, ErrCodeSiteStepUpRequired},
 		{"machine credential forbidden code", 403, `{"code":"STEP_UP_MACHINE_CREDENTIAL_FORBIDDEN","message":"raw"}`, ErrCodeSiteStepUpRequired},
 		{"reason field fallback", 403, `{"reason":"STEP_UP_ADMIN_API_KEY_FORBIDDEN"}`, ErrCodeSiteStepUpRequired},
+		{"numeric code with reason (settings update)", 403, `{"code":403,"message":"raw secret trace","reason":"STEP_UP_ADMIN_API_KEY_FORBIDDEN"}`, ErrCodeSiteStepUpRequired},
 		{"totp required stays forbidden", 403, `{"code":"STEP_UP_REQUIRED","message":"totp needed"}`, ErrCodeForbidden},
 		{"totp not enabled stays forbidden", 403, `{"code":"STEP_UP_TOTP_NOT_ENABLED","message":"bind totp"}`, ErrCodeForbidden},
 		{"generic 403 stays forbidden", 403, `{"code":"FORBIDDEN","message":"denied"}`, ErrCodeForbidden},

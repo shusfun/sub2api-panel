@@ -59,14 +59,16 @@ func isOfficialStepUpMachineForbidden(status int, body []byte) bool {
 	if status != 403 || len(body) == 0 {
 		return false
 	}
+	// Middleware rejections send a string code; PUT /admin/settings sends
+	// response.ErrorWithDetails with a numeric code and the reason field.
 	var env struct {
-		Code   string `json:"code"`
+		Code   any    `json:"code"`
 		Reason string `json:"reason"`
 	}
 	if err := json.Unmarshal(body, &env); err != nil {
 		return false
 	}
-	reason := env.Code
+	reason, _ := env.Code.(string)
 	if reason == "" {
 		reason = env.Reason
 	}

@@ -84,7 +84,11 @@ export function UserOverviewTab({
       title: "金额 / 变更",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{row.type.includes("concurrency") ? row.value : money(row.value)}</span>,
+      render: row => (
+        <span className="weir-digits">
+          {row.value_micros != null ? moneyMicros(row.value_micros) : row.quantity != null ? count.format(row.quantity) : "未知"}
+        </span>
+      ),
     },
     {
       id: "group",
@@ -256,7 +260,7 @@ export function UserKeysTab({
       align: "number",
       render: row => (
         <span className="weir-digits">
-          {money(row.quota_used)} / {row.quota > 0 ? money(row.quota) : "不限"}
+          {moneyMicros(row.quota_used_micros)} / {row.quota_micros > 0 ? moneyMicros(row.quota_micros) : "不限"}
         </span>
       ),
     },
@@ -267,7 +271,7 @@ export function UserKeysTab({
       align: "number",
       render: row => (
         <span className="weir-digits">
-          {row.today_actual_cost == null ? "未知" : money(row.today_actual_cost)} / {row.total_actual_cost == null ? "未知" : money(row.total_actual_cost)}
+          {row.today_actual_cost_micros == null ? "未知" : moneyMicros(row.today_actual_cost_micros)} / {row.total_actual_cost_micros == null ? "未知" : moneyMicros(row.total_actual_cost_micros)}
         </span>
       ),
     },

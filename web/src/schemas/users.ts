@@ -9,20 +9,20 @@ export const keyRow = named.extend({
   batch_image: z.boolean().optional(),
   ip_whitelist: z.array(z.string()),
   ip_blacklist: z.array(z.string()),
-  quota: z.number(),
-  quota_used: z.number(),
+  quota_micros: z.number().int().safe().nonnegative(),
+  quota_used_micros: z.number().int().safe().nonnegative(),
   expires_at: z.string().nullable(),
   last_used_at: z.string().nullable(),
   last_used_ip: z.string().nullable(),
   current_concurrency: z.number(),
-  rate_limit_5h: z.number(),
-  rate_limit_1d: z.number(),
-  rate_limit_7d: z.number(),
-  usage_5h: z.number(),
-  usage_1d: z.number(),
-  usage_7d: z.number(),
-  today_actual_cost: z.number().nullable(),
-  total_actual_cost: z.number().nullable(),
+  rate_limit_5h_micros: z.number().int().safe().nonnegative(),
+  rate_limit_1d_micros: z.number().int().safe().nonnegative(),
+  rate_limit_7d_micros: z.number().int().safe().nonnegative(),
+  usage_5h_micros: z.number().int().safe().nonnegative(),
+  usage_1d_micros: z.number().int().safe().nonnegative(),
+  usage_7d_micros: z.number().int().safe().nonnegative(),
+  today_actual_cost_micros: z.number().int().safe().nullable(),
+  total_actual_cost_micros: z.number().int().safe().nullable(),
 }).strict();
 
 export const adminUserGroupMetaSchema = z.object({
@@ -40,9 +40,9 @@ export const adminUserDetailSchema = z.object({
   username: z.string(),
   role: z.string(),
   status: z.string(),
-  balance_micros: z.number().int().nullable(),
-  frozen_balance_micros: z.number().int().nullable(),
-  total_recharged_micros: z.number().int().nullable(),
+  balance_micros: z.number().int().safe().nullable(),
+  frozen_balance_micros: z.number().int().safe().nullable(),
+  total_recharged_micros: z.number().int().safe().nullable(),
   concurrency: z.number().int().nonnegative(),
   current_concurrency: z.number().int().nonnegative(),
   rpm_limit: z.number().int().nonnegative(),
@@ -62,7 +62,9 @@ export const userRow = z.object({
   username: z.string().optional().default(""),
   role: z.string().optional().default("user"),
   status: z.string(),
-  balance: z.number().nullable(),
+  balance_micros: z.number().int().safe().nullable(),
+  frozen_balance_micros: z.number().int().safe().nullable().optional(),
+  total_recharged_micros: z.number().int().safe().nullable().optional(),
   concurrency: z.number().optional().default(0),
   current_concurrency: z.number().optional().default(0),
   rpm_limit: z.number().optional().default(0),
@@ -70,8 +72,9 @@ export const userRow = z.object({
   restrict_public_groups: z.boolean().optional().default(false),
   notes: z.string().optional().default(""),
   last_used_at: z.string().nullable().optional(),
+  last_active_at: z.string().nullable().optional(),
   created_at: z.string().optional(),
-});
+}).strict();
 
 export const usageUser = z.object({id, email: z.string()});
 
@@ -93,13 +96,14 @@ export const adminSubscriptionRow = z.object({
 export const balanceHistoryRow = z.object({
   id,
   type: z.string(),
-  value: z.number(),
+  value_micros: z.number().int().safe().nullable().optional(),
+  quantity: z.number().int().safe().nullable().optional(),
   status: z.string(),
   notes: z.string(),
   used_at: z.string().nullable(),
   created_at: z.string(),
   group: named.optional(),
-});
+}).strict();
 
 export const userAttributeOption = z.object({
   value: z.string(),

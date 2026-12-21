@@ -1,12 +1,11 @@
 import {useState} from "react";
-import {z} from "zod";
 import {usePageAccess} from "@/app/page-access";
 import {canActionAt} from "@/app/page-permissions";
 import {AffiliateUserPane} from "@/features/users/affiliates/affiliate-user-pane";
 import {api} from "@/lib/http";
 import {useAction, useResource} from "@/lib/requests";
 import type {SessionInfo} from "@/schemas/auth";
-import {adminUserDetailSchema, type AdminUserDetail} from "@/schemas/users";
+import {adminUserDetailSchema, userRow, type AdminUserDetail} from "@/schemas/users";
 import {
   Badge,
   Button,
@@ -98,7 +97,7 @@ export function UserDetailPage({
     const nextStatus = detail.status === "active" ? "disabled" : "active";
     await api(
       withSiteKey(`/admin/users/${detail.id}`, siteKey),
-      z.object({}).passthrough(),
+      userRow,
       "PUT",
       {status: nextStatus},
     );

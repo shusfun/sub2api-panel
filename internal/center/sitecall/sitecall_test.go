@@ -3,6 +3,7 @@ package sitecall
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"strings"
 	"testing"
 )
@@ -110,6 +111,62 @@ func TestDecimalToMicros(t *testing.T) {
 	}
 	if _, err := DecimalToMicros(json.Number("1e5")); !errors.Is(err, ErrInvalidPayload) {
 		t.Fatalf("expected scientific notation rejected, got %v", err)
+	}
+}
+
+func TestFloatPtrToMicrosAndUserMappers(t *testing.T) {
+	if got, err := FloatPtrToMicros(nil); err != nil || got != nil {
+		t.Fatalf("expected (nil, nil), got (%v, %v)", got, err)
+	}
+	for _, bad := range []float64{math.NaN(), math.Inf(1), math.Inf(-1), 1e14, -1e14} {
+		v := bad
+		if _, err := FloatPtrToMicros(&v); !errors.Is(err, ErrInvalidPayload) {
+			t.Errorf("FloatPtrToMicros(%v) expected ErrInvalidPayload, got %v", bad, err)
+		}
+	}
+	pos := 12.345678
+	if got, err := FloatPtrToMicros(&pos); err != nil || got == nil || *got != 12_345_678 {
+		t.Fatalf("unexpected positive micros: %v err=%v", got, err)
+	}
+	neg := -1.25
+	if got, err := FloatPtrToMicros(&neg); err != nil || got == nil || *got != -1_250_000 {
+		t.Fatalf("unexpected negative micros: %v err=%v", got, err)
+	}
+
+	// AdminUserView omits legacy float balance field.
+	userRaw := json.RawMessage(`{"code":0,"data":{"id":7,"email":"alice@example.com","role":"user","status":"active","balance":12.345678,"frozen_balance":1.25,"total_recharged":100}}`)
+	uView, err := MapAs[AdminUserView](DefaultRegistry(), "users.get", userRaw)
+	if err != nil {
+		t.Fatalf("users.get map failed: %v", err)
+	}
+	uBytes, _ := json.Marshal(uView)
+	if strings.Contains(string(uBytes), `"balance":`) {
+		t.Fatalf("AdminUserView leaked float balance: %s", uBytes)
+	}
+	if uView.BalanceMicros == nil || *uView.BalanceMicros != 12_345_678 ||
+		uView.FrozenBalanceMicros == nil || *uView.FrozenBalanceMicros != 1_250_000 ||
+		uView.TotalRechargedMicros == nil || *uView.TotalRechargedMicros != 100_000_000 {
+		t.Fatalf("unexpected AdminUserView micros: %+v", uView)
+	}
+
+	// BalanceHistoryItemView maps balance -> value_micros and concurrency -> quantity.
+	histRaw := json.RawMessage(`{"code":0,"data":{"items":[
+		{"id":1,"type":"admin_balance","value":50.25,"status":"used","notes":"topup","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":2,"type":"admin_concurrency","value":5,"status":"used","notes":"bump","used_at":null,"created_at":"2026-12-20T00:00:00Z"}
+	],"pages":1,"total":2}}`)
+	histPage, err := MapAs[PageView[BalanceHistoryItemView]](DefaultRegistry(), "users.balance.history", histRaw)
+	if err != nil || len(histPage.Items) != 2 {
+		t.Fatalf("users.balance.history map failed: %+v err=%v", histPage, err)
+	}
+	if histPage.Items[0].ValueMicros == nil || *histPage.Items[0].ValueMicros != 50_250_000 || histPage.Items[0].Quantity != nil {
+		t.Fatalf("unexpected balance history item[0]: %+v", histPage.Items[0])
+	}
+	if histPage.Items[1].Quantity == nil || *histPage.Items[1].Quantity != 5 || histPage.Items[1].ValueMicros != nil {
+		t.Fatalf("unexpected concurrency history item[1]: %+v", histPage.Items[1])
+	}
+	histBytes, _ := json.Marshal(histPage)
+	if strings.Contains(string(histBytes), `"value":`) {
+		t.Fatalf("BalanceHistoryItemView leaked float value: %s", histBytes)
 	}
 }
 

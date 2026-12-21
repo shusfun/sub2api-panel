@@ -68,6 +68,63 @@ func TestArchGuard(t *testing.T) {
 		"internal/server/auth/session.go":  "login and 2FA challenge verification flow before an operator session is issued",
 	}
 	viewTypeSuffix := regexp.MustCompile(`(View|Row|Summary|Response)$`)
+	moneyFloatTags := map[string]bool{
+		"balance":           true,
+		"frozen_balance":    true,
+		"total_recharged":   true,
+		"amount":            true,
+		"order_amount":      true,
+		"pay_amount":        true,
+		"rebate_amount":     true,
+		"cost":              true,
+		"total_cost":        true,
+		"actual_cost":       true,
+		"account_cost":      true,
+		"today_actual_cost": true,
+		"total_actual_cost": true,
+		"today_cost":        true,
+		"user_cost":         true,
+		"quota":             true,
+		"quota_used":        true,
+	}
+	// Explicit exemptions for out-of-scope non-user response structs still pending
+	// micro-unit migration. User structs (AdminUserView, adminUserDetailView,
+	// BalanceHistoryItemView, MaskedUserKeyView, KeyView, fleetapi.UserView) have ZERO exemptions.
+	allowedFloatMoneyFields := map[string]string{
+		"internal/center/sitecall/map_billing.go:AffiliateRebateView.order_amount":           "pending affiliate/billing micro-unit migration",
+		"internal/center/sitecall/map_billing.go:AffiliateRebateView.pay_amount":             "pending affiliate/billing micro-unit migration",
+		"internal/center/sitecall/map_billing.go:AffiliateRebateView.rebate_amount":          "pending affiliate/billing micro-unit migration",
+		"internal/center/sitecall/map_billing.go:AffiliateTransferView.amount":               "pending affiliate/billing micro-unit migration",
+		"internal/center/sitecall/map_billing.go:AffiliateWithdrawResultView.amount":         "pending affiliate/billing micro-unit migration",
+		"internal/center/sitecall/map_billing.go:PaymentOrderView.amount":                    "pending payment micro-unit migration",
+		"internal/center/sitecall/map_billing.go:PaymentOrderView.pay_amount":                "pending payment micro-unit migration",
+		"internal/center/sitecall/map_observe.go:DashboardUserBreakdownItemView.cost":        "pending observe micro-unit migration",
+		"internal/center/sitecall/map_observe.go:DashboardUserBreakdownItemView.actual_cost": "pending observe micro-unit migration",
+		"internal/center/sitecall/map_observe.go:DashboardUserBreakdownItemView.account_cost": "pending observe micro-unit migration",
+		"internal/center/sitecall/map_payment_admin.go:PaymentDailyStatView.amount":          "pending payment micro-unit migration",
+		"internal/center/sitecall/map_payment_admin.go:PaymentMethodStatView.amount":         "pending payment micro-unit migration",
+		"internal/center/sitecall/map_payment_admin.go:PaymentTopUserStatView.amount":        "pending payment micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountBalanceView.balance":       "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountSummaryView.balance":       "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountStatsView.cost":            "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountStatsView.user_cost":       "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountStatsView.total_cost":      "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_accounts.go:PoolAccountView.balance":              "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_groups.go:PoolGroupKeyView.quota":                 "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_groups.go:PoolGroupKeyView.quota_used":            "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_groups.go:PoolGroupUsageView.today_cost":          "pending pool micro-unit migration",
+		"internal/center/sitecall/map_pool_groups.go:PoolGroupUsageView.total_cost":          "pending pool micro-unit migration",
+		"internal/server/core/balance_monitor.go:AccountBalanceView.balance":                 "pending core balance monitor micro-unit migration",
+		"internal/server/observe/usage_filter.go:UsageView.actual_cost":                      "pending observe micro-unit migration",
+		"internal/server/pool/account_types.go:AccountAdminView.today_cost":                  "pending pool micro-unit migration",
+		"internal/server/pool/groups_crud.go:adminGroupKeyView.quota":                        "pending pool micro-unit migration",
+		"internal/server/pool/groups_crud.go:adminGroupKeyView.quota_used":                   "pending pool micro-unit migration",
+		"internal/server/pool/groups_crud.go:adminGroupKeyView.today_actual_cost":            "pending pool micro-unit migration",
+		"internal/server/pool/groups_crud.go:adminGroupKeyView.total_actual_cost":            "pending pool micro-unit migration",
+		"internal/server/pool/groups_stats.go:adminGroupStatsView.total_cost":                "pending pool micro-unit migration",
+		"internal/server/pool/groups_types.go:adminGroupView.today_cost":                     "pending pool micro-unit migration",
+		"internal/server/pool/groups_types.go:adminGroupView.total_cost":                     "pending pool micro-unit migration",
+	}
 	const maxLines = 600
 
 	err = filepath.WalkDir("internal", func(path string, d fs.DirEntry, walkErr error) error {
@@ -95,6 +152,7 @@ func TestArchGuard(t *testing.T) {
 			t.Fatalf("parse %s: %v", rel, err)
 		}
 		inServer := strings.HasPrefix(rel, "internal/server/")
+		inCenter := strings.HasPrefix(rel, "internal/center/")
 		inPGTestPkg := strings.HasPrefix(rel, "internal/platform/pgtest/")
 		inTestkitPkg := strings.HasPrefix(rel, "internal/testkit/")
 		isProdCode := !inPGTestPkg && !inTestkitPkg
@@ -251,7 +309,8 @@ func TestArchGuard(t *testing.T) {
 				}
 			}
 
-			// 禁止 decodeBody[...] / DecodeBody[...] 面板输入结构体使用 totp_code 异名字段
+			// 禁止 decodeBody[...] / DecodeBody[...] 面板输入结构体使用 totp_code 异名字段；
+			// 禁止用户管理请求体使用 float64 金额字段。
 			if call, ok := n.(*ast.CallExpr); ok {
 				if idx, ok := call.Fun.(*ast.IndexExpr); ok && isDecodeBodyFunc(idx.X) {
 					if st, ok := idx.Index.(*ast.StructType); ok {
@@ -259,6 +318,13 @@ func TestArchGuard(t *testing.T) {
 							if field.Tag != nil && strings.Contains(field.Tag.Value, `"totp_code`) {
 								pos := fset.Position(field.Pos())
 								t.Errorf("%s:%d DecodeBody uses legacy totp_code tag; panel endpoints must use totp", rel, pos.Line)
+							}
+							if rel == "internal/server/users/users_crud.go" && field.Tag != nil {
+								key := jsonTagKey(field.Tag.Value)
+								if (moneyFloatTags[key] || strings.HasSuffix(key, "_micros")) && containsFloat64Type(field.Type) {
+									pos := fset.Position(field.Pos())
+									t.Errorf("%s:%d user request field %q must use int64 micros, not float64", rel, pos.Line, key)
+								}
 							}
 						}
 					}
@@ -287,6 +353,16 @@ func TestArchGuard(t *testing.T) {
 					if isView && containsOfficialTokenType(field.Type) {
 						pos := fset.Position(field.Pos())
 						t.Errorf("%s:%d response struct %s must not embed official token type", rel, pos.Line, typeName)
+					}
+					if isView && (inServer || inCenter) && field.Tag != nil {
+						key := jsonTagKey(field.Tag.Value)
+						if (moneyFloatTags[key] || strings.HasSuffix(key, "_micros")) && containsFloat64Type(field.Type) {
+							exemptKey := rel + ":" + typeName + "." + key
+							if _, exempted := allowedFloatMoneyFields[exemptKey]; !exempted {
+								pos := fset.Position(field.Pos())
+								t.Errorf("%s:%d response struct %s field %q must not be float64; use int64 *_micros", rel, pos.Line, typeName, key)
+							}
+						}
 					}
 				}
 			}
@@ -669,6 +745,20 @@ func containsOfficialTokenType(expr ast.Expr) bool {
 		return containsOfficialTokenType(t.Elt)
 	case *ast.MapType:
 		return containsOfficialTokenType(t.Value)
+	}
+	return false
+}
+
+func containsFloat64Type(expr ast.Expr) bool {
+	switch t := expr.(type) {
+	case *ast.Ident:
+		return t.Name == "float64"
+	case *ast.StarExpr:
+		return containsFloat64Type(t.X)
+	case *ast.ArrayType:
+		return containsFloat64Type(t.Elt)
+	case *ast.MapType:
+		return containsFloat64Type(t.Value)
 	}
 	return false
 }

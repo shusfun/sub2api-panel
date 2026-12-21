@@ -17,7 +17,6 @@ import (
 const (
 	siteQueryTimeout  = 15 * time.Second
 	siteMutateTimeout = 20 * time.Second
-	microScale        = 1_000_000.0
 )
 
 func (h *handler) authorizeSite(r *http.Request, a core.SessionAuth, action string) (int64, error) {
@@ -143,10 +142,6 @@ func cloneValues(v url.Values) url.Values {
 
 func idParam(id int64) map[string]string {
 	return map[string]string{"id": strconv.FormatInt(id, 10)}
-}
-
-func microsToFloat(m int64) float64 {
-	return float64(m) / microScale
 }
 
 func formatUnixRFC3339(ts int64) string {

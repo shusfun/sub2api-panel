@@ -45,26 +45,37 @@ type KeyWire struct {
 
 type KeyView struct {
 	platform.NamedItem
-	Masked      string     `json:"masked"`
-	Status      string     `json:"status"`
-	GroupID     *int64     `json:"group_id"`
-	BatchImage  bool       `json:"batch_image,omitempty"`
-	IPWhitelist []string   `json:"ip_whitelist"`
-	IPBlacklist []string   `json:"ip_blacklist"`
-	Quota       float64    `json:"quota"`
-	QuotaUsed   float64    `json:"quota_used"`
-	Expires     *time.Time `json:"expires_at"`
-	LastUsed    *time.Time `json:"last_used_at"`
-	LastIP      *string    `json:"last_used_ip"`
-	Concurrency int64      `json:"current_concurrency"`
-	Limit5h     float64    `json:"rate_limit_5h"`
-	Limit1d     float64    `json:"rate_limit_1d"`
-	Limit7d     float64    `json:"rate_limit_7d"`
-	Usage5h     float64    `json:"usage_5h"`
-	Usage1d     float64    `json:"usage_1d"`
-	Usage7d     float64    `json:"usage_7d"`
-	TodayCost   *float64   `json:"today_actual_cost"`
-	TotalCost   *float64   `json:"total_actual_cost"`
+	Masked          string     `json:"masked"`
+	Status          string     `json:"status"`
+	GroupID         *int64     `json:"group_id"`
+	BatchImage      bool       `json:"batch_image,omitempty"`
+	IPWhitelist     []string   `json:"ip_whitelist"`
+	IPBlacklist     []string   `json:"ip_blacklist"`
+	QuotaMicros     int64      `json:"quota_micros"`
+	QuotaUsedMicros int64      `json:"quota_used_micros"`
+	Expires         *time.Time `json:"expires_at"`
+	LastUsed        *time.Time `json:"last_used_at"`
+	LastIP          *string    `json:"last_used_ip"`
+	Concurrency     int64      `json:"current_concurrency"`
+	Limit5hMicros   int64      `json:"rate_limit_5h_micros"`
+	Limit1dMicros   int64      `json:"rate_limit_1d_micros"`
+	Limit7dMicros   int64      `json:"rate_limit_7d_micros"`
+	Usage5hMicros   int64      `json:"usage_5h_micros"`
+	Usage1dMicros   int64      `json:"usage_1d_micros"`
+	Usage7dMicros   int64      `json:"usage_7d_micros"`
+	TodayCostMicros *int64     `json:"today_actual_cost_micros"`
+	TotalCostMicros *int64     `json:"total_actual_cost_micros"`
+}
+
+func keyFloatToNonNegMicros(v float64) (int64, error) {
+	if v < 0 {
+		return 0, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	m, err := sitecall.FloatToMicros(v)
+	if err != nil {
+		return 0, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	return m, nil
 }
 
 func ProjectKey(k KeyWire, owner int64) (KeyView, error) {
@@ -78,18 +89,49 @@ func ProjectKey(k KeyWire, owner int64) (KeyView, error) {
 		k.IPBlacklist = []string{}
 	}
 	masked := sitecall.MaskAPIKeySecret(k.Key)
-	if k.Name == "" || k.Quota < 0 || k.QuotaUsed < 0 || k.Concurrency < 0 ||
-		k.Limit5h < 0 || k.Limit1d < 0 || k.Limit7d < 0 || k.Usage5h < 0 || k.Usage1d < 0 || k.Usage7d < 0 {
+	if k.Name == "" || k.Concurrency < 0 {
 		return KeyView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	}
+	quotaMicros, err := keyFloatToNonNegMicros(k.Quota)
+	if err != nil {
+		return KeyView{}, err
+	}
+	quotaUsedMicros, err := keyFloatToNonNegMicros(k.QuotaUsed)
+	if err != nil {
+		return KeyView{}, err
+	}
+	limit5hMicros, err := keyFloatToNonNegMicros(k.Limit5h)
+	if err != nil {
+		return KeyView{}, err
+	}
+	limit1dMicros, err := keyFloatToNonNegMicros(k.Limit1d)
+	if err != nil {
+		return KeyView{}, err
+	}
+	limit7dMicros, err := keyFloatToNonNegMicros(k.Limit7d)
+	if err != nil {
+		return KeyView{}, err
+	}
+	usage5hMicros, err := keyFloatToNonNegMicros(k.Usage5h)
+	if err != nil {
+		return KeyView{}, err
+	}
+	usage1dMicros, err := keyFloatToNonNegMicros(k.Usage1d)
+	if err != nil {
+		return KeyView{}, err
+	}
+	usage7dMicros, err := keyFloatToNonNegMicros(k.Usage7d)
+	if err != nil {
+		return KeyView{}, err
 	}
 	return KeyView{
 		NamedItem: k.NamedItem, Masked: masked, Status: k.Status, GroupID: k.Group,
 		BatchImage:  k.BatchGroup != nil && k.BatchGroup.Platform == "gemini" && k.BatchGroup.Enabled,
 		IPWhitelist: k.IPWhitelist, IPBlacklist: k.IPBlacklist,
-		Quota: k.Quota, QuotaUsed: k.QuotaUsed, Expires: k.Expires,
+		QuotaMicros: quotaMicros, QuotaUsedMicros: quotaUsedMicros, Expires: k.Expires,
 		LastUsed: k.LastUsed, LastIP: k.LastIP, Concurrency: k.Concurrency,
-		Limit5h: k.Limit5h, Limit1d: k.Limit1d, Limit7d: k.Limit7d,
-		Usage5h: k.Usage5h, Usage1d: k.Usage1d, Usage7d: k.Usage7d,
+		Limit5hMicros: limit5hMicros, Limit1dMicros: limit1dMicros, Limit7dMicros: limit7dMicros,
+		Usage5hMicros: usage5hMicros, Usage1dMicros: usage1dMicros, Usage7dMicros: usage7dMicros,
 	}, platform.RequiredID(k.ID)
 }
 
@@ -143,12 +185,12 @@ func (h *handler) withCenterKeyUsage(ctx context.Context, siteID int64, keys []K
 	for i := range keys {
 		kid := keys[i].ID
 		if hasToday[kid] {
-			v := microsToFloat(todayMicros[kid])
-			keys[i].TodayCost = &v
+			v := todayMicros[kid]
+			keys[i].TodayCostMicros = &v
 		}
 		if hasTotal[kid] {
-			v := microsToFloat(totalMicros[kid])
-			keys[i].TotalCost = &v
+			v := totalMicros[kid]
+			keys[i].TotalCostMicros = &v
 		}
 	}
 	return keys
@@ -179,15 +221,15 @@ func (h *handler) listKeysFromSnapshot(ctx context.Context, siteID, userID int64
 			exp = &t
 		}
 		items = append(items, KeyView{
-			NamedItem:   platform.NamedItem{ID: r.KeyID, Name: r.Name},
-			Masked:      maskOrFallback(r.Mask),
-			Status:      r.Status,
-			GroupID:     r.GroupID,
-			IPWhitelist: []string{},
-			IPBlacklist: []string{},
-			Quota:       microsToFloat(r.QuotaMicros),
-			QuotaUsed:   microsToFloat(r.QuotaUsedMicros),
-			Expires:     exp,
+			NamedItem:       platform.NamedItem{ID: r.KeyID, Name: r.Name},
+			Masked:          maskOrFallback(r.Mask),
+			Status:          r.Status,
+			GroupID:         r.GroupID,
+			IPWhitelist:     []string{},
+			IPBlacklist:     []string{},
+			QuotaMicros:     r.QuotaMicros,
+			QuotaUsedMicros: r.QuotaUsedMicros,
+			Expires:         exp,
 		})
 	}
 	tot := int64(total)
@@ -225,25 +267,25 @@ func (h *handler) adminUserKeys(w http.ResponseWriter, r *http.Request, a core.S
 				return KeyView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 			}
 			return KeyView{
-				NamedItem:   platform.NamedItem{ID: key.ID, Name: key.Name},
-				Masked:      maskOrFallback(key.Masked),
-				Status:      key.Status,
-				GroupID:     key.GroupID,
-				BatchImage:  key.BatchImage,
-				IPWhitelist: key.IPWhitelist,
-				IPBlacklist: key.IPBlacklist,
-				Quota:       key.Quota,
-				QuotaUsed:   key.QuotaUsed,
-				Expires:     key.Expires,
-				LastUsed:    key.LastUsed,
-				LastIP:      key.LastIP,
-				Concurrency: key.Concurrency,
-				Limit5h:     key.Limit5h,
-				Limit1d:     key.Limit1d,
-				Limit7d:     key.Limit7d,
-				Usage5h:     key.Usage5h,
-				Usage1d:     key.Usage1d,
-				Usage7d:     key.Usage7d,
+				NamedItem:       platform.NamedItem{ID: key.ID, Name: key.Name},
+				Masked:          maskOrFallback(key.Masked),
+				Status:          key.Status,
+				GroupID:         key.GroupID,
+				BatchImage:      key.BatchImage,
+				IPWhitelist:     key.IPWhitelist,
+				IPBlacklist:     key.IPBlacklist,
+				QuotaMicros:     key.QuotaMicros,
+				QuotaUsedMicros: key.QuotaUsedMicros,
+				Expires:         key.Expires,
+				LastUsed:        key.LastUsed,
+				LastIP:          key.LastIP,
+				Concurrency:     key.Concurrency,
+				Limit5hMicros:   key.Limit5hMicros,
+				Limit1dMicros:   key.Limit1dMicros,
+				Limit7dMicros:   key.Limit7dMicros,
+				Usage5hMicros:   key.Usage5hMicros,
+				Usage1dMicros:   key.Usage1dMicros,
+				Usage7dMicros:   key.Usage7dMicros,
 			}, platform.RequiredID(key.ID)
 		})
 	if err == nil {

@@ -14,13 +14,13 @@ import {
   toast,
 } from "@/ui";
 import {api} from "@/lib/http";
+import {parseUsdToMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {
   fleetUserActionResponseSchema,
   type FleetUser,
   type FleetUserActionType,
 } from "@/schemas/fleet-users";
-import {parseDecimalToMicros} from "../supply/supply-helpers";
 
 const ACTION_META: Record<FleetUserActionType, {title: string; description: string; actionLabel: string}> = {
   adjust_balance: {
@@ -101,14 +101,14 @@ export function UserBatchDialog({
       }
       const params: Record<string, unknown> = {};
       if (actionType === "adjust_balance") {
-        const micros = parseDecimalToMicros(deltaAmount, true);
+        const micros = parseUsdToMicros(deltaAmount, true);
         if (micros === null || micros === 0) {
           throw new Error("请输入非零的调整金额（最多 6 位小数）。");
         }
         params.delta_micros = micros;
         if (reason.trim()) params.reason = reason.trim();
       } else if (actionType === "set_group_rate") {
-        const micros = parseDecimalToMicros(rateValue, false);
+        const micros = parseUsdToMicros(rateValue, false);
         if (micros === null || micros <= 0) {
           throw new Error("请输入大于 0 的倍率数值（最多 6 位小数）。");
         }

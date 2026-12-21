@@ -148,7 +148,7 @@ func TestConsolidatedWorkspacesAndSecurityBoundaries(t *testing.T) {
 	}{
 		{"PUT", "/admin/ops/request-errors/77/resolve", `{"resolved":true}`},
 		{"POST", "/admin/accounts/5/recover", `{}`},
-		{"POST", "/admin/users/2/balance", `{"balance":50,"operation":"add","notes":"topup"}`},
+		{"POST", "/admin/users/2/balance", `{"balance_micros":50000000,"operation":"add","notes":"topup"}`},
 		{"POST", "/admin/subscriptions/assign", `{"user_id":2,"group_id":12,"validity_days":30}`},
 		{"POST", "/admin/redeem-codes/generate", `{"count":2,"type":"balance","value":10,"expires_in_days":30}`},
 	} {
@@ -205,7 +205,7 @@ func TestConsolidatedWorkspacesAndSecurityBoundaries(t *testing.T) {
 	}
 	admin.expect("POST", withSiteKey("/admin/accounts/5/recover", previewSingleSiteKey), `{}`, 200)
 
-	admin.expect("POST", withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"balance":50,"operation":"add","notes":"topup"}`, 200)
+	admin.expect("POST", withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"balance_micros":50000000,"operation":"add","notes":"topup"}`, 200)
 	admin.expect("GET", withSiteKey("/admin/users/2/balance-history", previewSingleSiteKey), "", 200)
 	admin.expect("POST", withSiteKey("/admin/subscriptions/assign", previewSingleSiteKey), `{"user_id":2,"group_id":12,"validity_days":30}`, 201)
 	admin.expect("POST", withSiteKey("/admin/subscriptions/11/extend", previewSingleSiteKey), `{"days":30}`, 200)

@@ -64,6 +64,9 @@ type Endpoint struct {
 	// OAuth code/cookie exchange followed immediately by account create/apply) so
 	// upstream tokens never leave the host.
 	LocalExec func(c *Client, ctx context.Context, opID string, body []byte) (json.RawMessage, error)
+	// TransformBody validates and converts an allowlisted panel request body into
+	// the exact upstream Sub2API format right before calling the local endpoint.
+	TransformBody func(body []byte) ([]byte, error)
 }
 
 type compiledEndpoint struct {

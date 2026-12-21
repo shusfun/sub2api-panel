@@ -162,3 +162,38 @@ test("formatModelPricing unifies token per-million and per-request pricing label
     "$0.00 / 次",
   );
 });
+
+test("parseUsdToMicros parses exact decimal strings using BigInt without float drift", () => {
+  const {parseUsdToMicros} = moneyMod;
+  const ok = [
+    ["0", false, 0],
+    ["0.000000", false, 0],
+    ["-0", true, 0],
+    ["1", false, 1_000_000],
+    ["0.000001", false, 1],
+    ["19.99", false, 19_990_000],
+    ["0.1", false, 100_000],
+    ["12.345678", false, 12_345_678],
+    ["-5.25", true, -5_250_000],
+    ["  1000000  ", false, 1_000_000_000_000],
+  ];
+  for (const [input, allowNeg, expected] of ok) {
+    assert.equal(parseUsdToMicros(input, allowNeg), expected, `parseUsdToMicros(${JSON.stringify(input)}, ${allowNeg})`);
+  }
+  const bad = [
+    ["", false],
+    ["   ", false],
+    ["-1", false],
+    ["1.1234567", false],
+    ["1e5", false],
+    ["abc", false],
+    ["NaN", false],
+    ["Infinity", false],
+    ["9007199254.740992", false], // exceeds MAX_SAFE_INTEGER micros
+    ["1.2.3", false],
+    [".5", false],
+  ];
+  for (const [input, allowNeg] of bad) {
+    assert.equal(parseUsdToMicros(input, allowNeg), null, `expected null for ${JSON.stringify(input)}`);
+  }
+});

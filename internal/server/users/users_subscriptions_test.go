@@ -532,7 +532,11 @@ func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Items) != 1 || got.Items[0].Masked != "••••••••9988" {
+	if len(got.Items) != 1 || got.Items[0].Masked != "••••••••9988" ||
+		got.Items[0].QuotaMicros != 10_000_000 || got.Items[0].QuotaUsedMicros != 2_000_000 {
 		t.Fatalf("unexpected masked key view: %+v", got.Items)
+	}
+	if strings.Contains(rec.Body.String(), `"quota":`) || strings.Contains(rec.Body.String(), `"quota_used":`) {
+		t.Fatalf("legacy float quota leaked: %s", rec.Body.String())
 	}
 }

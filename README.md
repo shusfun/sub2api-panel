@@ -320,12 +320,12 @@ bash deploy/dev-snapshot/restore.sh
 启停已有环境（不再重新导入）：
 
 ```bash
-docker compose -f deploy/dev-snapshot/compose.yaml stop
-docker compose -f deploy/dev-snapshot/compose.yaml start
-docker compose -f deploy/dev-snapshot/compose.yaml down -v   # 清理容器与数据卷
+docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapshot/.runtime/snapshot.env stop
+docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapshot/.runtime/snapshot.env start
+docker compose -f deploy/dev-snapshot/compose.yaml --env-file deploy/dev-snapshot/.runtime/snapshot.env down -v   # 清理容器与数据卷
 ```
 
-默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
+数据库与 Redis 口令首次重建时随机生成并保存在已忽略的 `deploy/dev-snapshot/.runtime/snapshot.env`。默认会在启动后通过官方 `POST /api/v1/admin/settings/admin-api-keys` 创建一个全权限本地 scoped Admin API Key（`0.2.30` 已停用旧版 `admin-api-key/regenerate`），写入已忽略的 `deploy/dev-snapshot/.runtime/admin-api-key.txt`（设 `SNAPSHOT_GENERATE_KEY=0` 可跳过）。
 
 ### 清洗清单
 
@@ -347,6 +347,6 @@ docker compose -f deploy/dev-snapshot/compose.yaml down -v   # 清理容器与�
 
 ## 上游版本与源码来源
 
-当前 API 基线为官方 `v0.2.23`。接口、权限和升级复验项见 [Sub2API 兼容性调查](docs/sub2api-compatibility.md)。
+当前 API 基线为官方 `v0.2.30`（读库与接口兼容 `v0.2.22` 及以上）。接口、权限和升级复验项见 [Sub2API 兼容性调查](docs/sub2api-compatibility.md)。
 
 本仓库以原 `panel/` 工作树为初始快照，起点是面板提交 `b3d4879b1`，同时迁入其后的用量与界面改版。根目录保留原 Sub2API 工作树的 LGPL-3.0 许可证。从 Weir 复用的 UI 组件保留 [CodedThemes MIT 声明](web/src/ui/LICENSE)。 [官方 Sub2API](https://github.com/Wei-Shaw/sub2api)

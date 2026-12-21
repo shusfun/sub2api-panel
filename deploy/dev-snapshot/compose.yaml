@@ -30,7 +30,7 @@ services:
       # postgres:18-alpine defaults PGDATA to /var/lib/postgresql/18/docker (anonymous volume).
       PGDATA: /var/lib/postgresql/data
       POSTGRES_USER: ${SNAPSHOT_PG_USER:-sub2api}
-      POSTGRES_PASSWORD: ${SNAPSHOT_PG_PASSWORD:-snapshot-pg-dev-only}
+      POSTGRES_PASSWORD: ${SNAPSHOT_PG_PASSWORD:?run restore.sh or pass --env-file .runtime/snapshot.env}
       POSTGRES_DB: ${SNAPSHOT_PG_DB:-sub2api}
       TZ: ${TZ:-Asia/Shanghai}
     ports:
@@ -62,10 +62,10 @@ services:
       - --appendonly
       - "no"
       - --requirepass
-      - ${SNAPSHOT_REDIS_PASSWORD:-snapshot-redis-dev-only}
+      - ${SNAPSHOT_REDIS_PASSWORD:?run restore.sh or pass --env-file .runtime/snapshot.env}
     environment:
       TZ: ${TZ:-Asia/Shanghai}
-      REDISCLI_AUTH: ${SNAPSHOT_REDIS_PASSWORD:-snapshot-redis-dev-only}
+      REDISCLI_AUTH: ${SNAPSHOT_REDIS_PASSWORD:?run restore.sh or pass --env-file .runtime/snapshot.env}
     ports:
       - "127.0.0.1:28746:6379"
     volumes:

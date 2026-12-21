@@ -8,9 +8,9 @@
 #
 # Optional env vars:
 #   SNAPSHOT_PG_USER          (default: sub2api)
-#   SNAPSHOT_PG_PASSWORD      (default: snapshot-pg-dev-only)
+#   SNAPSHOT_PG_PASSWORD      (default: random, persisted in <runtime>/snapshot.env)
 #   SNAPSHOT_PG_DB            (default: sub2api)
-#   SNAPSHOT_REDIS_PASSWORD   (default: snapshot-redis-dev-only)
+#   SNAPSHOT_REDIS_PASSWORD   (default: random, persisted in <runtime>/snapshot.env)
 #   SNAPSHOT_RUNTIME_DIR      (default: <script_dir>/.runtime, gitignored)
 #   SNAPSHOT_PG_IMAGE         (default: postgres:18-alpine)
 #   SNAPSHOT_REDIS_IMAGE      (default: redis:8-alpine)
@@ -47,9 +47,7 @@ if [[ ! -f "$SNAPSHOT_FILE" ]]; then
 fi
 
 export SNAPSHOT_PG_USER="${SNAPSHOT_PG_USER:-sub2api}"
-export SNAPSHOT_PG_PASSWORD="${SNAPSHOT_PG_PASSWORD:-snapshot-pg-dev-only}"
 export SNAPSHOT_PG_DB="${SNAPSHOT_PG_DB:-sub2api}"
-export SNAPSHOT_REDIS_PASSWORD="${SNAPSHOT_REDIS_PASSWORD:-snapshot-redis-dev-only}"
 export SNAPSHOT_PG_IMAGE="${SNAPSHOT_PG_IMAGE:-postgres:18-alpine}"
 export SNAPSHOT_REDIS_IMAGE="${SNAPSHOT_REDIS_IMAGE:-redis:8-alpine}"
 export SNAPSHOT_APP_IMAGE="${SNAPSHOT_APP_IMAGE:-ghcr.io/wei-shaw/sub2api:0.2.30}"
@@ -58,6 +56,13 @@ export SNAPSHOT_RO_ROLE="${SNAPSHOT_RO_ROLE:-panel_official_ro}"
 export SNAPSHOT_GENERATE_KEY="${SNAPSHOT_GENERATE_KEY:-1}"
 RAW_RUNTIME_DIR="${SNAPSHOT_RUNTIME_DIR:-${SCRIPT_DIR}/.runtime}"
 mkdir -p "$RAW_RUNTIME_DIR"
+# Local-only random passwords, generated once and reused by `docker compose --env-file`.
+ENV_FILE="${RAW_RUNTIME_DIR}/snapshot.env"
+if [[ ! -f "$ENV_FILE" ]]; then
+  printf 'SNAPSHOT_PG_PASSWORD=%s\nSNAPSHOT_REDIS_PASSWORD=%s\n' \
+    "${SNAPSHOT_PG_PASSWORD:-$(openssl rand -hex 24)}" "${SNAPSHOT_REDIS_PASSWORD:-$(openssl rand -hex 24)}" >"$ENV_FILE"
+fi
+set -a; . "$ENV_FILE"; set +a
 export SNAPSHOT_RUNTIME_DIR="$(to_docker_path "$RAW_RUNTIME_DIR")"
 
 rand_hex32() {

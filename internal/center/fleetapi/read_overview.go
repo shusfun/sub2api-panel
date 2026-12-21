@@ -91,10 +91,13 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 	}
 	accByRef := make(map[fleetstore.KeyRef]fleetstore.SiteAccountRecord, len(accounts))
 	mismatchCount := 0
+	unsyncedCount := 0
 	for _, acc := range accounts {
 		accByRef[fleetstore.KeyRef{SiteID: acc.SiteID, KeyID: acc.AccountID}] = acc
 		if isRateMismatch(acc) {
 			mismatchCount++
+		} else if isDefaultRateUnsynced(acc) {
+			unsyncedCount++
 		}
 	}
 	var inflatedCost int64
@@ -243,6 +246,7 @@ func (h *Handler) getOverview(w http.ResponseWriter, r *http.Request, a core.Ses
 		DeltaPct:           deltaPct,
 		InflatedCostMicros: inflatedCost,
 		MismatchAccounts:   mismatchCount,
+		UnsyncedAccounts:   unsyncedCount,
 		Requests:           summary.Requests,
 		ErrorRatePct:       errorRatePct,
 		Sites:              siteCounts,

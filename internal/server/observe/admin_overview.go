@@ -129,12 +129,14 @@ func buildAdminOverview(ctx context.Context, s *core.Server, allSites bool, site
 	if !allSites {
 		aq = aq.Where(siteaccount.SiteIDIn(siteIDs...))
 	}
-	if accs, err := aq.Select(siteaccount.FieldStatus).Limit(10000).All(ctx); err == nil {
+	if accs, err := aq.Select(siteaccount.FieldStatus, siteaccount.FieldSchedulable).Limit(10000).All(ctx); err == nil {
 		result.Accounts.Total = int64(len(accs))
 		for _, acc := range accs {
 			switch strings.ToLower(strings.TrimSpace(acc.Status)) {
 			case "active", "normal":
-				result.Accounts.Normal++
+				if acc.Schedulable {
+					result.Accounts.Normal++
+				}
 			case "error", "disabled":
 				result.Accounts.Error++
 			case "rate_limit", "rate_limited", "ratelimit":

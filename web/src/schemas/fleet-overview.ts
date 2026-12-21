@@ -41,6 +41,7 @@ export const fleetOverviewSchema = z.object({
   delta_pct: z.number().nullable(),
   inflated_cost_micros: z.number().int(),
   mismatch_accounts: z.number().int().nonnegative(),
+  unsynced_accounts: z.number().int().nonnegative(),
   requests: z.number().int().nonnegative(),
   error_rate_pct: z.number().nullable(),
   sites: fleetSitesCounterSchema,

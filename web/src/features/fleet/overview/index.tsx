@@ -8,7 +8,7 @@ import {
   type FleetPeriod, type FleetTodoItem,
 } from "@/schemas/fleet-overview";
 import {fleetSitesResponseSchema} from "@/schemas/fleet-sites";
-import {buildScopedHref, navigatePath, navigateSiteDetail, navigateTo, type WorkspaceID} from "@/app/route";
+import {buildScopedHref, navigatePath, navigateSiteDetail, type WorkspaceID} from "@/app/route";
 import {
   ErrorLine, HeroStats, RefreshButton, Switch, TodoList,
   type HeroStatItem, type SiteScope, type TodoItem,
@@ -75,9 +75,13 @@ export function OverviewPage({
     const delta = formatDelta(ov.delta_pct);
     const totalRevenue = ov.revenue.users_micros + ov.revenue.downstream_micros;
     const profitTrend = ov.trend.map(pt => pt.revenue_micros - pt.cost_micros);
-    const costHint = ov.mismatch_accounts > 0
-      ? `${ov.mismatch_accounts} 个倍率未同步`
-      : "倍率均已同步";
+    const costHint = ov.mismatch_accounts > 0 && ov.unsynced_accounts > 0
+      ? `${ov.mismatch_accounts} 个倍率不一致 · ${ov.unsynced_accounts} 个倍率未同步`
+      : ov.mismatch_accounts > 0
+        ? `${ov.mismatch_accounts} 个倍率未同步`
+        : ov.unsynced_accounts > 0
+          ? `${ov.unsynced_accounts} 个倍率未同步`
+          : "倍率均已同步";
     return [
       {
         id: "profit",
@@ -125,11 +129,11 @@ export function OverviewPage({
     }
     if (singleSite) {
       if (SINGLE_SITE_TODO_PAGES.has(targetPage)) {
-        navigateTo(targetPage as WorkspaceID, extra);
+        navigatePath(buildScopedHref(targetPage as WorkspaceID, params, extra));
         return;
       }
       if (targetPage === "sites") {
-        navigateTo("site-settings");
+        navigatePath(buildScopedHref("site-settings", params));
       }
       return;
     }

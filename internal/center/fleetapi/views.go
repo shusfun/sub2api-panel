@@ -13,6 +13,7 @@ type OverviewView struct {
 	DeltaPct           *float64         `json:"delta_pct"`
 	InflatedCostMicros int64            `json:"inflated_cost_micros"`
 	MismatchAccounts   int              `json:"mismatch_accounts"`
+	UnsyncedAccounts   int              `json:"unsynced_accounts"`
 	Requests           int64            `json:"requests"`
 	ErrorRatePct       *float64         `json:"error_rate_pct"`
 	Sites              SiteCountsView   `json:"sites"`
@@ -317,6 +318,8 @@ type GroupView struct {
 type UsersListView struct {
 	Items []UserView `json:"items"`
 	Total int        `json:"total"`
+	More  bool       `json:"more"`
+	Pages int        `json:"pages"`
 }
 
 // UserView represents either a single-site user or a cross-site merged email row.

@@ -236,6 +236,7 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 		if item.ID < 1 || item.Code == "" {
 			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
+		h.codeMasks.set(siteID, item.ID, maskRedeemCode(item.Code), time.Now())
 	}
 	// Register center issues rows for balance and invitation codes only.
 	if h.s != nil && h.s.Database != nil && (input.Type == "balance" || input.Type == "invitation") {

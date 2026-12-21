@@ -54,6 +54,7 @@ export const issue = z.object({
   bonus_credited_at: z.number().nullable().optional(),
   state: z.string(),
   code_id: id.nullable(),
+  code_mask: z.string().optional().default(""),
   created_at: z.number(),
   quota_delta: z.number(),
   request_id: z.string().optional(),

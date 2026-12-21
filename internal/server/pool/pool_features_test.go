@@ -662,6 +662,8 @@ func TestEnrichAdminGroupsHealthFallbackViaGateAndPatrol(t *testing.T) {
 			return json.RawMessage(`{"code":0,"data":[]}`), nil
 		case "pool.groups.usage_summary":
 			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.settings.public":
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":true,"channel_monitor_mode":"v2"}}`), nil
 		case "pool.monitor.matrix":
 			return json.RawMessage(`{"code":0,"data":{"items":[{"group_id":1,"health":{"overall":"healthy","score":97}},{"group_id":2,"health":{"overall":"unavailable","score":null}}]}}`), nil
 		default:
@@ -703,6 +705,87 @@ func TestEnrichAdminGroupsHealthFallbackViaGateAndPatrol(t *testing.T) {
 	if got[2].Health != "critical" || got[2].HealthScore == nil || *got[2].HealthScore != 0 {
 		t.Fatalf("group 3 expected critical/0, got: %+v", got[2])
 	}
+}
+
+func TestEnrichAdminGroupsAndChannelRulesSkipWhenMonitorDisabled(t *testing.T) {
+	var settingsCalls int
+	hub, siteID, cleanup := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.settings.public":
+			settingsCalls++
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":false,"channel_monitor_mode":"v2"}}`), nil
+		case "pool.groups.capacity":
+			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.groups.usage_summary":
+			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.monitor.matrix", "pool.monitor.rules.list", "pool.monitor.rule.get":
+			t.Errorf("unexpected monitor call %s when monitor disabled", params.EndpointID)
+			return nil, errors.New("channel_monitor_disabled")
+		default:
+			return nil, errors.New("sitecall_unknown_endpoint")
+		}
+	})
+	defer cleanup()
+
+	db := ent.NewClient(ent.Driver(&fakeEntDriver{
+		queryFn: func(query string, _ any) ([]string, [][]any, error) {
+			if strings.Contains(query, "patrol_runs") {
+				return []string{"id"}, nil, nil
+			}
+			return []string{site.FieldID}, [][]any{{siteID}}, nil
+		},
+	}))
+	h := &handler{s: &core.Server{GateHub: hub, Database: db, SiteCalls: sitecall.DefaultRegistry()}}
+
+	// enrichAdminGroups skips pool.monitor.matrix when disabled and caches settings.
+	items := []adminGroupView{{ID: 1, Name: "G1", Health: "unavailable"}}
+	_ = h.enrichAdminGroups(httptest.NewRequest(http.MethodGet, "/api/admin/groups", nil), siteID, items)
+	if settingsCalls != 1 {
+		t.Fatalf("expected 1 settings call, got %d", settingsCalls)
+	}
+
+	// channelRules returns 200 empty page without calling pool.monitor.rules.list or re-fetching settings.
+	recList := httptest.NewRecorder()
+	if err := h.channelRules(recList, httptest.NewRequest(http.MethodGet, "/api/admin/channel-monitors?site_key=site-alpha", nil), ownerAuth()); err != nil {
+		t.Fatalf("channelRules failed: %v", err)
+	}
+	if settingsCalls != 1 {
+		t.Fatalf("expected cached settings (1 call), got %d", settingsCalls)
+	}
+	var page struct {
+		Items []any `json:"items"`
+		Total int64 `json:"total"`
+	}
+	if err := json.Unmarshal(recList.Body.Bytes(), &page); err != nil || len(page.Items) != 0 || page.Total != 0 {
+		t.Fatalf("unexpected empty rules page: %s (err=%v)", recList.Body.String(), err)
+	}
+
+	// channelRuleRead returns 403 channel_monitor_disabled without calling pool.monitor.rule.get.
+	reqRead := httptest.NewRequest(http.MethodGet, "/api/admin/channel-monitors/5?site_key=site-alpha", nil)
+	reqRead.SetPathValue("id", "5")
+	err := h.channelRuleRead(httptest.NewRecorder(), reqRead, ownerAuth())
+	var prob *platform.Problem
+	if !errors.As(err, &prob) || prob.Status != http.StatusForbidden || prob.Code != "channel_monitor_disabled" {
+		t.Fatalf("expected 403 channel_monitor_disabled, got %v", err)
+	}
+
+	// v1 mode enabled also skips pool.monitor.matrix in enrichAdminGroups.
+	hubV1, siteIDV1, cleanupV1 := startFakeGate(t, func(params fleetproto.SiteCallParams) (json.RawMessage, error) {
+		switch params.EndpointID {
+		case "pool.settings.public":
+			return json.RawMessage(`{"code":0,"data":{"channel_monitor_enabled":true,"channel_monitor_mode":"v1"}}`), nil
+		case "pool.groups.capacity", "pool.groups.usage_summary":
+			return json.RawMessage(`{"code":0,"data":[]}`), nil
+		case "pool.monitor.matrix":
+			t.Errorf("unexpected pool.monitor.matrix call in v1 mode")
+			return nil, errors.New("unexpected")
+		default:
+			return nil, errors.New("sitecall_unknown_endpoint")
+		}
+	})
+	defer cleanupV1()
+	hV1 := &handler{s: &core.Server{GateHub: hubV1, Database: db, SiteCalls: sitecall.DefaultRegistry()}}
+	_ = hV1.enrichAdminGroups(httptest.NewRequest(http.MethodGet, "/api/admin/groups", nil), siteIDV1, []adminGroupView{{ID: 1, Name: "G1"}})
 }
 
 func TestAccountModelsDriftDetectionViaGateAndSecretStripping(t *testing.T) {

@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
@@ -151,11 +152,16 @@ func (h *handler) enrichAdminGroups(r *http.Request, siteID int64, items []admin
 	}
 	healthMap := make(map[int64]healthEntry)
 	if h.s.GateHub != nil && siteID > 0 {
-		if monitor, err := siteQueryAs[sitecall.PoolMonitorMatrixView](h, r.Context(), siteID, "pool.monitor.matrix", nil, url.Values{"range": {"24h"}, "group_by": {"platform_group"}}, poolReadTimeout); err == nil {
-			for _, item := range monitor.Items {
-				if item.GroupID != nil && *item.GroupID > 0 {
-					healthMap[*item.GroupID] = healthEntry{Health: item.Health.Overall, Score: item.Health.Score}
+		if settings, ok := h.cachedMonitorSettings(r.Context(), siteID); ok && settings.ChannelMonitor && settings.MonitorMode == "v2" {
+			monitor, err := siteQueryAs[sitecall.PoolMonitorMatrixView](h, r.Context(), siteID, "pool.monitor.matrix", nil, url.Values{"range": {"24h"}, "group_by": {"platform_group"}}, poolReadTimeout)
+			if err == nil {
+				for _, item := range monitor.Items {
+					if item.GroupID != nil && *item.GroupID > 0 {
+						healthMap[*item.GroupID] = healthEntry{Health: item.Health.Overall, Score: item.Health.Score}
+					}
 				}
+			} else if isChannelMonitorDisabled(err) {
+				h.monitorCache.setDisabled(siteID, settings.MonitorMode, time.Now())
 			}
 		}
 	}

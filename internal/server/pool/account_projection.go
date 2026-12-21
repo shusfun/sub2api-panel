@@ -14,7 +14,7 @@ func projectAccountExtra(e AccountExtraWire) *AccountExtraView {
 		e.DailyQuotaMicros == nil && e.TotalQuotaMicros == nil &&
 		e.MaxSessions == nil && e.RPMLimit == nil &&
 		!e.CodexCLIOnly && !e.TLSFingerprint && e.TLSProfileID == nil && !e.InterceptWarmup &&
-		len(e.ModelAllowlist) == 0 {
+		len(e.ModelAllowlist) == 0 && e.UpstreamBillingGroupSync == nil {
 		return nil
 	}
 	return &AccountExtraView{
@@ -29,6 +29,7 @@ func projectAccountExtra(e AccountExtraWire) *AccountExtraView {
 		TLSProfileID:                  e.TLSProfileID,
 		InterceptWarmup:               e.InterceptWarmup,
 		ModelAllowlist:                e.ModelAllowlist,
+		UpstreamBillingGroupSync:      e.UpstreamBillingGroupSync,
 	}
 }
 
@@ -240,6 +241,7 @@ func projectPoolAccount(a sitecall.PoolAccountView) (AccountAdminView, error) {
 		TLSProfileID:                  a.Extra.TLSProfileID,
 		InterceptWarmup:               a.Extra.InterceptWarmup,
 		ModelAllowlist:                a.Extra.ModelAllowlist,
+		UpstreamBillingGroupSync:      a.Extra.UpstreamBillingGroupSync,
 	}
 	five := platform.FirstNonNil(extraWire.Codex5h, extraWire.Kimi5h, extraWire.Zhipu5h, extraWire.MiniMax5h)
 	fiveReset := platform.FirstNonNil(extraWire.Codex5hReset, extraWire.Kimi5hReset, extraWire.Zhipu5hReset, extraWire.MiniMax5hReset)

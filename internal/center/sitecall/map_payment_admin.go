@@ -63,32 +63,41 @@ type PaymentDashboardView struct {
 	TopUsers          map[string][]PaymentTopUserStatView `json:"top_users"`
 }
 
+// PaymentRechargeBonusTierView is the allowlisted recharge bonus tier view.
+type PaymentRechargeBonusTierView struct {
+	MinAmountMicros int64   `json:"min_amount_micros"`
+	BonusPercent    float64 `json:"bonus_percent"`
+}
+
 // PaymentConfigView is the allowlisted view for payment.config.get.
 type PaymentConfigView struct {
-	Enabled                       bool     `json:"enabled"`
-	MinAmountMicros               int64    `json:"min_amount_micros"`
-	MaxAmountMicros               int64    `json:"max_amount_micros"`
-	DailyLimitMicros              int64    `json:"daily_limit_micros"`
-	OrderTimeoutMin               int      `json:"order_timeout_minutes"`
-	MaxPendingOrders              int      `json:"max_pending_orders"`
-	EnabledTypes                  []string `json:"enabled_payment_types"`
-	BalanceDisabled               bool     `json:"balance_disabled"`
-	BalanceRechargeMultiplier     float64  `json:"balance_recharge_multiplier"`
-	SubscriptionUSDToCNYRate      float64  `json:"subscription_usd_to_cny_rate"`
-	RechargeFeeRate               float64  `json:"recharge_fee_rate"`
-	LoadBalanceStrategy           string   `json:"load_balance_strategy"`
-	ProductNamePrefix             string   `json:"product_name_prefix"`
-	ProductNameSuffix             string   `json:"product_name_suffix"`
-	HelpImageURL                  string   `json:"help_image_url"`
-	HelpText                      string   `json:"help_text"`
-	StripePublishableKey          string   `json:"stripe_publishable_key,omitempty"`
-	CancelRateLimitEnabled        bool     `json:"cancel_rate_limit_enabled"`
-	CancelRateLimitMax            int      `json:"cancel_rate_limit_max"`
-	CancelRateLimitWindow         int      `json:"cancel_rate_limit_window"`
-	CancelRateLimitUnit           string   `json:"cancel_rate_limit_unit"`
-	CancelRateLimitMode           string   `json:"cancel_rate_limit_window_mode"`
-	AlipayForceQRCode             bool     `json:"alipay_force_qrcode"`
-	AlipayMobilePrecreateDeepLink bool     `json:"alipay_mobile_precreate_deep_link"`
+	Enabled                       bool                           `json:"enabled"`
+	MinAmountMicros               int64                          `json:"min_amount_micros"`
+	MaxAmountMicros               int64                          `json:"max_amount_micros"`
+	DailyLimitMicros              int64                          `json:"daily_limit_micros"`
+	OrderTimeoutMin               int                            `json:"order_timeout_minutes"`
+	MaxPendingOrders              int                            `json:"max_pending_orders"`
+	EnabledTypes                  []string                       `json:"enabled_payment_types"`
+	BalanceDisabled               bool                           `json:"balance_disabled"`
+	BalanceRechargeMultiplier     float64                        `json:"balance_recharge_multiplier"`
+	SubscriptionUSDToCNYRate      float64                        `json:"subscription_usd_to_cny_rate"`
+	RechargeFeeRate               float64                        `json:"recharge_fee_rate"`
+	RechargeBonusTiers            []PaymentRechargeBonusTierView `json:"recharge_bonus_tiers"`
+	RechargeBonusMode             string                         `json:"recharge_bonus_mode"`
+	RechargeBonusNotice           string                         `json:"recharge_bonus_notice"`
+	LoadBalanceStrategy           string                         `json:"load_balance_strategy"`
+	ProductNamePrefix             string                         `json:"product_name_prefix"`
+	ProductNameSuffix             string                         `json:"product_name_suffix"`
+	HelpImageURL                  string                         `json:"help_image_url"`
+	HelpText                      string                         `json:"help_text"`
+	StripePublishableKey          string                         `json:"stripe_publishable_key,omitempty"`
+	CancelRateLimitEnabled        bool                           `json:"cancel_rate_limit_enabled"`
+	CancelRateLimitMax            int                            `json:"cancel_rate_limit_max"`
+	CancelRateLimitWindow         int                            `json:"cancel_rate_limit_window"`
+	CancelRateLimitUnit           string                         `json:"cancel_rate_limit_unit"`
+	CancelRateLimitMode           string                         `json:"cancel_rate_limit_window_mode"`
+	AlipayForceQRCode             bool                           `json:"alipay_force_qrcode"`
+	AlipayMobilePrecreateDeepLink bool                           `json:"alipay_mobile_precreate_deep_link"`
 }
 
 // PaymentPlanView is the allowlisted subscription plan view.
@@ -337,31 +346,38 @@ func mapPaymentDashboard(raw json.RawMessage) (any, error) {
 }
 
 func mapPaymentConfig(raw json.RawMessage) (any, error) {
+	type wireBonusTier struct {
+		MinAmount    float64 `json:"min_amount"`
+		BonusPercent float64 `json:"bonus_percent"`
+	}
 	src, err := DecodeOfficialData[struct {
-		Enabled                       bool     `json:"enabled"`
-		MinAmount                     float64  `json:"min_amount"`
-		MaxAmount                     float64  `json:"max_amount"`
-		DailyLimit                    float64  `json:"daily_limit"`
-		OrderTimeoutMin               int      `json:"order_timeout_minutes"`
-		MaxPendingOrders              int      `json:"max_pending_orders"`
-		EnabledTypes                  []string `json:"enabled_payment_types"`
-		BalanceDisabled               bool     `json:"balance_disabled"`
-		BalanceRechargeMultiplier     float64  `json:"balance_recharge_multiplier"`
-		SubscriptionUSDToCNYRate      float64  `json:"subscription_usd_to_cny_rate"`
-		RechargeFeeRate               float64  `json:"recharge_fee_rate"`
-		LoadBalanceStrategy           string   `json:"load_balance_strategy"`
-		ProductNamePrefix             string   `json:"product_name_prefix"`
-		ProductNameSuffix             string   `json:"product_name_suffix"`
-		HelpImageURL                  string   `json:"help_image_url"`
-		HelpText                      string   `json:"help_text"`
-		StripePublishableKey          string   `json:"stripe_publishable_key,omitempty"`
-		CancelRateLimitEnabled        bool     `json:"cancel_rate_limit_enabled"`
-		CancelRateLimitMax            int      `json:"cancel_rate_limit_max"`
-		CancelRateLimitWindow         int      `json:"cancel_rate_limit_window"`
-		CancelRateLimitUnit           string   `json:"cancel_rate_limit_unit"`
-		CancelRateLimitMode           string   `json:"cancel_rate_limit_window_mode"`
-		AlipayForceQRCode             bool     `json:"alipay_force_qrcode"`
-		AlipayMobilePrecreateDeepLink bool     `json:"alipay_mobile_precreate_deep_link"`
+		Enabled                       bool            `json:"enabled"`
+		MinAmount                     float64         `json:"min_amount"`
+		MaxAmount                     float64         `json:"max_amount"`
+		DailyLimit                    float64         `json:"daily_limit"`
+		OrderTimeoutMin               int             `json:"order_timeout_minutes"`
+		MaxPendingOrders              int             `json:"max_pending_orders"`
+		EnabledTypes                  []string        `json:"enabled_payment_types"`
+		BalanceDisabled               bool            `json:"balance_disabled"`
+		BalanceRechargeMultiplier     float64         `json:"balance_recharge_multiplier"`
+		SubscriptionUSDToCNYRate      float64         `json:"subscription_usd_to_cny_rate"`
+		RechargeFeeRate               float64         `json:"recharge_fee_rate"`
+		RechargeBonusTiers            []wireBonusTier `json:"recharge_bonus_tiers"`
+		RechargeBonusMode             string          `json:"recharge_bonus_mode"`
+		RechargeBonusNotice           string          `json:"recharge_bonus_notice"`
+		LoadBalanceStrategy           string          `json:"load_balance_strategy"`
+		ProductNamePrefix             string          `json:"product_name_prefix"`
+		ProductNameSuffix             string          `json:"product_name_suffix"`
+		HelpImageURL                  string          `json:"help_image_url"`
+		HelpText                      string          `json:"help_text"`
+		StripePublishableKey          string          `json:"stripe_publishable_key,omitempty"`
+		CancelRateLimitEnabled        bool            `json:"cancel_rate_limit_enabled"`
+		CancelRateLimitMax            int             `json:"cancel_rate_limit_max"`
+		CancelRateLimitWindow         int             `json:"cancel_rate_limit_window"`
+		CancelRateLimitUnit           string          `json:"cancel_rate_limit_unit"`
+		CancelRateLimitMode           string          `json:"cancel_rate_limit_window_mode"`
+		AlipayForceQRCode             bool            `json:"alipay_force_qrcode"`
+		AlipayMobilePrecreateDeepLink bool            `json:"alipay_mobile_precreate_deep_link"`
 	}](raw)
 	if err != nil {
 		return nil, err
@@ -377,6 +393,21 @@ func mapPaymentConfig(raw json.RawMessage) (any, error) {
 	dailyLimit, err := FloatToMicros(src.DailyLimit)
 	if err != nil {
 		return nil, err
+	}
+	bonusTiers := make([]PaymentRechargeBonusTierView, 0, len(src.RechargeBonusTiers))
+	for _, tier := range src.RechargeBonusTiers {
+		tierMin, tErr := FloatToMicros(tier.MinAmount)
+		if tErr != nil {
+			return nil, tErr
+		}
+		bonusTiers = append(bonusTiers, PaymentRechargeBonusTierView{
+			MinAmountMicros: tierMin,
+			BonusPercent:    tier.BonusPercent,
+		})
+	}
+	bonusMode := src.RechargeBonusMode
+	if bonusMode == "" {
+		bonusMode = "bonus"
 	}
 	types := src.EnabledTypes
 	if types == nil {
@@ -394,6 +425,9 @@ func mapPaymentConfig(raw json.RawMessage) (any, error) {
 		BalanceRechargeMultiplier:     src.BalanceRechargeMultiplier,
 		SubscriptionUSDToCNYRate:      src.SubscriptionUSDToCNYRate,
 		RechargeFeeRate:               src.RechargeFeeRate,
+		RechargeBonusTiers:            bonusTiers,
+		RechargeBonusMode:             bonusMode,
+		RechargeBonusNotice:           src.RechargeBonusNotice,
 		LoadBalanceStrategy:           src.LoadBalanceStrategy,
 		ProductNamePrefix:             src.ProductNamePrefix,
 		ProductNameSuffix:             src.ProductNameSuffix,

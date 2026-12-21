@@ -31,6 +31,8 @@ type Site struct {
 	DeployMode string `json:"deploy_mode,omitempty"`
 	// Sub2apiVersion holds the value of the "sub2api_version" field.
 	Sub2apiVersion string `json:"sub2api_version,omitempty"`
+	// Sub2apiVersionSource holds the value of the "sub2api_version_source" field.
+	Sub2apiVersionSource string `json:"sub2api_version_source,omitempty"`
 	// HealthStatus holds the value of the "health_status" field.
 	HealthStatus string `json:"health_status,omitempty"`
 	// HealthError holds the value of the "health_error" field.
@@ -59,7 +61,7 @@ func (*Site) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case site.FieldID, site.FieldLastHealthAt, site.FieldGatewayErrorRatePpm, site.FieldGatewayLatencyMs, site.FieldConfigDriftCount, site.FieldCreatedAt, site.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
-		case site.FieldSiteKey, site.FieldName, site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldHealthStatus, site.FieldHealthError:
+		case site.FieldSiteKey, site.FieldName, site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldSub2apiVersionSource, site.FieldHealthStatus, site.FieldHealthError:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -125,6 +127,12 @@ func (_m *Site) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field sub2api_version", values[i])
 			} else if value.Valid {
 				_m.Sub2apiVersion = value.String
+			}
+		case site.FieldSub2apiVersionSource:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field sub2api_version_source", values[i])
+			} else if value.Valid {
+				_m.Sub2apiVersionSource = value.String
 			}
 		case site.FieldHealthStatus:
 			if value, ok := values[i].(*sql.NullString); !ok {
@@ -230,6 +238,9 @@ func (_m *Site) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("sub2api_version=")
 	builder.WriteString(_m.Sub2apiVersion)
+	builder.WriteString(", ")
+	builder.WriteString("sub2api_version_source=")
+	builder.WriteString(_m.Sub2apiVersionSource)
 	builder.WriteString(", ")
 	builder.WriteString("health_status=")
 	builder.WriteString(_m.HealthStatus)

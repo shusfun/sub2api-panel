@@ -26,7 +26,13 @@ export const accountExtraSchema = z.object({
   tls_fingerprint_profile_id: z.number().nullable().optional(),
   intercept_warmup: z.boolean().optional().default(false),
   model_allowlist: z.array(z.string()).optional().default([]),
+  upstream_billing_group_sync_enabled: z.boolean().optional(),
 });
+
+export const upstreamGroupPreviewSchema = z.object({
+  group_name: z.string().optional(),
+  group_description: z.string().optional(),
+}).strict();
 
 export const account = named.extend({
   proxy_fallback_origin_id: id.nullish(),
@@ -294,6 +300,7 @@ export const proxyRow = z.object({
   account_count: z.number(),
   latency_ms: z.number().nullable(),
   latency_status: z.string(),
+  latency_checked_at: z.string().nullable().optional(),
   ip_address: z.string(),
   country: z.string(),
   country_code: z.string(),

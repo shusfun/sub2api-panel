@@ -1,15 +1,15 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {adminRiskConfigSchema, adminRiskLogSchema, empty} from "@/schemas";
+import {adminRiskConfigSchema, adminRiskExcludedAccountSchema, adminRiskLogSchema, empty} from "@/schemas";
 import {date} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
 import {
-  Button, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Feedback, Field, FilterBar, Form, FormGrid, Input, InsetGroup, InsetRow,
+  Badge, Button, Checkbox, ChoiceCards, ConfirmDialog, EllipsisText, EmptyState, EntityLink, Feedback, Field, FilterBar, Form, FormGrid, InlineStack, Input, InsetGroup, InsetRow,
   MultiGroupSelect, PasswordInput, RefreshButton, Resource, SaveBar, SearchInput, Select, Status, Switch,
-  Segmented, WorkspaceContent, toast, useSiteKey, withSiteKey, type Column,
+  Segmented, Stack, WorkspaceContent, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 import {PromptAudit} from "./prompt-audit";
 import {RiskStatusPanel} from "./risk-status";
@@ -92,6 +92,14 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
   const [enabled, setEnabled] = useState(value.enabled);
   const [allGroups, setAllGroups] = useState(value.all_groups);
   const [groups, setGroups] = useState(value.group_ids);
+  const [excludedIDs, setExcludedIDs] = useState<number[]>(value.excluded_account_ids ?? []);
+  const [excludedMeta, setExcludedMeta] = useState<Record<number, z.infer<typeof adminRiskExcludedAccountSchema>>>(() => {
+    const map: Record<number, z.infer<typeof adminRiskExcludedAccountSchema>> = {};
+    for (const acc of value.excluded_accounts ?? []) map[acc.id] = acc;
+    return map;
+  });
+  const [accountQuery, setAccountQuery] = useState("");
+  const debouncedAccountQuery = useDebouncedValue(accountQuery.trim(), 240);
   const [autoBan, setAutoBan] = useState(value.auto_ban_enabled);
   const [engine, setEngine] = useState(value.engine || "openai");
   const [mode, setMode] = useState(value.mode || "observe");
@@ -99,6 +107,16 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
   const [dirtyForm, setDirtyForm] = useState(false);
   const [formKey, setFormKey] = useState(0);
   const action = useAction();
+
+  const searchParams = new URLSearchParams({limit: "30", all_groups: String(allGroups)});
+  if (debouncedAccountQuery) searchParams.set("search", debouncedAccountQuery);
+  if (!allGroups && groups.length > 0) searchParams.set("group_ids", groups.join(","));
+  const searchPath = withSiteKey(`${base}/accounts/search?${searchParams.toString()}`, siteKey);
+  const searchRes = useResource(
+    () => api(searchPath, z.array(adminRiskExcludedAccountSchema)),
+    searchPath,
+    enabled,
+  );
 
   const missingGroups = enabled && !allGroups && !groups.length;
   const dirty =
@@ -109,12 +127,18 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
     engine !== (value.engine || "openai") ||
     mode !== (value.mode || "observe") ||
     record !== value.record_non_hits ||
-    groups.join(",") !== value.group_ids.join(",");
+    groups.join(",") !== value.group_ids.join(",") ||
+    excludedIDs.join(",") !== (value.excluded_account_ids ?? []).join(",");
 
   const reset = () => {
     setEnabled(value.enabled);
     setAllGroups(value.all_groups);
     setGroups(value.group_ids);
+    setExcludedIDs(value.excluded_account_ids ?? []);
+    const map: Record<number, z.infer<typeof adminRiskExcludedAccountSchema>> = {};
+    for (const acc of value.excluded_accounts ?? []) map[acc.id] = acc;
+    setExcludedMeta(map);
+    setAccountQuery("");
     setAutoBan(value.auto_ban_enabled);
     setEngine(value.engine || "openai");
     setMode(value.mode || "observe");
@@ -122,6 +146,11 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
     setDirtyForm(false);
     setFormKey(k => k + 1);
     action.clearError();
+  };
+
+  const toggleExcludedAccount = (acc: z.infer<typeof adminRiskExcludedAccountSchema>, checked: boolean) => {
+    setExcludedMeta(prev => ({...prev, [acc.id]: acc}));
+    setExcludedIDs(prev => checked ? (prev.includes(acc.id) ? prev : [...prev, acc.id]) : prev.filter(id => id !== acc.id));
   };
 
   return (
@@ -141,6 +170,7 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
                   sample_rate: Number(fields.get("sample_rate")),
                   all_groups: allGroups,
                   group_ids: groups,
+                  excluded_account_ids: excludedIDs,
                   auto_ban_enabled: autoBan,
                   ban_threshold: autoBan ? Number(fields.get("ban_threshold")) : undefined,
                   engine,
@@ -228,6 +258,57 @@ function RiskForm({value, canWrite, onSaved}: {value: z.infer<typeof config>; ca
                 <MultiGroupSelect value={groups} onChange={canWrite ? setGroups : () => {}} />
               </InsetRow>
             )}
+            <InsetRow label="排除的上游账号" hint="命中以下账号的请求将跳过内容风控审核" vertical>
+              <Stack>
+                {excludedIDs.length > 0 && (
+                  <InlineStack wrap density="compact">
+                    {excludedIDs.map(accID => {
+                      const info = excludedMeta[accID];
+                      const label = info ? `${info.name} (${info.platform})` : `账号 #${accID}`;
+                      return (
+                        <InlineStack key={accID} density="compact">
+                          <Badge variant="soft" tone="neutral">{label}</Badge>
+                          {canWrite && (
+                            <Button
+                              type="button"
+                              size="xs"
+                              variant="ghost"
+                              aria-label={`移除排除账号 ${label}`}
+                              onClick={() => setExcludedIDs(prev => prev.filter(id => id !== accID))}
+                            >
+                              移除
+                            </Button>
+                          )}
+                        </InlineStack>
+                      );
+                    })}
+                  </InlineStack>
+                )}
+                {canWrite && (
+                  <>
+                    <SearchInput value={accountQuery} onChange={setAccountQuery} placeholder="搜索要排除的上游账号名称" />
+                    <Resource state={searchRes}>
+                      {items => items.length === 0 ? (
+                        <span className="muted text-fine">未找到匹配的账号</span>
+                      ) : (
+                        <Stack>
+                          {items.map(acc => (
+                            <Checkbox
+                              key={acc.id}
+                              label={`${acc.name} (${acc.platform})`}
+                              checked={excludedIDs.includes(acc.id)}
+                              onChange={next => toggleExcludedAccount(acc, next)}
+                            >
+                              {acc.name} · {acc.platform} / {acc.type}
+                            </Checkbox>
+                          ))}
+                        </Stack>
+                      )}
+                    </Resource>
+                  </>
+                )}
+              </Stack>
+            </InsetRow>
             <InsetRow label="连续违规自动封禁账号">
               <Switch hideLabel checked={autoBan} disabled={!canWrite} onChange={setAutoBan} label="自动封禁" />
             </InsetRow>

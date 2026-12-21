@@ -27,6 +27,7 @@ type AccountExtraView struct {
 	TLSProfileID                  *int64   `json:"tls_fingerprint_profile_id,omitempty"`
 	InterceptWarmup               bool     `json:"intercept_warmup,omitempty"`
 	ModelAllowlist                []string `json:"model_allowlist,omitempty"`
+	UpstreamBillingGroupSync      *bool    `json:"upstream_billing_group_sync_enabled,omitempty"`
 }
 
 type AccountExtraInput struct {
@@ -140,6 +141,7 @@ type AccountExtraWire struct {
 	TLSProfileID                  *int64                    `json:"tls_fingerprint_profile_id"`
 	InterceptWarmup               bool                      `json:"intercept_warmup"`
 	ModelAllowlist                []string                  `json:"model_allowlist"`
+	UpstreamBillingGroupSync      *bool                     `json:"upstream_billing_group_sync_enabled"`
 }
 
 type AccountDetailWire struct {
@@ -255,6 +257,7 @@ type accountWriteInput struct {
 	ExpiresAt          *int64             `json:"expires_at,omitempty"`
 	ClearExpires       bool               `json:"clear_expires,omitempty"`
 	AutoPauseOnExpired *bool              `json:"auto_pause_on_expired,omitempty"`
+	GroupSyncEnabled   *bool              `json:"upstream_billing_group_sync_enabled,omitempty"`
 	ConfirmMixedRisk   bool               `json:"confirm_mixed_channel_risk,omitempty"`
 	ConsoleURL         *string            `json:"console_url,omitempty"`
 }
@@ -332,6 +335,9 @@ func (in accountWriteInput) toBody(create bool, validPlatform func(string) bool)
 	}
 	if in.AutoPauseOnExpired != nil {
 		body["auto_pause_on_expired"] = *in.AutoPauseOnExpired
+	}
+	if in.GroupSyncEnabled != nil {
+		body["upstream_billing_group_sync_enabled"] = *in.GroupSyncEnabled
 	}
 	if in.ConfirmMixedRisk {
 		body["confirm_mixed_channel_risk"] = true

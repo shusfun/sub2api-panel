@@ -126,13 +126,14 @@ func ValidateReport(r *Report) error {
 
 // SiteStatus describes the official Sub2API instance observed by the Gate.
 type SiteStatus struct {
-	OfficialVersion     string    `json:"official_version"`
-	MinSupportedVersion string    `json:"min_supported_version"`
-	Compatible          bool      `json:"compatible"`
-	RejectReason        string    `json:"reject_reason,omitempty"`
-	DeployMode          string    `json:"deploy_mode,omitempty"`
-	Health              string    `json:"health"`
-	ObservedAt          time.Time `json:"observed_at"`
+	OfficialVersion       string    `json:"official_version"`
+	OfficialVersionSource string    `json:"official_version_source,omitempty"`
+	MinSupportedVersion   string    `json:"min_supported_version"`
+	Compatible            bool      `json:"compatible"`
+	RejectReason          string    `json:"reject_reason,omitempty"`
+	DeployMode            string    `json:"deploy_mode,omitempty"`
+	Health                string    `json:"health"`
+	ObservedAt            time.Time `json:"observed_at"`
 }
 
 // UsageAccountHourBucket aggregates usage_logs by (hour, group, account, model).

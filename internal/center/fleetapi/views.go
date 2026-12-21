@@ -86,13 +86,14 @@ type SitesListView struct {
 
 // SiteSummaryView represents one managed site in list and overview responses.
 type SiteSummaryView struct {
-	SiteKey string   `json:"site_key"`
-	Name    string   `json:"name"`
-	Domain  string   `json:"domain"`
-	Region  string   `json:"region"`
-	Tags    []string `json:"tags"`
-	Deploy  string   `json:"deploy"`
-	Version string   `json:"version"`
+	SiteKey       string   `json:"site_key"`
+	Name          string   `json:"name"`
+	Domain        string   `json:"domain"`
+	Region        string   `json:"region"`
+	Tags          []string `json:"tags"`
+	Deploy        string   `json:"deploy"`
+	Version       string   `json:"version"`
+	VersionSource string   `json:"version_source"`
 	// UpgradeAvailable is true when a newer stable release exists, false when
 	// current is known to be up to date, and null when remote/current version is unknown.
 	UpgradeAvailable   *bool                `json:"upgrade_available"`
@@ -123,13 +124,14 @@ type SiteTrendPointView struct {
 
 // SiteDetailView is returned by GET /api/fleet/sites/{site_key} and PATCH /api/fleet/sites/{site_key}.
 type SiteDetailView struct {
-	SiteKey string   `json:"site_key"`
-	Name    string   `json:"name"`
-	Domain  string   `json:"domain"`
-	Region  string   `json:"region"`
-	Tags    []string `json:"tags"`
-	Deploy  string   `json:"deploy"`
-	Version string   `json:"version"`
+	SiteKey       string   `json:"site_key"`
+	Name          string   `json:"name"`
+	Domain        string   `json:"domain"`
+	Region        string   `json:"region"`
+	Tags          []string `json:"tags"`
+	Deploy        string   `json:"deploy"`
+	Version       string   `json:"version"`
+	VersionSource string   `json:"version_source"`
 	// UpgradeAvailable is true when a newer stable release exists, false when
 	// current is known to be up to date, and null when remote/current version is unknown.
 	UpgradeAvailable   *bool                    `json:"upgrade_available"`

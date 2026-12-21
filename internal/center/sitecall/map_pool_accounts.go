@@ -73,6 +73,13 @@ type PoolAccountExtraView struct {
 	InterceptWarmup               bool              `json:"intercept_warmup,omitempty"`
 	ModelAllowlist                []string          `json:"model_allowlist,omitempty"`
 	PrivacyMode                   string            `json:"privacy_mode,omitempty"`
+	UpstreamBillingGroupSync      *bool             `json:"upstream_billing_group_sync_enabled,omitempty"`
+}
+
+// PoolUpstreamGroupPreviewView holds the allowlisted upstream billing group preview.
+type PoolUpstreamGroupPreviewView struct {
+	GroupName        string `json:"group_name,omitempty"`
+	GroupDescription string `json:"group_description,omitempty"`
 }
 
 // PoolCooldownRule is a non-secret temporary-unschedulable rule stored inside
@@ -230,6 +237,7 @@ func RegisterPool(r *Registry) {
 	r.MustRegister("pool.account.delete", mapPoolEmpty)
 	r.MustRegister("pool.account.duplicate", mapPoolAccount)
 	r.MustRegister("pool.account.check_mixed", mapData[PoolMixedChannelView])
+	r.MustRegister("pool.account.upstream_billing_group_preview", mapData[PoolUpstreamGroupPreviewView])
 	r.MustRegister("pool.account.schedule", mapPoolEmpty)
 	r.MustRegister("pool.account.recover", mapPoolAccount)
 	r.MustRegister("pool.account.clear_error", mapPoolAccount)

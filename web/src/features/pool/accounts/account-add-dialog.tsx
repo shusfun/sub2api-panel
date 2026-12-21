@@ -1,7 +1,7 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {account, adminGroupRow, proxyRow} from "@/schemas";
+import {account, adminGroupRow, proxyRow, upstreamGroupPreviewSchema} from "@/schemas";
 import {useAction} from "@/lib/requests";
 import {
   Button,
@@ -11,6 +11,7 @@ import {
   Form,
   FormGrid,
   FormSection,
+  InlineStack,
   Input,
   InsetRow,
   MultiGroupSelect,
@@ -21,8 +22,10 @@ import {
   Segmented,
   Select,
   Stack,
+  Switch,
   Textarea,
   Toolbar,
+  toast,
   useSiteKey,
   withSiteKey,
 } from "@/ui";
@@ -57,6 +60,8 @@ export function AddAccountDialog({
   const [groupIDs, setGroupIDs] = useState<number[]>(reauthAccount?.group_ids ?? (defaultGroupID ? [defaultGroupID] : []));
   const [apiKeyVal, setApiKeyVal] = useState("");
   const [baseUrlVal, setBaseUrlVal] = useState("");
+  const [groupSyncEnabled, setGroupSyncEnabled] = useState(false);
+  const previewOp = useAction();
   const [regionVal, setRegionVal] = useState("us-east-1");
   const [accessKeyIDVal, setAccessKeyIDVal] = useState("");
   const [secretAccessKeyVal, setSecretAccessKeyVal] = useState("");
@@ -398,6 +403,7 @@ export function AddAccountDialog({
                 credentials,
                 ...(proxyID ? {proxy_id: Number(proxyID)} : {}),
                 group_ids: groupIDs,
+                ...((accountType === "apikey" || accountType === "upstream") ? {upstream_billing_group_sync_enabled: groupSyncEnabled} : {}),
               });
               onCreated(created.id);
             })
@@ -419,6 +425,40 @@ export function AddAccountDialog({
               <Field label="自定义 Base URL（可选）">
                 <Input value={baseUrlVal} onChange={e => setBaseUrlVal(e.target.value)} placeholder="留空使用平台官方网关" />
               </Field>
+              <InsetRow label="同步上游分组信息" hint="保存前可先预览上游分组名称">
+                <InlineStack density="compact">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={!apiKeyVal.trim() || !baseUrlVal.trim()}
+                    busy={previewOp.busy}
+                    onClick={() => void previewOp.run(async () => {
+                      const preview = await api(
+                        withSiteKey("/admin/accounts/upstream-billing-probe/group-preview", siteKey),
+                        upstreamGroupPreviewSchema,
+                        "POST",
+                        {
+                          platform,
+                          base_url: baseUrlVal.trim(),
+                          api_key: apiKeyVal.trim(),
+                          ...(proxyID ? {proxy_id: Number(proxyID)} : {}),
+                        },
+                      );
+                      if (preview.group_name?.trim()) {
+                        setName(preview.group_name.trim());
+                        toast(`已填入上游分组名称：${preview.group_name.trim()}`);
+                      } else {
+                        toast("上游未返回分组名称");
+                      }
+                    })}
+                  >
+                    分组预览
+                  </Button>
+                  <Switch hideLabel label="同步上游分组信息" checked={groupSyncEnabled} onChange={setGroupSyncEnabled} />
+                </InlineStack>
+              </InsetRow>
+              <ErrorLine value={previewOp.error} />
             </>}
             {accountType === "bedrock" && (
               <FormGrid>

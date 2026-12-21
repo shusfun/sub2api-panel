@@ -93,6 +93,20 @@ func (_c *SiteCreate) SetNillableSub2apiVersion(v *string) *SiteCreate {
 	return _c
 }
 
+// SetSub2apiVersionSource sets the "sub2api_version_source" field.
+func (_c *SiteCreate) SetSub2apiVersionSource(v string) *SiteCreate {
+	_c.mutation.SetSub2apiVersionSource(v)
+	return _c
+}
+
+// SetNillableSub2apiVersionSource sets the "sub2api_version_source" field if the given value is not nil.
+func (_c *SiteCreate) SetNillableSub2apiVersionSource(v *string) *SiteCreate {
+	if v != nil {
+		_c.SetSub2apiVersionSource(*v)
+	}
+	return _c
+}
+
 // SetHealthStatus sets the "health_status" field.
 func (_c *SiteCreate) SetHealthStatus(v string) *SiteCreate {
 	_c.mutation.SetHealthStatus(v)
@@ -240,6 +254,10 @@ func (_c *SiteCreate) defaults() {
 		v := site.DefaultSub2apiVersion
 		_c.mutation.SetSub2apiVersion(v)
 	}
+	if _, ok := _c.mutation.Sub2apiVersionSource(); !ok {
+		v := site.DefaultSub2apiVersionSource
+		_c.mutation.SetSub2apiVersionSource(v)
+	}
 	if _, ok := _c.mutation.HealthStatus(); !ok {
 		v := site.DefaultHealthStatus
 		_c.mutation.SetHealthStatus(v)
@@ -295,6 +313,9 @@ func (_c *SiteCreate) check() error {
 	}
 	if _, ok := _c.mutation.Sub2apiVersion(); !ok {
 		return &ValidationError{Name: "sub2api_version", err: errors.New(`ent: missing required field "Site.sub2api_version"`)}
+	}
+	if _, ok := _c.mutation.Sub2apiVersionSource(); !ok {
+		return &ValidationError{Name: "sub2api_version_source", err: errors.New(`ent: missing required field "Site.sub2api_version_source"`)}
 	}
 	if _, ok := _c.mutation.HealthStatus(); !ok {
 		return &ValidationError{Name: "health_status", err: errors.New(`ent: missing required field "Site.health_status"`)}
@@ -383,6 +404,10 @@ func (_c *SiteCreate) createSpec() (*Site, *sqlgraph.CreateSpec) {
 	if value, ok := _c.mutation.Sub2apiVersion(); ok {
 		_spec.SetField(site.FieldSub2apiVersion, field.TypeString, value)
 		_node.Sub2apiVersion = value
+	}
+	if value, ok := _c.mutation.Sub2apiVersionSource(); ok {
+		_spec.SetField(site.FieldSub2apiVersionSource, field.TypeString, value)
+		_node.Sub2apiVersionSource = value
 	}
 	if value, ok := _c.mutation.HealthStatus(); ok {
 		_spec.SetField(site.FieldHealthStatus, field.TypeString, value)

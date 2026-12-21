@@ -874,6 +874,7 @@ var (
 		{Name: "tags", Type: field.TypeJSON, Nullable: true},
 		{Name: "deploy_mode", Type: field.TypeString, Default: ""},
 		{Name: "sub2api_version", Type: field.TypeString, Default: ""},
+		{Name: "sub2api_version_source", Type: field.TypeString, Default: ""},
 		{Name: "health_status", Type: field.TypeString, Default: "unknown"},
 		{Name: "health_error", Type: field.TypeString, Default: ""},
 		{Name: "last_health_at", Type: field.TypeInt64, Default: 0},
@@ -897,7 +898,7 @@ var (
 			{
 				Name:    "site_region_health_status",
 				Unique:  false,
-				Columns: []*schema.Column{SitesColumns[4], SitesColumns[8]},
+				Columns: []*schema.Column{SitesColumns[4], SitesColumns[9]},
 			},
 		},
 	}

@@ -215,6 +215,7 @@ type UsageLogView struct {
 	APIKeyID                  *string          `json:"api_key_id"`
 	RequestID                 string           `json:"request_id"`
 	Model                     string           `json:"model"`
+	ResponseModel             string           `json:"response_model,omitempty"`
 	ServiceTier               string           `json:"service_tier,omitempty"`
 	ReasoningEffort           string           `json:"reasoning_effort,omitempty"`
 	InboundEndpoint           string           `json:"inbound_endpoint,omitempty"`

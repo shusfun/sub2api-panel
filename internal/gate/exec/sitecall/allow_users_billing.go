@@ -461,7 +461,7 @@ func RegisterUsersBilling(r *Registry) {
 			"enabled", "min_amount_micros", "max_amount_micros", "daily_limit_micros",
 			"order_timeout_minutes", "max_pending_orders", "enabled_payment_types",
 			"balance_disabled", "balance_recharge_multiplier",
-			"subscription_usd_to_cny_rate", "recharge_fee_rate",
+			"subscription_usd_to_cny_rate", "recharge_fee_rate", "recharge_bonus_tiers", "recharge_bonus_mode", "recharge_bonus_notice",
 			"load_balance_strategy", "product_name_prefix", "product_name_suffix",
 			"help_image_url", "help_text",
 			"cancel_rate_limit_enabled", "cancel_rate_limit_max",

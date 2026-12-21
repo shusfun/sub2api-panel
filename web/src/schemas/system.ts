@@ -411,6 +411,13 @@ export const adminAnnouncementSummarySchema = z.object({
   ends_at: z.string().nullish(),
 }).strict();
 
+export const adminRiskExcludedAccountSchema = z.object({
+  id: z.number(),
+  name: z.string(),
+  platform: z.string(),
+  type: z.string(),
+}).strict();
+
 export const adminRiskConfigSchema = z.object({
   enabled: z.boolean(),
   engine: z.string(),
@@ -419,6 +426,8 @@ export const adminRiskConfigSchema = z.object({
   sample_rate: z.number(),
   all_groups: z.boolean(),
   group_ids: z.array(z.number()),
+  excluded_account_ids: z.array(z.number()).default([]),
+  excluded_accounts: z.array(adminRiskExcludedAccountSchema).default([]),
   auto_ban_enabled: z.boolean(),
   ban_threshold: z.number(),
   api_key_configured: z.boolean(),

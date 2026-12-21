@@ -83,6 +83,11 @@ func Sub2apiVersion(v string) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldSub2apiVersion, v))
 }
 
+// Sub2apiVersionSource applies equality check predicate on the "sub2api_version_source" field. It's identical to Sub2apiVersionSourceEQ.
+func Sub2apiVersionSource(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldSub2apiVersionSource, v))
+}
+
 // HealthStatus applies equality check predicate on the "health_status" field. It's identical to HealthStatusEQ.
 func HealthStatus(v string) predicate.Site {
 	return predicate.Site(sql.FieldEQ(FieldHealthStatus, v))
@@ -521,6 +526,71 @@ func Sub2apiVersionEqualFold(v string) predicate.Site {
 // Sub2apiVersionContainsFold applies the ContainsFold predicate on the "sub2api_version" field.
 func Sub2apiVersionContainsFold(v string) predicate.Site {
 	return predicate.Site(sql.FieldContainsFold(FieldSub2apiVersion, v))
+}
+
+// Sub2apiVersionSourceEQ applies the EQ predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldEQ(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceNEQ applies the NEQ predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceNEQ(v string) predicate.Site {
+	return predicate.Site(sql.FieldNEQ(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceIn applies the In predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldIn(FieldSub2apiVersionSource, vs...))
+}
+
+// Sub2apiVersionSourceNotIn applies the NotIn predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceNotIn(vs ...string) predicate.Site {
+	return predicate.Site(sql.FieldNotIn(FieldSub2apiVersionSource, vs...))
+}
+
+// Sub2apiVersionSourceGT applies the GT predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceGT(v string) predicate.Site {
+	return predicate.Site(sql.FieldGT(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceGTE applies the GTE predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceGTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldGTE(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceLT applies the LT predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceLT(v string) predicate.Site {
+	return predicate.Site(sql.FieldLT(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceLTE applies the LTE predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceLTE(v string) predicate.Site {
+	return predicate.Site(sql.FieldLTE(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceContains applies the Contains predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceContains(v string) predicate.Site {
+	return predicate.Site(sql.FieldContains(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceHasPrefix applies the HasPrefix predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceHasPrefix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasPrefix(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceHasSuffix applies the HasSuffix predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceHasSuffix(v string) predicate.Site {
+	return predicate.Site(sql.FieldHasSuffix(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceEqualFold applies the EqualFold predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceEqualFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldEqualFold(FieldSub2apiVersionSource, v))
+}
+
+// Sub2apiVersionSourceContainsFold applies the ContainsFold predicate on the "sub2api_version_source" field.
+func Sub2apiVersionSourceContainsFold(v string) predicate.Site {
+	return predicate.Site(sql.FieldContainsFold(FieldSub2apiVersionSource, v))
 }
 
 // HealthStatusEQ applies the EQ predicate on the "health_status" field.

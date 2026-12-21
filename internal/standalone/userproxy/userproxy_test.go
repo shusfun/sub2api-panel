@@ -860,6 +860,22 @@ func TestFlexIDZeroNormalization(t *testing.T) {
 		t.Fatalf("expected all optional usage IDs nil for zero values, got %+v", uPage.Items[0])
 	}
 
+	rawRespModel := json.RawMessage(`{"items":[
+		{"id":1,"model":"gpt-5","response_model":"gpt-5-2026-01","input_tokens":10,"output_tokens":5,"created_at":"2026-12-01T00:00:00Z"},
+		{"id":2,"model":"gpt-5","response_model":"gpt-5","input_tokens":10,"output_tokens":5,"created_at":"2026-12-01T00:00:00Z"}
+	],"total":2,"page":1,"page_size":20,"pages":1}`)
+	rmOut, err := projectUsagePage(rawRespModel)
+	if err != nil {
+		t.Fatalf("projectUsagePage response_model: %v", err)
+	}
+	rmItems := rmOut.(platform.PageResult[UsageLogView]).Items
+	if rmItems[0].ResponseModel != "gpt-5-2026-01" {
+		t.Fatalf("expected distinct response_model preserved, got %q", rmItems[0].ResponseModel)
+	}
+	if rmItems[1].ResponseModel != "" {
+		t.Fatalf("expected identical response_model omitted, got %q", rmItems[1].ResponseModel)
+	}
+
 	// Profile allowed_groups strips zero/empty sentinel entries.
 	rawProfile := json.RawMessage(`{"id":42,"email":"u@example.test","username":"u","role":"user","status":"active","allowed_groups":[0,"0","",8,9],"created_at":"2026-12-01T00:00:00Z","updated_at":"2026-12-01T00:00:00Z"}`)
 	pOut, err := projectProfile(rawProfile)

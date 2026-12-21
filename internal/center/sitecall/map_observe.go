@@ -13,27 +13,37 @@ type RiskEngineView struct {
 	Timeout        int    `json:"timeout_ms"`
 }
 
+// RiskExcludedAccountView is the allowlisted account summary excluded from risk control.
+type RiskExcludedAccountView struct {
+	ID       int64  `json:"id"`
+	Name     string `json:"name"`
+	Platform string `json:"platform"`
+	Type     string `json:"type"`
+}
+
 // RiskConfigView holds non-secret risk control settings.
 type RiskConfigView struct {
-	Enabled        bool                      `json:"enabled"`
-	Engine         string                    `json:"engine"`
-	Mode           string                    `json:"mode"`
-	Model          string                    `json:"model"`
-	SampleRate     int                       `json:"sample_rate"`
-	AllGroups      bool                      `json:"all_groups"`
-	GroupIDs       []int64                   `json:"group_ids"`
-	AutoBan        bool                      `json:"auto_ban_enabled"`
-	BanThreshold   int                       `json:"ban_threshold"`
-	KeysConfigured bool                      `json:"api_key_configured"`
-	BaseURL        string                    `json:"base_url"`
-	Timeout        int                       `json:"timeout_ms"`
-	RecordNonHits  bool                      `json:"record_non_hits"`
-	BlockStatus    int                       `json:"block_status"`
-	BlockMessage   string                    `json:"block_message"`
-	HitRetention   int                       `json:"hit_retention_days"`
-	OtherRetention int                       `json:"non_hit_retention_days"`
-	OpenAI         RiskEngineView            `json:"openai"`
-	Profiles       map[string]RiskEngineView `json:"engine_configs,omitempty"`
+	Enabled            bool                      `json:"enabled"`
+	Engine             string                    `json:"engine"`
+	Mode               string                    `json:"mode"`
+	Model              string                    `json:"model"`
+	SampleRate         int                       `json:"sample_rate"`
+	AllGroups          bool                      `json:"all_groups"`
+	GroupIDs           []int64                   `json:"group_ids"`
+	ExcludedAccountIDs []int64                   `json:"excluded_account_ids"`
+	ExcludedAccounts   []RiskExcludedAccountView `json:"excluded_accounts"`
+	AutoBan            bool                      `json:"auto_ban_enabled"`
+	BanThreshold       int                       `json:"ban_threshold"`
+	KeysConfigured     bool                      `json:"api_key_configured"`
+	BaseURL            string                    `json:"base_url"`
+	Timeout            int                       `json:"timeout_ms"`
+	RecordNonHits      bool                      `json:"record_non_hits"`
+	BlockStatus        int                       `json:"block_status"`
+	BlockMessage       string                    `json:"block_message"`
+	HitRetention       int                       `json:"hit_retention_days"`
+	OtherRetention     int                       `json:"non_hit_retention_days"`
+	OpenAI             RiskEngineView            `json:"openai"`
+	Profiles           map[string]RiskEngineView `json:"engine_configs,omitempty"`
 }
 
 // RiskLogRowView is the allowlisted risk control log row.
@@ -337,6 +347,16 @@ func registerObserve(r *Registry) {
 	// Risk control.
 	r.MustRegister("system.risk.config.get", mapRiskConfig)
 	r.MustRegister("system.risk.config.update", mapRiskConfig)
+	r.MustRegister("system.risk.accounts.search", func(raw json.RawMessage) (any, error) {
+		v, err := DecodeOfficialData[[]RiskExcludedAccountView](raw)
+		if err != nil {
+			return nil, err
+		}
+		if v == nil {
+			v = []RiskExcludedAccountView{}
+		}
+		return v, nil
+	})
 	r.MustRegister("system.risk.logs.list", mapOfficialPage[RiskLogRowView])
 	r.MustRegister("system.risk.user_unban", mapAck)
 	r.MustRegister("system.risk.status.get", func(raw json.RawMessage) (any, error) {
@@ -438,6 +458,12 @@ func mapRiskConfig(raw json.RawMessage) (any, error) {
 	v.Profiles = nil
 	if v.GroupIDs == nil {
 		v.GroupIDs = []int64{}
+	}
+	if v.ExcludedAccountIDs == nil {
+		v.ExcludedAccountIDs = []int64{}
+	}
+	if v.ExcludedAccounts == nil {
+		v.ExcludedAccounts = []RiskExcludedAccountView{}
 	}
 	return v, nil
 }

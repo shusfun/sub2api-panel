@@ -1156,36 +1156,40 @@ func init() {
 	siteDescSub2apiVersion := siteFields[6].Descriptor()
 	// site.DefaultSub2apiVersion holds the default value on creation for the sub2api_version field.
 	site.DefaultSub2apiVersion = siteDescSub2apiVersion.Default.(string)
+	// siteDescSub2apiVersionSource is the schema descriptor for sub2api_version_source field.
+	siteDescSub2apiVersionSource := siteFields[7].Descriptor()
+	// site.DefaultSub2apiVersionSource holds the default value on creation for the sub2api_version_source field.
+	site.DefaultSub2apiVersionSource = siteDescSub2apiVersionSource.Default.(string)
 	// siteDescHealthStatus is the schema descriptor for health_status field.
-	siteDescHealthStatus := siteFields[7].Descriptor()
+	siteDescHealthStatus := siteFields[8].Descriptor()
 	// site.DefaultHealthStatus holds the default value on creation for the health_status field.
 	site.DefaultHealthStatus = siteDescHealthStatus.Default.(string)
 	// siteDescHealthError is the schema descriptor for health_error field.
-	siteDescHealthError := siteFields[8].Descriptor()
+	siteDescHealthError := siteFields[9].Descriptor()
 	// site.DefaultHealthError holds the default value on creation for the health_error field.
 	site.DefaultHealthError = siteDescHealthError.Default.(string)
 	// siteDescLastHealthAt is the schema descriptor for last_health_at field.
-	siteDescLastHealthAt := siteFields[9].Descriptor()
+	siteDescLastHealthAt := siteFields[10].Descriptor()
 	// site.DefaultLastHealthAt holds the default value on creation for the last_health_at field.
 	site.DefaultLastHealthAt = siteDescLastHealthAt.Default.(int64)
 	// siteDescGatewayErrorRatePpm is the schema descriptor for gateway_error_rate_ppm field.
-	siteDescGatewayErrorRatePpm := siteFields[10].Descriptor()
+	siteDescGatewayErrorRatePpm := siteFields[11].Descriptor()
 	// site.DefaultGatewayErrorRatePpm holds the default value on creation for the gateway_error_rate_ppm field.
 	site.DefaultGatewayErrorRatePpm = siteDescGatewayErrorRatePpm.Default.(int64)
 	// siteDescGatewayLatencyMs is the schema descriptor for gateway_latency_ms field.
-	siteDescGatewayLatencyMs := siteFields[11].Descriptor()
+	siteDescGatewayLatencyMs := siteFields[12].Descriptor()
 	// site.DefaultGatewayLatencyMs holds the default value on creation for the gateway_latency_ms field.
 	site.DefaultGatewayLatencyMs = siteDescGatewayLatencyMs.Default.(int64)
 	// siteDescConfigDriftCount is the schema descriptor for config_drift_count field.
-	siteDescConfigDriftCount := siteFields[12].Descriptor()
+	siteDescConfigDriftCount := siteFields[13].Descriptor()
 	// site.DefaultConfigDriftCount holds the default value on creation for the config_drift_count field.
 	site.DefaultConfigDriftCount = siteDescConfigDriftCount.Default.(int)
 	// siteDescCreatedAt is the schema descriptor for created_at field.
-	siteDescCreatedAt := siteFields[13].Descriptor()
+	siteDescCreatedAt := siteFields[14].Descriptor()
 	// site.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	site.CreatedAtValidator = siteDescCreatedAt.Validators[0].(func(int64) error)
 	// siteDescUpdatedAt is the schema descriptor for updated_at field.
-	siteDescUpdatedAt := siteFields[14].Descriptor()
+	siteDescUpdatedAt := siteFields[15].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
 	siteapikeyFields := schema.SiteAPIKey{}.Fields()

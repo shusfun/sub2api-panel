@@ -20,13 +20,14 @@ const lookupChunkSize = 500
 
 // SiteState captures the Site columns updated from Gate status reports.
 type SiteState struct {
-	ID             int64
-	DeployMode     string
-	Sub2APIVersion string
-	HealthStatus   string
-	HealthError    string
-	LastHealthAt   int64
-	UpdatedAt      int64
+	ID                   int64
+	DeployMode           string
+	Sub2APIVersion       string
+	Sub2APIVersionSource string
+	HealthStatus         string
+	HealthError          string
+	LastHealthAt         int64
+	UpdatedAt            int64
 }
 
 // SiteStore abstracts reading and updating site metadata and preserving
@@ -141,6 +142,10 @@ func (in *Ingestor) applyStatus(ctx context.Context, siteID int64, status fleetp
 
 	if v := strings.TrimSpace(status.OfficialVersion); v != "" && next.Sub2APIVersion != v {
 		next.Sub2APIVersion = v
+		changed = true
+	}
+	if src := strings.TrimSpace(status.OfficialVersionSource); src != "" && next.Sub2APIVersionSource != src {
+		next.Sub2APIVersionSource = src
 		changed = true
 	}
 	if d := strings.TrimSpace(status.DeployMode); d != "" && next.DeployMode != d {
@@ -438,13 +443,14 @@ func (s *EntSiteStore) GetSiteState(ctx context.Context, siteID int64) (*SiteSta
 		return nil, err
 	}
 	return &SiteState{
-		ID:             int64(row.ID),
-		DeployMode:     row.DeployMode,
-		Sub2APIVersion: row.Sub2apiVersion,
-		HealthStatus:   row.HealthStatus,
-		HealthError:    row.HealthError,
-		LastHealthAt:   row.LastHealthAt,
-		UpdatedAt:      row.UpdatedAt,
+		ID:                   int64(row.ID),
+		DeployMode:           row.DeployMode,
+		Sub2APIVersion:       row.Sub2apiVersion,
+		Sub2APIVersionSource: row.Sub2apiVersionSource,
+		HealthStatus:         row.HealthStatus,
+		HealthError:          row.HealthError,
+		LastHealthAt:         row.LastHealthAt,
+		UpdatedAt:            row.UpdatedAt,
 	}, nil
 }
 
@@ -455,6 +461,7 @@ func (s *EntSiteStore) UpdateSiteState(ctx context.Context, state SiteState) err
 	_, err := s.db.Site.UpdateOneID(int(state.ID)).
 		SetDeployMode(state.DeployMode).
 		SetSub2apiVersion(state.Sub2APIVersion).
+		SetSub2apiVersionSource(state.Sub2APIVersionSource).
 		SetHealthStatus(state.HealthStatus).
 		SetHealthError(state.HealthError).
 		SetLastHealthAt(state.LastHealthAt).

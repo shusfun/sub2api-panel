@@ -4,9 +4,13 @@ import (
 	"context"
 	stdsql "database/sql"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"entgo.io/ent/dialect"
 	entsql "entgo.io/ent/dialect/sql"
@@ -81,21 +85,21 @@ func (d *fakeDriver) Query(_ context.Context, query string, args, v any) error {
 }
 
 func TestCheckSupportedAndRejectedVersions(t *testing.T) {
-	accepted := []string{"0.2.22", "v0.2.22", "V0.2.23+build.4", "0.3.0", "1.0.0"}
+	accepted := []string{"0.2.22", "v0.2.22", "V0.2.23+build.4", "0.2.30", "v0.2.30"}
 	for _, raw := range accepted {
 		res, adapter := Evaluate(raw)
 		if !res.Compatible || adapter == nil {
 			t.Fatalf("expected %q to be compatible, got %+v", raw, res)
 		}
-		if res.MinSupportedVersion != MinSupportedVersion {
-			t.Fatalf("unexpected min version %q", res.MinSupportedVersion)
+		if res.MinSupportedVersion != MinSupportedVersion || res.MaxSupportedVersion != MaxSupportedVersion {
+			t.Fatalf("unexpected range %q..%q", res.MinSupportedVersion, res.MaxSupportedVersion)
 		}
 		if !adapter.Capabilities.AccountStatsCost || !adapter.Capabilities.AccountRateMultiplier {
 			t.Fatalf("expected billing capabilities enabled for %q", raw)
 		}
 	}
 
-	rejected := []string{"0.2.21", "v0.1.157", "0.2.22-rc.1", "0.0.0"}
+	rejected := []string{"0.2.21", "v0.1.157", "0.2.22-rc.1", "0.0.0", "0.2.31", "0.3.0", "1.0.0"}
 	for _, raw := range rejected {
 		_, err := Check(raw)
 		if !errors.Is(err, ErrUnsupportedVersion) {
@@ -113,6 +117,74 @@ func TestCheckSupportedAndRejectedVersions(t *testing.T) {
 		if !errors.Is(err, ErrInvalidVersion) {
 			t.Fatalf("expected ErrInvalidVersion for %q, got %v", raw, err)
 		}
+	}
+}
+
+func TestVersionResolverPublicSettingsCacheAndFallback(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/settings/public" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"message":"success","data":{"version":"0.2.30"}}`))
+	}))
+	defer srv.Close()
+
+	now := time.Date(2026, 12, 21, 14, 0, 0, 0, time.UTC)
+	resolver := NewVersionResolver(srv.URL, srv.Client(), nil,
+		WithVersionCacheTTL(5*time.Minute),
+		WithVersionClock(func() time.Time { return now }),
+	)
+	got1, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("first resolve failed: %v", err)
+	}
+	if got1.Version != "0.2.30" || got1.Source != VersionSourcePublicSettings {
+		t.Fatalf("unexpected resolved version: %+v", got1)
+	}
+	got2, err := resolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("second resolve failed: %v", err)
+	}
+	if got2 != got1 || hits.Load() != 1 {
+		t.Fatalf("expected cached hit without repeat request, got hits=%d res=%+v", hits.Load(), got2)
+	}
+
+	// Failure falls back to schema_migrations and tags source as inferred.
+	failSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer failSrv.Close()
+
+	db := officialent.NewClient(officialent.Driver(&fakeDriver{
+		queryFn: func(query string, args any) ([]string, [][]any, error) {
+			return []string{"filename"}, [][]any{{"252_channel_pricing_ultrafast_multiplier.sql"}}, nil
+		},
+	}))
+	fallbackResolver := NewVersionResolver(failSrv.URL, failSrv.Client(), db, WithVersionFallbackTTL(time.Minute))
+	fb, err := fallbackResolver.Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("fallback resolve failed: %v", err)
+	}
+	if fb.Version != "0.2.23" || fb.Source != VersionSourceMigrationsInferred {
+		t.Fatalf("expected inferred fallback 0.2.23, got %+v", fb)
+	}
+
+	// Below 0.2.22 from public settings is rejected by Check/Evaluate.
+	oldSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"code":0,"data":{"version":"0.2.21"}}`))
+	}))
+	defer oldSrv.Close()
+	oldDet, err := NewVersionResolver(oldSrv.URL, oldSrv.Client(), nil).Resolve(context.Background())
+	if err != nil {
+		t.Fatalf("old public settings resolve failed: %v", err)
+	}
+	if _, err := Check(oldDet.Version); !errors.Is(err, ErrUnsupportedVersion) {
+		t.Fatalf("expected ErrUnsupportedVersion for %q, got %v", oldDet.Version, err)
 	}
 }
 

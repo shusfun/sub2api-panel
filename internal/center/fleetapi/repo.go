@@ -16,21 +16,22 @@ var ErrNotFound = errors.New("fleetapi: not found")
 
 // SiteRow is the internal center projection of a managed site.
 type SiteRow struct {
-	ID                  int64
-	SiteKey             string
-	Name                string
-	Domain              string
-	Region              string
-	Tags                []string
-	DeployMode          string
-	Sub2APIVersion      string
-	HealthStatus        string
-	HealthError         string
-	LastHealthAt        int64
-	GatewayErrorRatePPM int64
-	GatewayLatencyMS    int64
-	ConfigDriftCount    int
-	UpdatedAt           int64
+	ID                   int64
+	SiteKey              string
+	Name                 string
+	Domain               string
+	Region               string
+	Tags                 []string
+	DeployMode           string
+	Sub2APIVersion       string
+	Sub2APIVersionSource string
+	HealthStatus         string
+	HealthError          string
+	LastHealthAt         int64
+	GatewayErrorRatePPM  int64
+	GatewayLatencyMS     int64
+	ConfigDriftCount     int
+	UpdatedAt            int64
 }
 
 // GateDeviceRow is the internal center projection of a paired Gate device.

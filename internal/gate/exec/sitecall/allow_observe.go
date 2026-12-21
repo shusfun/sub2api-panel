@@ -415,4 +415,6 @@ func registerObserveEndpoints(r *Registry) {
 		AllowedBody:      []string{"start", "end"},
 		MaxResponseBytes: 32 << 10,
 	})
+
+	registerOpsExtendedEndpoints(r)
 }

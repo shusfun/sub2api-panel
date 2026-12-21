@@ -97,6 +97,8 @@ const ADMIN_COMPONENT_RENDERERS: Readonly<Record<AdminComponentID, (ctx: AdminRe
   ),
   ops: ctx => (
     <OpsWorkspace
+      siteKey={ctx.siteKey}
+      stepUpEnabled={ctx.session.step_up_enabled}
       queryString={ctx.queryString}
       showUpstreamRules={ctx.showUpstreamRules}
     />

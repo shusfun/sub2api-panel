@@ -358,6 +358,27 @@
     },
     "settings": {
       "write_actions": {}
+    },
+    "ops": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "PUT /api/admin/ops/request-errors/{id}/resolve",
+            "PUT /api/admin/ops/upstream-errors/{id}/resolve",
+            "POST /api/admin/ops/alert-rules",
+            "PUT /api/admin/ops/alert-rules/{id}",
+            "DELETE /api/admin/ops/alert-rules/{id}",
+            "PUT /api/admin/ops/alert-events/{id}/status",
+            "POST /api/admin/ops/alert-silences",
+            "PUT /api/admin/ops/settings",
+            "PUT /api/admin/ops/runtime/alert",
+            "POST /api/admin/ops/runtime/logging/reset",
+            "POST /api/admin/ops/system-logs/cleanup"
+          ]
+        }
+      }
     }
   }
 }

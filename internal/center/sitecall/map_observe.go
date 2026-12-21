@@ -416,6 +416,8 @@ func registerObserve(r *Registry) {
 	// Observe: dashboard user breakdown & aggregation backfill.
 	r.MustRegister("observe.dashboard.user_breakdown", mapDashboardUserBreakdown)
 	r.MustRegister("observe.dashboard.aggregation.backfill", mapOfficialData[DashboardBackfillResultView])
+
+	registerOpsExtended(r)
 }
 
 func mapRiskConfig(raw json.RawMessage) (any, error) {

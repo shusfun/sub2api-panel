@@ -29,7 +29,8 @@ export type LegacyWorkspaceID =
   | "channels"
   | "upstream-rules"
   | "affiliates"
-  | "site-settings";
+  | "site-settings"
+  | "ops";
 
 export type WorkspaceID = FleetPageID | LegacyWorkspaceID;
 export type PublicPageID = "login";
@@ -65,6 +66,7 @@ export const CENTER_WORKSPACE_PATHS: Record<WorkspaceID, string> = {
   "upstream-rules": "/admin/upstream-rules",
   affiliates: "/admin/affiliates",
   "site-settings": "/admin/settings",
+  ops: "/admin/ops",
 };
 
 export type StandalonePublicPageID =

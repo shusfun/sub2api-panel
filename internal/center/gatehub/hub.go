@@ -71,6 +71,7 @@ type Hub struct {
 
 	waiters       *waitSet
 	resultWaiters *resultWaitSet
+	opsCache      *opsRealtimeCache
 }
 
 // NewHub initializes a Hub. If KV is nil, a bounded in-memory TTL store is used
@@ -147,6 +148,7 @@ func NewHub(opts Options) (*Hub, error) {
 		nowFn:            nowFn,
 		waiters:          newWaitSet(),
 		resultWaiters:    newResultWaitSet(maxResultWaiters),
+		opsCache:         newOpsRealtimeCache(),
 	}
 	if hub.reportSink == nil {
 		hub.reportSink = noopReportSink{counters: &hub.reportMetrics}

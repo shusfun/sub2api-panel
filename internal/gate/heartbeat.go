@@ -11,10 +11,12 @@ import (
 // so unchanged heartbeats transmit only a compact digest (delta) while periodically
 // sending a full calibration snapshot.
 type HeartbeatState struct {
-	mu       sync.Mutex
-	digest   string
-	fullAt   time.Time
-	sampleAt time.Time
+	mu        sync.Mutex
+	digest    string
+	fullAt    time.Time
+	sampleAt  time.Time
+	opsDigest string
+	opsAt     time.Time
 }
 
 // Reset clears acknowledged digest state so the next heartbeat sends a full snapshot.
@@ -23,6 +25,8 @@ func (h *HeartbeatState) Reset() {
 	h.digest = ""
 	h.fullAt = time.Time{}
 	h.sampleAt = time.Time{}
+	h.opsDigest = ""
+	h.opsAt = time.Time{}
 	h.mu.Unlock()
 }
 
@@ -58,6 +62,14 @@ func (h *HeartbeatState) Prepare(snapshot fleetproto.Heartbeat, now time.Time, f
 		cp := *snapshot.Host
 		wire.Host = &cp
 	}
+	wire.Ops = nil
+	if snapshot.Ops != nil {
+		opsDig := fleetproto.OpsSampleDigest(snapshot.Ops)
+		if opsDig != "" && (h.opsDigest == "" || opsDig != h.opsDigest || now.Sub(h.opsAt) >= fleetproto.OpsRefreshEvery) {
+			cp := *snapshot.Ops
+			wire.Ops = &cp
+		}
+	}
 	return wire, nil
 }
 
@@ -67,6 +79,7 @@ func (h *HeartbeatState) Acknowledge(sent fleetproto.Heartbeat, reply fleetproto
 	defer h.mu.Unlock()
 	if reply.NeedFull {
 		h.digest = ""
+		h.opsDigest = ""
 		return
 	}
 	if sent.Protocol != fleetproto.HeartbeatProtocol || reply.Digest != sent.Digest {
@@ -78,5 +91,9 @@ func (h *HeartbeatState) Acknowledge(sent fleetproto.Heartbeat, reply fleetproto
 	}
 	if sent.Host != nil {
 		h.sampleAt = now
+	}
+	if sent.Ops != nil {
+		h.opsDigest = fleetproto.OpsSampleDigest(sent.Ops)
+		h.opsAt = now
 	}
 }

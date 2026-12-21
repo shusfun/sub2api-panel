@@ -18,28 +18,71 @@ type opsMetricThresholds = sitecall.OpsMetricThresholdsView
 type opsEmailNotification = sitecall.OpsEmailNotificationView
 type opsRuntimeLogConfig = sitecall.OpsRuntimeLogConfigView
 type opsAdvancedConfig = sitecall.OpsAdvancedConfigView
+type opsAlertRuntimeSettings = sitecall.OpsAlertRuntimeSettingsView
 
 type opsSettingsBundle struct {
-	Thresholds opsMetricThresholds  `json:"thresholds"`
-	Email      opsEmailNotification `json:"email"`
-	Logging    opsRuntimeLogConfig  `json:"logging"`
-	Advanced   opsAdvancedConfig    `json:"advanced"`
+	Thresholds   opsMetricThresholds      `json:"thresholds"`
+	Email        opsEmailNotification     `json:"email"`
+	Logging      opsRuntimeLogConfig      `json:"logging"`
+	Advanced     opsAdvancedConfig        `json:"advanced"`
+	AlertRuntime *opsAlertRuntimeSettings `json:"alert_runtime,omitempty"`
+}
+
+var validOpsAlertMetricTypes = map[string]struct{}{
+	"success_rate":                   {},
+	"error_rate":                     {},
+	"upstream_error_rate":            {},
+	"cpu_usage_percent":              {},
+	"memory_usage_percent":           {},
+	"concurrency_queue_depth":        {},
+	"group_available_accounts":       {},
+	"group_available_ratio":          {},
+	"group_rate_limit_ratio":         {},
+	"account_rate_limited_count":     {},
+	"account_error_count":            {},
+	"account_error_ratio":            {},
+	"account_temp_unscheduled_count": {},
+	"overload_account_count":         {},
+	"proxy_expired_count":            {},
+	"proxy_expiring_soon_count":      {},
+}
+
+func isOpsPercentOrRateMetric(metricType string) bool {
+	switch metricType {
+	case "success_rate",
+		"error_rate",
+		"upstream_error_rate",
+		"cpu_usage_percent",
+		"memory_usage_percent",
+		"group_available_ratio",
+		"group_rate_limit_ratio",
+		"account_error_ratio":
+		return true
+	default:
+		return false
+	}
+}
+
+func validOpsSeverity(s string) bool {
+	return s == "P0" || s == "P1" || s == "P2" || s == "P3"
 }
 
 func validOpsAlertRule(input opsAlertRule) bool {
 	if math.IsNaN(input.Threshold) || math.IsInf(input.Threshold, 0) || input.Threshold < 0 {
 		return false
 	}
-	if strings.HasSuffix(input.MetricType, "_rate") && input.Threshold > 100 {
+	if _, ok := validOpsAlertMetricTypes[input.MetricType]; !ok {
+		return false
+	}
+	if isOpsPercentOrRateMetric(input.MetricType) && input.Threshold > 100 {
 		return false
 	}
 	return strings.TrimSpace(input.Name) != "" && len(input.Name) <= 100 &&
-		input.MetricType != "" && len(input.MetricType) <= 64 &&
 		(input.Operator == ">" || input.Operator == ">=" || input.Operator == "<" || input.Operator == "<=" || input.Operator == "==" || input.Operator == "!=") &&
-		input.WindowMinutes >= 1 && input.WindowMinutes <= 1440 &&
-		input.SustainedMinutes >= 0 && input.SustainedMinutes <= 1440 &&
-		input.CooldownMinutes >= 0 && input.CooldownMinutes <= 10080 &&
-		(input.Severity == "critical" || input.Severity == "warning" || input.Severity == "info")
+		(input.WindowMinutes == 1 || input.WindowMinutes == 5 || input.WindowMinutes == 60) &&
+		input.SustainedMinutes >= 1 && input.SustainedMinutes <= 1440 &&
+		input.CooldownMinutes >= 0 && input.CooldownMinutes <= 1440 &&
+		validOpsSeverity(input.Severity)
 }
 
 func listOpsAlertRules(s *core.Server) core.Task {
@@ -184,6 +227,9 @@ func getOpsSettings(s *core.Server) core.Task {
 		if advCfg, advErr := siteQueryAs[opsAdvancedConfig](s, r.Context(), siteID, "observe.ops.advanced.get", nil, nil); advErr == nil {
 			bundle.Advanced = advCfg
 		}
+		if rtCfg, rtErr := siteQueryAs[opsAlertRuntimeSettings](s, r.Context(), siteID, "observe.ops.alert_runtime.get", nil, nil); rtErr == nil {
+			bundle.AlertRuntime = &rtCfg
+		}
 		platform.WriteJSON(w, http.StatusOK, bundle)
 		return nil
 	}
@@ -196,12 +242,13 @@ func updateOpsSettings(s *core.Server) core.Task {
 			return err
 		}
 		input, err := platform.DecodeBody[struct {
-			Thresholds *opsMetricThresholds  `json:"thresholds,omitempty"`
-			Email      *opsEmailNotification `json:"email,omitempty"`
-			Logging    *opsRuntimeLogConfig  `json:"logging,omitempty"`
-			Advanced   *opsAdvancedConfig    `json:"advanced,omitempty"`
+			Thresholds   *opsMetricThresholds     `json:"thresholds,omitempty"`
+			Email        *opsEmailNotification    `json:"email,omitempty"`
+			Logging      *opsRuntimeLogConfig     `json:"logging,omitempty"`
+			Advanced     *opsAdvancedConfig       `json:"advanced,omitempty"`
+			AlertRuntime *opsAlertRuntimeSettings `json:"alert_runtime,omitempty"`
 		}](r)
-		if err != nil || input.Thresholds == nil && input.Email == nil && input.Logging == nil && input.Advanced == nil {
+		if err != nil || input.Thresholds == nil && input.Email == nil && input.Logging == nil && input.Advanced == nil && input.AlertRuntime == nil {
 			return platform.Fail(http.StatusBadRequest, "invalid_input")
 		}
 		if input.Logging != nil && input.Logging.Level != "debug" && input.Logging.Level != "info" && input.Logging.Level != "warn" && input.Logging.Level != "error" {
@@ -224,6 +271,14 @@ func updateOpsSettings(s *core.Server) core.Task {
 		}
 		if input.Advanced != nil {
 			if _, err := siteMutateAs[opsAdvancedConfig](s, r.Context(), siteID, "observe.ops.advanced.update", nil, nil, input.Advanced, ""); err != nil {
+				return err
+			}
+		}
+		if input.AlertRuntime != nil {
+			if !validOpsAlertRuntime(*input.AlertRuntime) {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			if _, err := siteMutateAs[opsAlertRuntimeSettings](s, r.Context(), siteID, "observe.ops.alert_runtime.update", nil, nil, input.AlertRuntime, ""); err != nil {
 				return err
 			}
 		}

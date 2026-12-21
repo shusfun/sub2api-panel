@@ -6,9 +6,10 @@ import {date, durationText, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {account, empty, opsErrorDetailSchema, opsErrorRowSchema, opsRequestRowSchema, page} from "@/schemas";
 import {navigateTo} from "@/app/route";
+import {usePageAccess} from "@/app/page-access";
 import {
   Badge, Button, EllipsisText, EntityLink, ErrorLine, Feedback, InlineStack, InsetGroup, InsetRow,
-  Inspector, PlatformBadge, Resource, Status, Switch, TimingBar, TraceId, type Column,
+  Inspector, PlatformBadge, Resource, Status, Switch, TimingBar, TraceId, withSiteKey, type Column,
 } from "@/ui";
 import {OpsCooldownRuleDialog, OpsPassthroughRuleDialog} from "./ops-rule-dialogs";
 
@@ -138,6 +139,7 @@ export const opsRequestColumns: Column<OpsRequestRow>[] = [
 ];
 
 export function OpsErrorInspector({
+  siteKey,
   open,
   errorRow,
   errorSource,
@@ -147,6 +149,7 @@ export function OpsErrorInspector({
   onUpdated,
   onRefresh,
 }: {
+  siteKey: string;
   open: boolean;
   errorRow?: OpsErrorRow;
   errorSource: "request-errors" | "upstream-errors" | "requests";
@@ -156,21 +159,25 @@ export function OpsErrorInspector({
   onUpdated: (next: OpsErrorRow) => void;
   onRefresh: () => void;
 }) {
+  const opsAccess = usePageAccess("ops", siteKey);
+  const accountsAccess = usePageAccess("accounts", siteKey);
+  const canResolve = opsAccess.can("write");
+  const canWritePool = accountsAccess.can("write");
   const recovery = useAction();
   const [recoveryHint, setRecoveryHint] = useState("");
   const [cooldownOpen, setCooldownOpen] = useState(false);
   const [passthroughOpen, setPassthroughOpen] = useState(false);
   const targetEndpoint = errorSource === "upstream-errors" ? "upstream-errors" : "request-errors";
-  const detailEnabled = open && !!errorRow?.id && errorSource !== "requests";
+  const detailEnabled = open && Boolean(siteKey) && !!errorRow?.id && errorSource !== "requests";
   const errorDetail = useResource(
-    () => api(`/admin/ops/${targetEndpoint}/${errorRow!.id}`, opsErrorDetailSchema),
-    detailEnabled ? `ops-err-detail:${targetEndpoint}:${errorRow!.id}` : "ops-err-detail:none",
+    () => api(withSiteKey(`/admin/ops/${targetEndpoint}/${errorRow!.id}`, siteKey), opsErrorDetailSchema),
+    detailEnabled ? `ops-err-detail:${siteKey}:${targetEndpoint}:${errorRow!.id}` : "ops-err-detail:none",
     detailEnabled,
   );
-  const showRetryWaterfall = open && errorSource === "request-errors" && !!errorRow?.id;
+  const showRetryWaterfall = open && Boolean(siteKey) && errorSource === "request-errors" && !!errorRow?.id;
   const upstreamRetries = useResource(
-    () => api(`/admin/ops/request-errors/${errorRow!.id}/upstream-errors?page=1`, page(opsErrorRowSchema)),
-    showRetryWaterfall ? `ops-req-upstreams:${errorRow!.id}` : "ops-req-upstreams:none",
+    () => api(withSiteKey(`/admin/ops/request-errors/${errorRow!.id}/upstream-errors?page=1`, siteKey), page(opsErrorRowSchema)),
+    showRetryWaterfall ? `ops-req-upstreams:${siteKey}:${errorRow!.id}` : "ops-req-upstreams:none",
     showRetryWaterfall,
   );
   const detailValue = errorDetail?.value;
@@ -254,10 +261,10 @@ export function OpsErrorInspector({
               <Switch
                 label="标记错误已处理"
                 checked={errorRow.resolved}
-                disabled={recovery.busy}
+                disabled={recovery.busy || !canResolve}
                 onChange={next => void recovery.run(async () => {
                   const target = errorSource === "upstream-errors" ? "upstream-errors" : "request-errors";
-                  await api(`/admin/ops/${target}/${errorRow.id}/resolve`, empty, "PUT", {resolved: next});
+                  await api(withSiteKey(`/admin/ops/${target}/${errorRow.id}/resolve`, siteKey), empty, "PUT", {resolved: next});
                   onUpdated({...errorRow, resolved: next});
                 })}
               />
@@ -303,45 +310,51 @@ export function OpsErrorInspector({
           </InsetGroup>
 
           <InsetGroup title="规则与止血处置">
-            <InsetRow label="基于此错误生成规则" vertical>
-              <InlineStack wrap>
-                {errorRow.account_id && (
-                  <Button size="xs" variant="default" busy={recovery.busy} onClick={() => setCooldownOpen(true)}>
-                    <Snowflake aria-hidden />按此错误加冷却规则
+            {canWritePool && (
+              <InsetRow label="基于此错误生成规则" vertical>
+                <InlineStack wrap>
+                  {errorRow.account_id && (
+                    <Button size="xs" variant="default" busy={recovery.busy} onClick={() => setCooldownOpen(true)}>
+                      <Snowflake aria-hidden />按此错误加冷却规则
+                    </Button>
+                  )}
+                  <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => setPassthroughOpen(true)}>
+                    <ShieldAlert aria-hidden />转为透传规则
                   </Button>
-                )}
-                <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => setPassthroughOpen(true)}>
-                  <ShieldAlert aria-hidden />转为透传规则
-                </Button>
-              </InlineStack>
-            </InsetRow>
+                </InlineStack>
+              </InsetRow>
+            )}
             {errorRow.account_id && (
               <InsetRow label="故障账号即时动作" vertical>
                 <InlineStack wrap>
-                  <Button size="xs" variant="destructive" busy={recovery.busy} onClick={() => void recovery.run(async () => {
-                    setRecoveryHint("");
-                    await api(`/admin/accounts/${errorRow.account_id}/scheduling`, empty, "PUT", {schedulable: false});
-                    setRecoveryHint("已暂停该账号参与调度");
-                    onRefresh();
-                  })}>
-                    暂停调度
-                  </Button>
-                  <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => void recovery.run(async () => {
-                    setRecoveryHint("");
-                    await api(`/admin/accounts/${errorRow.account_id}/recover`, account, "POST", {});
-                    setRecoveryHint("已执行一键状态恢复（清除报错与限流）");
-                    onRefresh();
-                  })}>
-                    <Wrench aria-hidden />一键清错并恢复
-                  </Button>
-                  <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => void recovery.run(async () => {
-                    setRecoveryHint("");
-                    await api(`/admin/accounts/${errorRow.account_id}/clear-rate-limit`, account, "POST", {});
-                    setRecoveryHint("已清除该账号限流窗口");
-                    onRefresh();
-                  })}>
-                    清除限流
-                  </Button>
+                  {canWritePool && (
+                    <>
+                      <Button size="xs" variant="destructive" busy={recovery.busy} onClick={() => void recovery.run(async () => {
+                        setRecoveryHint("");
+                        await api(withSiteKey(`/admin/accounts/${errorRow.account_id}/scheduling`, siteKey), empty, "PUT", {schedulable: false});
+                        setRecoveryHint("已暂停该账号参与调度");
+                        onRefresh();
+                      })}>
+                        暂停调度
+                      </Button>
+                      <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => void recovery.run(async () => {
+                        setRecoveryHint("");
+                        await api(withSiteKey(`/admin/accounts/${errorRow.account_id}/recover`, siteKey), account, "POST", {});
+                        setRecoveryHint("已执行一键状态恢复（清除报错与限流）");
+                        onRefresh();
+                      })}>
+                        <Wrench aria-hidden />一键清错并恢复
+                      </Button>
+                      <Button size="xs" variant="outline" busy={recovery.busy} onClick={() => void recovery.run(async () => {
+                        setRecoveryHint("");
+                        await api(withSiteKey(`/admin/accounts/${errorRow.account_id}/clear-rate-limit`, siteKey), account, "POST", {});
+                        setRecoveryHint("已清除该账号限流窗口");
+                        onRefresh();
+                      })}>
+                        清除限流
+                      </Button>
+                    </>
+                  )}
                   <Button size="xs" variant="ghost" onClick={() => navigateTo("accounts", {detail: errorRow.account_id!})}>
                     查看账号详情 →
                   </Button>
@@ -352,6 +365,7 @@ export function OpsErrorInspector({
           <ErrorLine value={recovery.error} />
           {recoveryHint && <Feedback tone="success">{recoveryHint}</Feedback>}
           <OpsCooldownRuleDialog
+            siteKey={siteKey}
             open={cooldownOpen}
             errorRow={errorRow}
             suggestedKeywords={suggestedKeywords}
@@ -360,6 +374,7 @@ export function OpsErrorInspector({
             onSaved={msg => { setRecoveryHint(msg); onRefresh(); }}
           />
           <OpsPassthroughRuleDialog
+            siteKey={siteKey}
             open={passthroughOpen}
             errorRow={errorRow}
             suggestedKeywords={suggestedKeywords}

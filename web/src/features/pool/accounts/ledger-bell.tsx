@@ -41,7 +41,7 @@ function opsToItem(alert: OpsAlert): NotificationItem {
     id: `ops:${alert.id}`,
     title: alert.title || "运维监控告警",
     meta,
-    tone: alert.severity === "critical" ? "bad" : "warn",
+    tone: alert.severity === "P0" || alert.severity === "P1" ? "bad" : "warn",
     read: false,
   };
 }

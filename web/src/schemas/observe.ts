@@ -334,10 +334,157 @@ export const opsAlertEventSchema = z.object({
   description: z.string(),
   metric_value: z.number().nullable(),
   threshold_value: z.number().nullable(),
+  dimensions: z.object({
+    platform: z.string().optional(),
+    group_id: z.number().nullable().optional(),
+    group_name: z.string().optional(),
+    account_id: z.number().nullable().optional(),
+    model: z.string().optional(),
+    error_code: z.string().optional(),
+  }).nullable().optional(),
   fired_at: z.string(),
   resolved_at: z.string().nullable(),
   email_sent: z.boolean(),
   created_at: z.string(),
+});
+
+export const opsAlertRuntimeSettingsSchema = z.object({
+  evaluation_interval_seconds: z.number(),
+  distributed_lock: z.object({
+    enabled: z.boolean(),
+    key: z.string(),
+    ttl_seconds: z.number(),
+  }),
+  silencing: z.object({
+    enabled: z.boolean(),
+    global_until_rfc3339: z.string(),
+    global_reason: z.string(),
+    entries: z.array(z.object({
+      rule_id: z.number().nullable().optional(),
+      severities: z.array(z.string()).optional(),
+      until_rfc3339: z.string(),
+      reason: z.string(),
+    })).optional().default([]),
+  }),
+  thresholds: z.object({
+    sla_percent_min: z.number().nullable(),
+    ttft_p99_ms_max: z.number().nullable(),
+    request_error_rate_percent_max: z.number().nullable(),
+    upstream_error_rate_percent_max: z.number().nullable(),
+  }),
+});
+
+export const opsSystemLogRowSchema = z.object({
+  id,
+  created_at: z.string(),
+  host: z.string(),
+  level: z.string(),
+  component: z.string(),
+  message: z.string(),
+  request_id: z.string(),
+  client_request_id: z.string(),
+  user_id: z.number().nullable(),
+  api_key_id: z.number().nullable(),
+  account_id: z.number().nullable(),
+  platform: z.string(),
+  model: z.string(),
+});
+
+export const opsSystemLogHealthSchema = z.object({
+  queue_depth: z.number(),
+  queue_capacity: z.number(),
+  dropped_count: z.number(),
+  write_failed_count: z.number(),
+  written_count: z.number(),
+  avg_write_delay_ms: z.number(),
+  last_error: z.string(),
+});
+
+export const opsIngressRejectRowSchema = z.object({
+  id,
+  bucket_start: z.string(),
+  reject_reason: z.string(),
+  route_family: z.string(),
+  protocol: z.string(),
+  client_ip: z.string(),
+  user_id: z.number().nullable().optional(),
+  api_key_id: z.number().nullable().optional(),
+  request_count: z.number(),
+  first_seen: z.string(),
+  last_seen: z.string(),
+});
+
+export const opsIngressRejectHealthSchema = z.object({
+  cardinality: z.number(),
+  capacity: z.number(),
+  pending_batches: z.number(),
+  pending_rows: z.number(),
+  overflowed_count: z.number(),
+  dropped_count: z.number(),
+  flushed_request_count: z.number(),
+  flush_failure_count: z.number(),
+  accepting: z.boolean(),
+  last_error: z.string().optional().default(""),
+});
+
+export const opsAuthCacheHealthSchema = z.object({
+  outbox: z.object({
+    running: z.boolean(),
+    processed: z.number(),
+    failures: z.number(),
+    pending: z.number(),
+    oldest_lag: z.number(),
+    last_error: z.string().optional().default(""),
+    stats_error: z.string().optional().default(""),
+    healthy_sla: z.number(),
+    recovery_sla: z.number(),
+    max_attempts: z.number(),
+  }),
+  subscriber: z.object({
+    connected: z.boolean(),
+    failures: z.number(),
+  }),
+  lookup: z.object({
+    total: z.number(),
+    rejected: z.number(),
+    in_flight: z.number(),
+    capacity: z.number(),
+  }),
+  invalid_abuse: z.object({
+    enabled: z.boolean(),
+    tracked: z.number(),
+    capacity: z.number(),
+    recorded: z.number(),
+    blocks: z.number(),
+    rejected: z.number(),
+    expired: z.number(),
+    overflowed: z.number(),
+    global_blocked: z.number(),
+  }),
+});
+
+export const opsTokenStatsSchema = z.object({
+  time_range: z.string(),
+  start_time: z.string(),
+  end_time: z.string(),
+  platform: z.string().optional().default(""),
+  group_id: z.number().nullable().optional(),
+  total: z.number(),
+  page: z.number().optional(),
+  page_size: z.number().optional(),
+  items: z.array(z.object({
+    model: z.string(),
+    request_count: z.number(),
+    avg_tokens_per_sec: z.number().nullable(),
+    avg_first_token_ms: z.number().nullable(),
+    total_output_tokens: z.number(),
+    avg_duration_ms: z.number(),
+    requests_with_first_token: z.number(),
+  })),
+});
+
+export const opsDeletedCountSchema = z.object({
+  deleted: z.number(),
 });
 
 export const opsSettingsBundleSchema = z.object({
@@ -402,6 +549,7 @@ export const opsSettingsBundleSchema = z.object({
     auto_refresh_enabled: z.boolean(),
     auto_refresh_interval_seconds: z.number(),
   }),
+  alert_runtime: opsAlertRuntimeSettingsSchema.optional(),
 });
 
 export const adminOverview = z.object({

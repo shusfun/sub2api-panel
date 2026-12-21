@@ -4,7 +4,7 @@ import {useAction} from "@/lib/requests";
 import {cooldownRuleResultSchema, empty} from "@/schemas";
 import {
   Button, ErrorLine, Field, Form, FormGrid, InlineStack, Input, Overlay,
-  QuickPills, Segmented, Switch, Textarea,
+  QuickPills, Segmented, Switch, Textarea, withSiteKey,
 } from "@/ui";
 import type {OpsErrorRow} from "./ops-inspector";
 
@@ -34,6 +34,7 @@ function parseKeywords(raw: string): string[] {
 }
 
 export function OpsCooldownRuleDialog({
+  siteKey,
   open,
   errorRow,
   suggestedKeywords,
@@ -41,6 +42,7 @@ export function OpsCooldownRuleDialog({
   onClose,
   onSaved,
 }: {
+  siteKey: string;
   open: boolean;
   errorRow?: OpsErrorRow;
   suggestedKeywords: readonly string[];
@@ -114,7 +116,7 @@ export function OpsCooldownRuleDialog({
             if (keywords.length === 0) {
               throw new Error("请至少填写一个报错匹配关键词");
             }
-            const res = await api(`/admin/accounts/${errorRow.account_id}/cooldown-rules`, cooldownRuleResultSchema, "POST", {
+            const res = await api(withSiteKey(`/admin/accounts/${errorRow.account_id}/cooldown-rules`, siteKey), cooldownRuleResultSchema, "POST", {
               error_code: code,
               keywords,
               duration_minutes: mins,
@@ -198,12 +200,14 @@ export function OpsCooldownRuleDialog({
 }
 
 export function OpsPassthroughRuleDialog({
+  siteKey,
   open,
   errorRow,
   suggestedKeywords,
   onClose,
   onSaved,
 }: {
+  siteKey: string;
   open: boolean;
   errorRow?: OpsErrorRow;
   suggestedKeywords: readonly string[];
@@ -270,7 +274,7 @@ export function OpsPassthroughRuleDialog({
             if (!Number.isInteger(code) || code < 100 || code > 599) {
               throw new Error("匹配状态码必须为 100–599 的整数");
             }
-            await api("/admin/error-passthrough-rules", empty, "POST", {
+            await api(withSiteKey("/admin/error-passthrough-rules", siteKey), empty, "POST", {
               name: name.trim(),
               enabled: true,
               priority: 100,

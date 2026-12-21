@@ -15,6 +15,9 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		w.WriteHeader(403)
 		return true
 	}
+	if f.servePreviewOpsExtended(w, r, path) {
+		return true
+	}
 	switch {
 	case path == "/admin/dashboard/users-ranking":
 		officialSuccess(w, map[string]any{
@@ -146,7 +149,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 			return true
 		}
 		officialSuccess(w, []any{
-			map[string]any{"id": 1, "name": "上游 429 激增", "enabled": true, "metric_type": "upstream_error_rate", "operator": ">", "threshold": 5.0, "window_minutes": 5, "sustained_minutes": 1, "severity": "warning", "cooldown_minutes": 30, "notify_email": true},
+			map[string]any{"id": 1, "name": "上游 429 激增", "enabled": true, "metric_type": "upstream_error_rate", "operator": ">", "threshold": 5.0, "window_minutes": 5, "sustained_minutes": 1, "severity": "P2", "cooldown_minutes": 30, "notify_email": true},
 		})
 		return true
 	case strings.HasPrefix(path, "/admin/ops/alert-rules/"):
@@ -161,7 +164,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		return true
 	case path == "/admin/ops/alert-events":
 		officialSuccess(w, []any{
-			map[string]any{"id": 31, "rule_id": 1, "severity": "warning", "status": "firing", "title": "上游 429 比例达 6.2%", "description": "OpenAI 号池触发限流预警", "metric_value": 6.2, "threshold_value": 5.0, "fired_at": "2026-11-21T11:56:00Z", "resolved_at": nil, "email_sent": false, "created_at": "2026-11-21T11:56:00Z"},
+			map[string]any{"id": 31, "rule_id": 1, "severity": "P2", "status": "firing", "title": "上游 429 比例达 6.2%", "description": "OpenAI 号池触发限流预警", "metric_value": 6.2, "threshold_value": 5.0, "fired_at": "2026-11-21T11:56:00Z", "resolved_at": nil, "email_sent": false, "created_at": "2026-11-21T11:56:00Z"},
 		})
 		return true
 	case strings.HasPrefix(path, "/admin/ops/alert-events/") && strings.HasSuffix(path, "/status"):
@@ -179,7 +182,7 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		return true
 	case path == "/admin/ops/email-notification/config":
 		officialSuccess(w, map[string]any{
-			"alert":  map[string]any{"enabled": true, "recipients": []string{"ops@example.test"}, "min_severity": "warning", "rate_limit_per_hour": 10, "batching_window_seconds": 60, "include_resolved_alerts": true},
+			"alert":  map[string]any{"enabled": true, "recipients": []string{"ops@example.test"}, "min_severity": "P2", "rate_limit_per_hour": 10, "batching_window_seconds": 60, "include_resolved_alerts": true},
 			"report": map[string]any{"enabled": false, "recipients": []string{}, "daily_summary_enabled": false, "daily_summary_schedule": "09:00", "weekly_summary_enabled": false, "weekly_summary_schedule": "MON 09:00", "error_digest_enabled": false, "error_digest_schedule": "10:00", "error_digest_min_count": 10, "account_health_enabled": false, "account_health_schedule": "08:00", "account_health_error_rate_threshold": 5.0},
 		})
 		return true

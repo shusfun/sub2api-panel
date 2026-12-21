@@ -1,14 +1,16 @@
 import {useMemo, useState} from "react";
 import {Bell} from "lucide-react";
 import type {z} from "zod";
+import {api} from "@/lib/http";
 import {compact, count, date, durationText, relativeUntil, uptimeText} from "@/lib/format";
 import {money} from "@/lib/money";
-import type {adminOverview, opsAlertEventSchema, opsConcurrencySchema, opsOverviewSchema} from "@/schemas";
+import {useResource} from "@/lib/requests";
+import {opsTokenStatsSchema, type adminOverview, type opsAlertEventSchema, type opsConcurrencySchema, type opsOverviewSchema} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {
   Badge, Button, DataTable, EmptyState, EntityLink, InlineStack, KpiStrip, MeterBar, MetricTrend,
-  Panel, PlatformBadge, RankedBarList, SegmentBar, Segmented, Stack, Status, StatusBanner, StatusDot,
-  useChartPalette, useSiteKey, type HeroChartTab,
+  Panel, PlatformBadge, RankedBarList, Resource, SegmentBar, Segmented, Stack, Status, StatusBanner, StatusDot,
+  useChartPalette, useSiteKey, withSiteKey, type HeroChartTab,
 } from "@/ui";
 
 type ThroughputMetric = "requests" | "qps" | "tps";
@@ -52,6 +54,7 @@ function formatRemainingSec(sec?: number) {
 }
 
 export function OpsLiveOverview({
+  siteKey: siteKeyProp,
   conc,
   dash,
   ops,
@@ -61,19 +64,26 @@ export function OpsLiveOverview({
   onOpenTab,
   onInspectStatus,
 }: {
+  siteKey?: string;
   conc?: z.infer<typeof opsConcurrencySchema>;
   dash?: z.infer<typeof adminOverview>;
   ops?: z.infer<typeof opsOverviewSchema>;
   timeRange: string;
   firingEvents: readonly z.infer<typeof opsAlertEventSchema>[];
   badAccounts: number;
-  onOpenTab: (tab: "live" | "errors" | "alerts") => void;
+  onOpenTab: (tab: "live" | "errors" | "alerts" | "logs" | "health") => void;
   onInspectStatus: (statusCode: number) => void;
 }) {
-  const siteKey = useSiteKey();
+  const ambientSiteKey = useSiteKey();
+  const siteKey = siteKeyProp ?? ambientSiteKey;
   const palette = useChartPalette();
   const [tpMetric, setTpMetric] = useState<ThroughputMetric>("requests");
   const [concView, setConcView] = useState<ConcurrencyView>("groups");
+  const tokenStats = useResource(
+    () => api(withSiteKey("/admin/ops/dashboard/openai-token-stats?time_range=1d&top_n=10", siteKey), opsTokenStatsSchema),
+    `ops-token-stats:${siteKey}`,
+    Boolean(siteKey),
+  );
 
   const firingCount = firingEvents.length;
   const totalInUse = (conc?.platforms ?? []).reduce((s, p) => s + p.current_in_use, 0);
@@ -517,6 +527,29 @@ export function OpsLiveOverview({
           </Stack>
         </Panel>
       </div>
+
+      {siteKey && (
+        <Panel title="模型 Token 吞吐效率（近 24 小时）" padded={false}>
+          <Resource state={tokenStats}>
+            {stats => (
+              <DataTable
+                label="模型 Token 效率"
+                rows={stats.items}
+                rowID={row => row.model}
+                empty={<EmptyState title="暂无模型 Token 统计" />}
+                columns={[
+                  {id: "model", title: "模型", width: "primary", grow: true, render: row => <span className="code-mono">{row.model}</span>},
+                  {id: "reqs", title: "请求数", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.request_count)}</span>},
+                  {id: "tps", title: "均速 (Tok/s)", width: "number", align: "number", render: row => <span className="weir-digits">{row.avg_tokens_per_sec != null ? row.avg_tokens_per_sec.toFixed(1) : "—"}</span>},
+                  {id: "ttft", title: "平均首字", width: "number", align: "number", render: row => <span className="weir-digits">{row.avg_first_token_ms != null ? durationText(row.avg_first_token_ms) : "—"}</span>},
+                  {id: "dur", title: "平均耗时", width: "number", align: "number", render: row => <span className="weir-digits">{durationText(row.avg_duration_ms)}</span>},
+                  {id: "out", title: "输出 Tokens", width: "number", align: "number", render: row => <span className="weir-digits">{compact.format(row.total_output_tokens)}</span>},
+                ]}
+              />
+            )}
+          </Resource>
+        </Panel>
+      )}
     </>
   );
 }

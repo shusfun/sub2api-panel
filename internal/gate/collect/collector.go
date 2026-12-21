@@ -5,6 +5,7 @@ package collect
 import (
 	"context"
 	"errors"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"time"
@@ -60,25 +61,28 @@ type Collector interface {
 // Config configures a read-only Gate collector.
 type Config struct {
 	OfficialDB           *officialent.Client
+	OfficialURL          string
+	HTTPClient           *http.Client
 	DataDir              string
 	DeployMode           string
 	BatchSize            int
 	MaxBatchesPerCollect int
 	MaxOpenHours         int
 	VersionProvider      func(ctx context.Context) (string, error)
+	VersionInfoProvider  func(ctx context.Context) (compat.DetectedVersion, error)
 	Now                  func() time.Time
 }
 
 // Service implements Collector with strictly bounded memory, monotonic cursor
 // progression, atomic cursor persistence, and zero idle output/writes.
 type Service struct {
-	db              *officialent.Client
-	statePath       string
-	deployMode      string
-	batchSize       int
-	maxBatches      int
-	versionProvider func(ctx context.Context) (string, error)
-	now             func() time.Time
+	db                  *officialent.Client
+	statePath           string
+	deployMode          string
+	batchSize           int
+	maxBatches          int
+	versionInfoProvider func(ctx context.Context) (compat.DetectedVersion, error)
+	now                 func() time.Time
 
 	mu             sync.Mutex
 	cursor         fleetproto.ReportCursor
@@ -117,12 +121,20 @@ func New(cfg Config) (*Service, error) {
 	if nowFn == nil {
 		nowFn = time.Now
 	}
-	versionProvider := cfg.VersionProvider
-	if versionProvider == nil {
-		db := cfg.OfficialDB
-		versionProvider = func(ctx context.Context) (string, error) {
-			return compat.DetectVersionFromMigrations(ctx, db)
+	versionInfoProvider := cfg.VersionInfoProvider
+	if versionInfoProvider == nil && cfg.VersionProvider != nil {
+		legacy := cfg.VersionProvider
+		versionInfoProvider = func(ctx context.Context) (compat.DetectedVersion, error) {
+			ver, err := legacy(ctx)
+			if err != nil {
+				return compat.DetectedVersion{}, err
+			}
+			return compat.DetectedVersion{Version: ver, Source: compat.VersionSourceMigrationsInferred}, nil
 		}
+	}
+	if versionInfoProvider == nil {
+		resolver := compat.NewVersionResolver(cfg.OfficialURL, cfg.HTTPClient, cfg.OfficialDB)
+		versionInfoProvider = resolver.Resolve
 	}
 	var statePath string
 	if cfg.DataDir != "" {
@@ -133,15 +145,15 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	return &Service{
-		db:              cfg.OfficialDB,
-		statePath:       statePath,
-		deployMode:      cfg.DeployMode,
-		batchSize:       batchSize,
-		maxBatches:      maxBatches,
-		versionProvider: versionProvider,
-		now:             nowFn,
-		cursor:          cursor,
-		agg:             newUsageAggregator(maxOpenHours),
+		db:                  cfg.OfficialDB,
+		statePath:           statePath,
+		deployMode:          cfg.DeployMode,
+		batchSize:           batchSize,
+		maxBatches:          maxBatches,
+		versionInfoProvider: versionInfoProvider,
+		now:                 nowFn,
+		cursor:              cursor,
+		agg:                 newUsageAggregator(maxOpenHours),
 	}, nil
 }
 
@@ -180,7 +192,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 	adapter := s.adapter
 
 	if !versionChecked {
-		rawVer, err := s.versionProvider(ctx)
+		det, err := s.versionInfoProvider(ctx)
 		if err != nil {
 			status = &fleetproto.SiteStatus{
 				MinSupportedVersion: compat.MinSupportedVersion,
@@ -196,18 +208,19 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 				Status:        status,
 			}, 0, err
 		}
-		res, evaluated := compat.Evaluate(rawVer)
+		res, evaluated := compat.Evaluate(det.Version)
 		if !res.Compatible {
 			status = &fleetproto.SiteStatus{
-				OfficialVersion:     res.OfficialVersion,
-				MinSupportedVersion: res.MinSupportedVersion,
-				Compatible:          false,
-				RejectReason:        res.RejectReason,
-				DeployMode:          s.deployMode,
-				Health:              "incompatible",
-				ObservedAt:          now,
+				OfficialVersion:       res.OfficialVersion,
+				OfficialVersionSource: det.Source,
+				MinSupportedVersion:   res.MinSupportedVersion,
+				Compatible:            false,
+				RejectReason:          res.RejectReason,
+				DeployMode:            s.deployMode,
+				Health:                "incompatible",
+				ObservedAt:            now,
 			}
-			_, checkErr := compat.Check(rawVer)
+			_, checkErr := compat.Check(det.Version)
 			return fleetproto.Report{
 				SchemaVersion: fleetproto.ReportSchemaVersion,
 				GeneratedAt:   now,
@@ -217,12 +230,13 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 		adapter = evaluated
 		versionChecked = true
 		status = &fleetproto.SiteStatus{
-			OfficialVersion:     res.OfficialVersion,
-			MinSupportedVersion: res.MinSupportedVersion,
-			Compatible:          true,
-			DeployMode:          s.deployMode,
-			Health:              "healthy",
-			ObservedAt:          now,
+			OfficialVersion:       res.OfficialVersion,
+			OfficialVersionSource: det.Source,
+			MinSupportedVersion:   res.MinSupportedVersion,
+			Compatible:            true,
+			DeployMode:            s.deployMode,
+			Health:                "healthy",
+			ObservedAt:            now,
 		}
 	}
 
@@ -239,6 +253,18 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 		return fleetproto.Report{}, 0, err
 	}
 
+	redeemActs, rTime, rID, err := collectRedeemActivations(ctx, s.db, nextCursor.RedeemUsedAt, nextCursor.RedeemID, s.batchSize, s.maxBatches)
+	if err != nil {
+		return fleetproto.Report{}, 0, err
+	}
+	nextCursor.RedeemUsedAt, nextCursor.RedeemID = rTime, rID
+
+	promoUsages, pTime, pID, err := collectPromoUsages(ctx, s.db, nextCursor.PromoUsedAt, nextCursor.PromoID, s.batchSize, s.maxBatches)
+	if err != nil {
+		return fleetproto.Report{}, 0, err
+	}
+	nextCursor.PromoUsedAt, nextCursor.PromoID = pTime, pID
+
 	cursorChanged := nextCursor != s.cursor
 	nextAgg := s.agg.clone()
 	if cursorChanged {
@@ -247,17 +273,20 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 
 	usageBuckets, keyBuckets := nextAgg.flush(now)
 	hasCatalog := catalogDelta.HasChanges()
+	hasSources := len(redeemActs) > 0 || len(promoUsages) > 0
 
-	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !cursorChanged {
+	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !hasSources && !cursorChanged {
 		return fleetproto.Report{}, 0, nil
 	}
 
 	report := fleetproto.Report{
-		SchemaVersion:   fleetproto.ReportSchemaVersion,
-		GeneratedAt:     now,
-		Status:          status,
-		UsageBuckets:    usageBuckets,
-		KeyUsageBuckets: keyBuckets,
+		SchemaVersion:     fleetproto.ReportSchemaVersion,
+		GeneratedAt:       now,
+		Status:            status,
+		UsageBuckets:      usageBuckets,
+		KeyUsageBuckets:   keyBuckets,
+		RedeemActivations: redeemActs,
+		PromoUsages:       promoUsages,
 	}
 	if hasCatalog {
 		c := catalogDelta

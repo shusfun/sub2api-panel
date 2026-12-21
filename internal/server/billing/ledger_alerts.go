@@ -269,7 +269,7 @@ func evaluateLedgerCost(ctx context.Context, db *ent.Client, acct *ent.LedgerAcc
 		actual = &today.actual
 	}
 	usd, pct := ledgerDeviation(actual, today.expected)
-	breached := ledgerDeviationBreached(usd, pct, settings.DeviationMinUSD, settings.DeviationPct)
+	breached := ledgerDeviationBreached(usd, pct, microsToUSD(settings.DeviationMinMicros), settings.DeviationPct)
 	value := 0.0
 	if pct != nil {
 		value = *pct

@@ -42,9 +42,9 @@ func TestWithLedgerExtrasMergesCards(t *testing.T) {
 	if err := json.Unmarshal(raw, &wire); err != nil {
 		t.Fatal(err)
 	}
-	allowed := map[string]bool{"provider": true, "currency": true, "reconcile": true, "granularity": true, "balance_usd": true, "runway_hours": true,
-		"multiplier": true, "local_multiplier": true, "multiplier_mismatch": true, "previous_multiplier": true, "actual_today_usd": true, "expected_today_usd": true,
-		"deviation_usd": true, "deviation_pct": true, "revenue_today_usd": true, "profit_today_usd": true, "estimated": true,
+	allowed := map[string]bool{"provider": true, "currency": true, "reconcile": true, "granularity": true, "balance_micros": true, "runway_hours": true,
+		"multiplier": true, "local_multiplier": true, "multiplier_mismatch": true, "previous_multiplier": true, "actual_today_micros": true, "expected_today_micros": true,
+		"deviation_micros": true, "deviation_pct": true, "revenue_today_micros": true, "profit_today_micros": true, "estimated": true,
 		"sampled_at": true, "stale": true, "alerts": true}
 	for key := range wire.Ledger {
 		if !allowed[key] {

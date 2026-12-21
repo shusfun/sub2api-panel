@@ -141,8 +141,8 @@ export function buildAccountColumns({
       render: row => {
         const ledger = row.ledger;
         const bal = row.balance?.kind ? row.balance : balanceMap[row.id] ?? row.balance;
-        const walletText = ledger?.balance_usd != null
-          ? money(ledger.balance_usd)
+        const walletText = ledger?.balance_micros != null
+          ? moneyMicros(ledger.balance_micros)
           : bal && bal.kind !== "subscription"
             ? moneyMicros(bal.balance_micros)
             : null;

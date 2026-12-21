@@ -151,7 +151,8 @@
             "POST /api/admin/redeem-codes/{id}/expire",
             "DELETE /api/admin/redeem-codes/{id}",
             "POST /api/admin/redeem-codes/batch-delete",
-            "POST /api/admin/redeem-codes/batch-update"
+            "POST /api/admin/redeem-codes/batch-update",
+            "POST /api/admin/issues/{operation}/retry-bonus"
           ]
         },
         "issue": {

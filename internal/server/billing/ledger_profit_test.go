@@ -206,8 +206,9 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 	if got.Degraded {
 		t.Fatalf("expected non-degraded center profit, got %+v", got)
 	}
-	if !near(got.ExternalRevenueUSD, 12.0) || !near(got.UpstreamCostUSD, 4.0) || !near(got.NetProfitUSD, 8.0) ||
-		!near(got.SelfRevenueUSD, 5.0) || !near(got.SelfUpstreamCostUSD, 2.0) {
+	if !near(microsToUSD(got.ExternalRevenueMicros), 12.0) || !near(microsToUSD(got.UpstreamCostMicros), 4.0) ||
+		!near(microsToUSD(got.GrossProfitMicros), 8.0) || !near(microsToUSD(got.NetProfitMicros), 8.0) ||
+		!near(microsToUSD(got.SelfRevenueMicros), 5.0) || !near(microsToUSD(got.SelfUpstreamCostMicros), 2.0) {
 		t.Fatalf("unexpected excluded profit totals: %+v", got)
 	}
 	if len(got.ByAccount) != 1 || got.ByAccount[0].AccountName != "主号A" || got.ByAccount[0].EffectiveMultiplier == nil || !near(*got.ByAccount[0].EffectiveMultiplier, 1.5) {
@@ -224,7 +225,7 @@ func TestLedgerProfitComputesFromCenterUsageMicros(t *testing.T) {
 	if err := json.Unmarshal(rec2.Body.Bytes(), &got2); err != nil {
 		t.Fatal(err)
 	}
-	if !near(got2.ExternalRevenueUSD, 12.0) || !near(got2.UpstreamCostUSD, 6.0) || !near(got2.NetProfitUSD, 6.0) {
+	if !near(microsToUSD(got2.ExternalRevenueMicros), 12.0) || !near(microsToUSD(got2.UpstreamCostMicros), 6.0) || !near(microsToUSD(got2.NetProfitMicros), 6.0) {
 		t.Fatalf("unexpected included profit totals: %+v", got2)
 	}
 

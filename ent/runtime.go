@@ -4,6 +4,7 @@ package ent
 
 import (
 	"sub2api-panel/ent/auditevent"
+	"sub2api-panel/ent/balancesourceledger"
 	"sub2api-panel/ent/batchjob"
 	"sub2api-panel/ent/batchjobitem"
 	"sub2api-panel/ent/configtemplate"
@@ -116,6 +117,48 @@ func init() {
 	auditeventDescCreatedAt := auditeventFields[14].Descriptor()
 	// auditevent.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	auditevent.CreatedAtValidator = auditeventDescCreatedAt.Validators[0].(func(int64) error)
+	balancesourceledgerFields := schema.BalanceSourceLedger{}.Fields()
+	_ = balancesourceledgerFields
+	// balancesourceledgerDescSiteID is the schema descriptor for site_id field.
+	balancesourceledgerDescSiteID := balancesourceledgerFields[1].Descriptor()
+	// balancesourceledger.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	balancesourceledger.SiteIDValidator = balancesourceledgerDescSiteID.Validators[0].(func(int64) error)
+	// balancesourceledgerDescRefTable is the schema descriptor for ref_table field.
+	balancesourceledgerDescRefTable := balancesourceledgerFields[4].Descriptor()
+	// balancesourceledger.DefaultRefTable holds the default value on creation for the ref_table field.
+	balancesourceledger.DefaultRefTable = balancesourceledgerDescRefTable.Default.(string)
+	// balancesourceledgerDescRefID is the schema descriptor for ref_id field.
+	balancesourceledgerDescRefID := balancesourceledgerFields[5].Descriptor()
+	// balancesourceledger.RefIDValidator is a validator for the "ref_id" field. It is called by the builders before save.
+	balancesourceledger.RefIDValidator = balancesourceledgerDescRefID.Validators[0].(func(int64) error)
+	// balancesourceledgerDescOpID is the schema descriptor for op_id field.
+	balancesourceledgerDescOpID := balancesourceledgerFields[6].Descriptor()
+	// balancesourceledger.DefaultOpID holds the default value on creation for the op_id field.
+	balancesourceledger.DefaultOpID = balancesourceledgerDescOpID.Default.(string)
+	// balancesourceledgerDescActorID is the schema descriptor for actor_id field.
+	balancesourceledgerDescActorID := balancesourceledgerFields[7].Descriptor()
+	// balancesourceledger.ActorIDValidator is a validator for the "actor_id" field. It is called by the builders before save.
+	balancesourceledger.ActorIDValidator = balancesourceledgerDescActorID.Validators[0].(func(int64) error)
+	// balancesourceledgerDescTargetUserID is the schema descriptor for target_user_id field.
+	balancesourceledgerDescTargetUserID := balancesourceledgerFields[8].Descriptor()
+	// balancesourceledger.TargetUserIDValidator is a validator for the "target_user_id" field. It is called by the builders before save.
+	balancesourceledger.TargetUserIDValidator = balancesourceledgerDescTargetUserID.Validators[0].(func(int64) error)
+	// balancesourceledgerDescUnregistered is the schema descriptor for unregistered field.
+	balancesourceledgerDescUnregistered := balancesourceledgerFields[12].Descriptor()
+	// balancesourceledger.DefaultUnregistered holds the default value on creation for the unregistered field.
+	balancesourceledger.DefaultUnregistered = balancesourceledgerDescUnregistered.Default.(bool)
+	// balancesourceledgerDescNotes is the schema descriptor for notes field.
+	balancesourceledgerDescNotes := balancesourceledgerFields[13].Descriptor()
+	// balancesourceledger.DefaultNotes holds the default value on creation for the notes field.
+	balancesourceledger.DefaultNotes = balancesourceledgerDescNotes.Default.(string)
+	// balancesourceledgerDescOccurredAt is the schema descriptor for occurred_at field.
+	balancesourceledgerDescOccurredAt := balancesourceledgerFields[14].Descriptor()
+	// balancesourceledger.OccurredAtValidator is a validator for the "occurred_at" field. It is called by the builders before save.
+	balancesourceledger.OccurredAtValidator = balancesourceledgerDescOccurredAt.Validators[0].(func(int64) error)
+	// balancesourceledgerDescCreatedAt is the schema descriptor for created_at field.
+	balancesourceledgerDescCreatedAt := balancesourceledgerFields[15].Descriptor()
+	// balancesourceledger.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
+	balancesourceledger.CreatedAtValidator = balancesourceledgerDescCreatedAt.Validators[0].(func(int64) error)
 	batchjobFields := schema.BatchJob{}.Fields()
 	_ = batchjobFields
 	// batchjobDescJobID is the schema descriptor for job_id field.
@@ -450,24 +493,66 @@ func init() {
 	issueDescActor := issueFields[1].Descriptor()
 	// issue.ActorValidator is a validator for the "actor" field. It is called by the builders before save.
 	issue.ActorValidator = issueDescActor.Validators[0].(func(int64) error)
+	// issueDescSiteID is the schema descriptor for site_id field.
+	issueDescSiteID := issueFields[2].Descriptor()
+	// issue.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	issue.SiteIDValidator = issueDescSiteID.Validators[0].(func(int64) error)
 	// issueDescAmount is the schema descriptor for amount field.
-	issueDescAmount := issueFields[3].Descriptor()
+	issueDescAmount := issueFields[4].Descriptor()
 	// issue.AmountValidator is a validator for the "amount" field. It is called by the builders before save.
 	issue.AmountValidator = issueDescAmount.Validators[0].(func(int64) error)
+	// issueDescFaceValueMicros is the schema descriptor for face_value_micros field.
+	issueDescFaceValueMicros := issueFields[5].Descriptor()
+	// issue.DefaultFaceValueMicros holds the default value on creation for the face_value_micros field.
+	issue.DefaultFaceValueMicros = issueDescFaceValueMicros.Default.(int64)
+	// issue.FaceValueMicrosValidator is a validator for the "face_value_micros" field. It is called by the builders before save.
+	issue.FaceValueMicrosValidator = issueDescFaceValueMicros.Validators[0].(func(int64) error)
+	// issueDescBatchType is the schema descriptor for batch_type field.
+	issueDescBatchType := issueFields[6].Descriptor()
+	// issue.DefaultBatchType holds the default value on creation for the batch_type field.
+	issue.DefaultBatchType = issueDescBatchType.Default.(string)
+	// issueDescUnitReceivedMicros is the schema descriptor for unit_received_micros field.
+	issueDescUnitReceivedMicros := issueFields[7].Descriptor()
+	// issue.DefaultUnitReceivedMicros holds the default value on creation for the unit_received_micros field.
+	issue.DefaultUnitReceivedMicros = issueDescUnitReceivedMicros.Default.(int64)
+	// issue.UnitReceivedMicrosValidator is a validator for the "unit_received_micros" field. It is called by the builders before save.
+	issue.UnitReceivedMicrosValidator = issueDescUnitReceivedMicros.Validators[0].(func(int64) error)
+	// issueDescBonusMicros is the schema descriptor for bonus_micros field.
+	issueDescBonusMicros := issueFields[8].Descriptor()
+	// issue.DefaultBonusMicros holds the default value on creation for the bonus_micros field.
+	issue.DefaultBonusMicros = issueDescBonusMicros.Default.(int64)
+	// issue.BonusMicrosValidator is a validator for the "bonus_micros" field. It is called by the builders before save.
+	issue.BonusMicrosValidator = issueDescBonusMicros.Validators[0].(func(int64) error)
+	// issueDescBonusStatus is the schema descriptor for bonus_status field.
+	issueDescBonusStatus := issueFields[9].Descriptor()
+	// issue.DefaultBonusStatus holds the default value on creation for the bonus_status field.
+	issue.DefaultBonusStatus = issueDescBonusStatus.Default.(string)
+	// issueDescBonusUsedBy is the schema descriptor for bonus_used_by field.
+	issueDescBonusUsedBy := issueFields[10].Descriptor()
+	// issue.BonusUsedByValidator is a validator for the "bonus_used_by" field. It is called by the builders before save.
+	issue.BonusUsedByValidator = issueDescBonusUsedBy.Validators[0].(func(int64) error)
+	// issueDescBonusOpID is the schema descriptor for bonus_op_id field.
+	issueDescBonusOpID := issueFields[12].Descriptor()
+	// issue.DefaultBonusOpID holds the default value on creation for the bonus_op_id field.
+	issue.DefaultBonusOpID = issueDescBonusOpID.Default.(string)
+	// issueDescBonusError is the schema descriptor for bonus_error field.
+	issueDescBonusError := issueFields[13].Descriptor()
+	// issue.DefaultBonusError holds the default value on creation for the bonus_error field.
+	issue.DefaultBonusError = issueDescBonusError.Default.(string)
 	// issueDescGrantEpoch is the schema descriptor for grant_epoch field.
-	issueDescGrantEpoch := issueFields[4].Descriptor()
+	issueDescGrantEpoch := issueFields[15].Descriptor()
 	// issue.GrantEpochValidator is a validator for the "grant_epoch" field. It is called by the builders before save.
 	issue.GrantEpochValidator = issueDescGrantEpoch.Validators[0].(func(int64) error)
 	// issueDescCodeID is the schema descriptor for code_id field.
-	issueDescCodeID := issueFields[6].Descriptor()
+	issueDescCodeID := issueFields[17].Descriptor()
 	// issue.CodeIDValidator is a validator for the "code_id" field. It is called by the builders before save.
 	issue.CodeIDValidator = issueDescCodeID.Validators[0].(func(int64) error)
 	// issueDescCreated is the schema descriptor for created field.
-	issueDescCreated := issueFields[7].Descriptor()
+	issueDescCreated := issueFields[18].Descriptor()
 	// issue.CreatedValidator is a validator for the "created" field. It is called by the builders before save.
 	issue.CreatedValidator = issueDescCreated.Validators[0].(func(int64) error)
 	// issueDescRefunded is the schema descriptor for refunded field.
-	issueDescRefunded := issueFields[9].Descriptor()
+	issueDescRefunded := issueFields[20].Descriptor()
 	// issue.DefaultRefunded holds the default value on creation for the refunded field.
 	issue.DefaultRefunded = issueDescRefunded.Default.(bool)
 	keypurposeFields := schema.KeyPurpose{}.Fields()
@@ -1156,36 +1241,40 @@ func init() {
 	siteDescSub2apiVersion := siteFields[6].Descriptor()
 	// site.DefaultSub2apiVersion holds the default value on creation for the sub2api_version field.
 	site.DefaultSub2apiVersion = siteDescSub2apiVersion.Default.(string)
+	// siteDescSub2apiVersionSource is the schema descriptor for sub2api_version_source field.
+	siteDescSub2apiVersionSource := siteFields[7].Descriptor()
+	// site.DefaultSub2apiVersionSource holds the default value on creation for the sub2api_version_source field.
+	site.DefaultSub2apiVersionSource = siteDescSub2apiVersionSource.Default.(string)
 	// siteDescHealthStatus is the schema descriptor for health_status field.
-	siteDescHealthStatus := siteFields[7].Descriptor()
+	siteDescHealthStatus := siteFields[8].Descriptor()
 	// site.DefaultHealthStatus holds the default value on creation for the health_status field.
 	site.DefaultHealthStatus = siteDescHealthStatus.Default.(string)
 	// siteDescHealthError is the schema descriptor for health_error field.
-	siteDescHealthError := siteFields[8].Descriptor()
+	siteDescHealthError := siteFields[9].Descriptor()
 	// site.DefaultHealthError holds the default value on creation for the health_error field.
 	site.DefaultHealthError = siteDescHealthError.Default.(string)
 	// siteDescLastHealthAt is the schema descriptor for last_health_at field.
-	siteDescLastHealthAt := siteFields[9].Descriptor()
+	siteDescLastHealthAt := siteFields[10].Descriptor()
 	// site.DefaultLastHealthAt holds the default value on creation for the last_health_at field.
 	site.DefaultLastHealthAt = siteDescLastHealthAt.Default.(int64)
 	// siteDescGatewayErrorRatePpm is the schema descriptor for gateway_error_rate_ppm field.
-	siteDescGatewayErrorRatePpm := siteFields[10].Descriptor()
+	siteDescGatewayErrorRatePpm := siteFields[11].Descriptor()
 	// site.DefaultGatewayErrorRatePpm holds the default value on creation for the gateway_error_rate_ppm field.
 	site.DefaultGatewayErrorRatePpm = siteDescGatewayErrorRatePpm.Default.(int64)
 	// siteDescGatewayLatencyMs is the schema descriptor for gateway_latency_ms field.
-	siteDescGatewayLatencyMs := siteFields[11].Descriptor()
+	siteDescGatewayLatencyMs := siteFields[12].Descriptor()
 	// site.DefaultGatewayLatencyMs holds the default value on creation for the gateway_latency_ms field.
 	site.DefaultGatewayLatencyMs = siteDescGatewayLatencyMs.Default.(int64)
 	// siteDescConfigDriftCount is the schema descriptor for config_drift_count field.
-	siteDescConfigDriftCount := siteFields[12].Descriptor()
+	siteDescConfigDriftCount := siteFields[13].Descriptor()
 	// site.DefaultConfigDriftCount holds the default value on creation for the config_drift_count field.
 	site.DefaultConfigDriftCount = siteDescConfigDriftCount.Default.(int)
 	// siteDescCreatedAt is the schema descriptor for created_at field.
-	siteDescCreatedAt := siteFields[13].Descriptor()
+	siteDescCreatedAt := siteFields[14].Descriptor()
 	// site.CreatedAtValidator is a validator for the "created_at" field. It is called by the builders before save.
 	site.CreatedAtValidator = siteDescCreatedAt.Validators[0].(func(int64) error)
 	// siteDescUpdatedAt is the schema descriptor for updated_at field.
-	siteDescUpdatedAt := siteFields[14].Descriptor()
+	siteDescUpdatedAt := siteFields[15].Descriptor()
 	// site.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	site.UpdatedAtValidator = siteDescUpdatedAt.Validators[0].(func(int64) error)
 	siteapikeyFields := schema.SiteAPIKey{}.Fields()

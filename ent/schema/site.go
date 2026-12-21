@@ -23,6 +23,7 @@ func (Site) Fields() []ent.Field {
 		field.Strings("tags").Optional(),
 		field.String("deploy_mode").Default(""),
 		field.String("sub2api_version").Default(""),
+		field.String("sub2api_version_source").Default(""),
 		field.String("health_status").Default("unknown"),
 		field.String("health_error").Default(""),
 		field.Int64("last_health_at").Default(0),

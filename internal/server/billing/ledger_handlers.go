@@ -99,7 +99,10 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 		return card, err
 	}
 	if len(samples) > 0 {
-		card.BalanceUSD = samples[0].BalanceUsd
+		if samples[0].BalanceUsd != nil {
+			bm := usdToMicros(*samples[0].BalanceUsd)
+			card.BalanceMicros = &bm
+		}
 		if len(samples) > 1 && ledgerMultiplierChanged(samples[1].Multiplier, samples[0].Multiplier) {
 			card.PreviousMultiplier = samples[1].Multiplier
 		}
@@ -151,27 +154,35 @@ func ledgerCard(ctx context.Context, lc ledgerCtx, acct *ent.LedgerAccount, wall
 			today.expected = microsToUSD(expMicros)
 		}
 	}
-	card.ExpectedTodayUSD = today.expected
+	card.ExpectedTodayMicros = usdToMicros(today.expected)
+	var actualPtr *float64
 	if today.hasActual {
-		actual := today.actual
-		card.ActualTodayUSD = &actual
+		actual := usdToMicros(today.actual)
+		card.ActualTodayMicros = &actual
+		actualPtr = &today.actual
 	}
 	card.Estimated = !today.hasActual
-	card.DeviationUSD, card.DeviationPct = ledgerDeviation(card.ActualTodayUSD, today.expected)
-	if card.BalanceUSD != nil {
+	devUSD, devPct := ledgerDeviation(actualPtr, today.expected)
+	if devUSD != nil {
+		dm := usdToMicros(*devUSD)
+		card.DeviationMicros = &dm
+	}
+	card.DeviationPct = devPct
+	if card.BalanceMicros != nil {
 		hourly, err := ledgerRecentHourlySpend(ctx, lc.db, acct.AccountID, lc.now, lc.loc)
 		if err != nil {
 			return card, err
 		}
-		card.RunwayHours = ledgerRunwayHours(*card.BalanceUSD, hourly)
+		card.RunwayHours = ledgerRunwayHours(microsToUSD(*card.BalanceMicros), hourly)
 	}
 	if lc.settings.ShowProfit {
 		revenue, err := ledgerRevenueToday(ctx, lc, acct.AccountID)
 		if err != nil {
 			return card, err
 		}
-		profit, _ := ledgerProfit(revenue, card.ActualTodayUSD, today.expected)
-		card.RevenueTodayUSD, card.ProfitTodayUSD = &revenue, &profit
+		profit, _ := ledgerProfit(revenue, actualPtr, today.expected)
+		revM, profM := usdToMicros(revenue), usdToMicros(profit)
+		card.RevenueTodayMicros, card.ProfitTodayMicros = &revM, &profM
 	}
 	return card, nil
 }
@@ -259,17 +270,17 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 			return err
 		}
 		view.Accounts = append(view.Accounts, LedgerAccountCard{AccountID: acct.AccountID, LedgerCardSummary: card})
-		if card.BalanceUSD != nil {
-			balMicros += usdToMicros(*card.BalanceUSD)
+		if card.BalanceMicros != nil {
+			balMicros += *card.BalanceMicros
 		}
-		if card.ActualTodayUSD != nil {
-			costMicros += usdToMicros(*card.ActualTodayUSD)
+		if card.ActualTodayMicros != nil {
+			costMicros += *card.ActualTodayMicros
 		} else {
-			costMicros += usdToMicros(card.ExpectedTodayUSD)
+			costMicros += card.ExpectedTodayMicros
 		}
-		if card.RevenueTodayUSD != nil && card.ProfitTodayUSD != nil {
-			revMicros += usdToMicros(*card.RevenueTodayUSD)
-			profitMicros += usdToMicros(*card.ProfitTodayUSD)
+		if card.RevenueTodayMicros != nil && card.ProfitTodayMicros != nil {
+			revMicros += *card.RevenueTodayMicros
+			profitMicros += *card.ProfitTodayMicros
 		}
 		for _, al := range card.Alerts {
 			if al.Severity == "warn" || al.Severity == "bad" {
@@ -278,12 +289,12 @@ func (h *handler) ledgerSummary(w http.ResponseWriter, r *http.Request, a core.S
 			}
 		}
 	}
-	view.Totals.BalanceUSD = microsToUSD(balMicros)
-	view.Totals.UpstreamCostTodayUSD = microsToUSD(costMicros)
+	view.Totals.BalanceMicros = balMicros
+	view.Totals.UpstreamCostTodayMicros = costMicros
 	if lc.settings.ShowProfit {
-		rev := microsToUSD(revMicros)
-		prof := microsToUSD(profitMicros)
-		view.Totals.RevenueTodayUSD, view.Totals.ProfitTodayUSD = &rev, &prof
+		rev := revMicros
+		prof := profitMicros
+		view.Totals.RevenueTodayMicros, view.Totals.ProfitTodayMicros = &rev, &prof
 	}
 	return platform.Send(w, http.StatusOK, view, nil)
 }
@@ -375,9 +386,19 @@ func (h *handler) ledgerAccountSeries(w http.ResponseWriter, r *http.Request, a 
 	}
 	view := LedgerAccountSeriesView{AccountID: id, Tracked: tracked, Granularity: gran, ShowProfit: lc.settings.ShowProfit, Summary: summary, Points: []LedgerPointView{}, Events: []LedgerEventView{}}
 	point := func(bucket, requests int64, revenue, expBal, expSub float64, actual *float64, source string) LedgerPointView {
-		p := LedgerPointView{Bucket: ledgerTime(bucket, lc.loc), Requests: requests, ExpectedBalanceCostUSD: expBal, ExpectedSubscriptionCostUSD: expSub, ActualCostUSD: actual}
+		p := LedgerPointView{
+			Bucket:                         ledgerTime(bucket, lc.loc),
+			Requests:                       requests,
+			ExpectedBalanceCostMicros:      usdToMicros(expBal),
+			ExpectedSubscriptionCostMicros: usdToMicros(expSub),
+		}
+		if actual != nil {
+			am := usdToMicros(*actual)
+			p.ActualCostMicros = &am
+		}
 		if lc.settings.ShowProfit {
-			p.RevenueUSD = &revenue
+			rm := usdToMicros(revenue)
+			p.RevenueMicros = &rm
 		}
 		if source != "" {
 			p.ActualSource = &source

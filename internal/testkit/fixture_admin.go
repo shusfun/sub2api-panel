@@ -396,6 +396,9 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 	case path == "/admin/accounts/import/codex-session":
 		officialSuccess(w, map[string]any{"created": 1, "updated": 0, "skipped": 0, "failed": 0})
 		return true
+	case path == "/admin/accounts/upstream-billing-probe/group-preview" && r.Method == http.MethodPost:
+		officialSuccess(w, map[string]any{"group_name": "Preview-Group", "group_description": "Upstream billing preview"})
+		return true
 	case path == "/admin/proxies":
 		if r.Method == "POST" {
 			var in map[string]any
@@ -479,11 +482,10 @@ func (f *fixture) serveAdminExtended(w http.ResponseWriter, r *http.Request, pat
 		officialSuccess(w, map[string]any{})
 		return true
 	case path == "/admin/redeem-codes":
-		officialPage(w, map[string]any{
-			"id": 51, "code": fixtureLeak + "-9988", "type": "balance", "value": 20.0, "status": "used",
-			"used_by": 2, "used_at": "2026-11-21T09:00:00Z", "created_at": "2026-11-20T09:00:00Z",
-			"user": map[string]any{"id": 2, "email": "user@example.test", "password_hash": fixtureLeak},
-		})
+		officialSuccess(w, previewMockRedeemCodesPage())
+		return true
+	case path == "/admin/redeem-codes/generate" && r.Method == http.MethodPost:
+		servePreviewMockRedeemGenerate(w, r)
 		return true
 	case path == "/admin/redeem-codes/create-and-redeem":
 		officialSuccess(w, map[string]any{"secret": fixtureLeak})
@@ -550,7 +552,7 @@ func sampleProxyWire(id int64, name string) map[string]any {
 	return map[string]any{
 		"id": id, "name": name, "protocol": "socks5", "host": "127.0.0.1", "port": 1080,
 		"username": "proxy-user", "password": fixtureLeak, "status": "active", "account_count": 2,
-		"latency_ms": 38.0, "latency_status": "success", "quality_status": "healthy", "quality_score": 96.0, "quality_grade": "A",
+		"latency_ms": 38.0, "latency_status": "success", "latency_checked_at": "2026-11-21T00:00:00Z", "quality_status": "healthy", "quality_score": 96.0, "quality_grade": "A",
 		"fallback_mode": "direct", "expiry_warn_days": 7,
 		"created_at": "2026-11-01T00:00:00Z", "updated_at": "2026-11-21T00:00:00Z",
 	}

@@ -3,7 +3,7 @@ import {Activity, Download, FileUp, Gauge, Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {proxyExportBundleSchema, proxyQuality, proxyRow, proxyTest} from "@/schemas";
-import {count, enumLabel, statusLabel} from "@/lib/format";
+import {count, enumLabel, relativeAgo, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
@@ -163,7 +163,12 @@ export function ProxiesWorkspace({queryString = ""}: {queryString?: string}) {
       align: "number",
       render: row => row.latency_ms === null
         ? <span className="muted">未测速</span>
-        : <Badge variant="soft" tone={row.latency_status === "success" ? "ok" : "bad"}>{Math.round(row.latency_ms)} ms</Badge>,
+        : (
+          <div>
+            <Badge variant="soft" tone={row.latency_status === "success" ? "ok" : "bad"}>{Math.round(row.latency_ms)} ms</Badge>
+            {row.latency_checked_at && <div className="muted text-fine">检测于 {relativeAgo(row.latency_checked_at)}</div>}
+          </div>
+        ),
     },
     {
       id: "quality",

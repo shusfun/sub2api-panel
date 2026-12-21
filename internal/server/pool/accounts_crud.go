@@ -37,6 +37,7 @@ func (h *handler) registerAccountRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "DELETE /api/admin/accounts/{id}", false, h.deleteAdminAccount)
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/duplicate", false, h.duplicateAdminAccount)
 	h.s.Route(mux, "POST /api/admin/accounts/check-mixed-channel", false, h.checkMixedChannel)
+	h.s.Route(mux, "POST /api/admin/accounts/upstream-billing-probe/group-preview", false, h.previewUpstreamBillingGroup)
 	h.s.Route(mux, "GET /api/admin/accounts/{id}/quota", false, h.accountQuota)
 	h.s.Route(mux, "POST /api/admin/accounts/quota/batch", false, h.batchAccountQuota)
 	h.s.Route(mux, "POST /api/admin/accounts/{id}/balance", false, h.refreshAccountBalance)
@@ -300,6 +301,48 @@ func (h *handler) duplicateAdminAccount(w http.ResponseWriter, r *http.Request, 
 		return err
 	}
 	view, err := projectPoolAccount(raw)
+	return platform.Send(w, http.StatusOK, view, err)
+}
+
+func (h *handler) previewUpstreamBillingGroup(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.resolvePoolSite(r, a.Operator, platform.ActionPoolRead)
+	if err != nil {
+		return err
+	}
+	input, err := platform.DecodeBody[struct {
+		AccountID int64  `json:"account_id,omitempty"`
+		Platform  string `json:"platform,omitempty"`
+		BaseURL   string `json:"base_url,omitempty"`
+		APIKey    string `json:"api_key,omitempty"`
+		ProxyID   *int64 `json:"proxy_id,omitempty"`
+	}](r)
+	if err != nil {
+		return err
+	}
+	if input.AccountID < 0 || (input.ProxyID != nil && *input.ProxyID <= 0) {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	body := map[string]any{}
+	if input.AccountID > 0 {
+		if strings.TrimSpace(input.Platform) != "" || strings.TrimSpace(input.BaseURL) != "" || strings.TrimSpace(input.APIKey) != "" || input.ProxyID != nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		body["account_id"] = input.AccountID
+	} else {
+		plat := strings.TrimSpace(input.Platform)
+		baseURL := strings.TrimSpace(input.BaseURL)
+		apiKey := strings.TrimSpace(input.APIKey)
+		if plat == "" || baseURL == "" || apiKey == "" || !h.s.EnsurePlatforms().ValidAccountPlatform(plat) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		body["platform"] = plat
+		body["base_url"] = baseURL
+		body["api_key"] = apiKey
+		if input.ProxyID != nil {
+			body["proxy_id"] = *input.ProxyID
+		}
+	}
+	view, err := siteMutateAs[sitecall.PoolUpstreamGroupPreviewView](h, r.Context(), siteID, "pool.account.upstream_billing_group_preview", nil, nil, body, "", poolReadTimeout)
 	return platform.Send(w, http.StatusOK, view, err)
 }
 

@@ -20,10 +20,32 @@ type Issue struct {
 	Op string `json:"op,omitempty"`
 	// Actor holds the value of the "actor" field.
 	Actor int64 `json:"actor,omitempty"`
+	// SiteID holds the value of the "site_id" field.
+	SiteID *int64 `json:"site_id,omitempty"`
 	// Kind holds the value of the "kind" field.
 	Kind string `json:"kind,omitempty"`
 	// Amount holds the value of the "amount" field.
 	Amount int64 `json:"amount,omitempty"`
+	// FaceValueMicros holds the value of the "face_value_micros" field.
+	FaceValueMicros int64 `json:"face_value_micros,omitempty"`
+	// BatchType holds the value of the "batch_type" field.
+	BatchType string `json:"batch_type,omitempty"`
+	// UnitReceivedMicros holds the value of the "unit_received_micros" field.
+	UnitReceivedMicros int64 `json:"unit_received_micros,omitempty"`
+	// BonusMicros holds the value of the "bonus_micros" field.
+	BonusMicros int64 `json:"bonus_micros,omitempty"`
+	// BonusStatus holds the value of the "bonus_status" field.
+	BonusStatus string `json:"bonus_status,omitempty"`
+	// BonusUsedBy holds the value of the "bonus_used_by" field.
+	BonusUsedBy *int64 `json:"bonus_used_by,omitempty"`
+	// BonusUsedAt holds the value of the "bonus_used_at" field.
+	BonusUsedAt *int64 `json:"bonus_used_at,omitempty"`
+	// BonusOpID holds the value of the "bonus_op_id" field.
+	BonusOpID string `json:"bonus_op_id,omitempty"`
+	// BonusError holds the value of the "bonus_error" field.
+	BonusError string `json:"bonus_error,omitempty"`
+	// BonusCreditedAt holds the value of the "bonus_credited_at" field.
+	BonusCreditedAt *int64 `json:"bonus_credited_at,omitempty"`
 	// GrantEpoch holds the value of the "grant_epoch" field.
 	GrantEpoch int64 `json:"grant_epoch,omitempty"`
 	// State holds the value of the "state" field.
@@ -46,9 +68,9 @@ func (*Issue) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case issue.FieldRefunded:
 			values[i] = new(sql.NullBool)
-		case issue.FieldID, issue.FieldActor, issue.FieldAmount, issue.FieldGrantEpoch, issue.FieldCodeID, issue.FieldCreated:
+		case issue.FieldID, issue.FieldActor, issue.FieldSiteID, issue.FieldAmount, issue.FieldFaceValueMicros, issue.FieldUnitReceivedMicros, issue.FieldBonusMicros, issue.FieldBonusUsedBy, issue.FieldBonusUsedAt, issue.FieldBonusCreditedAt, issue.FieldGrantEpoch, issue.FieldCodeID, issue.FieldCreated:
 			values[i] = new(sql.NullInt64)
-		case issue.FieldOp, issue.FieldKind, issue.FieldState, issue.FieldTrace:
+		case issue.FieldOp, issue.FieldKind, issue.FieldBatchType, issue.FieldBonusStatus, issue.FieldBonusOpID, issue.FieldBonusError, issue.FieldState, issue.FieldTrace:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -83,6 +105,13 @@ func (_m *Issue) assignValues(columns []string, values []any) error {
 			} else if value.Valid {
 				_m.Actor = value.Int64
 			}
+		case issue.FieldSiteID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field site_id", values[i])
+			} else if value.Valid {
+				_m.SiteID = new(int64)
+				*_m.SiteID = value.Int64
+			}
 		case issue.FieldKind:
 			if value, ok := values[i].(*sql.NullString); !ok {
 				return fmt.Errorf("unexpected type %T for field kind", values[i])
@@ -94,6 +123,69 @@ func (_m *Issue) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field amount", values[i])
 			} else if value.Valid {
 				_m.Amount = value.Int64
+			}
+		case issue.FieldFaceValueMicros:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field face_value_micros", values[i])
+			} else if value.Valid {
+				_m.FaceValueMicros = value.Int64
+			}
+		case issue.FieldBatchType:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field batch_type", values[i])
+			} else if value.Valid {
+				_m.BatchType = value.String
+			}
+		case issue.FieldUnitReceivedMicros:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field unit_received_micros", values[i])
+			} else if value.Valid {
+				_m.UnitReceivedMicros = value.Int64
+			}
+		case issue.FieldBonusMicros:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_micros", values[i])
+			} else if value.Valid {
+				_m.BonusMicros = value.Int64
+			}
+		case issue.FieldBonusStatus:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_status", values[i])
+			} else if value.Valid {
+				_m.BonusStatus = value.String
+			}
+		case issue.FieldBonusUsedBy:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_used_by", values[i])
+			} else if value.Valid {
+				_m.BonusUsedBy = new(int64)
+				*_m.BonusUsedBy = value.Int64
+			}
+		case issue.FieldBonusUsedAt:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_used_at", values[i])
+			} else if value.Valid {
+				_m.BonusUsedAt = new(int64)
+				*_m.BonusUsedAt = value.Int64
+			}
+		case issue.FieldBonusOpID:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_op_id", values[i])
+			} else if value.Valid {
+				_m.BonusOpID = value.String
+			}
+		case issue.FieldBonusError:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_error", values[i])
+			} else if value.Valid {
+				_m.BonusError = value.String
+			}
+		case issue.FieldBonusCreditedAt:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field bonus_credited_at", values[i])
+			} else if value.Valid {
+				_m.BonusCreditedAt = new(int64)
+				*_m.BonusCreditedAt = value.Int64
 			}
 		case issue.FieldGrantEpoch:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -174,11 +266,52 @@ func (_m *Issue) String() string {
 	builder.WriteString("actor=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Actor))
 	builder.WriteString(", ")
+	if v := _m.SiteID; v != nil {
+		builder.WriteString("site_id=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
 	builder.WriteString("kind=")
 	builder.WriteString(_m.Kind)
 	builder.WriteString(", ")
 	builder.WriteString("amount=")
 	builder.WriteString(fmt.Sprintf("%v", _m.Amount))
+	builder.WriteString(", ")
+	builder.WriteString("face_value_micros=")
+	builder.WriteString(fmt.Sprintf("%v", _m.FaceValueMicros))
+	builder.WriteString(", ")
+	builder.WriteString("batch_type=")
+	builder.WriteString(_m.BatchType)
+	builder.WriteString(", ")
+	builder.WriteString("unit_received_micros=")
+	builder.WriteString(fmt.Sprintf("%v", _m.UnitReceivedMicros))
+	builder.WriteString(", ")
+	builder.WriteString("bonus_micros=")
+	builder.WriteString(fmt.Sprintf("%v", _m.BonusMicros))
+	builder.WriteString(", ")
+	builder.WriteString("bonus_status=")
+	builder.WriteString(_m.BonusStatus)
+	builder.WriteString(", ")
+	if v := _m.BonusUsedBy; v != nil {
+		builder.WriteString("bonus_used_by=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	if v := _m.BonusUsedAt; v != nil {
+		builder.WriteString("bonus_used_at=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
+	builder.WriteString(", ")
+	builder.WriteString("bonus_op_id=")
+	builder.WriteString(_m.BonusOpID)
+	builder.WriteString(", ")
+	builder.WriteString("bonus_error=")
+	builder.WriteString(_m.BonusError)
+	builder.WriteString(", ")
+	if v := _m.BonusCreditedAt; v != nil {
+		builder.WriteString("bonus_credited_at=")
+		builder.WriteString(fmt.Sprintf("%v", *v))
+	}
 	builder.WriteString(", ")
 	builder.WriteString("grant_epoch=")
 	builder.WriteString(fmt.Sprintf("%v", _m.GrantEpoch))

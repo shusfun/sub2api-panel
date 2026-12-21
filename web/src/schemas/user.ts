@@ -88,6 +88,7 @@ export const userUsageLogSchema = z.object({
   api_key_id: fleetObjectIdSchema.nullable(),
   request_id: z.string(),
   model: z.string(),
+  response_model: z.string().optional(),
   service_tier: z.string().optional(),
   reasoning_effort: z.string().optional(),
   inbound_endpoint: z.string().optional(),

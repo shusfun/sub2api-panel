@@ -3,6 +3,9 @@ package sitecall
 import (
 	"bytes"
 	"encoding/json"
+	"math"
+	"sort"
+	"strings"
 
 	"sub2api-panel/internal/fleetproto"
 )
@@ -77,6 +80,82 @@ func transformPaymentConfigBody(body []byte) ([]byte, error) {
 				return err
 			}
 		}
+		mode := ""
+		if rawMode, exists := obj["recharge_bonus_mode"]; exists {
+			if err := json.Unmarshal(rawMode, &mode); err != nil {
+				return newErr(ErrCodeInvalidBody)
+			}
+			mode = strings.ToLower(strings.TrimSpace(mode))
+			if mode != "" && mode != "bonus" && mode != "discount" {
+				return newErr(ErrCodeInvalidBody)
+			}
+			if mode == "" {
+				mode = "bonus"
+			}
+			encodedMode, err := json.Marshal(mode)
+			if err != nil {
+				return newErr(ErrCodeInvalidBody)
+			}
+			obj["recharge_bonus_mode"] = encodedMode
+		}
+		if rawTiers, exists := obj["recharge_bonus_tiers"]; exists {
+			trimmed := bytes.TrimSpace(rawTiers)
+			if bytes.Equal(trimmed, []byte("null")) {
+				return newErr(ErrCodeInvalidBody)
+			}
+			var inTiers []map[string]json.RawMessage
+			if err := json.Unmarshal(trimmed, &inTiers); err != nil || inTiers == nil || len(inTiers) > 20 {
+				return newErr(ErrCodeInvalidBody)
+			}
+			type officialTier struct {
+				MinAmountMicros int64       `json:"-"`
+				MinAmount       json.Number `json:"min_amount"`
+				BonusPercent    float64     `json:"bonus_percent"`
+			}
+			seen := make(map[int64]struct{}, len(inTiers))
+			out := make([]officialTier, 0, len(inTiers))
+			for _, item := range inTiers {
+				if item == nil || len(item) != 2 {
+					return newErr(ErrCodeInvalidBody)
+				}
+				rawMin, hasMin := item["min_amount_micros"]
+				rawPct, hasPct := item["bonus_percent"]
+				if !hasMin || !hasPct {
+					return newErr(ErrCodeInvalidBody)
+				}
+				minMicros, err := decodeStrictInt64Micros(bytes.TrimSpace(rawMin))
+				if err != nil || minMicros < 0 || minMicros > maxGeneralMoneyMicros {
+					return newErr(ErrCodeInvalidBody)
+				}
+				if _, dup := seen[minMicros]; dup {
+					return newErr(ErrCodeInvalidBody)
+				}
+				seen[minMicros] = struct{}{}
+				var pct float64
+				if err := json.Unmarshal(bytes.TrimSpace(rawPct), &pct); err != nil || math.IsNaN(pct) || math.IsInf(pct, 0) || pct < 0 || pct > 1000 {
+					return newErr(ErrCodeInvalidBody)
+				}
+				if math.Trunc(pct) != pct {
+					return newErr(ErrCodeInvalidBody)
+				}
+				if mode == "discount" && pct >= 100 {
+					return newErr(ErrCodeInvalidBody)
+				}
+				out = append(out, officialTier{
+					MinAmountMicros: minMicros,
+					MinAmount:       fleetproto.MicrosToDecimalNumber(minMicros),
+					BonusPercent:    pct,
+				})
+			}
+			sort.SliceStable(out, func(i, j int) bool {
+				return out[i].MinAmountMicros < out[j].MinAmountMicros
+			})
+			encoded, err := json.Marshal(out)
+			if err != nil {
+				return newErr(ErrCodeInvalidBody)
+			}
+			obj["recharge_bonus_tiers"] = encoded
+		}
 		return nil
 	})
 }
@@ -115,7 +194,12 @@ func transformRedeemWriteBody(body []byte) ([]byte, error) {
 			return newErr(ErrCodeInvalidBody)
 		}
 		rawQty, hasQty := obj["quantity"]
-		if !hasQty {
+		if !hasQty || bytes.Equal(bytes.TrimSpace(rawQty), []byte("null")) {
+			if kind == "invitation" {
+				delete(obj, "quantity")
+				obj["value"] = json.RawMessage("0")
+				return nil
+			}
 			return newErr(ErrCodeInvalidBody)
 		}
 		q, err := decodeStrictInt64Micros(rawQty)

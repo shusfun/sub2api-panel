@@ -17,6 +17,8 @@ import (
 	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
 	"sub2api-panel/official/opserrorlog"
+	"sub2api-panel/official/promocodeusage"
+	"sub2api-panel/official/redeemcode"
 	"sub2api-panel/official/schemamigration"
 	"sub2api-panel/official/usagelog"
 
@@ -43,6 +45,10 @@ type Client struct {
 	OfficialUser *OfficialUserClient
 	// OpsErrorLog is the client for interacting with the OpsErrorLog builders.
 	OpsErrorLog *OpsErrorLogClient
+	// PromoCodeUsage is the client for interacting with the PromoCodeUsage builders.
+	PromoCodeUsage *PromoCodeUsageClient
+	// RedeemCode is the client for interacting with the RedeemCode builders.
+	RedeemCode *RedeemCodeClient
 	// SchemaMigration is the client for interacting with the SchemaMigration builders.
 	SchemaMigration *SchemaMigrationClient
 	// UsageLog is the client for interacting with the UsageLog builders.
@@ -64,6 +70,8 @@ func (c *Client) init() {
 	c.Group = NewGroupClient(c.config)
 	c.OfficialUser = NewOfficialUserClient(c.config)
 	c.OpsErrorLog = NewOpsErrorLogClient(c.config)
+	c.PromoCodeUsage = NewPromoCodeUsageClient(c.config)
+	c.RedeemCode = NewRedeemCodeClient(c.config)
 	c.SchemaMigration = NewSchemaMigrationClient(c.config)
 	c.UsageLog = NewUsageLogClient(c.config)
 }
@@ -164,6 +172,8 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		Group:           NewGroupClient(cfg),
 		OfficialUser:    NewOfficialUserClient(cfg),
 		OpsErrorLog:     NewOpsErrorLogClient(cfg),
+		PromoCodeUsage:  NewPromoCodeUsageClient(cfg),
+		RedeemCode:      NewRedeemCodeClient(cfg),
 		SchemaMigration: NewSchemaMigrationClient(cfg),
 		UsageLog:        NewUsageLogClient(cfg),
 	}, nil
@@ -191,6 +201,8 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		Group:           NewGroupClient(cfg),
 		OfficialUser:    NewOfficialUserClient(cfg),
 		OpsErrorLog:     NewOpsErrorLogClient(cfg),
+		PromoCodeUsage:  NewPromoCodeUsageClient(cfg),
+		RedeemCode:      NewRedeemCodeClient(cfg),
 		SchemaMigration: NewSchemaMigrationClient(cfg),
 		UsageLog:        NewUsageLogClient(cfg),
 	}, nil
@@ -223,7 +235,7 @@ func (c *Client) Close() error {
 func (c *Client) Use(hooks ...Hook) {
 	for _, n := range []interface{ Use(...Hook) }{
 		c.APIKey, c.Account, c.AccountGroup, c.Group, c.OfficialUser, c.OpsErrorLog,
-		c.SchemaMigration, c.UsageLog,
+		c.PromoCodeUsage, c.RedeemCode, c.SchemaMigration, c.UsageLog,
 	} {
 		n.Use(hooks...)
 	}
@@ -234,7 +246,7 @@ func (c *Client) Use(hooks ...Hook) {
 func (c *Client) Intercept(interceptors ...Interceptor) {
 	for _, n := range []interface{ Intercept(...Interceptor) }{
 		c.APIKey, c.Account, c.AccountGroup, c.Group, c.OfficialUser, c.OpsErrorLog,
-		c.SchemaMigration, c.UsageLog,
+		c.PromoCodeUsage, c.RedeemCode, c.SchemaMigration, c.UsageLog,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -255,6 +267,10 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.OfficialUser.mutate(ctx, m)
 	case *OpsErrorLogMutation:
 		return c.OpsErrorLog.mutate(ctx, m)
+	case *PromoCodeUsageMutation:
+		return c.PromoCodeUsage.mutate(ctx, m)
+	case *RedeemCodeMutation:
+		return c.RedeemCode.mutate(ctx, m)
 	case *SchemaMigrationMutation:
 		return c.SchemaMigration.mutate(ctx, m)
 	case *UsageLogMutation:
@@ -1109,6 +1125,272 @@ func (c *OpsErrorLogClient) mutate(ctx context.Context, m *OpsErrorLogMutation) 
 	}
 }
 
+// PromoCodeUsageClient is a client for the PromoCodeUsage schema.
+type PromoCodeUsageClient struct {
+	config
+}
+
+// NewPromoCodeUsageClient returns a client for the PromoCodeUsage from the given config.
+func NewPromoCodeUsageClient(c config) *PromoCodeUsageClient {
+	return &PromoCodeUsageClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `promocodeusage.Hooks(f(g(h())))`.
+func (c *PromoCodeUsageClient) Use(hooks ...Hook) {
+	c.hooks.PromoCodeUsage = append(c.hooks.PromoCodeUsage, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `promocodeusage.Intercept(f(g(h())))`.
+func (c *PromoCodeUsageClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PromoCodeUsage = append(c.inters.PromoCodeUsage, interceptors...)
+}
+
+// Create returns a builder for creating a PromoCodeUsage entity.
+func (c *PromoCodeUsageClient) Create() *PromoCodeUsageCreate {
+	mutation := newPromoCodeUsageMutation(c.config, OpCreate)
+	return &PromoCodeUsageCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PromoCodeUsage entities.
+func (c *PromoCodeUsageClient) CreateBulk(builders ...*PromoCodeUsageCreate) *PromoCodeUsageCreateBulk {
+	return &PromoCodeUsageCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PromoCodeUsageClient) MapCreateBulk(slice any, setFunc func(*PromoCodeUsageCreate, int)) *PromoCodeUsageCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PromoCodeUsageCreateBulk{err: fmt.Errorf("calling to PromoCodeUsageClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PromoCodeUsageCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PromoCodeUsageCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PromoCodeUsage.
+func (c *PromoCodeUsageClient) Update() *PromoCodeUsageUpdate {
+	mutation := newPromoCodeUsageMutation(c.config, OpUpdate)
+	return &PromoCodeUsageUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PromoCodeUsageClient) UpdateOne(_m *PromoCodeUsage) *PromoCodeUsageUpdateOne {
+	mutation := newPromoCodeUsageMutation(c.config, OpUpdateOne, withPromoCodeUsage(_m))
+	return &PromoCodeUsageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PromoCodeUsageClient) UpdateOneID(id int64) *PromoCodeUsageUpdateOne {
+	mutation := newPromoCodeUsageMutation(c.config, OpUpdateOne, withPromoCodeUsageID(id))
+	return &PromoCodeUsageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PromoCodeUsage.
+func (c *PromoCodeUsageClient) Delete() *PromoCodeUsageDelete {
+	mutation := newPromoCodeUsageMutation(c.config, OpDelete)
+	return &PromoCodeUsageDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PromoCodeUsageClient) DeleteOne(_m *PromoCodeUsage) *PromoCodeUsageDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PromoCodeUsageClient) DeleteOneID(id int64) *PromoCodeUsageDeleteOne {
+	builder := c.Delete().Where(promocodeusage.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PromoCodeUsageDeleteOne{builder}
+}
+
+// Query returns a query builder for PromoCodeUsage.
+func (c *PromoCodeUsageClient) Query() *PromoCodeUsageQuery {
+	return &PromoCodeUsageQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePromoCodeUsage},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PromoCodeUsage entity by its id.
+func (c *PromoCodeUsageClient) Get(ctx context.Context, id int64) (*PromoCodeUsage, error) {
+	return c.Query().Where(promocodeusage.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PromoCodeUsageClient) GetX(ctx context.Context, id int64) *PromoCodeUsage {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PromoCodeUsageClient) Hooks() []Hook {
+	return c.hooks.PromoCodeUsage
+}
+
+// Interceptors returns the client interceptors.
+func (c *PromoCodeUsageClient) Interceptors() []Interceptor {
+	return c.inters.PromoCodeUsage
+}
+
+func (c *PromoCodeUsageClient) mutate(ctx context.Context, m *PromoCodeUsageMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PromoCodeUsageCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PromoCodeUsageUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PromoCodeUsageUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PromoCodeUsageDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("official: unknown PromoCodeUsage mutation op: %q", m.Op())
+	}
+}
+
+// RedeemCodeClient is a client for the RedeemCode schema.
+type RedeemCodeClient struct {
+	config
+}
+
+// NewRedeemCodeClient returns a client for the RedeemCode from the given config.
+func NewRedeemCodeClient(c config) *RedeemCodeClient {
+	return &RedeemCodeClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `redeemcode.Hooks(f(g(h())))`.
+func (c *RedeemCodeClient) Use(hooks ...Hook) {
+	c.hooks.RedeemCode = append(c.hooks.RedeemCode, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `redeemcode.Intercept(f(g(h())))`.
+func (c *RedeemCodeClient) Intercept(interceptors ...Interceptor) {
+	c.inters.RedeemCode = append(c.inters.RedeemCode, interceptors...)
+}
+
+// Create returns a builder for creating a RedeemCode entity.
+func (c *RedeemCodeClient) Create() *RedeemCodeCreate {
+	mutation := newRedeemCodeMutation(c.config, OpCreate)
+	return &RedeemCodeCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of RedeemCode entities.
+func (c *RedeemCodeClient) CreateBulk(builders ...*RedeemCodeCreate) *RedeemCodeCreateBulk {
+	return &RedeemCodeCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *RedeemCodeClient) MapCreateBulk(slice any, setFunc func(*RedeemCodeCreate, int)) *RedeemCodeCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &RedeemCodeCreateBulk{err: fmt.Errorf("calling to RedeemCodeClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*RedeemCodeCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &RedeemCodeCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for RedeemCode.
+func (c *RedeemCodeClient) Update() *RedeemCodeUpdate {
+	mutation := newRedeemCodeMutation(c.config, OpUpdate)
+	return &RedeemCodeUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *RedeemCodeClient) UpdateOne(_m *RedeemCode) *RedeemCodeUpdateOne {
+	mutation := newRedeemCodeMutation(c.config, OpUpdateOne, withRedeemCode(_m))
+	return &RedeemCodeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *RedeemCodeClient) UpdateOneID(id int64) *RedeemCodeUpdateOne {
+	mutation := newRedeemCodeMutation(c.config, OpUpdateOne, withRedeemCodeID(id))
+	return &RedeemCodeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for RedeemCode.
+func (c *RedeemCodeClient) Delete() *RedeemCodeDelete {
+	mutation := newRedeemCodeMutation(c.config, OpDelete)
+	return &RedeemCodeDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *RedeemCodeClient) DeleteOne(_m *RedeemCode) *RedeemCodeDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *RedeemCodeClient) DeleteOneID(id int64) *RedeemCodeDeleteOne {
+	builder := c.Delete().Where(redeemcode.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &RedeemCodeDeleteOne{builder}
+}
+
+// Query returns a query builder for RedeemCode.
+func (c *RedeemCodeClient) Query() *RedeemCodeQuery {
+	return &RedeemCodeQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypeRedeemCode},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a RedeemCode entity by its id.
+func (c *RedeemCodeClient) Get(ctx context.Context, id int64) (*RedeemCode, error) {
+	return c.Query().Where(redeemcode.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *RedeemCodeClient) GetX(ctx context.Context, id int64) *RedeemCode {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *RedeemCodeClient) Hooks() []Hook {
+	return c.hooks.RedeemCode
+}
+
+// Interceptors returns the client interceptors.
+func (c *RedeemCodeClient) Interceptors() []Interceptor {
+	return c.inters.RedeemCode
+}
+
+func (c *RedeemCodeClient) mutate(ctx context.Context, m *RedeemCodeMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&RedeemCodeCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&RedeemCodeUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&RedeemCodeUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&RedeemCodeDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("official: unknown RedeemCode mutation op: %q", m.Op())
+	}
+}
+
 // SchemaMigrationClient is a client for the SchemaMigration schema.
 type SchemaMigrationClient struct {
 	config
@@ -1378,11 +1660,11 @@ func (c *UsageLogClient) mutate(ctx context.Context, m *UsageLogMutation) (Value
 // hooks and interceptors per client, for fast access.
 type (
 	hooks struct {
-		APIKey, Account, AccountGroup, Group, OfficialUser, OpsErrorLog,
-		SchemaMigration, UsageLog []ent.Hook
+		APIKey, Account, AccountGroup, Group, OfficialUser, OpsErrorLog, PromoCodeUsage,
+		RedeemCode, SchemaMigration, UsageLog []ent.Hook
 	}
 	inters struct {
-		APIKey, Account, AccountGroup, Group, OfficialUser, OpsErrorLog,
-		SchemaMigration, UsageLog []ent.Interceptor
+		APIKey, Account, AccountGroup, Group, OfficialUser, OpsErrorLog, PromoCodeUsage,
+		RedeemCode, SchemaMigration, UsageLog []ent.Interceptor
 	}
 )

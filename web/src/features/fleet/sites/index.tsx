@@ -206,10 +206,11 @@ export function SitesPage({
       title: "版本",
       width: "short",
       render: row => {
-        if (!row.supported) return <Badge variant="soft" tone="bad">{row.version} 不支持</Badge>;
-        if (row.upgrade_available === true) return <Badge variant="soft" tone="info">{row.version} 可升级</Badge>;
-        if (row.upgrade_available === null) return <Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>;
-        return <span className="code-mono">{row.version || "未知"}</span>;
+        const inferredTag = row.version_source === "migrations_inferred" ? <Badge variant="soft" tone="warn">推断</Badge> : null;
+        if (!row.supported) return <span className="fleet-inline-tags"><Badge variant="soft" tone="bad">{row.version} 不支持</Badge>{inferredTag}</span>;
+        if (row.upgrade_available === true) return <span className="fleet-inline-tags"><Badge variant="soft" tone="info">{row.version} 可升级</Badge>{inferredTag}</span>;
+        if (row.upgrade_available === null) return <span className="fleet-inline-tags"><Badge variant="soft" tone="neutral">{row.version || "未知"} · 未知</Badge>{inferredTag}</span>;
+        return <span className="fleet-inline-tags"><span className="code-mono">{row.version || "未知"}</span>{inferredTag}</span>;
       },
     },
     {
@@ -327,6 +328,7 @@ export function SitesPage({
                       ) : (
                         <Badge variant="soft" tone="neutral">{row.version || "未知"}</Badge>
                       )}
+                      {row.version_source === "migrations_inferred" && <Badge variant="soft" tone="warn">推断</Badge>}
                       {row.drift_count > 0 && <Badge variant="soft" tone="warn">{row.drift_count} 项偏差</Badge>}
                       {issue && <Badge variant="soft" tone={row.health === "bad" ? "bad" : "warn"}>{issue}</Badge>}
                     </div>

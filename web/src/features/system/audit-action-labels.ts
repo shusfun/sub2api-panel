@@ -9,6 +9,7 @@ export const exactActionLabels: Record<string, string> = {
   "session.login": "登录中控台",
   "session.logout": "退出中控台",
   "operator.bootstrap": "初始化首个站长账号",
+  "issue.retry_bonus": "重试邀请附带余额到账",
   "key.purpose": "修改 Key 用途",
   "gate.pair": "配对站点 Gate",
   "gate.revoke": "吊销站点 Gate",
@@ -87,6 +88,8 @@ export const routeActionLabels: Record<string, string> = {
   // 问题工单与发码授权
   "POST /api/issues": "提交问题反馈",
   "POST /api/admin/issues/{operation}/resolve": "标记问题已处理",
+  "POST /api/admin/issues/{operation}/retry-bonus": "重试邀请附带余额到账",
+  "POST /api/admin/accounts/upstream-billing-probe/group-preview": "预览上游计费分组同步",
   "PUT /api/admin/grants/{user}": "配置发码额度授权",
   "DELETE /api/admin/grants/{user}": "删除发码额度授权",
 

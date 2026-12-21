@@ -330,7 +330,7 @@ func TestAdminUserMicrosEndpointsAndValidation(t *testing.T) {
 	}
 
 	// 3. adjustAdminUserBalance: viewer -> 403, invalid bodies -> 400, valid micros -> 200.
-	adjReq := httptest.NewRequest(http.MethodPost, "/api/admin/users/7/balance?site_key="+siteKey, strings.NewReader(`{"balance_micros":12345678,"operation":"add","notes":"topup"}`))
+	adjReq := httptest.NewRequest(http.MethodPost, "/api/admin/users/7/balance?site_key="+siteKey, strings.NewReader(`{"balance_micros":12345678,"operation":"add","source":"gift","notes":"topup"}`))
 	adjReq.Header.Set("Content-Type", "application/json")
 	adjReq.SetPathValue("user", "7")
 	assertProblemStatus(t, h.adjustAdminUserBalance(httptest.NewRecorder(), adjReq, viewer), http.StatusForbidden, "not_allowed")

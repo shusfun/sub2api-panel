@@ -13,62 +13,64 @@ import (
 )
 
 type ProxyWire struct {
-	ID             int64      `json:"id"`
-	Name           string     `json:"name"`
-	Protocol       string     `json:"protocol"`
-	Host           string     `json:"host"`
-	Port           int        `json:"port"`
-	Username       *string    `json:"username"`
-	Password       *string    `json:"password"`
-	Status         string     `json:"status"`
-	AccountCount   int64      `json:"account_count"`
-	Latency        *float64   `json:"latency_ms"`
-	LatencyStatus  string     `json:"latency_status"`
-	IPAddress      string     `json:"ip_address"`
-	Country        string     `json:"country"`
-	CountryCode    string     `json:"country_code"`
-	Region         string     `json:"region"`
-	City           string     `json:"city"`
-	QualityStatus  string     `json:"quality_status"`
-	QualityScore   *float64   `json:"quality_score"`
-	QualityGrade   string     `json:"quality_grade"`
-	QualitySummary string     `json:"quality_summary"`
-	QualityChecked int64      `json:"quality_checked"`
-	Expires        *time.Time `json:"expires_at"`
-	Fallback       string     `json:"fallback_mode"`
-	BackupProxyID  *int64     `json:"backup_proxy_id"`
-	ExpiryWarnDays int        `json:"expiry_warn_days"`
-	Created        time.Time  `json:"created_at"`
-	Updated        time.Time  `json:"updated_at"`
+	ID               int64      `json:"id"`
+	Name             string     `json:"name"`
+	Protocol         string     `json:"protocol"`
+	Host             string     `json:"host"`
+	Port             int        `json:"port"`
+	Username         *string    `json:"username"`
+	Password         *string    `json:"password"`
+	Status           string     `json:"status"`
+	AccountCount     int64      `json:"account_count"`
+	Latency          *float64   `json:"latency_ms"`
+	LatencyStatus    string     `json:"latency_status"`
+	LatencyCheckedAt *time.Time `json:"latency_checked_at,omitempty"`
+	IPAddress        string     `json:"ip_address"`
+	Country          string     `json:"country"`
+	CountryCode      string     `json:"country_code"`
+	Region           string     `json:"region"`
+	City             string     `json:"city"`
+	QualityStatus    string     `json:"quality_status"`
+	QualityScore     *float64   `json:"quality_score"`
+	QualityGrade     string     `json:"quality_grade"`
+	QualitySummary   string     `json:"quality_summary"`
+	QualityChecked   int64      `json:"quality_checked"`
+	Expires          *time.Time `json:"expires_at"`
+	Fallback         string     `json:"fallback_mode"`
+	BackupProxyID    *int64     `json:"backup_proxy_id"`
+	ExpiryWarnDays   int        `json:"expiry_warn_days"`
+	Created          time.Time  `json:"created_at"`
+	Updated          time.Time  `json:"updated_at"`
 }
 
 type ProxyView struct {
-	ID             int64      `json:"id"`
-	Name           string     `json:"name"`
-	Protocol       string     `json:"protocol"`
-	Host           string     `json:"host"`
-	Port           int        `json:"port"`
-	HasAuth        bool       `json:"has_auth"`
-	Status         string     `json:"status"`
-	AccountCount   int64      `json:"account_count"`
-	Latency        *float64   `json:"latency_ms"`
-	LatencyStatus  string     `json:"latency_status"`
-	IPAddress      string     `json:"ip_address"`
-	Country        string     `json:"country"`
-	CountryCode    string     `json:"country_code"`
-	Region         string     `json:"region"`
-	City           string     `json:"city"`
-	QualityStatus  string     `json:"quality_status"`
-	QualityScore   *float64   `json:"quality_score"`
-	QualityGrade   string     `json:"quality_grade"`
-	QualitySummary string     `json:"quality_summary"`
-	QualityChecked int64      `json:"quality_checked"`
-	Expires        *time.Time `json:"expires_at"`
-	Fallback       string     `json:"fallback_mode"`
-	BackupProxyID  *int64     `json:"backup_proxy_id"`
-	ExpiryWarnDays int        `json:"expiry_warn_days"`
-	Created        time.Time  `json:"created_at"`
-	Updated        time.Time  `json:"updated_at"`
+	ID               int64      `json:"id"`
+	Name             string     `json:"name"`
+	Protocol         string     `json:"protocol"`
+	Host             string     `json:"host"`
+	Port             int        `json:"port"`
+	HasAuth          bool       `json:"has_auth"`
+	Status           string     `json:"status"`
+	AccountCount     int64      `json:"account_count"`
+	Latency          *float64   `json:"latency_ms"`
+	LatencyStatus    string     `json:"latency_status"`
+	LatencyCheckedAt *time.Time `json:"latency_checked_at,omitempty"`
+	IPAddress        string     `json:"ip_address"`
+	Country          string     `json:"country"`
+	CountryCode      string     `json:"country_code"`
+	Region           string     `json:"region"`
+	City             string     `json:"city"`
+	QualityStatus    string     `json:"quality_status"`
+	QualityScore     *float64   `json:"quality_score"`
+	QualityGrade     string     `json:"quality_grade"`
+	QualitySummary   string     `json:"quality_summary"`
+	QualityChecked   int64      `json:"quality_checked"`
+	Expires          *time.Time `json:"expires_at"`
+	Fallback         string     `json:"fallback_mode"`
+	BackupProxyID    *int64     `json:"backup_proxy_id"`
+	ExpiryWarnDays   int        `json:"expiry_warn_days"`
+	Created          time.Time  `json:"created_at"`
+	Updated          time.Time  `json:"updated_at"`
 }
 
 func ProjectProxy(proxy ProxyWire) (ProxyView, error) {
@@ -81,7 +83,7 @@ func ProjectProxy(proxy ProxyWire) (ProxyView, error) {
 	return ProxyView{
 		ID: proxy.ID, Name: proxy.Name, Protocol: proxy.Protocol, Host: proxy.Host, Port: proxy.Port,
 		HasAuth: proxy.Username != nil && *proxy.Username != "" || proxy.Password != nil && *proxy.Password != "",
-		Status:  proxy.Status, AccountCount: proxy.AccountCount, Latency: proxy.Latency, LatencyStatus: proxy.LatencyStatus,
+		Status:  proxy.Status, AccountCount: proxy.AccountCount, Latency: proxy.Latency, LatencyStatus: proxy.LatencyStatus, LatencyCheckedAt: proxy.LatencyCheckedAt,
 		IPAddress: proxy.IPAddress, Country: proxy.Country, CountryCode: proxy.CountryCode, Region: proxy.Region, City: proxy.City,
 		QualityStatus: proxy.QualityStatus, QualityScore: proxy.QualityScore, QualityGrade: proxy.QualityGrade,
 		QualitySummary: proxy.QualitySummary, QualityChecked: proxy.QualityChecked, Expires: proxy.Expires,
@@ -100,7 +102,7 @@ func projectPoolProxy(proxy sitecall.PoolProxyView) (ProxyView, error) {
 	return ProxyView{
 		ID: proxy.ID, Name: proxy.Name, Protocol: proxy.Protocol, Host: proxy.Host, Port: proxy.Port,
 		HasAuth: proxy.HasAuth,
-		Status:  proxy.Status, AccountCount: proxy.AccountCount, Latency: proxy.Latency, LatencyStatus: proxy.LatencyStatus,
+		Status:  proxy.Status, AccountCount: proxy.AccountCount, Latency: proxy.Latency, LatencyStatus: proxy.LatencyStatus, LatencyCheckedAt: proxy.LatencyCheckedAt,
 		IPAddress: proxy.IPAddress, Country: proxy.Country, CountryCode: proxy.CountryCode, Region: proxy.Region, City: proxy.City,
 		QualityStatus: proxy.QualityStatus, QualityScore: proxy.QualityScore, QualityGrade: proxy.QualityGrade,
 		QualitySummary: proxy.QualitySummary, QualityChecked: proxy.QualityChecked, Expires: proxy.Expires,

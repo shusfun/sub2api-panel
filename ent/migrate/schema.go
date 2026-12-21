@@ -61,6 +61,49 @@ var (
 			},
 		},
 	}
+	// BalanceSourceLedgersColumns holds the columns for the "balance_source_ledgers" table.
+	BalanceSourceLedgersColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "event_key", Type: field.TypeString, Unique: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "source_kind", Type: field.TypeString},
+		{Name: "entry_type", Type: field.TypeString},
+		{Name: "ref_table", Type: field.TypeString, Default: ""},
+		{Name: "ref_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "op_id", Type: field.TypeString, Default: ""},
+		{Name: "actor_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "target_user_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "face_value_micros", Type: field.TypeInt64},
+		{Name: "received_micros", Type: field.TypeInt64},
+		{Name: "concession_micros", Type: field.TypeInt64},
+		{Name: "unregistered", Type: field.TypeBool, Default: false},
+		{Name: "notes", Type: field.TypeString, Default: ""},
+		{Name: "occurred_at", Type: field.TypeInt64},
+		{Name: "created_at", Type: field.TypeInt64},
+	}
+	// BalanceSourceLedgersTable holds the schema information for the "balance_source_ledgers" table.
+	BalanceSourceLedgersTable = &schema.Table{
+		Name:       "balance_source_ledgers",
+		Columns:    BalanceSourceLedgersColumns,
+		PrimaryKey: []*schema.Column{BalanceSourceLedgersColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "balancesourceledger_site_id_occurred_at",
+				Unique:  false,
+				Columns: []*schema.Column{BalanceSourceLedgersColumns[2], BalanceSourceLedgersColumns[15]},
+			},
+			{
+				Name:    "balancesourceledger_site_id_ref_table_ref_id",
+				Unique:  false,
+				Columns: []*schema.Column{BalanceSourceLedgersColumns[2], BalanceSourceLedgersColumns[5], BalanceSourceLedgersColumns[6]},
+			},
+			{
+				Name:    "balancesourceledger_entry_type_occurred_at",
+				Unique:  false,
+				Columns: []*schema.Column{BalanceSourceLedgersColumns[4], BalanceSourceLedgersColumns[15]},
+			},
+		},
+	}
 	// BatchJobsColumns holds the columns for the "batch_jobs" table.
 	BatchJobsColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -332,8 +375,19 @@ var (
 		{Name: "id", Type: field.TypeInt, Increment: true},
 		{Name: "op", Type: field.TypeString, Unique: true},
 		{Name: "actor", Type: field.TypeInt64},
+		{Name: "site_id", Type: field.TypeInt64, Nullable: true},
 		{Name: "kind", Type: field.TypeString},
 		{Name: "amount", Type: field.TypeInt64},
+		{Name: "face_value_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "batch_type", Type: field.TypeString, Default: ""},
+		{Name: "unit_received_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "bonus_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "bonus_status", Type: field.TypeString, Default: ""},
+		{Name: "bonus_used_by", Type: field.TypeInt64, Nullable: true},
+		{Name: "bonus_used_at", Type: field.TypeInt64, Nullable: true},
+		{Name: "bonus_op_id", Type: field.TypeString, Default: ""},
+		{Name: "bonus_error", Type: field.TypeString, Default: ""},
+		{Name: "bonus_credited_at", Type: field.TypeInt64, Nullable: true},
 		{Name: "grant_epoch", Type: field.TypeInt64},
 		{Name: "state", Type: field.TypeString},
 		{Name: "code_id", Type: field.TypeInt64, Nullable: true},
@@ -346,6 +400,18 @@ var (
 		Name:       "issues",
 		Columns:    IssuesColumns,
 		PrimaryKey: []*schema.Column{IssuesColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "issue_site_id_code_id",
+				Unique:  false,
+				Columns: []*schema.Column{IssuesColumns[3], IssuesColumns[18]},
+			},
+			{
+				Name:    "issue_bonus_status",
+				Unique:  false,
+				Columns: []*schema.Column{IssuesColumns[10]},
+			},
+		},
 	}
 	// KeyPurposesColumns holds the columns for the "key_purposes" table.
 	KeyPurposesColumns = []*schema.Column{
@@ -874,6 +940,7 @@ var (
 		{Name: "tags", Type: field.TypeJSON, Nullable: true},
 		{Name: "deploy_mode", Type: field.TypeString, Default: ""},
 		{Name: "sub2api_version", Type: field.TypeString, Default: ""},
+		{Name: "sub2api_version_source", Type: field.TypeString, Default: ""},
 		{Name: "health_status", Type: field.TypeString, Default: "unknown"},
 		{Name: "health_error", Type: field.TypeString, Default: ""},
 		{Name: "last_health_at", Type: field.TypeInt64, Default: 0},
@@ -897,7 +964,7 @@ var (
 			{
 				Name:    "site_region_health_status",
 				Unique:  false,
-				Columns: []*schema.Column{SitesColumns[4], SitesColumns[8]},
+				Columns: []*schema.Column{SitesColumns[4], SitesColumns[9]},
 			},
 		},
 	}
@@ -1443,6 +1510,7 @@ var (
 	// Tables holds all the tables in the schema.
 	Tables = []*schema.Table{
 		AuditEventsTable,
+		BalanceSourceLedgersTable,
 		BatchJobsTable,
 		BatchJobItemsTable,
 		ConfigTemplatesTable,

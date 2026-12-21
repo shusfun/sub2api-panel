@@ -85,32 +85,33 @@ type PoolPublicSettingsView struct {
 
 // PoolProxyView holds a sanitized proxy record (never username/password!).
 type PoolProxyView struct {
-	ID             int64      `json:"id"`
-	Name           string     `json:"name"`
-	Protocol       string     `json:"protocol"`
-	Host           string     `json:"host"`
-	Port           int        `json:"port"`
-	HasAuth        bool       `json:"has_auth"`
-	Status         string     `json:"status"`
-	AccountCount   int64      `json:"account_count"`
-	Latency        *float64   `json:"latency_ms"`
-	LatencyStatus  string     `json:"latency_status"`
-	IPAddress      string     `json:"ip_address"`
-	Country        string     `json:"country"`
-	CountryCode    string     `json:"country_code"`
-	Region         string     `json:"region"`
-	City           string     `json:"city"`
-	QualityStatus  string     `json:"quality_status"`
-	QualityScore   *float64   `json:"quality_score"`
-	QualityGrade   string     `json:"quality_grade"`
-	QualitySummary string     `json:"quality_summary"`
-	QualityChecked int64      `json:"quality_checked"`
-	Expires        *time.Time `json:"expires_at"`
-	Fallback       string     `json:"fallback_mode"`
-	BackupProxyID  *int64     `json:"backup_proxy_id"`
-	ExpiryWarnDays int        `json:"expiry_warn_days"`
-	Created        time.Time  `json:"created_at"`
-	Updated        time.Time  `json:"updated_at"`
+	ID               int64      `json:"id"`
+	Name             string     `json:"name"`
+	Protocol         string     `json:"protocol"`
+	Host             string     `json:"host"`
+	Port             int        `json:"port"`
+	HasAuth          bool       `json:"has_auth"`
+	Status           string     `json:"status"`
+	AccountCount     int64      `json:"account_count"`
+	Latency          *float64   `json:"latency_ms"`
+	LatencyStatus    string     `json:"latency_status"`
+	LatencyCheckedAt *time.Time `json:"latency_checked_at,omitempty"`
+	IPAddress        string     `json:"ip_address"`
+	Country          string     `json:"country"`
+	CountryCode      string     `json:"country_code"`
+	Region           string     `json:"region"`
+	City             string     `json:"city"`
+	QualityStatus    string     `json:"quality_status"`
+	QualityScore     *float64   `json:"quality_score"`
+	QualityGrade     string     `json:"quality_grade"`
+	QualitySummary   string     `json:"quality_summary"`
+	QualityChecked   int64      `json:"quality_checked"`
+	Expires          *time.Time `json:"expires_at"`
+	Fallback         string     `json:"fallback_mode"`
+	BackupProxyID    *int64     `json:"backup_proxy_id"`
+	ExpiryWarnDays   int        `json:"expiry_warn_days"`
+	Created          time.Time  `json:"created_at"`
+	Updated          time.Time  `json:"updated_at"`
 }
 
 // PoolProxyTestView holds proxy test outcome.
@@ -294,64 +295,66 @@ func registerPoolInfra(r *Registry) {
 }
 
 type officialProxyWire struct {
-	ID             int64      `json:"id"`
-	Name           string     `json:"name"`
-	Protocol       string     `json:"protocol"`
-	Host           string     `json:"host"`
-	Port           int        `json:"port"`
-	Username       *string    `json:"username"`
-	Password       *string    `json:"password"`
-	Status         string     `json:"status"`
-	AccountCount   int64      `json:"account_count"`
-	Latency        *float64   `json:"latency_ms"`
-	LatencyStatus  string     `json:"latency_status"`
-	IPAddress      string     `json:"ip_address"`
-	Country        string     `json:"country"`
-	CountryCode    string     `json:"country_code"`
-	Region         string     `json:"region"`
-	City           string     `json:"city"`
-	QualityStatus  string     `json:"quality_status"`
-	QualityScore   *float64   `json:"quality_score"`
-	QualityGrade   string     `json:"quality_grade"`
-	QualitySummary string     `json:"quality_summary"`
-	QualityChecked int64      `json:"quality_checked"`
-	Expires        *time.Time `json:"expires_at"`
-	Fallback       string     `json:"fallback_mode"`
-	BackupProxyID  *int64     `json:"backup_proxy_id"`
-	ExpiryWarnDays int        `json:"expiry_warn_days"`
-	Created        time.Time  `json:"created_at"`
-	Updated        time.Time  `json:"updated_at"`
+	ID               int64      `json:"id"`
+	Name             string     `json:"name"`
+	Protocol         string     `json:"protocol"`
+	Host             string     `json:"host"`
+	Port             int        `json:"port"`
+	Username         *string    `json:"username"`
+	Password         *string    `json:"password"`
+	Status           string     `json:"status"`
+	AccountCount     int64      `json:"account_count"`
+	Latency          *float64   `json:"latency_ms"`
+	LatencyStatus    string     `json:"latency_status"`
+	LatencyCheckedAt *time.Time `json:"latency_checked_at,omitempty"`
+	IPAddress        string     `json:"ip_address"`
+	Country          string     `json:"country"`
+	CountryCode      string     `json:"country_code"`
+	Region           string     `json:"region"`
+	City             string     `json:"city"`
+	QualityStatus    string     `json:"quality_status"`
+	QualityScore     *float64   `json:"quality_score"`
+	QualityGrade     string     `json:"quality_grade"`
+	QualitySummary   string     `json:"quality_summary"`
+	QualityChecked   int64      `json:"quality_checked"`
+	Expires          *time.Time `json:"expires_at"`
+	Fallback         string     `json:"fallback_mode"`
+	BackupProxyID    *int64     `json:"backup_proxy_id"`
+	ExpiryWarnDays   int        `json:"expiry_warn_days"`
+	Created          time.Time  `json:"created_at"`
+	Updated          time.Time  `json:"updated_at"`
 }
 
 func convertOfficialProxy(p officialProxyWire) PoolProxyView {
 	hasAuth := (p.Username != nil && *p.Username != "") || (p.Password != nil && *p.Password != "")
 	return PoolProxyView{
-		ID:             p.ID,
-		Name:           p.Name,
-		Protocol:       p.Protocol,
-		Host:           p.Host,
-		Port:           p.Port,
-		HasAuth:        hasAuth,
-		Status:         p.Status,
-		AccountCount:   p.AccountCount,
-		Latency:        p.Latency,
-		LatencyStatus:  p.LatencyStatus,
-		IPAddress:      p.IPAddress,
-		Country:        p.Country,
-		CountryCode:    p.CountryCode,
-		Region:         p.Region,
-		City:           p.City,
-		QualityStatus:  p.QualityStatus,
-		QualityScore:   p.QualityScore,
-		QualityGrade:   p.QualityGrade,
-		QualitySummary: p.QualitySummary,
-		QualityChecked: p.QualityChecked,
-		Expires:        p.Expires,
-		Fallback:       p.Fallback,
-		BackupProxyID:  p.BackupProxyID,
-		ExpiryWarnDays: p.ExpiryWarnDays,
-		Created:        p.Created,
-		Updated:        p.Updated,
+		ID:               p.ID,
+		Name:             p.Name,
+		Protocol:         p.Protocol,
+		Host:             p.Host,
+		Port:             p.Port,
+		HasAuth:          hasAuth,
+		Status:           p.Status,
+		AccountCount:     p.AccountCount,
+		Latency:          p.Latency,
+		LatencyStatus:    p.LatencyStatus,
+		LatencyCheckedAt: p.LatencyCheckedAt,
+		IPAddress:        p.IPAddress,
+		Country:          p.Country,
+		CountryCode:      p.CountryCode,
+		Region:           p.Region,
+		City:             p.City,
+		QualityStatus:    p.QualityStatus,
+		QualityScore:     p.QualityScore,
+		QualityGrade:     p.QualityGrade,
+		QualitySummary:   p.QualitySummary,
+		QualityChecked:   p.QualityChecked,
+		Expires:          p.Expires,
+		Fallback:         p.Fallback,
+		BackupProxyID:    p.BackupProxyID,
+		ExpiryWarnDays:   p.ExpiryWarnDays,
+		Created:          p.Created,
+		Updated:          p.Updated,
 	}
 }
 

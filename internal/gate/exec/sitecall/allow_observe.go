@@ -22,13 +22,21 @@ func registerObserveEndpoints(r *Registry) {
 		Method:       http.MethodPut,
 		PathTemplate: "/api/v1/admin/risk-control/config",
 		AllowedBody: []string{
-			"enabled", "sample_rate", "all_groups", "group_ids", "auto_ban_enabled",
+			"enabled", "sample_rate", "all_groups", "group_ids", "excluded_account_ids", "auto_ban_enabled",
 			"ban_threshold", "engine", "mode", "base_url", "model", "api_key",
 			"timeout_ms", "record_non_hits", "block_status", "block_message",
 			"hit_retention_days", "non_hit_retention_days",
 		},
 		RedactResponseLog: true,
 		MaxResponseBytes:  128 << 10,
+	})
+	r.MustRegister(Endpoint{
+		ID:               "system.risk.accounts.search",
+		Kind:             fleetproto.CommandSiteQuery,
+		Method:           http.MethodGet,
+		PathTemplate:     "/api/v1/admin/risk-control/accounts/search",
+		AllowedQuery:     []string{"search", "all_groups", "group_ids", "limit"},
+		MaxResponseBytes: 256 << 10,
 	})
 	r.MustRegister(Endpoint{
 		ID:               "system.risk.logs.list",

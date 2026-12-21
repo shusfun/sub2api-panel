@@ -20,6 +20,18 @@ func (f AuditEventFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.AuditEventMutation", m)
 }
 
+// The BalanceSourceLedgerFunc type is an adapter to allow the use of ordinary
+// function as BalanceSourceLedger mutator.
+type BalanceSourceLedgerFunc func(context.Context, *ent.BalanceSourceLedgerMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f BalanceSourceLedgerFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.BalanceSourceLedgerMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.BalanceSourceLedgerMutation", m)
+}
+
 // The BatchJobFunc type is an adapter to allow the use of ordinary
 // function as BatchJob mutator.
 type BatchJobFunc func(context.Context, *ent.BatchJobMutation) (ent.Value, error)

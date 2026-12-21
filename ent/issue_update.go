@@ -62,6 +62,33 @@ func (_u *IssueUpdate) AddActor(v int64) *IssueUpdate {
 	return _u
 }
 
+// SetSiteID sets the "site_id" field.
+func (_u *IssueUpdate) SetSiteID(v int64) *IssueUpdate {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableSiteID(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *IssueUpdate) AddSiteID(v int64) *IssueUpdate {
+	_u.mutation.AddSiteID(v)
+	return _u
+}
+
+// ClearSiteID clears the value of the "site_id" field.
+func (_u *IssueUpdate) ClearSiteID() *IssueUpdate {
+	_u.mutation.ClearSiteID()
+	return _u
+}
+
 // SetKind sets the "kind" field.
 func (_u *IssueUpdate) SetKind(v string) *IssueUpdate {
 	_u.mutation.SetKind(v)
@@ -94,6 +121,206 @@ func (_u *IssueUpdate) SetNillableAmount(v *int64) *IssueUpdate {
 // AddAmount adds value to the "amount" field.
 func (_u *IssueUpdate) AddAmount(v int64) *IssueUpdate {
 	_u.mutation.AddAmount(v)
+	return _u
+}
+
+// SetFaceValueMicros sets the "face_value_micros" field.
+func (_u *IssueUpdate) SetFaceValueMicros(v int64) *IssueUpdate {
+	_u.mutation.ResetFaceValueMicros()
+	_u.mutation.SetFaceValueMicros(v)
+	return _u
+}
+
+// SetNillableFaceValueMicros sets the "face_value_micros" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableFaceValueMicros(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetFaceValueMicros(*v)
+	}
+	return _u
+}
+
+// AddFaceValueMicros adds value to the "face_value_micros" field.
+func (_u *IssueUpdate) AddFaceValueMicros(v int64) *IssueUpdate {
+	_u.mutation.AddFaceValueMicros(v)
+	return _u
+}
+
+// SetBatchType sets the "batch_type" field.
+func (_u *IssueUpdate) SetBatchType(v string) *IssueUpdate {
+	_u.mutation.SetBatchType(v)
+	return _u
+}
+
+// SetNillableBatchType sets the "batch_type" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBatchType(v *string) *IssueUpdate {
+	if v != nil {
+		_u.SetBatchType(*v)
+	}
+	return _u
+}
+
+// SetUnitReceivedMicros sets the "unit_received_micros" field.
+func (_u *IssueUpdate) SetUnitReceivedMicros(v int64) *IssueUpdate {
+	_u.mutation.ResetUnitReceivedMicros()
+	_u.mutation.SetUnitReceivedMicros(v)
+	return _u
+}
+
+// SetNillableUnitReceivedMicros sets the "unit_received_micros" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableUnitReceivedMicros(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetUnitReceivedMicros(*v)
+	}
+	return _u
+}
+
+// AddUnitReceivedMicros adds value to the "unit_received_micros" field.
+func (_u *IssueUpdate) AddUnitReceivedMicros(v int64) *IssueUpdate {
+	_u.mutation.AddUnitReceivedMicros(v)
+	return _u
+}
+
+// SetBonusMicros sets the "bonus_micros" field.
+func (_u *IssueUpdate) SetBonusMicros(v int64) *IssueUpdate {
+	_u.mutation.ResetBonusMicros()
+	_u.mutation.SetBonusMicros(v)
+	return _u
+}
+
+// SetNillableBonusMicros sets the "bonus_micros" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusMicros(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusMicros(*v)
+	}
+	return _u
+}
+
+// AddBonusMicros adds value to the "bonus_micros" field.
+func (_u *IssueUpdate) AddBonusMicros(v int64) *IssueUpdate {
+	_u.mutation.AddBonusMicros(v)
+	return _u
+}
+
+// SetBonusStatus sets the "bonus_status" field.
+func (_u *IssueUpdate) SetBonusStatus(v string) *IssueUpdate {
+	_u.mutation.SetBonusStatus(v)
+	return _u
+}
+
+// SetNillableBonusStatus sets the "bonus_status" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusStatus(v *string) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusStatus(*v)
+	}
+	return _u
+}
+
+// SetBonusUsedBy sets the "bonus_used_by" field.
+func (_u *IssueUpdate) SetBonusUsedBy(v int64) *IssueUpdate {
+	_u.mutation.ResetBonusUsedBy()
+	_u.mutation.SetBonusUsedBy(v)
+	return _u
+}
+
+// SetNillableBonusUsedBy sets the "bonus_used_by" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusUsedBy(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusUsedBy(*v)
+	}
+	return _u
+}
+
+// AddBonusUsedBy adds value to the "bonus_used_by" field.
+func (_u *IssueUpdate) AddBonusUsedBy(v int64) *IssueUpdate {
+	_u.mutation.AddBonusUsedBy(v)
+	return _u
+}
+
+// ClearBonusUsedBy clears the value of the "bonus_used_by" field.
+func (_u *IssueUpdate) ClearBonusUsedBy() *IssueUpdate {
+	_u.mutation.ClearBonusUsedBy()
+	return _u
+}
+
+// SetBonusUsedAt sets the "bonus_used_at" field.
+func (_u *IssueUpdate) SetBonusUsedAt(v int64) *IssueUpdate {
+	_u.mutation.ResetBonusUsedAt()
+	_u.mutation.SetBonusUsedAt(v)
+	return _u
+}
+
+// SetNillableBonusUsedAt sets the "bonus_used_at" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusUsedAt(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusUsedAt(*v)
+	}
+	return _u
+}
+
+// AddBonusUsedAt adds value to the "bonus_used_at" field.
+func (_u *IssueUpdate) AddBonusUsedAt(v int64) *IssueUpdate {
+	_u.mutation.AddBonusUsedAt(v)
+	return _u
+}
+
+// ClearBonusUsedAt clears the value of the "bonus_used_at" field.
+func (_u *IssueUpdate) ClearBonusUsedAt() *IssueUpdate {
+	_u.mutation.ClearBonusUsedAt()
+	return _u
+}
+
+// SetBonusOpID sets the "bonus_op_id" field.
+func (_u *IssueUpdate) SetBonusOpID(v string) *IssueUpdate {
+	_u.mutation.SetBonusOpID(v)
+	return _u
+}
+
+// SetNillableBonusOpID sets the "bonus_op_id" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusOpID(v *string) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusOpID(*v)
+	}
+	return _u
+}
+
+// SetBonusError sets the "bonus_error" field.
+func (_u *IssueUpdate) SetBonusError(v string) *IssueUpdate {
+	_u.mutation.SetBonusError(v)
+	return _u
+}
+
+// SetNillableBonusError sets the "bonus_error" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusError(v *string) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusError(*v)
+	}
+	return _u
+}
+
+// SetBonusCreditedAt sets the "bonus_credited_at" field.
+func (_u *IssueUpdate) SetBonusCreditedAt(v int64) *IssueUpdate {
+	_u.mutation.ResetBonusCreditedAt()
+	_u.mutation.SetBonusCreditedAt(v)
+	return _u
+}
+
+// SetNillableBonusCreditedAt sets the "bonus_credited_at" field if the given value is not nil.
+func (_u *IssueUpdate) SetNillableBonusCreditedAt(v *int64) *IssueUpdate {
+	if v != nil {
+		_u.SetBonusCreditedAt(*v)
+	}
+	return _u
+}
+
+// AddBonusCreditedAt adds value to the "bonus_credited_at" field.
+func (_u *IssueUpdate) AddBonusCreditedAt(v int64) *IssueUpdate {
+	_u.mutation.AddBonusCreditedAt(v)
+	return _u
+}
+
+// ClearBonusCreditedAt clears the value of the "bonus_credited_at" field.
+func (_u *IssueUpdate) ClearBonusCreditedAt() *IssueUpdate {
+	_u.mutation.ClearBonusCreditedAt()
 	return _u
 }
 
@@ -247,9 +474,34 @@ func (_u *IssueUpdate) check() error {
 			return &ValidationError{Name: "actor", err: fmt.Errorf(`ent: validator failed for field "Issue.actor": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := issue.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "Issue.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Amount(); ok {
 		if err := issue.AmountValidator(v); err != nil {
 			return &ValidationError{Name: "amount", err: fmt.Errorf(`ent: validator failed for field "Issue.amount": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.FaceValueMicros(); ok {
+		if err := issue.FaceValueMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "face_value_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.face_value_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.UnitReceivedMicros(); ok {
+		if err := issue.UnitReceivedMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "unit_received_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.unit_received_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.BonusMicros(); ok {
+		if err := issue.BonusMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "bonus_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.bonus_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.BonusUsedBy(); ok {
+		if err := issue.BonusUsedByValidator(v); err != nil {
+			return &ValidationError{Name: "bonus_used_by", err: fmt.Errorf(`ent: validator failed for field "Issue.bonus_used_by": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.GrantEpoch(); ok {
@@ -291,6 +543,15 @@ func (_u *IssueUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.AddedActor(); ok {
 		_spec.AddField(issue.FieldActor, field.TypeInt64, value)
 	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(issue.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(issue.FieldSiteID, field.TypeInt64, value)
+	}
+	if _u.mutation.SiteIDCleared() {
+		_spec.ClearField(issue.FieldSiteID, field.TypeInt64)
+	}
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(issue.FieldKind, field.TypeString, value)
 	}
@@ -299,6 +560,63 @@ func (_u *IssueUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	}
 	if value, ok := _u.mutation.AddedAmount(); ok {
 		_spec.AddField(issue.FieldAmount, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.FaceValueMicros(); ok {
+		_spec.SetField(issue.FieldFaceValueMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedFaceValueMicros(); ok {
+		_spec.AddField(issue.FieldFaceValueMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BatchType(); ok {
+		_spec.SetField(issue.FieldBatchType, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.UnitReceivedMicros(); ok {
+		_spec.SetField(issue.FieldUnitReceivedMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedUnitReceivedMicros(); ok {
+		_spec.AddField(issue.FieldUnitReceivedMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BonusMicros(); ok {
+		_spec.SetField(issue.FieldBonusMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusMicros(); ok {
+		_spec.AddField(issue.FieldBonusMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BonusStatus(); ok {
+		_spec.SetField(issue.FieldBonusStatus, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusUsedBy(); ok {
+		_spec.SetField(issue.FieldBonusUsedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusUsedBy(); ok {
+		_spec.AddField(issue.FieldBonusUsedBy, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusUsedByCleared() {
+		_spec.ClearField(issue.FieldBonusUsedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.BonusUsedAt(); ok {
+		_spec.SetField(issue.FieldBonusUsedAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusUsedAt(); ok {
+		_spec.AddField(issue.FieldBonusUsedAt, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusUsedAtCleared() {
+		_spec.ClearField(issue.FieldBonusUsedAt, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.BonusOpID(); ok {
+		_spec.SetField(issue.FieldBonusOpID, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusError(); ok {
+		_spec.SetField(issue.FieldBonusError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusCreditedAt(); ok {
+		_spec.SetField(issue.FieldBonusCreditedAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusCreditedAt(); ok {
+		_spec.AddField(issue.FieldBonusCreditedAt, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusCreditedAtCleared() {
+		_spec.ClearField(issue.FieldBonusCreditedAt, field.TypeInt64)
 	}
 	if value, ok := _u.mutation.GrantEpoch(); ok {
 		_spec.SetField(issue.FieldGrantEpoch, field.TypeInt64, value)
@@ -385,6 +703,33 @@ func (_u *IssueUpdateOne) AddActor(v int64) *IssueUpdateOne {
 	return _u
 }
 
+// SetSiteID sets the "site_id" field.
+func (_u *IssueUpdateOne) SetSiteID(v int64) *IssueUpdateOne {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableSiteID(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *IssueUpdateOne) AddSiteID(v int64) *IssueUpdateOne {
+	_u.mutation.AddSiteID(v)
+	return _u
+}
+
+// ClearSiteID clears the value of the "site_id" field.
+func (_u *IssueUpdateOne) ClearSiteID() *IssueUpdateOne {
+	_u.mutation.ClearSiteID()
+	return _u
+}
+
 // SetKind sets the "kind" field.
 func (_u *IssueUpdateOne) SetKind(v string) *IssueUpdateOne {
 	_u.mutation.SetKind(v)
@@ -417,6 +762,206 @@ func (_u *IssueUpdateOne) SetNillableAmount(v *int64) *IssueUpdateOne {
 // AddAmount adds value to the "amount" field.
 func (_u *IssueUpdateOne) AddAmount(v int64) *IssueUpdateOne {
 	_u.mutation.AddAmount(v)
+	return _u
+}
+
+// SetFaceValueMicros sets the "face_value_micros" field.
+func (_u *IssueUpdateOne) SetFaceValueMicros(v int64) *IssueUpdateOne {
+	_u.mutation.ResetFaceValueMicros()
+	_u.mutation.SetFaceValueMicros(v)
+	return _u
+}
+
+// SetNillableFaceValueMicros sets the "face_value_micros" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableFaceValueMicros(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetFaceValueMicros(*v)
+	}
+	return _u
+}
+
+// AddFaceValueMicros adds value to the "face_value_micros" field.
+func (_u *IssueUpdateOne) AddFaceValueMicros(v int64) *IssueUpdateOne {
+	_u.mutation.AddFaceValueMicros(v)
+	return _u
+}
+
+// SetBatchType sets the "batch_type" field.
+func (_u *IssueUpdateOne) SetBatchType(v string) *IssueUpdateOne {
+	_u.mutation.SetBatchType(v)
+	return _u
+}
+
+// SetNillableBatchType sets the "batch_type" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBatchType(v *string) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBatchType(*v)
+	}
+	return _u
+}
+
+// SetUnitReceivedMicros sets the "unit_received_micros" field.
+func (_u *IssueUpdateOne) SetUnitReceivedMicros(v int64) *IssueUpdateOne {
+	_u.mutation.ResetUnitReceivedMicros()
+	_u.mutation.SetUnitReceivedMicros(v)
+	return _u
+}
+
+// SetNillableUnitReceivedMicros sets the "unit_received_micros" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableUnitReceivedMicros(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetUnitReceivedMicros(*v)
+	}
+	return _u
+}
+
+// AddUnitReceivedMicros adds value to the "unit_received_micros" field.
+func (_u *IssueUpdateOne) AddUnitReceivedMicros(v int64) *IssueUpdateOne {
+	_u.mutation.AddUnitReceivedMicros(v)
+	return _u
+}
+
+// SetBonusMicros sets the "bonus_micros" field.
+func (_u *IssueUpdateOne) SetBonusMicros(v int64) *IssueUpdateOne {
+	_u.mutation.ResetBonusMicros()
+	_u.mutation.SetBonusMicros(v)
+	return _u
+}
+
+// SetNillableBonusMicros sets the "bonus_micros" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusMicros(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusMicros(*v)
+	}
+	return _u
+}
+
+// AddBonusMicros adds value to the "bonus_micros" field.
+func (_u *IssueUpdateOne) AddBonusMicros(v int64) *IssueUpdateOne {
+	_u.mutation.AddBonusMicros(v)
+	return _u
+}
+
+// SetBonusStatus sets the "bonus_status" field.
+func (_u *IssueUpdateOne) SetBonusStatus(v string) *IssueUpdateOne {
+	_u.mutation.SetBonusStatus(v)
+	return _u
+}
+
+// SetNillableBonusStatus sets the "bonus_status" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusStatus(v *string) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusStatus(*v)
+	}
+	return _u
+}
+
+// SetBonusUsedBy sets the "bonus_used_by" field.
+func (_u *IssueUpdateOne) SetBonusUsedBy(v int64) *IssueUpdateOne {
+	_u.mutation.ResetBonusUsedBy()
+	_u.mutation.SetBonusUsedBy(v)
+	return _u
+}
+
+// SetNillableBonusUsedBy sets the "bonus_used_by" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusUsedBy(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusUsedBy(*v)
+	}
+	return _u
+}
+
+// AddBonusUsedBy adds value to the "bonus_used_by" field.
+func (_u *IssueUpdateOne) AddBonusUsedBy(v int64) *IssueUpdateOne {
+	_u.mutation.AddBonusUsedBy(v)
+	return _u
+}
+
+// ClearBonusUsedBy clears the value of the "bonus_used_by" field.
+func (_u *IssueUpdateOne) ClearBonusUsedBy() *IssueUpdateOne {
+	_u.mutation.ClearBonusUsedBy()
+	return _u
+}
+
+// SetBonusUsedAt sets the "bonus_used_at" field.
+func (_u *IssueUpdateOne) SetBonusUsedAt(v int64) *IssueUpdateOne {
+	_u.mutation.ResetBonusUsedAt()
+	_u.mutation.SetBonusUsedAt(v)
+	return _u
+}
+
+// SetNillableBonusUsedAt sets the "bonus_used_at" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusUsedAt(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusUsedAt(*v)
+	}
+	return _u
+}
+
+// AddBonusUsedAt adds value to the "bonus_used_at" field.
+func (_u *IssueUpdateOne) AddBonusUsedAt(v int64) *IssueUpdateOne {
+	_u.mutation.AddBonusUsedAt(v)
+	return _u
+}
+
+// ClearBonusUsedAt clears the value of the "bonus_used_at" field.
+func (_u *IssueUpdateOne) ClearBonusUsedAt() *IssueUpdateOne {
+	_u.mutation.ClearBonusUsedAt()
+	return _u
+}
+
+// SetBonusOpID sets the "bonus_op_id" field.
+func (_u *IssueUpdateOne) SetBonusOpID(v string) *IssueUpdateOne {
+	_u.mutation.SetBonusOpID(v)
+	return _u
+}
+
+// SetNillableBonusOpID sets the "bonus_op_id" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusOpID(v *string) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusOpID(*v)
+	}
+	return _u
+}
+
+// SetBonusError sets the "bonus_error" field.
+func (_u *IssueUpdateOne) SetBonusError(v string) *IssueUpdateOne {
+	_u.mutation.SetBonusError(v)
+	return _u
+}
+
+// SetNillableBonusError sets the "bonus_error" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusError(v *string) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusError(*v)
+	}
+	return _u
+}
+
+// SetBonusCreditedAt sets the "bonus_credited_at" field.
+func (_u *IssueUpdateOne) SetBonusCreditedAt(v int64) *IssueUpdateOne {
+	_u.mutation.ResetBonusCreditedAt()
+	_u.mutation.SetBonusCreditedAt(v)
+	return _u
+}
+
+// SetNillableBonusCreditedAt sets the "bonus_credited_at" field if the given value is not nil.
+func (_u *IssueUpdateOne) SetNillableBonusCreditedAt(v *int64) *IssueUpdateOne {
+	if v != nil {
+		_u.SetBonusCreditedAt(*v)
+	}
+	return _u
+}
+
+// AddBonusCreditedAt adds value to the "bonus_credited_at" field.
+func (_u *IssueUpdateOne) AddBonusCreditedAt(v int64) *IssueUpdateOne {
+	_u.mutation.AddBonusCreditedAt(v)
+	return _u
+}
+
+// ClearBonusCreditedAt clears the value of the "bonus_credited_at" field.
+func (_u *IssueUpdateOne) ClearBonusCreditedAt() *IssueUpdateOne {
+	_u.mutation.ClearBonusCreditedAt()
 	return _u
 }
 
@@ -583,9 +1128,34 @@ func (_u *IssueUpdateOne) check() error {
 			return &ValidationError{Name: "actor", err: fmt.Errorf(`ent: validator failed for field "Issue.actor": %w`, err)}
 		}
 	}
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := issue.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "Issue.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.Amount(); ok {
 		if err := issue.AmountValidator(v); err != nil {
 			return &ValidationError{Name: "amount", err: fmt.Errorf(`ent: validator failed for field "Issue.amount": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.FaceValueMicros(); ok {
+		if err := issue.FaceValueMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "face_value_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.face_value_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.UnitReceivedMicros(); ok {
+		if err := issue.UnitReceivedMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "unit_received_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.unit_received_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.BonusMicros(); ok {
+		if err := issue.BonusMicrosValidator(v); err != nil {
+			return &ValidationError{Name: "bonus_micros", err: fmt.Errorf(`ent: validator failed for field "Issue.bonus_micros": %w`, err)}
+		}
+	}
+	if v, ok := _u.mutation.BonusUsedBy(); ok {
+		if err := issue.BonusUsedByValidator(v); err != nil {
+			return &ValidationError{Name: "bonus_used_by", err: fmt.Errorf(`ent: validator failed for field "Issue.bonus_used_by": %w`, err)}
 		}
 	}
 	if v, ok := _u.mutation.GrantEpoch(); ok {
@@ -644,6 +1214,15 @@ func (_u *IssueUpdateOne) sqlSave(ctx context.Context) (_node *Issue, err error)
 	if value, ok := _u.mutation.AddedActor(); ok {
 		_spec.AddField(issue.FieldActor, field.TypeInt64, value)
 	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(issue.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(issue.FieldSiteID, field.TypeInt64, value)
+	}
+	if _u.mutation.SiteIDCleared() {
+		_spec.ClearField(issue.FieldSiteID, field.TypeInt64)
+	}
 	if value, ok := _u.mutation.Kind(); ok {
 		_spec.SetField(issue.FieldKind, field.TypeString, value)
 	}
@@ -652,6 +1231,63 @@ func (_u *IssueUpdateOne) sqlSave(ctx context.Context) (_node *Issue, err error)
 	}
 	if value, ok := _u.mutation.AddedAmount(); ok {
 		_spec.AddField(issue.FieldAmount, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.FaceValueMicros(); ok {
+		_spec.SetField(issue.FieldFaceValueMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedFaceValueMicros(); ok {
+		_spec.AddField(issue.FieldFaceValueMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BatchType(); ok {
+		_spec.SetField(issue.FieldBatchType, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.UnitReceivedMicros(); ok {
+		_spec.SetField(issue.FieldUnitReceivedMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedUnitReceivedMicros(); ok {
+		_spec.AddField(issue.FieldUnitReceivedMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BonusMicros(); ok {
+		_spec.SetField(issue.FieldBonusMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusMicros(); ok {
+		_spec.AddField(issue.FieldBonusMicros, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.BonusStatus(); ok {
+		_spec.SetField(issue.FieldBonusStatus, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusUsedBy(); ok {
+		_spec.SetField(issue.FieldBonusUsedBy, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusUsedBy(); ok {
+		_spec.AddField(issue.FieldBonusUsedBy, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusUsedByCleared() {
+		_spec.ClearField(issue.FieldBonusUsedBy, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.BonusUsedAt(); ok {
+		_spec.SetField(issue.FieldBonusUsedAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusUsedAt(); ok {
+		_spec.AddField(issue.FieldBonusUsedAt, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusUsedAtCleared() {
+		_spec.ClearField(issue.FieldBonusUsedAt, field.TypeInt64)
+	}
+	if value, ok := _u.mutation.BonusOpID(); ok {
+		_spec.SetField(issue.FieldBonusOpID, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusError(); ok {
+		_spec.SetField(issue.FieldBonusError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.BonusCreditedAt(); ok {
+		_spec.SetField(issue.FieldBonusCreditedAt, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedBonusCreditedAt(); ok {
+		_spec.AddField(issue.FieldBonusCreditedAt, field.TypeInt64, value)
+	}
+	if _u.mutation.BonusCreditedAtCleared() {
+		_spec.ClearField(issue.FieldBonusCreditedAt, field.TypeInt64)
 	}
 	if value, ok := _u.mutation.GrantEpoch(); ok {
 		_spec.SetField(issue.FieldGrantEpoch, field.TypeInt64, value)

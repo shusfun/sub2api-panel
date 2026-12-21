@@ -64,6 +64,7 @@ type accountPatchInput struct {
 	ExpiresAt            *int64         `json:"expires_at,omitempty"`
 	AutoPauseOnExpired   *bool          `json:"auto_pause_on_expired,omitempty"`
 	ProbeEnabled         *bool          `json:"upstream_billing_probe_enabled,omitempty"`
+	GroupSyncEnabled     *bool          `json:"upstream_billing_group_sync_enabled,omitempty"`
 	RateSyncEnabled      *bool          `json:"upstream_billing_rate_sync_enabled,omitempty"`
 }
 
@@ -398,6 +399,9 @@ func buildAccountBody(p *accountPatchInput, isCreate bool) (map[string]any, erro
 	}
 	if p.ProbeEnabled != nil {
 		body["upstream_billing_probe_enabled"] = *p.ProbeEnabled
+	}
+	if p.GroupSyncEnabled != nil {
+		body["upstream_billing_group_sync_enabled"] = *p.GroupSyncEnabled
 	}
 	if p.RateSyncEnabled != nil && !isCreate {
 		body["upstream_billing_rate_sync_enabled"] = *p.RateSyncEnabled

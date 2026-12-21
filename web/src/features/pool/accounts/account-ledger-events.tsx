@@ -4,7 +4,7 @@ import {empty} from "@/schemas";
 import {type LedgerEvent} from "@/schemas/ledger";
 import {useAction} from "@/lib/requests";
 import {date} from "@/lib/format";
-import {money} from "@/lib/money";
+import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
 import {Badge, Button, ConfirmDialog, DatePicker, ErrorLine, Field, Form, FormActions, FormGrid, FormSection, InlineStack, Input, InsetGroup, InsetRow, Select, pastDateTimePresets, toast} from "@/ui";
 
 export const eventKindLabels: Record<string, string> = {
@@ -23,7 +23,7 @@ function localInputValue(d: Date) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-// 事件接口（请求体字段以后端 LedgerEventInput 为准：kind、amount_usd、occurred_at、status、note）：
+// 事件接口（请求体字段以后端 LedgerEventInput 为准：kind、amount_micros、occurred_at、status、note）：
 //   POST   /admin/ledger/accounts/{id}/events           补录
 //   PATCH  /admin/ledger/accounts/{id}/events/{event}   修正金额与备注、确认待确认事件
 //   DELETE /admin/ledger/accounts/{id}/events/{event}   作废
@@ -41,13 +41,13 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
   const base = `/admin/ledger/accounts/${accountID}/events`;
 
   // 只发改动的字段：后端对缺省字段保持原值；kind 只接受手工类型，回传 recharge_inferred 等推断类型会被拒绝。
-  function patch(event: LedgerEvent, changes: {amount_usd?: number; note?: string; status?: "confirmed"}) {
+  function patch(event: LedgerEvent, changes: {amount_micros?: number; note?: string; status?: "confirmed"}) {
     return api(`${base}/${event.id}`, empty, "PATCH", changes);
   }
 
   function startEdit(event: LedgerEvent) {
     setEditing(event.id);
-    setEditAmount(String(event.amount_usd));
+    setEditAmount(String(fromMicros(event.amount_micros) ?? 0));
     // 原备注已显示在行提示里；输入框从空白开始，留空即不修改。
     setEditNote("");
   }
@@ -64,14 +64,14 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
                 <Input aria-label="修正备注（留空不修改）" placeholder="备注（留空不修改）" value={editNote} onChange={e => setEditNote(e.target.value)} />
                 <span className="muted text-fine">备注留空不修改</span>
                 <Button size="xs" busy={action.busy} onClick={() => void action.run(async () => {
-                  const value = Number(editAmount);
-                  if (editAmount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额 ($)");
+                  const micros = parseUsdToMicros(editAmount, true);
+                  if (micros === null || micros === 0) throw new Error("请填写非零金额 ($)");
                   // 只发与原值不同的字段；备注留空表示不修改（后端对空备注同样保持原值）。
-                  const changes: {amount_usd?: number; note?: string} = {};
-                  if (value !== event.amount_usd) changes.amount_usd = value;
+                  const changes: {amount_micros?: number; note?: string} = {};
+                  if (micros !== event.amount_micros) changes.amount_micros = micros;
                   const nextNote = editNote.trim();
                   if (nextNote !== "" && nextNote !== event.note) changes.note = nextNote;
-                  if (changes.amount_usd === undefined && changes.note === undefined) {
+                  if (changes.amount_micros === undefined && changes.note === undefined) {
                     setEditing(undefined);
                     return;
                   }
@@ -84,7 +84,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
               </span>
             ) : (
               <InlineStack>
-                <span className="weir-digits">{money(event.amount_usd)}</span>
+                <span className="weir-digits">{moneyMicros(event.amount_micros)}</span>
                 {event.status !== "confirmed" && <Badge variant="soft" tone={event.status === "pending" ? "warn" : "neutral"}>{event.status === "pending" ? "待确认" : "已作废"}</Badge>}
                 {event.status === "pending" && event.kind === "recharge_inferred" && (
                   <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
@@ -103,11 +103,11 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
       <ErrorLine value={action.error} />
       <FormSection title="记一笔">
         <Form busy={action.busy} onSubmit={() => void action.run(async () => {
-          const value = Number(amount);
-          if (amount.trim() === "" || !Number.isFinite(value)) throw new Error("请填写金额 ($)");
+          const micros = parseUsdToMicros(amount, true);
+          if (micros === null || micros === 0) throw new Error("请填写非零金额 ($)");
           const at = new Date(when);
           if (Number.isNaN(at.getTime())) throw new Error("请填写有效的发生时间");
-          await api(base, empty, "POST", {kind, amount_usd: value, occurred_at: at.toISOString(), status: "confirmed", note: note.trim()});
+          await api(base, empty, "POST", {kind, amount_micros: micros, occurred_at: at.toISOString(), status: "confirmed", note: note.trim()});
           setAmount("");
           setNote("");
           setWhen(localInputValue(new Date()));
@@ -131,7 +131,7 @@ export function AccountLedgerEvents({accountID, events, onChanged}: {accountID: 
         open={!!voiding}
         critical
         title="作废账本事件"
-        description={voiding ? `确定作废「${eventKindLabels[voiding.kind] ?? voiding.kind}」${money(voiding.amount_usd)} 吗？作废后不再计入对账。` : ""}
+        description={voiding ? `确定作废「${eventKindLabels[voiding.kind] ?? voiding.kind}」${moneyMicros(voiding.amount_micros)} 吗？作废后不再计入对账。` : ""}
         confirm="作废"
         busy={voidAction.busy}
         error={voidAction.error}

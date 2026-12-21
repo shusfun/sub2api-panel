@@ -198,7 +198,7 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 	}
 	ver := strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(req.Version), "v"), "V")
 	if _, err := compat.Check(ver); err != nil {
-		return "", platform.FailField("version", "目标版本不在 Gate 读库适配层支持范围内")
+		return "", platform.FailField("version", fmt.Sprintf("目标版本不在 Gate 读库适配层支持范围内（%s–%s）", compat.MinSupportedVersion, compat.MaxSupportedVersion))
 	}
 	if len(req.Waves) == 0 {
 		return "", platform.FailField("waves", "至少指定一个升级批次")

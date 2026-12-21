@@ -247,7 +247,7 @@ func TestLedgerSummaryFiltersBySiteKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("site-a error: %v", err)
 	}
-	if len(va.Accounts) != 1 || va.Accounts[0].AccountID != 101 || va.Totals.BalanceUSD != 100.0 {
+	if len(va.Accounts) != 1 || va.Accounts[0].AccountID != 101 || va.Totals.BalanceMicros != 100_000_000 {
 		t.Fatalf("unexpected site-a summary: %+v", va)
 	}
 
@@ -255,7 +255,7 @@ func TestLedgerSummaryFiltersBySiteKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("site-b error: %v", err)
 	}
-	if len(vb.Accounts) != 1 || vb.Accounts[0].AccountID != 201 || vb.Totals.BalanceUSD != 25.0 {
+	if len(vb.Accounts) != 1 || vb.Accounts[0].AccountID != 201 || vb.Totals.BalanceMicros != 25_000_000 {
 		t.Fatalf("unexpected site-b summary: %+v", vb)
 	}
 
@@ -263,7 +263,7 @@ func TestLedgerSummaryFiltersBySiteKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("site-c error: %v", err)
 	}
-	if len(vc.Accounts) != 0 || vc.Totals.BalanceUSD != 0 {
+	if len(vc.Accounts) != 0 || vc.Totals.BalanceMicros != 0 {
 		t.Fatalf("unexpected site-c summary: %+v", vc)
 	}
 
@@ -272,7 +272,7 @@ func TestLedgerSummaryFiltersBySiteKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("all-sites error: %v", err)
 	}
-	if len(vAll.Accounts) != 2 || vAll.Totals.BalanceUSD != 125.0 {
+	if len(vAll.Accounts) != 2 || vAll.Totals.BalanceMicros != 125_000_000 {
 		t.Fatalf("unexpected all-sites summary: %+v", vAll)
 	}
 
@@ -295,7 +295,7 @@ func TestLedgerSummaryFiltersBySiteKey(t *testing.T) {
 	if err != nil {
 		t.Fatalf("scoped all error: %v", err)
 	}
-	if len(vScoped.Accounts) != 1 || vScoped.Accounts[0].AccountID != 101 || vScoped.Totals.BalanceUSD != 100.0 {
+	if len(vScoped.Accounts) != 1 || vScoped.Accounts[0].AccountID != 101 || vScoped.Totals.BalanceMicros != 100_000_000 {
 		t.Fatalf("scoped operator leaked other site ledger data: %+v", vScoped)
 	}
 

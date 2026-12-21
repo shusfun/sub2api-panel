@@ -8,7 +8,8 @@ type (
 	LedgerCardSummary = core.LedgerCardSummary
 )
 
-// 上游账本接口的响应结构（第 0 步定死，即字段白名单）。与 web/src/schemas/ledger.ts 一一对应。
+// 上游账本接口的响应结构（字段白名单）。与 web/src/schemas/ledger.ts 一一对应。
+// 所有金额字段统一使用 int64 微单位（1e-6，*_micros）。
 // 收入与毛利字段使用指针 + omitempty：show_profit 关闭时不下发。凭据只回 configured 标记，不回明文。
 
 type LedgerAccountCard struct {
@@ -17,11 +18,11 @@ type LedgerAccountCard struct {
 }
 
 type LedgerTotals struct {
-	BalanceUSD           float64  `json:"balance_usd"`
-	UpstreamCostTodayUSD float64  `json:"upstream_cost_today_usd"`
-	RevenueTodayUSD      *float64 `json:"revenue_today_usd,omitempty"`
-	ProfitTodayUSD       *float64 `json:"profit_today_usd,omitempty"`
-	AttentionAccounts    int      `json:"attention_accounts"`
+	BalanceMicros           int64  `json:"balance_micros"`
+	UpstreamCostTodayMicros int64  `json:"upstream_cost_today_micros"`
+	RevenueTodayMicros      *int64 `json:"revenue_today_micros,omitempty"`
+	ProfitTodayMicros       *int64 `json:"profit_today_micros,omitempty"`
+	AttentionAccounts       int    `json:"attention_accounts"`
 }
 
 // GET /api/admin/ledger/summary
@@ -32,23 +33,23 @@ type LedgerSummaryView struct {
 }
 
 type LedgerEventView struct {
-	ID         int64   `json:"id"`
-	Kind       string  `json:"kind"`
-	AmountUSD  float64 `json:"amount_usd"`
-	OccurredAt string  `json:"occurred_at"`
-	Source     string  `json:"source"`
-	Status     string  `json:"status"`
-	Note       string  `json:"note"`
+	ID           int64  `json:"id"`
+	Kind         string `json:"kind"`
+	AmountMicros int64  `json:"amount_micros"`
+	OccurredAt   string `json:"occurred_at"`
+	Source       string `json:"source"`
+	Status       string `json:"status"`
+	Note         string `json:"note"`
 }
 
 type LedgerPointView struct {
-	Bucket                      string   `json:"bucket"`
-	Requests                    int64    `json:"requests"`
-	RevenueUSD                  *float64 `json:"revenue_usd,omitempty"`
-	ExpectedBalanceCostUSD      float64  `json:"expected_balance_cost_usd"`
-	ExpectedSubscriptionCostUSD float64  `json:"expected_subscription_cost_usd"`
-	ActualCostUSD               *float64 `json:"actual_cost_usd"`
-	ActualSource                *string  `json:"actual_source"`
+	Bucket                         string  `json:"bucket"`
+	Requests                       int64   `json:"requests"`
+	RevenueMicros                  *int64  `json:"revenue_micros,omitempty"`
+	ExpectedBalanceCostMicros      int64   `json:"expected_balance_cost_micros"`
+	ExpectedSubscriptionCostMicros int64   `json:"expected_subscription_cost_micros"`
+	ActualCostMicros               *int64  `json:"actual_cost_micros"`
+	ActualSource                   *string `json:"actual_source"`
 }
 
 type LedgerConnectionView struct {
@@ -73,11 +74,11 @@ type LedgerAccountSeriesView struct {
 
 // POST|PATCH /api/admin/ledger/accounts/{id}/events 的请求体；DELETE 作废不需要请求体。
 type LedgerEventInput struct {
-	Kind       string   `json:"kind"`
-	AmountUSD  *float64 `json:"amount_usd"`
-	OccurredAt string   `json:"occurred_at"`
-	Status     string   `json:"status"`
-	Note       string   `json:"note"`
+	Kind         string `json:"kind"`
+	AmountMicros *int64 `json:"amount_micros"`
+	OccurredAt   string `json:"occurred_at"`
+	Status       string `json:"status"`
+	Note         string `json:"note"`
 }
 
 // Kind 取值同 ledger_alert.kind；Severity 只用 info / warn / bad（与前端 ledgerSeverity 一致）。
@@ -111,7 +112,7 @@ type LedgerUnreadView struct {
 type LedgerSettings struct {
 	ShowProfit          bool    `json:"show_profit"`
 	DeviationPct        float64 `json:"deviation_pct"`
-	DeviationMinUSD     float64 `json:"deviation_min_usd"`
+	DeviationMinMicros  int64   `json:"deviation_min_micros"`
 	RunwayHours         float64 `json:"runway_hours"`
 	FailureThreshold    int     `json:"failure_threshold"`
 	HourRetentionDays   int     `json:"hour_retention_days"`
@@ -121,7 +122,14 @@ type LedgerSettings struct {
 
 // DefaultLedgerSettings 是 ledger_settings 键缺失时的默认值。
 func DefaultLedgerSettings() LedgerSettings {
-	return LedgerSettings{DeviationPct: 10, DeviationMinUSD: 1, RunwayHours: 24, FailureThreshold: 3, HourRetentionDays: 365, SampleRetentionDays: 30}
+	return LedgerSettings{
+		DeviationPct:        10,
+		DeviationMinMicros:  microScaleInt,
+		RunwayHours:         24,
+		FailureThreshold:    3,
+		HourRetentionDays:   365,
+		SampleRetentionDays: 30,
+	}
 }
 
 // POST /api/admin/ledger/probe 的请求体与响应。

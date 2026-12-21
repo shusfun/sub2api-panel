@@ -138,6 +138,40 @@ var (
 		Columns:    OpsErrorLogsColumns,
 		PrimaryKey: []*schema.Column{OpsErrorLogsColumns[0]},
 	}
+	// PromoCodeUsagesColumns holds the columns for the "promo_code_usages" table.
+	PromoCodeUsagesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "promo_code_id", Type: field.TypeInt64},
+		{Name: "user_id", Type: field.TypeInt64},
+		{Name: "bonus_amount", Type: field.TypeFloat64, Default: 0},
+		{Name: "used_at", Type: field.TypeTime},
+	}
+	// PromoCodeUsagesTable holds the schema information for the "promo_code_usages" table.
+	PromoCodeUsagesTable = &schema.Table{
+		Name:       "promo_code_usages",
+		Columns:    PromoCodeUsagesColumns,
+		PrimaryKey: []*schema.Column{PromoCodeUsagesColumns[0]},
+	}
+	// RedeemCodesColumns holds the columns for the "redeem_codes" table.
+	RedeemCodesColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt64, Increment: true},
+		{Name: "type", Type: field.TypeString, Default: "balance"},
+		{Name: "value", Type: field.TypeFloat64, Default: 0},
+		{Name: "status", Type: field.TypeString, Default: "unused"},
+		{Name: "used_by", Type: field.TypeInt64, Nullable: true},
+		{Name: "used_at", Type: field.TypeTime, Nullable: true},
+		{Name: "created_at", Type: field.TypeTime, Nullable: true},
+		{Name: "notes", Type: field.TypeString, Nullable: true},
+		{Name: "group_id", Type: field.TypeInt64, Nullable: true},
+		{Name: "validity_days", Type: field.TypeInt, Default: 30},
+		{Name: "expires_at", Type: field.TypeTime, Nullable: true},
+	}
+	// RedeemCodesTable holds the schema information for the "redeem_codes" table.
+	RedeemCodesTable = &schema.Table{
+		Name:       "redeem_codes",
+		Columns:    RedeemCodesColumns,
+		PrimaryKey: []*schema.Column{RedeemCodesColumns[0]},
+	}
 	// SchemaMigrationsColumns holds the columns for the "schema_migrations" table.
 	SchemaMigrationsColumns = []*schema.Column{
 		{Name: "filename", Type: field.TypeString},
@@ -183,6 +217,8 @@ var (
 		GroupsTable,
 		UsersTable,
 		OpsErrorLogsTable,
+		PromoCodeUsagesTable,
+		RedeemCodesTable,
 		SchemaMigrationsTable,
 		UsageLogsTable,
 	}
@@ -208,6 +244,12 @@ func init() {
 	}
 	OpsErrorLogsTable.Annotation = &entsql.Annotation{
 		Table: "ops_error_logs",
+	}
+	PromoCodeUsagesTable.Annotation = &entsql.Annotation{
+		Table: "promo_code_usages",
+	}
+	RedeemCodesTable.Annotation = &entsql.Annotation{
+		Table: "redeem_codes",
 	}
 	SchemaMigrationsTable.Annotation = &entsql.Annotation{
 		Table: "schema_migrations",

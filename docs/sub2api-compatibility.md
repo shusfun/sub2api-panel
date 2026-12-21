@@ -1,6 +1,6 @@
-# Sub2API v0.2.23 兼容性调查
+# Sub2API v0.2.30 兼容性调查
 
-源码基线为正式版 `v0.2.23`，对应提交 `5af9afb588c4b014b3df9db7d4073af1f8ae01b6`。多站模式（`center`）通过独立中控台与各站点本机 `gate` 管理多台实例；单站模式（`standalone`）由面板在同一域名整体接管官方面板，官方实例仅监听本机回环并继续负责用户身份、账户余额、订阅、Key、计费记录和上游调度。 [官方版本](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.23)
+源码基线为正式版 `v0.2.30`，对应提交 `bbdd6de93857a7c3c1a678488f9a963ba4406896`（支持范围 `v0.2.22` 至 `v0.2.30`；相比 `v0.2.23` 共 724 次提交，仅新增一条迁移 `243_ollama_cloud_channel_monitor_provider.sql`，最高迁移编号仍为 `252_*`）。多站模式（`center`）通过独立中控台与各站点本机 `gate` 管理多台实例；单站模式（`standalone`）由面板在同一域名整体接管官方面板，官方实例仅监听本机回环并继续负责用户身份、账户余额、订阅、Key、计费记录和上游调度。 [官方版本](https://github.com/Wei-Shaw/sub2api/releases/tag/v0.2.30)
 
 ## 面板依赖的官方接口
 
@@ -22,19 +22,61 @@
 | 渠道、分组与上游号池 | 管理员通过 `/admin/groups`（含 `/capacity-summary`、`/composite-routes`、`/rate-multipliers`）、`/admin/channels`、`/admin/accounts` 和 `/admin/proxies` 协同管理分组调价、复合路由、上游账号与代理节点。各平台 OAuth 授权码交换与凭据落库在 `serve` 进程内闭环完成，上游令牌不经手浏览器。 |
 | 用户、订阅与全站用量 | 管理员通过 `/admin/users`（含余额调整与流水、名下 Key 改绑）、`/admin/subscriptions`（单人/批量分配、续期、重置、撤销）与 `/admin/usage`（支持全站汇总及按用户、分组、账号、Key、模型组合下钻）完成运营管理。 |
 
-[认证路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/routes/auth.go) · [用户路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/routes/user.go) · [管理路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/routes/admin.go) · [发码处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/admin/redeem_handler.go#L131) · [注册事务](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/service/auth_service.go#L1302)
+[认证路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/server/routes/auth.go) · [用户路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/server/routes/user.go) · [管理路由](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/server/routes/admin.go) · [发码处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/handler/admin/redeem_handler.go#L131) · [注册事务](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/service/auth_service.go#L1302)
 
 ## 发码密钥
 
-`v0.2.23` 支持细粒度管理密钥，但权限目录还没有 `POST /admin/redeem-codes/generate`。站点本机 `gate` 需在本地配置具备发码权限的管理密钥，中控台不持有、不转发该密钥明文。官方权限目录将来加入发码后，可复验只发码密钥并替换。 [权限目录](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/pkg/adminaccess/catalog.go) · [管理密钥校验](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/server/middleware/admin_auth.go#L258)
+`v0.2.30` 支持细粒度管理密钥，但权限目录仍没有 `POST /admin/redeem-codes/generate`。站点本机 `gate` 需在本地配置具备发码权限的管理密钥，中控台不持有、不转发该密钥明文。官方权限目录将来加入发码后，可复验只发码密钥并替换。 [权限目录](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/pkg/adminaccess/catalog.go) · [管理密钥校验](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/server/middleware/admin_auth.go#L258)
 
-此版本的旧版全局密钥仅能重新生成或删除已有记录。新全权密钥通过「管理访问密钥」创建并勾选全部管理权限。轮换某站点的本机管理密钥时，先签发新密钥，再更新该站点主机 `gate` 配置并重启 `gate`，验证发码与查询成功后再吊销旧密钥。 [官方旧版密钥处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/admin/setting_handler_runtime.go)
+`v0.2.30` 已不能新建旧式全局密钥，只能经 `POST /admin/settings/admin-api-keys` 创建带权限的密钥，且权限目录里不包含 redeem generate；旧版全局密钥仅能重新生成或删除已有记录。轮换某站点的本机管理密钥时，先签发新密钥，再更新该站点主机 `gate` 配置并重启 `gate`，验证发码与查询成功后再吊销旧密钥。 [官方旧版密钥处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/handler/admin/setting_handler_runtime.go)
+
+## 版本识别与支持范围
+
+- Gate 优先读取本机官方 `GET /api/v1/settings/public` 返回的 `version` 作为权威版本（来源标记 `public_settings`），并通过单槽位有界内存缓存避免重复请求（默认 5 分钟 TTL，空闲零写入）。
+- 由于 `v0.2.23` 至 `v0.2.30` 的最高迁移前缀同为 `252_*`，仅在公开设置不可读时才回退至 `schema_migrations` 前缀推断，并标记来源为 `migrations_inferred`（短 TTL 30 秒），前端站点列表与详情页显式显示「推断」标识。
+- 当前支持与升级计划目标版本校验范围统一为 `v0.2.22` 至 `v0.2.30`，低于 `0.2.22` 或高于 `0.2.30` 一律拒绝。
+
+## step-up 二次验证边界
+
+- `v0.2.30` 默认关闭 step-up（已修复解析 Bug，提交 `e5cd8ff`）。开启后，使用 `admin_api_key` 调用敏感接口会返回 `403 STEP_UP_ADMIN_API_KEY_FORBIDDEN`。
+- 受影响的接口：数据导出、备份、S3 对象存储配置、插件管理、创建管理员与给用户提权、切换 `step_up` 开关。
+- `/admin/settings/admin-api-key*` 始终拒绝 `admin_api_key`，返回 `403 FORBIDDEN`。
+
+## v0.2.30 新增项与数据语义
+
+### 新增可选字段与接口
+
+- 账号创建/更新：`upstream_billing_group_sync_enabled`（`*bool`）；新增 `POST /admin/accounts/upstream-billing-probe/group-preview` 用于保存前或已保存账号预览上游分组名称与备注。
+- 风控配置：`PUT /admin/risk-control/config` 新增 `excluded_account_ids`（`*[]int64`）；新增 `GET /admin/risk-control/accounts/search`（支持 `search`、`all_groups`、`group_ids`、`limit`）。
+- 代理列表响应新增 `latency_checked_at`，前端展示「检测于」相对时间。
+- 渠道监控 provider 新增 `ollama_cloud`。
+- `PUT /admin/payment/config` 放行 `recharge_bonus_tiers`（`min_amount_micros` → 官方 `min_amount`，`bonus_percent` 整数 0–1000 且 `discount` 模式下 `< 100`）、`recharge_bonus_mode`（`bonus` / `discount`）、`recharge_bonus_notice`（Markdown 公告，最多 10000 字符）。
+- 用户端 `/usage` 新增可选字段 `response_model`，仅当与请求 `model` 不同时在用量详情中展示「实际响应模型」。
+- 官方 `user.go`、`auth.go`、`payment.go`、`mcp.go`、`model_plaza.go` 路由文件在 `v0.2.23` 与 `v0.2.30` 间字节级一致。
+
+### `redeem_codes` 语义
+
+- 列：`id`、`code`、`type`、`value`（`numeric(20,8)`）、`status`、`used_by`、`used_at`、`created_at`、`notes`、`group_id`、`validity_days`、`expires_at`。无 `updated_at` 与 `batch_id`，且 `used_at` 无索引（现有索引仅覆盖 `expires_at`、`group_id`、`status`、`used_by`）。
+- `type` 取值：`balance` / `concurrency` / `subscription` / `invitation`、`affiliate_balance`、`admin_balance`（管理员调余额写入，`used_by` 为目标用户，`value` 为差额，不记录操作者）、`admin_concurrency`；支付履约生成的卡密格式为 `PAY-<orderID>-*`。
+- 激活增量采集必须按 `(used_at, id)` 做游标，仅按 `id` 递增会漏掉历史卡密后续被激活的记录。
+- 管理员调余额的操作者记录在 `audit_logs`（`actor_user_id`、`actor_email`、`actor_role`、`auth_method`、`credential_masked`、`path`、`request_body`、`extra`）；经 `admin_api_key` 调用时可通过 `extra.admin_key_id` 与 `extra.admin_key_name` 区分来源。
+- 优惠码赠送余额写入 `promo_code_usages`（`promo_code_id`、`user_id`、`bonus_amount`、`used_at`）并直接计入 `users.balance`，不写入 `redeem_codes`。
+- 邀请码注册时在同一事务内将 `type=invitation` 的码置为 `status=used`、`used_by=新用户`、`used_at=now()`。
+
+### `payment_orders` 语义
+
+- `amount`：到账总额，已乘 `BALANCE_RECHARGE_MULTIPLIER`，`bonus` 模式下包含赠送部分。
+- `bonus_amount`：其中赠送部分。
+- `pay_amount`：实付金额（含手续费），成功回调时会被网关实收覆盖。
+- `refund_amount`：按 `amount` 口径记录的退款额。
+- 表中无独立币种列；币种保存在 `provider_snapshot.currency` 中，缺失时默认 `CNY`。
+- 关联设置项：`BALANCE_RECHARGE_MULTIPLIER`（默认 `1.0`）、`RECHARGE_FEE_RATE`、`RECHARGE_BONUS_MODE`（`bonus` | `discount`）、`RECHARGE_BONUS_TIERS`、`RECHARGE_BONUS_NOTICE`、`SUBSCRIPTION_USD_TO_CNY_RATE`。
 
 ## Key 用量与历史范围
 
-- 持有有效网关 Key 时，可在单站公开入口 `/key-usage` 查询用量摘要、每日趋势和模型汇总。面板经同源 `GET /api/public/key-usage`（按 IP 限流并转换微单位）转发到本机官方网关 `GET /v1/usage`；API Key 仅通过请求头传递，不回显或写日志。用量统计部分失败时仍可能返回余额或配额。逐笔记录由用户接口提供。 [网关用量](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/gateway_handler.go#L1594)
-- 用户登录后，`GET /api/v1/usage` 提供分页明细，`GET /api/v1/usage/dashboard/snapshot-v2` 提供每日趋势和按请求模型汇总。两者都可接受数字 `api_key_id`，官方按当前会话校验归属。面板统一传入统计时区，用 `actual_cost` 显示实际扣费，并单列缓存读写 Token。 [用户用量处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/backend/internal/handler/usage_handler.go)
-- 官方配置 `dashboard_aggregation.retention.usage_logs_days` 默认 `90`。实际可查范围取决于实例配置及已执行的清理。面板的汇总查询最多 90 天，逐笔记录可分页查全部仍保留的记录。 [官方配置](https://github.com/Wei-Shaw/sub2api/blob/v0.2.23/deploy/config.example.yaml#L824)
+- 持有有效网关 Key 时，可在单站公开入口 `/key-usage` 查询用量摘要、每日趋势和模型汇总。面板经同源 `GET /api/public/key-usage`（按 IP 限流并转换微单位）转发到本机官方网关 `GET /v1/usage`；API Key 仅通过请求头传递，不回显或写日志。用量统计部分失败时仍可能返回余额或配额。逐笔记录由用户接口提供。 [网关用量](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/handler/gateway_handler.go#L1594)
+- 用户登录后，`GET /api/v1/usage` 提供分页明细，`GET /api/v1/usage/dashboard/snapshot-v2` 提供每日趋势和按请求模型汇总。两者都可接受数字 `api_key_id`，官方按当前会话校验归属。面板统一传入统计时区，用 `actual_cost` 显示实际扣费，并单列缓存读写 Token。 [用户用量处理](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/backend/internal/handler/usage_handler.go)
+- 官方配置 `dashboard_aggregation.retention.usage_logs_days` 默认 `90`。实际可查范围取决于实例配置及已执行的清理。面板的汇总查询最多 90 天，逐笔记录可分页查全部仍保留的记录。 [官方配置](https://github.com/Wei-Shaw/sub2api/blob/v0.2.30/deploy/config.example.yaml#L824)
 
 ## 上游账本依赖的接口与字段
 

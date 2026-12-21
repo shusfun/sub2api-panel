@@ -167,6 +167,21 @@ export function relativeUntil(iso: string | null): string {
   return `${days} 天后`;
 }
 
+export function relativeAgo(iso: string | null | undefined): string {
+  if (!iso || iso.trim().startsWith("0001-01-01")) return "";
+  const parsed = new Date(iso);
+  const time = parsed.getTime();
+  if (!Number.isFinite(time) || parsed.getUTCFullYear() < 1970) return "";
+  const diffMs = Date.now() - time;
+  if (diffMs < 60000) return "刚刚";
+  const minutes = Math.floor(diffMs / 60000);
+  if (minutes < 60) return `${minutes} 分钟前`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours} 小时前`;
+  const days = Math.floor(hours / 24);
+  return `${days} 天前`;
+}
+
 export function durationText(ms: number | null | undefined): string {
   if (ms === null || ms === undefined || !Number.isFinite(ms)) return "未知";
   if (ms < 1000) return `${Math.round(ms)} ms`;

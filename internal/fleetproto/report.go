@@ -35,20 +35,23 @@ var (
 // Raw usage_logs rows and plaintext API keys or upstream credentials never
 // appear in this structure.
 type Report struct {
-	SchemaVersion   int                      `json:"schema_version"`
-	GeneratedAt     time.Time                `json:"generated_at"`
-	FullSync        bool                     `json:"full_sync,omitempty"`
-	Status          *SiteStatus              `json:"status,omitempty"`
-	UsageBuckets    []UsageAccountHourBucket `json:"usage_buckets,omitempty"`
-	KeyUsageBuckets []UsageKeyHourBucket     `json:"key_usage_buckets,omitempty"`
-	Catalog         *CatalogDelta            `json:"catalog,omitempty"`
-	Cursor          *ReportCursor            `json:"cursor,omitempty"`
+	SchemaVersion     int                        `json:"schema_version"`
+	GeneratedAt       time.Time                  `json:"generated_at"`
+	FullSync          bool                       `json:"full_sync,omitempty"`
+	Status            *SiteStatus                `json:"status,omitempty"`
+	UsageBuckets      []UsageAccountHourBucket   `json:"usage_buckets,omitempty"`
+	KeyUsageBuckets   []UsageKeyHourBucket       `json:"key_usage_buckets,omitempty"`
+	Catalog           *CatalogDelta              `json:"catalog,omitempty"`
+	RedeemActivations []RedeemActivationSnapshot `json:"redeem_activations,omitempty"`
+	PromoUsages       []PromoUsageSnapshot       `json:"promo_usages,omitempty"`
+	Cursor            *ReportCursor              `json:"cursor,omitempty"`
 }
 
-// HasChanges reports whether the report contains any state, usage, or catalog
-// updates to transmit or persist.
+// HasChanges reports whether the report contains any state, usage, catalog, or
+// balance-source updates to transmit or persist.
 func (r Report) HasChanges() bool {
-	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 {
+	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 ||
+		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 {
 		return true
 	}
 	return r.Catalog != nil && r.Catalog.HasChanges()
@@ -114,6 +117,31 @@ func ValidateReport(r *Report) error {
 			}
 		}
 	}
+	if len(r.RedeemActivations) > 10_000 || len(r.PromoUsages) > 10_000 {
+		return errors.New("report balance source delta exceeds limit")
+	}
+	for _, rc := range r.RedeemActivations {
+		if rc.ID <= 0 || rc.UsedAt.IsZero() {
+			return errors.New("invalid redeem activation snapshot")
+		}
+		if rc.Type != "balance" && rc.Type != "invitation" && rc.Type != "admin_balance" {
+			return errors.New("invalid redeem activation type")
+		}
+		if rc.Status != "used" {
+			return errors.New("invalid redeem activation status")
+		}
+		if len(rc.Notes) > 255 {
+			return errors.New("redeem activation notes too long")
+		}
+	}
+	for _, pu := range r.PromoUsages {
+		if pu.ID <= 0 || pu.PromoCodeID <= 0 || pu.UserID <= 0 || pu.UsedAt.IsZero() {
+			return errors.New("invalid promo usage snapshot")
+		}
+		if pu.BonusAmountMicros < 0 {
+			return errors.New("invalid promo usage bonus_amount_micros")
+		}
+	}
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return errors.New("invalid report encoding")
@@ -126,13 +154,14 @@ func ValidateReport(r *Report) error {
 
 // SiteStatus describes the official Sub2API instance observed by the Gate.
 type SiteStatus struct {
-	OfficialVersion     string    `json:"official_version"`
-	MinSupportedVersion string    `json:"min_supported_version"`
-	Compatible          bool      `json:"compatible"`
-	RejectReason        string    `json:"reject_reason,omitempty"`
-	DeployMode          string    `json:"deploy_mode,omitempty"`
-	Health              string    `json:"health"`
-	ObservedAt          time.Time `json:"observed_at"`
+	OfficialVersion       string    `json:"official_version"`
+	OfficialVersionSource string    `json:"official_version_source,omitempty"`
+	MinSupportedVersion   string    `json:"min_supported_version"`
+	Compatible            bool      `json:"compatible"`
+	RejectReason          string    `json:"reject_reason,omitempty"`
+	DeployMode            string    `json:"deploy_mode,omitempty"`
+	Health                string    `json:"health"`
+	ObservedAt            time.Time `json:"observed_at"`
 }
 
 // UsageAccountHourBucket aggregates usage_logs by (hour, group, account, model).
@@ -281,8 +310,31 @@ type AccountGroupSnapshot struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// RedeemActivationSnapshot captures a used official redeem_codes row for
+// balance, invitation, or admin_balance types. Plaintext codes never leave the site.
+type RedeemActivationSnapshot struct {
+	ID          int64     `json:"id"`
+	Type        string    `json:"type"`
+	ValueMicros int64     `json:"value_micros"`
+	Status      string    `json:"status"`
+	UsedBy      *int64    `json:"used_by,omitempty"`
+	UsedAt      time.Time `json:"used_at"`
+	CreatedAt   time.Time `json:"created_at"`
+	Notes       string    `json:"notes,omitempty"`
+}
+
+// PromoUsageSnapshot captures a single official promo_code_usages bonus grant.
+type PromoUsageSnapshot struct {
+	ID                int64     `json:"id"`
+	PromoCodeID       int64     `json:"promo_code_id"`
+	UserID            int64     `json:"user_id"`
+	BonusAmountMicros int64     `json:"bonus_amount_micros"`
+	UsedAt            time.Time `json:"used_at"`
+}
+
 // ReportCursor stores strictly monotonic incremental cursors persisted locally
-// on the Gate host. Catalog entities use (updated_at, id) to break timestamp ties.
+// on the Gate host. Catalog entities use (updated_at, id) to break timestamp ties;
+// redeem activations and promo usages use (used_at, id).
 type ReportCursor struct {
 	UsageLogID        int64     `json:"usage_log_id"`
 	UsersUpdatedAt    time.Time `json:"users_updated_at,omitempty"`
@@ -293,6 +345,10 @@ type ReportCursor struct {
 	AccountsID        int64     `json:"accounts_id,omitempty"`
 	GroupsUpdatedAt   time.Time `json:"groups_updated_at,omitempty"`
 	GroupsID          int64     `json:"groups_id,omitempty"`
+	RedeemUsedAt      time.Time `json:"redeem_used_at,omitempty"`
+	RedeemID          int64     `json:"redeem_id,omitempty"`
+	PromoUsedAt       time.Time `json:"promo_used_at,omitempty"`
+	PromoID           int64     `json:"promo_id,omitempty"`
 }
 
 // AccountCostMicros computes the official Sub2API account cost formula:

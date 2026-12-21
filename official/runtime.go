@@ -8,6 +8,8 @@ import (
 	"sub2api-panel/official/apikey"
 	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
+	"sub2api-panel/official/promocodeusage"
+	"sub2api-panel/official/redeemcode"
 	"sub2api-panel/official/schema"
 	"sub2api-panel/official/usagelog"
 )
@@ -158,6 +160,30 @@ func init() {
 	officialuserDescStatus := officialuserFields[9].Descriptor()
 	// officialuser.DefaultStatus holds the default value on creation for the status field.
 	officialuser.DefaultStatus = officialuserDescStatus.Default.(string)
+	promocodeusageFields := schema.PromoCodeUsage{}.Fields()
+	_ = promocodeusageFields
+	// promocodeusageDescBonusAmount is the schema descriptor for bonus_amount field.
+	promocodeusageDescBonusAmount := promocodeusageFields[3].Descriptor()
+	// promocodeusage.DefaultBonusAmount holds the default value on creation for the bonus_amount field.
+	promocodeusage.DefaultBonusAmount = promocodeusageDescBonusAmount.Default.(float64)
+	redeemcodeFields := schema.RedeemCode{}.Fields()
+	_ = redeemcodeFields
+	// redeemcodeDescType is the schema descriptor for type field.
+	redeemcodeDescType := redeemcodeFields[1].Descriptor()
+	// redeemcode.DefaultType holds the default value on creation for the type field.
+	redeemcode.DefaultType = redeemcodeDescType.Default.(string)
+	// redeemcodeDescValue is the schema descriptor for value field.
+	redeemcodeDescValue := redeemcodeFields[2].Descriptor()
+	// redeemcode.DefaultValue holds the default value on creation for the value field.
+	redeemcode.DefaultValue = redeemcodeDescValue.Default.(float64)
+	// redeemcodeDescStatus is the schema descriptor for status field.
+	redeemcodeDescStatus := redeemcodeFields[3].Descriptor()
+	// redeemcode.DefaultStatus holds the default value on creation for the status field.
+	redeemcode.DefaultStatus = redeemcodeDescStatus.Default.(string)
+	// redeemcodeDescValidityDays is the schema descriptor for validity_days field.
+	redeemcodeDescValidityDays := redeemcodeFields[9].Descriptor()
+	// redeemcode.DefaultValidityDays holds the default value on creation for the validity_days field.
+	redeemcode.DefaultValidityDays = redeemcodeDescValidityDays.Default.(int)
 	usagelogFields := schema.UsageLog{}.Fields()
 	_ = usagelogFields
 	// usagelogDescModel is the schema descriptor for model field.

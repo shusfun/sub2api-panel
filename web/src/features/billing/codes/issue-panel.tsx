@@ -1,17 +1,27 @@
 import {useId, useRef, useState} from "react";
-import {Ticket} from "lucide-react";
+import {RotateCw, Ticket} from "lucide-react";
 import {z} from "zod";
 import {ApiError, api} from "@/lib/http";
 import {cents, date, enumLabel} from "@/lib/format";
-import {money} from "@/lib/money";
+import {MICROS, moneyMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty, issue as issueSchema} from "@/schemas";
 import {
   Badge, Button, ConfirmDialog, CopyButton, CopyValue, EmptyState, EntityLink, ErrorLine, Field, Form,
-  Input, Overlay, Panel, RemoteTable, Select, Status, Toolbar, useSiteKey, withSiteKey, type Column,
+  Input, MoneyInput, Overlay, Panel, RemoteTable, Select, Status, Toolbar, toast, useSiteKey, validateMoneyMicros, withSiteKey, type Column,
 } from "@/ui";
+import {redeemBatchTypeLabels, type RedeemBatchType} from "./code-dialogs";
 
 type IssueRow = z.infer<typeof issueSchema>;
+
+const MAX_BALANCE_MICROS = 1_000_000 * MICROS;
+
+const bonusStatusLabels: Record<string, {label: string; tone: "neutral" | "warn" | "ok" | "bad"}> = {
+  inactive: {label: "未激活", tone: "neutral"},
+  pending: {label: "待到账", tone: "warn"},
+  credited: {label: "已到账", tone: "ok"},
+  failed: {label: "失败", tone: "bad"},
+};
 
 export function IssuerAuditSection({
   revision,
@@ -22,7 +32,11 @@ export function IssuerAuditSection({
 }) {
   const siteKey = useSiteKey();
   const formID = useId();
+  const [kind, setKind] = useState<"balance" | "invitation">("balance");
   const [value, setValue] = useState("10.00");
+  const [batchType, setBatchType] = useState<RedeemBatchType | "">("");
+  const [receivedValue, setReceivedValue] = useState("");
+  const [bonusValue, setBonusValue] = useState("0");
   const [secret, setSecret] = useState("");
   const [resolving, setResolving] = useState<IssueRow>();
   const [resolveCode, setResolveCode] = useState("");
@@ -31,6 +45,9 @@ export function IssuerAuditSection({
   const op = useAction();
   const reconcile = useAction();
   const refund = useAction();
+  const retryBonus = useAction();
+
+  const isZeroReceivedBatch = batchType === "gift" || batchType === "compensation";
 
   const cols: Column<IssueRow>[] = [
     {id: "time", title: "时间", width: "time", render: r => <span className="code-mono">{date(r.created_at * 1000)}</span>},
@@ -40,9 +57,53 @@ export function IssuerAuditSection({
       width: "primary",
       render: r => r.actor_id ? <EntityLink kind="user" id={r.actor_id} label={`用户 ${r.actor_id}`} /> : "—",
     },
-    {id: "kind", title: "类型", width: "short", render: r => <Badge variant="tag">{({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}</Badge>},
-    {id: "amt", title: "面额", width: "number", align: "number", render: r => r.amount_cents ? money(r.amount_cents / 100) : "—"},
-    {id: "state", title: "状态", width: "status", align: "center", render: r => <Status value={r.state} />},
+    {
+      id: "kind",
+      title: "类型",
+      width: "short",
+      render: r => (
+        <Badge variant="tag">
+          {({balance: "余额码", admin_balance: "后台调账", invitation: "邀请码"}[r.kind]) ?? enumLabel(r.kind)}
+        </Badge>
+      ),
+    },
+    {
+      id: "batch",
+      title: "批次来源",
+      width: "short",
+      render: r => r.batch_type ? (
+        <Badge variant="soft" tone="neutral">{redeemBatchTypeLabels[r.batch_type as RedeemBatchType] ?? enumLabel(r.batch_type)}</Badge>
+      ) : "—",
+    },
+    {
+      id: "amt",
+      title: "面额 / 附带",
+      width: "number",
+      align: "number",
+      render: r => r.kind === "invitation"
+        ? (r.bonus_micros > 0 ? moneyMicros(r.bonus_micros) : "—")
+        : moneyMicros(r.face_value_micros || r.amount_cents * 10_000),
+    },
+    {
+      id: "received",
+      title: "实收",
+      width: "number",
+      align: "number",
+      render: r => r.kind === "balance" ? moneyMicros(r.unit_received_micros) : "—",
+    },
+    {
+      id: "state",
+      title: "状态",
+      width: "status",
+      align: "center",
+      render: r => {
+        if (r.kind === "invitation" && r.bonus_micros > 0 && r.bonus_status) {
+          const meta = bonusStatusLabels[r.bonus_status] ?? {label: enumLabel(r.bonus_status), tone: "neutral" as const};
+          return <Badge variant="soft" tone={meta.tone}>{meta.label}</Badge>;
+        }
+        return <Status value={r.state} />;
+      },
+    },
     {id: "cid", title: "官方码 ID", width: "number", align: "number", render: r => r.code_id ?? "—"},
     {
       id: "act",
@@ -52,6 +113,19 @@ export function IssuerAuditSection({
       render: r =>
         r.state === "pending" || r.state === "unknown" ? (
           <Button size="xs" variant="outline" onClick={() => { reconcile.clearError(); setResolveCode(""); setResolving(r); }}>核对结果</Button>
+        ) : r.kind === "invitation" && r.bonus_status === "failed" ? (
+          <Button
+            size="xs"
+            variant="outline"
+            busy={retryBonus.busy}
+            onClick={() => void retryBonus.run(async () => {
+              await api(`/admin/issues/${r.operation_id}/retry-bonus`, z.object({bonus_status: z.string()}), "POST", {});
+              toast("邀请附带余额已到账");
+              onChanged();
+            })}
+          >
+            <RotateCw aria-hidden />重试到账
+          </Button>
         ) : r.request_id ? (
           <CopyButton value={r.request_id} label="复制请求编号" size="icon-xs" />
         ) : null,
@@ -65,12 +139,34 @@ export function IssuerAuditSection({
           busy={op.busy}
           onSubmit={() => void op.run(async () => {
             setSecret("");
-            const amount = cents(value);
-            const fp = `balance/${amount}`;
+            let payload: Record<string, unknown>;
+            let fp: string;
+            if (kind === "balance") {
+              if (!batchType) throw new Error("请选择批次类型");
+              const amount = cents(value);
+              const faceMicros = amount * 10_000;
+              let recMicros = 0;
+              if (!isZeroReceivedBatch) {
+                const check = validateMoneyMicros(receivedValue.trim(), {required: true, allowZero: true, minMicros: 0, maxMicros: faceMicros});
+                if (check.error || check.micros === null) {
+                  throw new Error(check.error || "单张实收必须在 0 与面值之间");
+                }
+                recMicros = check.micros;
+              }
+              fp = `balance/${amount}/${batchType}/${recMicros}`;
+              payload = {kind: "balance", amount_cents: amount, batch_type: batchType, unit_received_micros: recMicros};
+            } else {
+              const check = validateMoneyMicros(bonusValue.trim() || "0", {required: true, allowZero: true, minMicros: 0, maxMicros: MAX_BALANCE_MICROS});
+              if (check.error || check.micros === null) {
+                throw new Error(check.error || "附带余额须为不小于 0 的金额");
+              }
+              fp = `invitation/${check.micros}`;
+              payload = {kind: "invitation", amount_cents: 0, bonus_micros: check.micros};
+            }
             const opID = pending.current?.input === fp ? pending.current.id : crypto.randomUUID();
             pending.current = {id: opID, input: fp};
             try {
-              const res = await api(withSiteKey("/issues", siteKey), z.object({code: z.string()}), "POST", {operation_id: opID, kind: "balance", amount_cents: amount});
+              const res = await api(withSiteKey("/issues", siteKey), z.object({code: z.string()}), "POST", {operation_id: opID, ...payload});
               setSecret(res.code);
               pending.current = null;
             } catch (err) {
@@ -85,16 +181,54 @@ export function IssuerAuditSection({
         >
           <Toolbar>
             <Field label="码种">
-              <Select value="balance" disabled>
+              <Select value={kind} onChange={e => setKind(e.target.value as "balance" | "invitation")}>
                 <option value="balance">余额兑换码</option>
+                <option value="invitation">注册邀请码</option>
               </Select>
             </Field>
-            <Field label="面额 (USD)">
-              <Input inputMode="decimal" required value={value} onChange={e => setValue(e.target.value)} />
-            </Field>
+            {kind === "balance" ? (
+              <>
+                <Field label="面额 ($)">
+                  <MoneyInput name="amount" allowZero={false} minMicros={10_000} maxMicros={MAX_BALANCE_MICROS} value={value} onValueChange={setValue} required />
+                </Field>
+                <Field label="批次类型">
+                  <Select
+                    value={batchType}
+                    required
+                    onChange={e => {
+                      const next = e.target.value as RedeemBatchType | "";
+                      setBatchType(next);
+                      if (next === "gift" || next === "compensation") setReceivedValue("0");
+                    }}
+                  >
+                    <option value="">请选择…</option>
+                    <option value="shop_sale">小铺售卖</option>
+                    <option value="discount">折扣</option>
+                    <option value="gift">赠送</option>
+                    <option value="compensation">补偿</option>
+                  </Select>
+                </Field>
+                <Field label="实收 ($)">
+                  <MoneyInput
+                    name="unit_received_micros"
+                    allowZero
+                    minMicros={0}
+                    maxMicros={MAX_BALANCE_MICROS}
+                    value={isZeroReceivedBatch ? "0" : receivedValue}
+                    disabled={isZeroReceivedBatch}
+                    onValueChange={setReceivedValue}
+                    required
+                  />
+                </Field>
+              </>
+            ) : (
+              <Field label="附带余额 ($)">
+                <MoneyInput name="bonus_micros" allowZero minMicros={0} maxMicros={MAX_BALANCE_MICROS} value={bonusValue} onValueChange={setBonusValue} />
+              </Field>
+            )}
             <Button type="submit" busy={op.busy}><Ticket aria-hidden />签发一张</Button>
           </Toolbar>
-          <ErrorLine value={op.error} />
+          <ErrorLine value={op.error || retryBonus.error} />
         </Form>
         {secret && <CopyValue label="新签发的码" value={secret} />}
       </Panel>

@@ -1,6 +1,7 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {MICROS} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {createdRedeemCode, empty} from "@/schemas";
 import {
@@ -9,6 +10,16 @@ import {
 } from "@/ui";
 
 export type CreatedCode = z.infer<typeof createdRedeemCode>;
+export type RedeemBatchType = "shop_sale" | "discount" | "gift" | "compensation";
+
+const MAX_BALANCE_MICROS = 1_000_000 * MICROS;
+
+export const redeemBatchTypeLabels: Record<RedeemBatchType, string> = {
+  shop_sale: "小铺售卖",
+  discount: "折扣",
+  gift: "赠送",
+  compensation: "补偿",
+};
 
 export function EditCodesBatch({ids, onClose, onSaved}: {ids: number[]; onClose: () => void; onSaved: (total: number) => void}) {
   const siteKey = useSiteKey();
@@ -82,14 +93,24 @@ export function GenerateRedeemDialog({
   const formID = useId();
   const [mode, setMode] = useState<"batch" | "direct">("batch");
   const [kind, setKind] = useState<"balance" | "subscription" | "concurrency" | "invitation">("balance");
+  const [batchType, setBatchType] = useState<RedeemBatchType | "">("");
+  const [faceValue, setFaceValue] = useState("10");
+  const [receivedValue, setReceivedValue] = useState("");
+  const [bonusValue, setBonusValue] = useState("0");
   const [groupID, setGroupID] = useState("");
   const [targetUser, setTargetUser] = useState("");
   const op = useAction();
+
+  const isZeroReceivedBatch = batchType === "gift" || batchType === "compensation";
 
   useEffect(() => {
     if (!open) return;
     setMode("batch");
     setKind("balance");
+    setBatchType("");
+    setFaceValue("10");
+    setReceivedValue("");
+    setBonusValue("0");
     setGroupID("");
     setTargetUser("");
     op.clearError();
@@ -125,16 +146,39 @@ export function GenerateRedeemDialog({
         onSubmit={e => {
           const fd = new FormData(e.currentTarget);
           void op.run(async () => {
-            const rawValue = String(fd.get("value") ?? "").trim();
+            const rawValue = kind === "balance" ? faceValue.trim() : String(fd.get("value") ?? "").trim();
             const parsedValue = Number(rawValue);
-            const valueCheck = kind === "balance" ? validateMoneyMicros(rawValue, {required: true, allowZero: false, minMicros: 1, maxMicros: 1_000_000 * 1_000_000}) : null;
+            const valueCheck = kind === "balance"
+              ? validateMoneyMicros(rawValue, {required: true, allowZero: false, minMicros: 1, maxMicros: MAX_BALANCE_MICROS})
+              : null;
             const parsedValueMicros = valueCheck?.micros ?? null;
             const rawValidity = String(fd.get("validity_days") ?? "").trim();
             const parsedValidity = Number(rawValidity);
+            let unitReceivedMicros: number | undefined;
+            let bonusMicros: number | undefined;
+
             if (kind === "balance") {
               if (!valueCheck || valueCheck.error || parsedValueMicros === null) {
                 throw new Error(valueCheck?.error || "单张金额必须为大于 0 且不超过 1,000,000 的数字（最多 6 位小数）");
               }
+              if (!batchType) {
+                throw new Error("请选择批次类型");
+              }
+              if (isZeroReceivedBatch) {
+                unitReceivedMicros = 0;
+              } else {
+                const recCheck = validateMoneyMicros(receivedValue.trim(), {required: true, allowZero: true, minMicros: 0, maxMicros: parsedValueMicros});
+                if (recCheck.error || recCheck.micros === null) {
+                  throw new Error(recCheck.error || "单张实收必须在 0 与面值之间（最多 6 位小数）");
+                }
+                unitReceivedMicros = recCheck.micros;
+              }
+            } else if (kind === "invitation") {
+              const bonusCheck = validateMoneyMicros(bonusValue.trim() || "0", {required: true, allowZero: true, minMicros: 0, maxMicros: MAX_BALANCE_MICROS});
+              if (bonusCheck.error || bonusCheck.micros === null) {
+                throw new Error(bonusCheck.error || "附带余额须为不小于 0 的金额（最多 6 位小数）");
+              }
+              bonusMicros = bonusCheck.micros;
             } else if (kind === "concurrency") {
               if (!rawValue || !Number.isInteger(parsedValue) || parsedValue < 1 || parsedValue > 1_000_000) {
                 throw new Error("增加并发数必须为正整数");
@@ -155,7 +199,9 @@ export function GenerateRedeemDialog({
               await api(withSiteKey("/admin/redeem-codes/create-and-redeem", siteKey), empty, "POST", {
                 user_id: uid,
                 type: kind,
-                ...(kind === "balance" ? {value_micros: parsedValueMicros} : {quantity: kind === "subscription" ? 1 : parsedValue}),
+                ...(kind === "balance"
+                  ? {value_micros: parsedValueMicros, batch_type: batchType, unit_received_micros: unitReceivedMicros}
+                  : {quantity: kind === "subscription" ? 1 : parsedValue}),
                 ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
                 notes: String(fd.get("notes") ?? "").trim(),
                 operation_id: crypto.randomUUID(),
@@ -176,7 +222,11 @@ export function GenerateRedeemDialog({
             const res = await api(withSiteKey("/admin/redeem-codes/generate", siteKey), z.object({codes: z.array(createdRedeemCode)}), "POST", {
               count: parsedCount,
               type: kind,
-              ...(kind === "balance" ? {value_micros: parsedValueMicros} : {quantity: kind === "invitation" ? 0 : kind === "subscription" ? 1 : parsedValue}),
+              ...(kind === "balance"
+                ? {value_micros: parsedValueMicros, batch_type: batchType, unit_received_micros: unitReceivedMicros}
+                : kind === "invitation"
+                  ? {bonus_micros: bonusMicros}
+                  : {quantity: kind === "subscription" ? 1 : parsedValue}),
               ...(kind === "subscription" ? {group_id: Number(groupID), validity_days: parsedValidity} : {}),
               expires_in_days: parsedExpiry,
               operation_id: crypto.randomUUID(),
@@ -191,7 +241,7 @@ export function GenerateRedeemDialog({
         <FormGrid>
           <Field label="类型">
             <Select value={kind} onChange={e => setKind(e.target.value as "balance" | "subscription" | "concurrency" | "invitation")}>
-              <option value="balance">余额充值码 (USD)</option>
+              <option value="balance">余额充值码</option>
               <option value="subscription">套餐订阅码</option>
               <option value="concurrency">并发扩容码</option>
               {mode === "batch" && <option value="invitation">注册邀请码</option>}
@@ -201,14 +251,15 @@ export function GenerateRedeemDialog({
             <Field label="生成张数 (1–100)"><Input name="count" type="number" min="1" max="100" defaultValue="5" required /></Field>
           )}
           {(kind === "balance" || kind === "concurrency") && (
-            <Field label={kind === "balance" ? "单张金额 (USD)" : "增加并发数"}>
+            <Field label={kind === "balance" ? "单张面值 ($)" : "增加并发数"}>
               {kind === "balance" ? (
                 <MoneyInput
                   name="value"
                   allowZero={false}
                   minMicros={1}
-                  maxMicros={1_000_000 * 1_000_000}
-                  defaultValue="10"
+                  maxMicros={MAX_BALANCE_MICROS}
+                  value={faceValue}
+                  onValueChange={setFaceValue}
                   required
                 />
               ) : (
@@ -227,6 +278,54 @@ export function GenerateRedeemDialog({
             <Field label="兑换码有效天数"><Input name="expires_in_days" type="number" min="1" max="3650" defaultValue="30" required /></Field>
           )}
         </FormGrid>
+        {kind === "balance" && (
+          <FormGrid>
+            <Field label="批次类型" name="batch_type">
+              <Select
+                name="batch_type"
+                value={batchType}
+                required
+                onChange={e => {
+                  const next = e.target.value as RedeemBatchType | "";
+                  setBatchType(next);
+                  if (next === "gift" || next === "compensation") {
+                    setReceivedValue("0");
+                  }
+                }}
+              >
+                <option value="">请选择批次类型…</option>
+                <option value="shop_sale">小铺售卖</option>
+                <option value="discount">折扣</option>
+                <option value="gift">赠送</option>
+                <option value="compensation">补偿</option>
+              </Select>
+            </Field>
+            <Field label="单张实收 ($)" name="unit_received_micros">
+              <MoneyInput
+                name="unit_received_micros"
+                allowZero
+                minMicros={0}
+                maxMicros={MAX_BALANCE_MICROS}
+                value={isZeroReceivedBatch ? "0" : receivedValue}
+                disabled={isZeroReceivedBatch}
+                onValueChange={setReceivedValue}
+                required
+              />
+            </Field>
+          </FormGrid>
+        )}
+        {kind === "invitation" && (
+          <Field label="附带余额 ($)" name="bonus_micros">
+            <MoneyInput
+              name="bonus_micros"
+              allowZero
+              minMicros={0}
+              maxMicros={MAX_BALANCE_MICROS}
+              value={bonusValue}
+              onValueChange={setBonusValue}
+            />
+          </Field>
+        )}
         {kind === "subscription" && (
           <>
             <Field label="订阅分组"><GroupSelect variant="cards" value={groupID} subscriptionOnly revision={revision} clearable={false} placeholder="选择订阅组…" onChange={setGroupID} /></Field>

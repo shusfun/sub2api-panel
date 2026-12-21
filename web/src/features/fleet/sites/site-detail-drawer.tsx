@@ -118,9 +118,10 @@ function SiteOverviewTab({
       </div>
 
       <InsetGroup title="版本">
-        <InsetRow label="Sub2API 版本" hint={!detail.supported ? "不在 Gate 读库支持范围内" : undefined}>
+        <InsetRow label="Sub2API 版本" hint={!detail.supported ? "不在 Gate 读库支持范围内" : detail.version_source === "migrations_inferred" ? "来自迁移前缀回退推断，非公开设置权威值" : undefined}>
           <div className="fleet-inline-actions">
             <span className="code-mono">{detail.version || "未知"}</span>
+            {detail.version_source === "migrations_inferred" && <Badge variant="soft" tone="warn">推断</Badge>}
             {!detail.supported ? (
               <Badge variant="soft" tone="bad">不支持</Badge>
             ) : isUpgradable ? (

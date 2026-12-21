@@ -11,24 +11,24 @@ type LedgerAlertBadge struct {
 }
 
 type LedgerCardSummary struct {
-	Provider           *string            `json:"provider"`
-	Currency           string             `json:"currency"`
-	Reconcile          bool               `json:"reconcile"`
-	Granularity        string             `json:"granularity"`
-	BalanceUSD         *float64           `json:"balance_usd"`
-	RunwayHours        *float64           `json:"runway_hours"`
-	Multiplier         *float64           `json:"multiplier"`
-	LocalMultiplier    *float64           `json:"local_multiplier"`
-	MultiplierMismatch bool               `json:"multiplier_mismatch"`
-	PreviousMultiplier *float64           `json:"previous_multiplier"`
-	ActualTodayUSD     *float64           `json:"actual_today_usd"`
-	ExpectedTodayUSD   float64            `json:"expected_today_usd"`
-	DeviationUSD       *float64           `json:"deviation_usd"`
-	DeviationPct       *float64           `json:"deviation_pct"`
-	RevenueTodayUSD    *float64           `json:"revenue_today_usd,omitempty"`
-	ProfitTodayUSD     *float64           `json:"profit_today_usd,omitempty"`
-	Estimated          bool               `json:"estimated"`
-	SampledAt          *string            `json:"sampled_at"`
-	Stale              bool               `json:"stale"`
-	Alerts             []LedgerAlertBadge `json:"alerts"`
+	Provider            *string            `json:"provider"`
+	Currency            string             `json:"currency"`
+	Reconcile           bool               `json:"reconcile"`
+	Granularity         string             `json:"granularity"`
+	BalanceMicros       *int64             `json:"balance_micros"`
+	RunwayHours         *float64           `json:"runway_hours"`
+	Multiplier          *float64           `json:"multiplier"`
+	LocalMultiplier     *float64           `json:"local_multiplier"`
+	MultiplierMismatch  bool               `json:"multiplier_mismatch"`
+	PreviousMultiplier  *float64           `json:"previous_multiplier"`
+	ActualTodayMicros   *int64             `json:"actual_today_micros"`
+	ExpectedTodayMicros int64              `json:"expected_today_micros"`
+	DeviationMicros     *int64             `json:"deviation_micros"`
+	DeviationPct        *float64           `json:"deviation_pct"`
+	RevenueTodayMicros  *int64             `json:"revenue_today_micros,omitempty"`
+	ProfitTodayMicros   *int64             `json:"profit_today_micros,omitempty"`
+	Estimated           bool               `json:"estimated"`
+	SampledAt           *string            `json:"sampled_at"`
+	Stale               bool               `json:"stale"`
+	Alerts              []LedgerAlertBadge `json:"alerts"`
 }

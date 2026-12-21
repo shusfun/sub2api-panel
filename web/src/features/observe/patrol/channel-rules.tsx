@@ -15,7 +15,7 @@ const rule = entry.extend({api_mode: z.string(), endpoint: z.string(), api_key_m
   group_name: z.string(), enabled: z.boolean(), interval_seconds: z.number(), jitter_seconds: z.number(), check_mode: z.string(), account_id: z.number().nullable()});
 type Rule = z.infer<typeof rule>;
 const providers: Record<string, string> = {openai: "OpenAI", anthropic: "Anthropic", gemini: "Gemini", grok: "Grok", antigravity: "Antigravity",
-  kimi: "Kimi", zhipu: "智谱", deepseek: "DeepSeek", minimax: "MiniMax", opencode_go: "OpenCode Go"};
+  kimi: "Kimi", zhipu: "智谱", deepseek: "DeepSeek", minimax: "MiniMax", opencode_go: "OpenCode Go", ollama_cloud: "Ollama Cloud"};
 
 export function ChannelRules() {
   const siteKey = useSiteKey();

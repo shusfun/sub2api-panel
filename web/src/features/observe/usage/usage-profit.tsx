@@ -1,7 +1,7 @@
 import {useMemo, useState} from "react";
 import {api} from "@/lib/http";
 import {count} from "@/lib/format";
-import {money} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty} from "@/schemas";
 import {
@@ -11,7 +11,7 @@ import {
   type LedgerProfitUserRow,
 } from "@/schemas/ledger";
 import {
-  Badge, Button, DataTable, EmptyState, EntityLink, ErrorLine, InlineStack,
+  Badge, Button, DataTable, EmptyState, EntityLink, ErrorLine, InlineStack, InsetGroup, InsetRow,
   KpiStrip, Panel, PlatformBadge, RefreshButton, Resource, Stack, StatusBanner, toast, useSiteKey, withSiteKey, type Column,
 } from "@/ui";
 
@@ -67,7 +67,7 @@ export function UsageProfitView({
   const currentSettings = settingsState?.value;
   const degraded = profit?.value?.degraded === true;
   const excludeSelfEffective = !degraded && profit?.value?.exclude_self === true;
-  const revenueLabel = excludeSelfEffective ? "非自用营收" : "总计费营收";
+  const revenueLabel = excludeSelfEffective ? "非自用实扣" : "总计费实扣";
 
   const toggleSelfUser = (row: LedgerProfitUserRow) => {
     if (!currentSettings) return;
@@ -108,17 +108,17 @@ export function UsageProfitView({
       render: row => <span className="weir-digits">{row.effective_multiplier != null ? `${row.effective_multiplier}×` : "—"}</span>,
     },
     {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
-    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => money(row.std_cost_usd)},
-    {id: "rev", title: revenueLabel, width: "number", align: "number", render: row => money(row.external_revenue_usd)},
-    {id: "cost", title: "进货成本", width: "number", align: "number", render: row => money(row.upstream_cost_usd)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => moneyMicros(row.std_cost_micros)},
+    {id: "rev", title: revenueLabel, width: "number", align: "number", render: row => moneyMicros(row.external_revenue_micros)},
+    {id: "cost", title: "进货成本", width: "number", align: "number", render: row => moneyMicros(row.upstream_cost_micros)},
     {
       id: "profit",
-      title: "净毛利",
+      title: "毛利",
       width: "number",
       align: "number",
       render: row => (
-        <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
-          <span className="weir-digits">{money(row.net_profit_usd)}</span>
+        <Badge variant="soft" tone={row.net_profit_micros >= 0 ? "ok" : "bad"}>
+          <span className="weir-digits">{moneyMicros(row.net_profit_micros)}</span>
         </Badge>
       ),
     },
@@ -127,7 +127,7 @@ export function UsageProfitView({
       title: "当前余额",
       width: "number",
       align: "number",
-      render: row => <span className="weir-digits">{money(row.balance_usd)}</span>,
+      render: row => <span className="weir-digits">{moneyMicros(row.balance_micros)}</span>,
     },
     {
       id: "runway",
@@ -158,17 +158,17 @@ export function UsageProfitView({
       ),
     },
     {id: "requests", title: "请求数", width: "number", align: "number", render: row => count.format(row.requests)},
-    {id: "rev", title: "实际扣费", width: "number", align: "number", render: row => money(row.revenue_usd)},
-    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => money(row.std_cost_usd)},
-    {id: "cost", title: "分摊成本", width: "number", align: "number", render: row => money(row.upstream_cost_usd)},
+    {id: "rev", title: "实际扣费", width: "number", align: "number", render: row => moneyMicros(row.revenue_micros)},
+    {id: "std", title: "官方标准价", width: "number", align: "number", render: row => moneyMicros(row.std_cost_micros)},
+    {id: "cost", title: "分摊成本", width: "number", align: "number", render: row => moneyMicros(row.upstream_cost_micros)},
     {
       id: "profit",
-      title: "净毛利",
+      title: "毛利",
       width: "number",
       align: "number",
       render: row => (
-        <Badge variant="soft" tone={row.net_profit_usd >= 0 ? "ok" : "bad"}>
-          <span className="weir-digits">{money(row.net_profit_usd)}</span>
+        <Badge variant="soft" tone={row.net_profit_micros >= 0 ? "ok" : "bad"}>
+          <span className="weir-digits">{moneyMicros(row.net_profit_micros)}</span>
         </Badge>
       ),
     },
@@ -195,9 +195,10 @@ export function UsageProfitView({
     <Resource state={profit}>
       {data => {
         const sourceLabel = costSourceLabels[data.upstream_cost_source] ?? "按账本统计";
-        const discountPct = data.external_std_cost_usd > 0
-          ? ((data.external_revenue_usd / data.external_std_cost_usd) * 100).toFixed(1)
+        const discountPct = data.external_std_cost_micros > 0
+          ? ((data.external_revenue_micros / data.external_std_cost_micros) * 100).toFixed(1)
           : null;
+        const c = data.concessions;
 
         return (
           <Stack>
@@ -215,7 +216,7 @@ export function UsageProfitView({
                       : "含站主自用统计"}
                 </Badge>
               </InlineStack>
-              <RefreshButton size="sm" variant="ghost" label="刷新毛利核算" onClick={refresh} />
+              <RefreshButton size="sm" variant="ghost" label="刷新利润核算" onClick={refresh} />
             </div>
 
             {data.degraded && (
@@ -233,44 +234,82 @@ export function UsageProfitView({
                 {
                   id: "revenue",
                   label: revenueLabel,
-                  value: money(data.external_revenue_usd),
+                  value: moneyMicros(data.external_revenue_micros),
                   delta: discountPct ? `相当于官方标准价 ${discountPct}%` : undefined,
                   tone: "accent",
                 },
                 {
-                  id: "std",
-                  label: "官方标准价",
-                  value: money(data.external_std_cost_usd),
-                  delta: "按官方目录单价折算",
-                  tone: "neutral",
-                },
-                {
                   id: "upstream",
-                  label: "上游进货成本",
-                  value: money(data.upstream_cost_usd),
-                  delta: `来源：${sourceLabel}`,
+                  label: "上游账号成本",
+                  value: moneyMicros(data.upstream_cost_micros),
+                  delta: `来源：${sourceLabel} · 标准价 ${moneyMicros(data.external_std_cost_micros)}`,
                   tone: "cyan",
                 },
                 {
-                  id: "profit",
-                  label: "净毛利",
-                  value: money(data.net_profit_usd),
-                  delta: data.profit_margin_pct != null ? `毛利率 ${data.profit_margin_pct.toFixed(1)}%` : "毛利率 —",
-                  tone: data.net_profit_usd >= 0 ? "ok" : "bad",
+                  id: "gross-profit",
+                  label: "毛利（实扣 − 成本）",
+                  value: moneyMicros(data.gross_profit_micros),
+                  delta: `让利合计 ${moneyMicros(data.concession_total_micros)}`,
+                  tone: data.gross_profit_micros >= 0 ? "ok" : "bad",
+                },
+                {
+                  id: "net-profit",
+                  label: "净利（毛利 − 让利）",
+                  value: moneyMicros(data.net_profit_micros),
+                  delta: data.profit_margin_pct != null ? `净利率 ${data.profit_margin_pct.toFixed(1)}%` : "净利率 —",
+                  tone: data.net_profit_micros >= 0 ? "ok" : "bad",
                 },
                 {
                   id: "self-redeem",
-                  label: "自用成本 / 卡密实充",
-                  value: money(data.self_upstream_cost_usd),
-                  delta: `自用折合 ${money(data.self_revenue_usd)} · 卡密实充 ${money(data.redeem_topup_usd)}`,
+                  label: "自用成本 / 实收",
+                  value: moneyMicros(data.self_upstream_cost_micros),
+                  delta: `激活实收 ${moneyMicros(data.activated_received_micros)} · 上游充值 ${moneyMicros(data.redeem_topup_micros)}`,
                   tone: "neutral",
                 },
               ]}
             />
 
+            <InsetGroup title="让利拆解与来源对账">
+              <InsetRow label="折扣（售卖 / 折扣码 / 线下收款差额）">
+                <span className="weir-digits">{moneyMicros(c.discount_micros)}</span>
+              </InsetRow>
+              <InsetRow label="赠送">
+                <span className="weir-digits">{moneyMicros(c.gift_micros)}</span>
+              </InsetRow>
+              <InsetRow label="补偿">
+                <span className="weir-digits">{moneyMicros(c.compensation_micros)}</span>
+              </InsetRow>
+              <InsetRow label="优惠码">
+                <span className="weir-digits">{moneyMicros(c.promo_micros)}</span>
+              </InsetRow>
+              <InsetRow label="邀请附带余额">
+                <span className="weir-digits">{moneyMicros(c.invite_micros)}</span>
+              </InsetRow>
+              {c.clawback_micros !== 0 && (
+                <InsetRow label="纠错扣回（冲减让利）">
+                  <span className="weir-digits">{moneyMicros(c.clawback_micros)}</span>
+                </InsetRow>
+              )}
+              {data.offline_refund_micros !== 0 && (
+                <InsetRow label="线下退款（冲减收入）">
+                  <span className="weir-digits">{moneyMicros(data.offline_refund_micros)}</span>
+                </InsetRow>
+              )}
+              <InsetRow label="让利合计">
+                <strong className="weir-digits">{moneyMicros(data.concession_total_micros)}</strong>
+              </InsetRow>
+              <InsetRow label={`未登记来源（${count.format(data.unregistered_count)} 笔）`}>
+                <InlineStack density="compact">
+                  <Badge variant="soft" tone={data.unregistered_count > 0 ? "warn" : "neutral"}>
+                    <span className="weir-digits">{moneyMicros(data.unregistered_micros)}</span>
+                  </Badge>
+                </InlineStack>
+              </InsetRow>
+            </InsetGroup>
+
             <Panel
               title="按上游站点拆解"
-              subtitle="含有效倍率、进货成本、净毛利与真实可撑时长"
+              subtitle="含有效倍率、进货成本、毛利与真实可撑时长"
               padded={false}
             >
               <DataTable

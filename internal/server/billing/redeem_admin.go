@@ -3,6 +3,7 @@ package billing
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -10,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"sub2api-panel/internal/center/fleetstore"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -146,24 +148,58 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		Count         int    `json:"count"`
-		Type          string `json:"type"`
-		ValueMicros   *int64 `json:"value_micros,omitempty"`
-		Quantity      *int64 `json:"quantity,omitempty"`
-		GroupID       *int64 `json:"group_id,omitempty"`
-		ValidityDays  int    `json:"validity_days,omitempty"`
-		ExpiresInDays *int   `json:"expires_in_days,omitempty"`
-		Operation     string `json:"operation_id,omitempty"`
-		TOTP          string `json:"totp,omitempty"`
+		Count              int    `json:"count"`
+		Type               string `json:"type"`
+		ValueMicros        *int64 `json:"value_micros,omitempty"`
+		Quantity           *int64 `json:"quantity,omitempty"`
+		GroupID            *int64 `json:"group_id,omitempty"`
+		ValidityDays       int    `json:"validity_days,omitempty"`
+		ExpiresInDays      *int   `json:"expires_in_days,omitempty"`
+		ExpiresAt          string `json:"expires_at,omitempty"`
+		BatchType          string `json:"batch_type,omitempty"`
+		UnitReceivedMicros *int64 `json:"unit_received_micros,omitempty"`
+		BonusMicros        *int64 `json:"bonus_micros,omitempty"`
+		Operation          string `json:"operation_id,omitempty"`
+		TOTP               string `json:"totp,omitempty"`
 	}](r)
 	if err != nil || input.Count < 1 || input.Count > 100 || !validRedeemType(input.Type) ||
-		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > 1_000_000*1_000_000 || input.Quantity != nil) ||
+		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > fleetstore.MaxBalanceMicros || input.Quantity != nil) ||
 		input.Type == "concurrency" && (input.Quantity == nil || *input.Quantity <= 0 || *input.Quantity > 1_000_000 || input.ValueMicros != nil) ||
 		(input.Type == "subscription" || input.Type == "invitation") && (input.ValueMicros != nil || input.Quantity != nil && (*input.Quantity < 0 || *input.Quantity > 1_000_000)) ||
 		input.Type == "subscription" && (input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500) ||
 		input.ExpiresInDays != nil && (*input.ExpiresInDays < 1 || *input.ExpiresInDays > 3650) ||
 		len(input.Operation) > 128 {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	if input.ExpiresAt != "" {
+		if _, parseErr := time.Parse(time.RFC3339, input.ExpiresAt); parseErr != nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	}
+	var unitReceived int64
+	var bonusMicros int64
+	switch input.Type {
+	case "balance":
+		var ok bool
+		unitReceived, ok = fleetstore.ValidateBatchReceived(input.BatchType, input.UnitReceivedMicros, *input.ValueMicros)
+		if !ok || (input.BonusMicros != nil && *input.BonusMicros != 0) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	case "invitation":
+		if input.BatchType != "" || input.UnitReceivedMicros != nil {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+		if input.BonusMicros != nil {
+			if *input.BonusMicros < 0 || *input.BonusMicros > fleetstore.MaxBalanceMicros {
+				return platform.Fail(http.StatusBadRequest, "invalid_input")
+			}
+			bonusMicros = *input.BonusMicros
+		}
+	default:
+		// subscription / concurrency do not register batch type or enter the balance ledger.
+		if input.BatchType != "" || input.UnitReceivedMicros != nil || (input.BonusMicros != nil && *input.BonusMicros != 0) {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
 		h.auditWrite(r, a, "redeem.generate", siteID, "redeem_code", input.Type, err)
@@ -177,7 +213,7 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 		body["value_micros"] = *input.ValueMicros
 	} else if input.Quantity != nil {
 		body["quantity"] = *input.Quantity
-	} else {
+	} else if input.Type != "invitation" {
 		body["quantity"] = int64(0)
 	}
 	if input.Type == "subscription" && input.GroupID != nil {
@@ -186,6 +222,9 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 	}
 	if input.ExpiresInDays != nil {
 		body["expires_in_days"] = *input.ExpiresInDays
+	}
+	if input.ExpiresAt != "" {
+		body["expires_at"] = input.ExpiresAt
 	}
 	// Plaintext codes are returned strictly in this creation response and never stored or logged.
 	created, err := siteMutateAs[[]createdRedeemCodeView](r.Context(), h.s, siteID, "redeem.generate", nil, nil, body, input.Operation)
@@ -196,6 +235,48 @@ func (h *handler) generateAdminRedeemCodes(w http.ResponseWriter, r *http.Reques
 	for _, item := range created {
 		if item.ID < 1 || item.Code == "" {
 			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+		}
+	}
+	// Register center issues rows for balance and invitation codes only.
+	if h.s != nil && h.s.Database != nil && (input.Type == "balance" || input.Type == "invitation") {
+		baseOp := strings.TrimSpace(input.Operation)
+		if baseOp == "" {
+			baseOp = "gen_" + platform.RandomHex(8)
+		}
+		nowUnix := time.Now().UTC().Unix()
+		traceID := platform.Meta(r.Context()).Trace
+		for _, item := range created {
+			opKey := baseOp + "_" + strconv.FormatInt(item.ID, 10)
+			builder := h.s.Database.Issue.Create().
+				SetOp(opKey).
+				SetActor(a.Operator.ID).
+				SetSiteID(siteID).
+				SetKind(input.Type).
+				SetGrantEpoch(0).
+				SetState(issueStateIssued).
+				SetCodeID(item.ID).
+				SetCreated(nowUnix).
+				SetTrace(traceID).
+				SetRefunded(false)
+			if input.Type == "balance" {
+				face := *input.ValueMicros
+				builder.
+					SetAmount(face / 10_000).
+					SetFaceValueMicros(face).
+					SetBatchType(input.BatchType).
+					SetUnitReceivedMicros(unitReceived)
+			} else {
+				builder.
+					SetAmount(0).
+					SetFaceValueMicros(0).
+					SetBonusMicros(bonusMicros)
+				if bonusMicros > 0 {
+					builder.SetBonusStatus(fleetstore.BonusStatusInactive)
+				}
+			}
+			if err := builder.Exec(r.Context()); err != nil {
+				slog.Error("issue record write failed after upstream generate; activation will land as unregistered", "site_id", siteID, "error", err)
+			}
 		}
 	}
 	platform.WriteJSON(w, http.StatusCreated, struct {
@@ -210,21 +291,33 @@ func (h *handler) createAndRedeemForUser(w http.ResponseWriter, r *http.Request,
 		return err
 	}
 	input, err := platform.DecodeBody[struct {
-		UserID       int64  `json:"user_id"`
-		Type         string `json:"type"`
-		ValueMicros  *int64 `json:"value_micros,omitempty"`
-		Quantity     *int64 `json:"quantity,omitempty"`
-		GroupID      *int64 `json:"group_id,omitempty"`
-		ValidityDays int    `json:"validity_days,omitempty"`
-		Notes        string `json:"notes,omitempty"`
-		Operation    string `json:"operation_id,omitempty"`
-		TOTP         string `json:"totp,omitempty"`
+		UserID             int64  `json:"user_id"`
+		Type               string `json:"type"`
+		ValueMicros        *int64 `json:"value_micros,omitempty"`
+		Quantity           *int64 `json:"quantity,omitempty"`
+		GroupID            *int64 `json:"group_id,omitempty"`
+		ValidityDays       int    `json:"validity_days,omitempty"`
+		Notes              string `json:"notes,omitempty"`
+		BatchType          string `json:"batch_type,omitempty"`
+		UnitReceivedMicros *int64 `json:"unit_received_micros,omitempty"`
+		Operation          string `json:"operation_id,omitempty"`
+		TOTP               string `json:"totp,omitempty"`
 	}](r)
 	if err != nil || input.UserID < 1 || !validRedeemType(input.Type) || input.Type == "invitation" ||
-		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > 1_000_000*1_000_000 || input.Quantity != nil) ||
+		input.Type == "balance" && (input.ValueMicros == nil || *input.ValueMicros <= 0 || *input.ValueMicros > fleetstore.MaxBalanceMicros || input.Quantity != nil) ||
 		input.Type == "concurrency" && (input.Quantity == nil || *input.Quantity <= 0 || *input.Quantity > 1_000_000 || input.ValueMicros != nil) ||
 		input.Type == "subscription" && (input.ValueMicros != nil || input.GroupID == nil || *input.GroupID < 1 || input.ValidityDays < 1 || input.ValidityDays > 36500 || (input.Quantity != nil && (*input.Quantity <= 0 || *input.Quantity > 1_000_000))) ||
 		len(input.Notes) > 255 || len(input.Operation) > 128 {
+		return platform.Fail(http.StatusBadRequest, "invalid_input")
+	}
+	var unitReceived int64
+	if input.Type == "balance" {
+		var ok bool
+		unitReceived, ok = fleetstore.ValidateBatchReceived(input.BatchType, input.UnitReceivedMicros, *input.ValueMicros)
+		if !ok {
+			return platform.Fail(http.StatusBadRequest, "invalid_input")
+		}
+	} else if input.BatchType != "" || input.UnitReceivedMicros != nil {
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	}
 	if err := h.s.RequireOptionalStepUp(r, a, stepUpCode(r, input.TOTP)); err != nil {
@@ -251,6 +344,32 @@ func (h *handler) createAndRedeemForUser(w http.ResponseWriter, r *http.Request,
 	}
 	_, err = siteMutateAs[sitecall.AckView](r.Context(), h.s, siteID, "redeem.create_and_redeem", nil, nil, body, input.Operation)
 	h.auditWrite(r, a, "redeem.create_and_redeem", siteID, "site_user", strconv.FormatInt(input.UserID, 10), err)
+	if err == nil && input.Type == "balance" && h.s != nil && h.s.Database != nil {
+		opKey := strings.TrimSpace(input.Operation)
+		if opKey == "" {
+			opKey = "direct_" + platform.RandomHex(8)
+		}
+		face := *input.ValueMicros
+		rec, conc := fleetstore.ComputeCodeActivationAmounts(input.BatchType, face, unitReceived)
+		nowUnix := time.Now().UTC().Unix()
+		_ = h.s.Database.BalanceSourceLedger.Create().
+			SetEventKey("direct:" + strconv.FormatInt(siteID, 10) + ":" + opKey).
+			SetSiteID(siteID).
+			SetSourceKind(fleetstore.SourceKindRedeemCode).
+			SetEntryType(input.BatchType).
+			SetRefTable(fleetstore.RefTableRedeemDirect).
+			SetOpID(opKey).
+			SetActorID(a.Operator.ID).
+			SetTargetUserID(input.UserID).
+			SetFaceValueMicros(face).
+			SetReceivedMicros(rec).
+			SetConcessionMicros(conc).
+			SetUnregistered(false).
+			SetNotes(strings.TrimSpace(input.Notes)).
+			SetOccurredAt(nowUnix).
+			SetCreatedAt(nowUnix).
+			Exec(r.Context())
+	}
 	return platform.Send(w, http.StatusOK, struct{}{}, err)
 }
 

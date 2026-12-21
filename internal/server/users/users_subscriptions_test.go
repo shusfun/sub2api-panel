@@ -510,8 +510,9 @@ func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
 			return false, nil, &fleetproto.CommandError{Code: "sitecall_unknown_endpoint"}
 		}
 		return true, json.RawMessage(`{"code":0,"data":{"items":[
-			{"id":7,"name":"Primary","key":"sk-super-secret-value-9988","user_id":5,"status":"active","quota":10,"quota_used":2}
-		],"pages":1,"total":1}}`), nil
+			{"id":7,"name":"Primary","key":"sk-super-secret-value-9988","user_id":5,"status":"active","quota":10,"quota_used":2,"last_used_ip":"203.0.113.57"},
+			{"id":8,"name":"IPv6","key":"sk-super-secret-value-7766","user_id":5,"status":"active","quota":5,"quota_used":1,"last_used_ip":"2001:db8:1:2:3:4:5:6"}
+		],"pages":1,"total":2}}`), nil
 	})
 	defer cleanup()
 
@@ -525,18 +526,30 @@ func TestAdminUserKeysMasksPlaintextSecret(t *testing.T) {
 	if err := h.adminUserKeys(rec, req, owner); err != nil {
 		t.Fatalf("adminUserKeys error: %v", err)
 	}
-	if strings.Contains(rec.Body.String(), "sk-super-secret-value") {
-		t.Fatalf("plaintext API key leaked: %s", rec.Body.String())
+	body := rec.Body.String()
+	if strings.Contains(body, "sk-super-secret-value") {
+		t.Fatalf("plaintext API key leaked: %s", body)
+	}
+	for _, rawIP := range []string{"203.0.113.57", "2001:db8:1:2:3:4:5:6"} {
+		if strings.Contains(body, rawIP) {
+			t.Fatalf("raw last_used_ip %q leaked: %s", rawIP, body)
+		}
 	}
 	var got platform.PageResult[KeyView]
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Items) != 1 || got.Items[0].Masked != "••••••••9988" ||
+	if len(got.Items) != 2 || got.Items[0].Masked != "••••••••9988" ||
 		got.Items[0].QuotaMicros != 10_000_000 || got.Items[0].QuotaUsedMicros != 2_000_000 {
 		t.Fatalf("unexpected masked key view: %+v", got.Items)
 	}
-	if strings.Contains(rec.Body.String(), `"quota":`) || strings.Contains(rec.Body.String(), `"quota_used":`) {
-		t.Fatalf("legacy float quota leaked: %s", rec.Body.String())
+	if got.Items[0].LastIP == nil || *got.Items[0].LastIP != "203.0.113.0/24" {
+		t.Fatalf("expected IPv4 last_used_ip masked to 203.0.113.0/24, got %+v", got.Items[0].LastIP)
+	}
+	if got.Items[1].LastIP == nil || *got.Items[1].LastIP != "2001:db8:1:2::/64" {
+		t.Fatalf("expected IPv6 last_used_ip masked to 2001:db8:1:2::/64, got %+v", got.Items[1].LastIP)
+	}
+	if strings.Contains(body, `"quota":`) || strings.Contains(body, `"quota_used":`) {
+		t.Fatalf("legacy float quota leaked: %s", body)
 	}
 }

@@ -266,11 +266,12 @@ func (f *fixture) servePreviewUsers(w http.ResponseWriter, r *http.Request, path
 	if f.preview != nil && f.servePreviewUserKeyOperation(w, r, path) {
 		return true
 	}
+	siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
 	if path == "/admin/users" && r.Method == http.MethodGet {
 		rows := make([]map[string]any, 0, len(f.previewKeys))
 		for id := int64(1); id <= maxPreviewUser; id++ {
 			if len(f.previewKeys[id]) > 0 {
-				rows = append(rows, f.previewUser(id))
+				rows = append(rows, f.previewUserForSite(siteKey, id))
 			}
 		}
 		writePreviewPage(w, r, rows)
@@ -305,7 +306,7 @@ func (f *fixture) servePreviewUsers(w http.ResponseWriter, r *http.Request, path
 				f.previewMu.Unlock()
 			}
 		}
-		officialSuccess(w, f.previewUser(id))
+		officialSuccess(w, f.previewUserForSite(siteKey, id))
 	}
 	return true
 }
@@ -333,6 +334,16 @@ func (f *fixture) previewUser(id int64) map[string]any {
 		"id": id, "email": email, "username": name, "role": role, "status": "active", "balance": f.userBalanceDecimal(id), "concurrency": 5, "allowed_groups": groups,
 		"created_at": "2026-11-01T08:00:00Z",
 	}
+}
+
+func (f *fixture) previewUserForSite(siteKey string, id int64) map[string]any {
+	row := f.previewUser(id)
+	if spec, ok := lookupPreviewFleetUser(siteKey, id); ok {
+		row["email"] = spec.email
+		row["username"] = spec.username
+		row["concurrency"] = spec.concurrency
+	}
+	return row
 }
 
 // previewSubscriptions 按目录状态生成官方格式的订阅行：用户轮流取预览用户，分组轮流取订阅类分组。

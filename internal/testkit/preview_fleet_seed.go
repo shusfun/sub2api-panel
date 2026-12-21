@@ -396,20 +396,7 @@ func seedPreviewCatalog(ctx context.Context, store *fleetstore.EntStore, siteIDs
 		}
 	}
 
-	users := []struct {
-		siteKey, email, username string
-		userID, balanceMicros    int64
-		concurrency              int
-	}{
-		{"site-caowo", "alice@acme.test", "Alice", 1, 185_500_000, 10},
-		{"site-caowo", "reseller-north@partner.test", "华北渠道", 2, 640_000_000, 30},
-		{"site-caowo", "ops-internal@caowo.fun", "内部自用", 3, 42_000_000, 5},
-		{"site-hk-01", "alice@acme.test", "Alice", 1, 92_000_000, 10},
-		{"site-hk-01", "bob@studio.test", "星河工作室", 2, 310_250_000, 20},
-		{"site-sg-02", "carol@dev.test", "Carol", 1, 58_800_000, 8},
-		{"site-sg-02", "ops-internal@caowo.fun", "内部自用", 2, 15_000_000, 4},
-		{"site-jp-03", "legacy@old.test", "Legacy", 1, 12_400_000, 3},
-	}
+	users := previewFleetUsers()
 	userBySite := make(map[int64][]fleetstore.SiteUserRecord)
 	for _, u := range users {
 		sid := siteIDs[u.siteKey]
@@ -455,6 +442,37 @@ func seedPreviewCatalog(ctx context.Context, store *fleetstore.EntStore, siteIDs
 		}
 	}
 	return nil
+}
+
+type previewFleetUserSpec struct {
+	siteKey, email, username string
+	userID, balanceMicros    int64
+	concurrency              int
+}
+
+func previewFleetUsers() []previewFleetUserSpec {
+	return []previewFleetUserSpec{
+		{"site-caowo", "alice@acme.test", "Alice", 1, 185_500_000, 10},
+		{"site-caowo", "reseller-north@partner.test", "华北渠道", 2, 640_000_000, 30},
+		{"site-caowo", "ops-internal@caowo.fun", "内部自用", 3, 42_000_000, 5},
+		{"site-hk-01", "alice@acme.test", "Alice", 1, 92_000_000, 10},
+		{"site-hk-01", "bob@studio.test", "星河工作室", 2, 310_250_000, 20},
+		{"site-sg-02", "carol@dev.test", "Carol", 1, 58_800_000, 8},
+		{"site-sg-02", "ops-internal@caowo.fun", "内部自用", 2, 15_000_000, 4},
+		{"site-jp-03", "legacy@old.test", "Legacy", 1, 12_400_000, 3},
+	}
+}
+
+func lookupPreviewFleetUser(siteKey string, userID int64) (previewFleetUserSpec, bool) {
+	if siteKey == "" || userID < 1 {
+		return previewFleetUserSpec{}, false
+	}
+	for _, u := range previewFleetUsers() {
+		if u.siteKey == siteKey && u.userID == userID {
+			return u, true
+		}
+	}
+	return previewFleetUserSpec{}, false
 }
 
 func seedPreviewUsage(ctx context.Context, store *fleetstore.EntStore, siteIDs map[string]int64, nowUTC time.Time) error {

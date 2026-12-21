@@ -4,8 +4,8 @@ import {api} from "@/lib/http";
 import {empty, named} from "@/schemas";
 import {useAction, useResource} from "@/lib/requests";
 import {
-  AccountSelect, Button, ChoiceCards, ConfirmDialog, ErrorLine, Field, Form, FormGrid, InlineStack, Input, InsetGroup,
-  InsetRow, Overlay, PasswordInput, PlatformBadge, Resource, Select, Switch, TagInput, toast, useSiteKey, withSiteKey,
+  AccountSelect, Button, ChoiceCards, ConfirmDialog, ErrorLine, Field, Form, FormGrid, Input, InsetGroup,
+  InsetRow, Overlay, PasswordInput, PlatformBadge, Resource, RowActions, Select, Switch, TagInput, toast, useSiteKey, withSiteKey,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 
@@ -29,10 +29,10 @@ export function ChannelRules() {
       {id: "name", title: "规则", width: "primary", render: row => row.name},
       {id: "provider", title: "平台", width: "status", render: row => <PlatformBadge platform={row.provider} />},
       {id: "model", title: "探测模型", width: "text", render: row => row.primary_model || "—"},
-      {id: "actions", title: "操作", width: "action", align: "end", render: row => <InlineStack>
+      {id: "actions", title: "操作", width: "action", align: "end", render: row => <RowActions>
         <Button size="sm" variant="ghost" onClick={() => select(row.id)}>编辑</Button>
         <Button size="sm" variant="destructive" onClick={() => { action.clearError(); remove(row); }}>删除</Button>
-      </InlineStack>},
+      </RowActions>},
     ]} />
     {selected !== undefined && <RuleDialog key={selected} id={selected} close={() => select(undefined)} onSaved={saved} />}
     {removing && <ConfirmDialog open title="删除监控规则" description={"将删除监控规则「" + removing.name + "」。"} confirm="删除规则"

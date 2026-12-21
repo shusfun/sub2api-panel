@@ -127,12 +127,12 @@ func (f *fixture) seedDefaultPreviewUsage() {
 
 	f.previewKeys = map[int64][]map[string]any{
 		1: {
-			{"id": int64(1001), "user_id": int64(1), "name": "管理端自用 Key", "status": "active", "key": "sk-preview-only-000000001001", "group_id": int64(8), "quota": 100.0, "quota_used": 14.2},
-			{"id": int64(1002), "user_id": int64(1), "name": "巡检压测 Key", "status": "active", "key": "sk-preview-only-000000001002", "group_id": int64(9), "quota": 50.0, "quota_used": 4.8},
+			{"id": int64(1001), "user_id": int64(1), "name": "管理端自用 Key", "status": "active", "key": "sk-preview-only-000000001001", "group_id": int64(8), "quota": 100.0, "quota_used": 14.2, "last_used_ip": "203.0.113.57"},
+			{"id": int64(1002), "user_id": int64(1), "name": "巡检压测 Key", "status": "active", "key": "sk-preview-only-000000001002", "group_id": int64(9), "quota": 50.0, "quota_used": 4.8, "last_used_ip": "2001:db8:1:2:3:4:5:6"},
 		},
 		2: {
-			{"id": int64(1003), "user_id": int64(2), "name": "Demo 客户端", "status": "active", "key": "sk-preview-only-000000001003", "group_id": int64(8), "quota": 80.0, "quota_used": 21.6},
-			{"id": int64(1004), "user_id": int64(2), "name": "Claude Code 专线", "status": "active", "key": "sk-preview-only-000000001004", "group_id": int64(9), "quota": 120.0, "quota_used": 32.4},
+			{"id": int64(1003), "user_id": int64(2), "name": "Demo 客户端", "status": "active", "key": "sk-preview-only-000000001003", "group_id": int64(8), "quota": 80.0, "quota_used": 21.6, "last_used_ip": "203.0.113.57"},
+			{"id": int64(1004), "user_id": int64(2), "name": "Claude Code 专线", "status": "active", "key": "sk-preview-only-000000001004", "group_id": int64(9), "quota": 120.0, "quota_used": 32.4, "last_used_ip": "2001:db8:1:2:3:4:5:6"},
 		},
 		3: {
 			{"id": int64(1005), "user_id": int64(3), "name": "外部调用 Key", "status": "active", "key": "sk-preview-only-000000001005", "group_id": int64(10), "quota": 40.0, "quota_used": 7.5},

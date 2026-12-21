@@ -117,6 +117,7 @@ export function StandaloneUserMCPPage() {
       id: "actions",
       title: "操作",
       width: "action",
+      align: "end",
       render: row => (
         row.revoked_at ? (
           <span className="fleet-sec-hint">—</span>

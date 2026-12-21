@@ -9,7 +9,7 @@ import {usePageAccess} from "@/app/page-access";
 import {
   Badge, Button, CollapsibleSection, ConfirmDialog, DataTable, EmptyState, ErrorLine,
   Field, FilterSlot, Form, FormGrid, InlineStack, Input, InsetGroup, InsetRow,
-  Overlay, Panel, PlatformSelect, QuickPills, Resource, Select, SiteScopeEmptyState, Stack, Status, Switch,
+  Overlay, Panel, PlatformSelect, QuickPills, Resource, RowActions, Select, SiteScopeEmptyState, Stack, Status, Switch,
   withSiteKey,
 } from "@/ui";
 import {OpsSettingsForm} from "./ops-settings-form";
@@ -166,7 +166,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                   align: "end",
                   render: row =>
                     row.status === "firing" && canWrite ? (
-                      <div className="row-actions" onClick={e => e.stopPropagation()}>
+                      <RowActions>
                         <Button size="xs" variant="outline" busy={action.busy} onClick={() => void action.run(async () => {
                           await api(withSiteKey(`/admin/ops/alert-events/${row.id}/status`, siteKey), empty, "PUT", {status: "manual_resolved"});
                           onChanged();
@@ -178,7 +178,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                           setSilenceReason("控制台临时静默");
                           setSilenceEvent(row);
                         }}>静默</Button>
-                      </div>
+                      </RowActions>
                     ) : null,
                 },
               ]}
@@ -260,7 +260,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                   width: "action",
                   align: "end",
                   render: row => canWrite ? (
-                    <div className="row-actions">
+                    <RowActions>
                       <Button size="xs" variant="ghost" onClick={() => { setNotifyEmail(row.notify_email); setRuleModal({mode: "edit", rule: row}); }}>编辑</Button>
                       <Button size="xs" variant="ghost" busy={action.busy} onClick={() => void action.run(async () => {
                         await api(withSiteKey("/admin/ops/alert-rules", siteKey), opsAlertRuleSchema, "POST", {
@@ -271,7 +271,7 @@ export function OpsAlertsAndSettings({siteKey, revision, onChanged}: {siteKey: s
                         onChanged();
                       })}>复制</Button>
                       <Button size="icon-xs" variant="ghost" title="删除规则" aria-label={`删除 ${row.name}`} onClick={() => setDeletingRule(row)}><Trash2 /></Button>
-                    </div>
+                    </RowActions>
                   ) : null,
                 },
               ]}

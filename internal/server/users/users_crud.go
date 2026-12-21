@@ -3,6 +3,7 @@ package users
 import (
 	"context"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -32,6 +33,7 @@ type balanceHistoryRow = sitecall.BalanceHistoryItemView
 
 func (h *handler) registerUserAdminRoutes(mux *http.ServeMux) {
 	h.s.Route(mux, "GET /api/admin/users", false, h.adminUsersList)
+	h.s.Route(mux, "GET /api/admin/users/group-options", false, h.adminUserGroupOptions)
 	h.s.Route(mux, "GET /api/admin/users/{user}", false, h.adminUserDetail)
 	h.s.Route(mux, "POST /api/admin/users", false, h.createAdminUser)
 	h.s.Route(mux, "PUT /api/admin/users/{user}", false, h.updateAdminUser)
@@ -318,6 +320,33 @@ func (h *handler) createAdminUser(w http.ResponseWriter, r *http.Request, a core
 	view, err := siteMutateAs[adminUserView](r.Context(), h.s, siteID, "users.create", nil, nil, input, "")
 	h.auditWrite(r, a, platform.ActionUserWrite, siteID, "site_user", strings.TrimSpace(input.Email), err)
 	return platform.Send(w, http.StatusCreated, view, err)
+}
+
+func (h *handler) adminUserGroupOptions(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	siteID, err := h.authorizeSite(r, a, platform.ActionUserWrite)
+	if err != nil {
+		return err
+	}
+	groups, err := siteQueryAs[[]adminGroupFlag](r.Context(), h.s, siteID, "groups.all", nil, url.Values{"include_inactive": {"true"}})
+	if err != nil {
+		return platform.Send(w, http.StatusOK, []adminGroupFlag{}, err)
+	}
+	out := make([]adminGroupFlag, 0, len(groups))
+	seen := make(map[int64]bool, len(groups))
+	for _, g := range groups {
+		if g.ID < 1 || seen[g.ID] {
+			return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+		}
+		seen[g.ID] = true
+		out = append(out, adminGroupFlag{
+			ID:          g.ID,
+			Name:        g.Name,
+			Platform:    g.Platform,
+			Status:      g.Status,
+			IsExclusive: g.IsExclusive,
+		})
+	}
+	return platform.Send(w, http.StatusOK, out, nil)
 }
 
 func (h *handler) privateGroupSelection(ctx context.Context, siteID int64, selected []int64) (map[int64]adminGroupFlag, []int64, error) {

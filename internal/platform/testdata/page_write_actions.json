@@ -300,6 +300,7 @@
           "action": "user.write",
           "scope": "site",
           "routes": [
+            "GET /api/admin/users/group-options",
             "POST /api/admin/users",
             "PUT /api/admin/users/{user}",
             "DELETE /api/admin/users/{user}",

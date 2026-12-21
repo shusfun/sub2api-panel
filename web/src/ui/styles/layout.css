@@ -113,6 +113,12 @@
 .pagination { justify-content: flex-end; }
 [data-slot="table-cell"][data-align="number"], [data-slot="table-head"][data-align="number"] { text-align: end; font-variant-numeric: tabular-nums slashed-zero; }
 [data-slot="table-cell"][data-align="end"], [data-slot="table-head"][data-align="end"] { text-align: end; }
+@media (pointer: fine) and (min-width: 768px) {
+  [data-slot="table-cell"][data-align="end"][data-width="action"] .row-actions > .weir-button-icon.weir-key-ghost:last-child,
+  [data-slot="table-cell"][data-align="end"][data-width="action"] > .weir-button-icon.weir-key-ghost:last-child {
+    margin-inline-end: calc((var(--weir-button-icon) - var(--weir-button-height)) / 2);
+  }
+}
 .weir-table-sort-btn {
   display: inline-flex;
   align-items: center;

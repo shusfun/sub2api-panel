@@ -31,6 +31,14 @@ const groupOption = z.object({
   health_score: z.number().nullable().optional(),
 });
 
+const userGroupOption = z.object({
+  id: z.number().int().positive(),
+  name: z.string(),
+  platform: z.string(),
+  status: z.string(),
+  is_exclusive: z.boolean(),
+}).strict();
+
 type Choice = {
   id: number;
   name: string;
@@ -49,12 +57,16 @@ type GroupSource = {
   subscriptionOnly?: boolean;
   privateOnly?: boolean;
   revision?: number;
+  endpoint?: "/admin/groups/all" | "/admin/users/group-options";
+  siteKey?: string;
 };
 
-export function useGroups({revision}: GroupSource, enabled = true) {
-  const siteKey = useSiteKey();
-  const path = withSiteKey("/admin/groups/all", siteKey);
-  return useResource(() => api(path, z.array(groupOption)), path, enabled, revision);
+export function useGroups({revision, endpoint = "/admin/groups/all", siteKey: explicitSiteKey}: GroupSource, enabled = true) {
+  const scopeSiteKey = useSiteKey();
+  const siteKey = explicitSiteKey || scopeSiteKey;
+  const path = withSiteKey(endpoint, siteKey);
+  const schema: z.ZodType<Choice[]> = endpoint === "/admin/users/group-options" ? z.array(userGroupOption) : z.array(groupOption);
+  return useResource(() => api(path, schema), path, enabled, revision);
 }
 
 export function PlanIdentity({item}: {item: Choice}) {
@@ -73,7 +85,7 @@ export function PlanIdentity({item}: {item: Choice}) {
 }
 
 function filterSourceGroups(
-  all: readonly z.infer<typeof groupOption>[],
+  all: readonly Choice[],
   source: GroupSource,
   selected: readonly number[],
   activeOnly?: boolean,
@@ -437,7 +449,7 @@ function GroupTrigger({
           <span className="obs-combobox-value">
             {value.length > 1 ? `已选 ${value.length} 个分组` : item ? item.name : value.length ? `分组 #${value[0]}` : placeholder}
           </span>
-          {item && <span className="obs-group-rate weir-digits">×{item.rate_multiplier}</span>}
+          {item && item.rate_multiplier !== undefined && <span className="obs-group-rate weir-digits">×{item.rate_multiplier}</span>}
           <ChevronsUpDown className="obs-combobox-chevron" aria-hidden />
         </button>
       </div>

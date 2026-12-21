@@ -346,6 +346,8 @@ export function UserGroupsDialog({
         <Field label="专属分组" name="private_groups">
           <MultiGroupSelect
             privateOnly
+            siteKey={siteKey}
+            endpoint="/admin/users/group-options"
             value={privateIDs}
             onChange={setPrivateIDs}
           />
@@ -353,10 +355,10 @@ export function UserGroupsDialog({
         <div className="stack">
           <FormGrid>
             <Field label="批量替换 Key 分组：原分组" name="old_group_id">
-              <GroupSelect value={oldGroupID} placeholder="选择原分组" onChange={setOldGroupID} />
+              <GroupSelect siteKey={siteKey} endpoint="/admin/users/group-options" value={oldGroupID} placeholder="选择原分组" onChange={setOldGroupID} />
             </Field>
             <Field label="目标分组" name="new_group_id">
-              <GroupSelect value={newGroupID} placeholder="选择目标分组" onChange={setNewGroupID} />
+              <GroupSelect siteKey={siteKey} endpoint="/admin/users/group-options" value={newGroupID} placeholder="选择目标分组" onChange={setNewGroupID} />
             </Field>
           </FormGrid>
           <div>

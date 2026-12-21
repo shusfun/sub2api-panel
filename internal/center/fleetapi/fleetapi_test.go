@@ -111,7 +111,7 @@ func (f *fakeRepo) GetAccount(_ context.Context, siteID, accountID int64) (*flee
 func (f *fakeRepo) ListGroups(_ context.Context, siteIDs []int64) ([]fleetstore.SiteGroupRecord, error) {
 	var out []fleetstore.SiteGroupRecord
 	for _, g := range f.groups {
-		if siteIDs == nil || containsInt64(siteIDs, g.SiteID) {
+		if g.Status != "deleted" && (siteIDs == nil || containsInt64(siteIDs, g.SiteID)) {
 			out = append(out, g)
 		}
 	}
@@ -138,6 +138,15 @@ func (f *fakeRepo) ListUsers(_ context.Context, siteIDs []int64) ([]fleetstore.S
 func (f *fakeRepo) ListAPIKeys(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	var out []fleetstore.SiteAPIKeyRecord
 	for _, k := range f.apiKeys {
+		if k.Status != "deleted" && (siteIDs == nil || containsInt64(siteIDs, k.SiteID)) {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) ListAPIKeysIncludingDeleted(_ context.Context, siteIDs []int64) ([]fleetstore.SiteAPIKeyRecord, error) {
+	var out []fleetstore.SiteAPIKeyRecord
+	for _, k := range f.apiKeys {
 		if siteIDs == nil || containsInt64(siteIDs, k.SiteID) {
 			out = append(out, k)
 		}
@@ -147,7 +156,7 @@ func (f *fakeRepo) ListAPIKeys(_ context.Context, siteIDs []int64) ([]fleetstore
 func (f *fakeRepo) ListUserAPIKeys(_ context.Context, siteID, userID int64) ([]fleetstore.SiteAPIKeyRecord, error) {
 	var out []fleetstore.SiteAPIKeyRecord
 	for _, k := range f.apiKeys {
-		if k.SiteID == siteID && k.UserID == userID {
+		if k.SiteID == siteID && k.UserID == userID && k.Status != "deleted" {
 			out = append(out, k)
 		}
 	}

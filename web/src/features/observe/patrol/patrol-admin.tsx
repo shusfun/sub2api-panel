@@ -2,6 +2,7 @@ import {useEffect, useMemo, useState} from "react";
 import {KeyRound, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, probeTemplateSchema} from "@/schemas";
 import {usePageAccess} from "@/app/page-access";
@@ -253,9 +254,9 @@ export function PatrolPolicyDialog({
               name: planName.trim(),
               target_type: targetType,
               group_id: gid,
-              group_name: targetType === "group" ? (selectedGroup?.name ?? existing?.group_name ?? `渠道分组 ${gid}`) : "",
+              group_name: targetType === "group" ? entityLabel(selectedGroup?.name, existing?.group_name) : "",
               account_id: aid,
-              account_name: targetType === "account" ? (existing?.account_name || `上游账号 ${aid}`) : "",
+              account_name: targetType === "account" ? entityLabel(existing?.account_name) : "",
               platform: selectedGroup?.platform ?? existing?.platform ?? "openai",
               rate_multiplier: selectedGroup?.rate_multiplier ?? existing?.rate_multiplier ?? 1,
               enabled,

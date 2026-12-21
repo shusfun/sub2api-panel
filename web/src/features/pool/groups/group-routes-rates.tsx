@@ -3,7 +3,7 @@ import {Plus, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
 import {compositeRouteSchema, empty} from "@/schemas";
-import {enumLabel} from "@/lib/format";
+import {entityLabel, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {useModelCatalog} from "@/lib/model-catalog";
 import {
@@ -252,6 +252,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
   const [rateVal, setRateVal] = useState("1");
   const [rpmVal, setRpmVal] = useState("");
   const [rpmOnlyUser, setRpmOnlyUser] = useState("");
+  const [rpmOnlyUserLabel, setRpmOnlyUserLabel] = useState("");
   const [rpmOnlyVal, setRpmOnlyVal] = useState("");
   const [pendingRpmBody, setPendingRpmBody] = useState<{user_id: number; rpm_override: number | null}>();
   const [confirmClearRpm, setConfirmClearRpm] = useState(false);
@@ -341,7 +342,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
             rowID={r => r.user_id}
             empty={<EmptyState title="暂无专属用户倍率" />}
             columns={[
-              {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={r.user_email || `#${r.user_id}`} />},
+              {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={entityLabel(r.user_email)} />},
               {id: "rate", title: "专属倍率", width: "number", align: "number", render: r => r.rate_multiplier !== null ? `${r.rate_multiplier}×` : "默认"},
               {id: "rpm", title: "RPM 覆写", width: "number", align: "number", render: r => r.rpm_override != null ? `${r.rpm_override}` : "默认"},
               {
@@ -354,7 +355,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
                     size="icon-xs"
                     variant="ghost"
                     title="移除专属倍率"
-                    aria-label={`移除 ${r.user_email || `#${r.user_id}`} 专属倍率`}
+                    aria-label={`移除 ${entityLabel(r.user_email)} 专属倍率`}
                     disabled={op.busy}
                     onClick={() => void op.run(() => removeUserRate(items, r.user_id))}
                   >
@@ -369,7 +370,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
       <ErrorLine value={op.error} />
       <FormSection title="仅调整分组 RPM 覆写（不修改倍率）">
         <Stack>
-          <Field label="目标用户"><UserSelect value={rpmOnlyUser} placeholder="选择用户" onChange={v => setRpmOnlyUser(v)} /></Field>
+          <Field label="目标用户"><UserSelect value={rpmOnlyUser} placeholder="选择用户" onChange={(v, label) => { setRpmOnlyUser(v); setRpmOnlyUserLabel(label ?? ""); }} /></Field>
           <InlineStack wrap>
             <Field label="RPM 上限（留空则清除该用户覆写）"><Input type="number" min="0" value={rpmOnlyVal} onChange={e => setRpmOnlyVal(e.target.value)} aria-label="独立 RPM 覆写" /></Field>
             <Button
@@ -408,7 +409,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
       {pendingRpmBody && (
         <StepUpDialog
           title="更新分组 RPM 覆写"
-          labels={[`用户 #${pendingRpmBody.user_id}`, pendingRpmBody.rpm_override === null ? "清除该用户 RPM 覆写" : `设为 ${pendingRpmBody.rpm_override} RPM`]}
+          labels={[entityLabel(rpmOnlyUserLabel), pendingRpmBody.rpm_override === null ? "清除该用户 RPM 覆写" : `设为 ${pendingRpmBody.rpm_override} RPM`]}
           actionLabel="应用"
           busy={op.busy}
           error={op.error}
@@ -418,6 +419,7 @@ export function GroupUserRatesEditor({groupID, revision, onChanged}: {groupID: n
             await api(rpmPath, empty, "PUT", {entries: [pendingRpmBody], ...(totp ? {totp} : {})});
             setPendingRpmBody(undefined);
             setRpmOnlyUser("");
+            setRpmOnlyUserLabel("");
             setRpmOnlyVal("");
             toast("已更新用户 RPM 覆写");
             setLocalRev(v => v + 1);

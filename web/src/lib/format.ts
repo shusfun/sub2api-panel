@@ -124,6 +124,19 @@ const statusDictionary: Record<string, string> = {
 
 export const statusLabel = (value: string) => (Object.hasOwn(statusDictionary, value) ? statusDictionary[value] : "未知");
 
+/**
+ * 实体展示名称统一兜底：按顺序取首个非空文本，缺失时返回「未知」，不拼接内部数字 ID。
+ */
+export function entityLabel(...candidates: Array<string | null | undefined>): string {
+  for (const candidate of candidates) {
+    if (typeof candidate === "string") {
+      const trimmed = candidate.trim();
+      if (trimmed) return trimmed;
+    }
+  }
+  return "未知";
+}
+
 export const enumLabel = (value: string | null | undefined, fallback?: string): string => {
   if (!value) return fallback ?? "—";
   if (Object.hasOwn(statusDictionary, value)) return statusDictionary[value];

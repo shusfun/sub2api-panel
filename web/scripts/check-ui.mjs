@@ -4,6 +4,7 @@ import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 import ts from "typescript";
 import {isPermissionGatedSelection, unwrapExpr} from "./table-selection-guard.mjs";
+import {scanIdExposureViolations} from "./id-exposure-guard.mjs";
 
 // Use the CSS parser that Vite resolves under pnpm.
 const require = createRequire(import.meta.url);
@@ -129,6 +130,11 @@ for (const {file, text} of sources) {
   }
   if (file.endsWith(".tsx") && /<select[\s>]/.test(text)) {
     report(file, 1, "禁止使用原生 <select>，请统一使用基于 Base UI 的自定义 Select 组件");
+  }
+  if (/\.(tsx?)$/.test(file)) {
+    for (const v of scanIdExposureViolations(file, text)) {
+      report(file, v.line, v.message);
+    }
   }
 
   // 检查 src/ui/ 严禁反向导入 features/ 或 app/，并校验 *.Positioner 的 *-positioner 类名与 z-index

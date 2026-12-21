@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {durationText} from "@/lib/format";
+import {durationText, entityLabel} from "@/lib/format";
 import {useResource} from "@/lib/requests";
 import {navigateTo} from "@/app/route";
 import {Button, DataTable, EllipsisText, EmptyState, InsetGroup, PlatformBadge, RefreshButton, Resource, Status, WorkspaceContent, useSiteKey, withSiteKey} from "@/ui";
@@ -32,7 +32,7 @@ export function ChannelMonitor({canWrite}: {canWrite: boolean}) {
           {id: "uptime", title: "7 天可用率", width: "number", align: "number", render: row => row.availability_7d.toFixed(2) + "%"},
         ]} /> : <EmptyState title="暂无主动探测记录" /> : rows.health.length ?
         <DataTable label="真实流量" rows={rows.health} rowID={row => row.platform + ":" + (row.group_id ?? row.group_name)} columns={[
-          {id: "group", title: "分组", width: "primary", render: row => <EllipsisText text={row.group_name || (row.group_id ? `渠道分组 ${row.group_id}` : "—")} />},
+          {id: "group", title: "分组", width: "primary", render: row => <EllipsisText text={row.group_id ? entityLabel(row.group_name) : (row.group_name || "—")} />},
           {id: "platform", title: "平台", width: "status", hideWhenCompact: true, render: row => <PlatformBadge platform={row.platform} />},
           {id: "state", title: "健康状态", width: "status", align: "center", render: row => <Status value={row.health.overall} />},
           {id: "score", title: "健康分", width: "number", align: "number", render: row => row.health.score?.toFixed(1) ?? "样本不足"},

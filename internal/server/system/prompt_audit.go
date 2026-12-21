@@ -163,6 +163,22 @@ func (h *handler) promptEvents(w http.ResponseWriter, r *http.Request, a core.Se
 	rows, err := toPageResult(raw, page, func(e promptEvent) (promptEvent, error) {
 		return e, platform.RequiredID(e.ID)
 	})
+	if err == nil && len(rows.Items) > 0 {
+		var missing []int64
+		for _, item := range rows.Items {
+			if strings.TrimSpace(item.Snapshot.UserEmail) == "" && item.Snapshot.UserID > 0 {
+				missing = append(missing, item.Snapshot.UserID)
+			}
+		}
+		if len(missing) > 0 {
+			labels := h.resolveSiteUserLabels(r.Context(), siteID, missing)
+			for i := range rows.Items {
+				if strings.TrimSpace(rows.Items[i].Snapshot.UserEmail) == "" {
+					rows.Items[i].Snapshot.UserEmail = labels[rows.Items[i].Snapshot.UserID]
+				}
+			}
+		}
+	}
 	return platform.Send(w, http.StatusOK, rows, err)
 }
 
@@ -178,6 +194,10 @@ func (h *handler) promptEvent(w http.ResponseWriter, r *http.Request, a core.Ses
 	row, err := siteQueryAs[promptEvent](h.s, r.Context(), siteID, "system.prompt_audit.events.get", map[string]string{"id": strconv.FormatInt(id, 10)}, nil)
 	if err != nil {
 		return err
+	}
+	if strings.TrimSpace(row.Snapshot.UserEmail) == "" && row.Snapshot.UserID > 0 {
+		labels := h.resolveSiteUserLabels(r.Context(), siteID, []int64{row.Snapshot.UserID})
+		row.Snapshot.UserEmail = labels[row.Snapshot.UserID]
 	}
 	return platform.Send(w, http.StatusOK, row, platform.RequiredID(row.ID))
 }

@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, enumLabel} from "@/lib/format";
+import {count, entityLabel, enumLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {paymentDashboardSchema} from "@/schemas";
@@ -68,7 +68,7 @@ export function PaymentDashboardPanel() {
   ];
 
   const topUserCols: Column<DashboardData["top_users"][number]>[] = [
-    {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={r.email || `用户 #${r.user_id}`} />},
+    {id: "user", title: "用户", width: "primary", render: r => <EntityLink kind="user" id={r.user_id} label={entityLabel(r.email)} />},
     {id: "count", title: "订单数", width: "number", align: "number", render: r => <span className="weir-digits">{count.format(r.count)}</span>},
     {id: "amount", title: "到账金额", width: "number", align: "number", render: r => <span className="weir-digits">{moneyMicros(r.amount_micros)}</span>},
   ];

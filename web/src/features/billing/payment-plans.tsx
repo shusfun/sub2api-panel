@@ -2,6 +2,7 @@ import {useId, useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, paymentPlanSchema} from "@/schemas";
@@ -45,7 +46,7 @@ export function PaymentPlansPanel() {
 
   const columns: Column<PlanRow>[] = [
     {id: "name", title: "套餐名称", width: "primary", render: r => <strong>{r.name}</strong>},
-    {id: "group", title: "绑定分组", width: "text", render: r => r.group_name || `#${r.group_id}`},
+    {id: "group", title: "绑定分组", width: "text", render: r => entityLabel(r.group_name)},
     {
       id: "price",
       title: "售价",

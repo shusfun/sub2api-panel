@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {Plus} from "lucide-react";
 import {z} from "zod";
-import {date, relativeUntil} from "@/lib/format";
+import {date, entityLabel, relativeUntil} from "@/lib/format";
 import {api} from "@/lib/http";
 import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
@@ -61,7 +61,7 @@ export function UserSubscriptionsTab({
   });
 
   const columns: Column<SubRow>[] = [
-    {id: "group", title: "订阅分组", width: "primary", grow: true, render: row => <PlanIdentity item={{id: row.group_id, name: row.group || `分组 #${row.group_id}`, platform: row.platform}} />},
+    {id: "group", title: "订阅分组", width: "primary", grow: true, render: row => <PlanIdentity item={{id: row.group_id, name: entityLabel(row.group), platform: row.platform}} />},
     {
       id: "usage",
       title: "日 / 周 / 月消耗",
@@ -95,7 +95,7 @@ export function UserSubscriptionsTab({
               ) : (
                 <Button size="xs" variant="outline" busy={action.busy} onClick={rowAction(`/admin/subscriptions/${row.id}/restore`, "已恢复该订阅")}>恢复</Button>
               )}
-              <MoreActions label={`订阅 #${row.id} 更多操作`} busy={action.busy}>
+              <MoreActions label={`订阅更多操作（${entityLabel(row.group)}）`} busy={action.busy}>
                 {row.status === "active" && (
                   <>
                     <MenuItem disabled={action.busy} onSelect={rowAction(`/admin/subscriptions/${row.id}/reset-quota`, "已清零订阅周期用量")}>清零周期用量</MenuItem>
@@ -158,7 +158,7 @@ export function UserSubscriptionsTab({
         <StepUpDialog
           title="删除订阅"
           critical
-          labels={[deleting.group || `分组 #${deleting.group_id}`]}
+          labels={[entityLabel(deleting.group)]}
           actionLabel="删除"
           busy={action.busy}
           error={action.error}
@@ -193,7 +193,7 @@ function UserSubscriptionProgressOverlay({
     ["monthly", "月配额窗口"],
   ] as const;
   return (
-    <Overlay open title={`订阅进度 · #${sub.id}`} onClose={onClose}>
+    <Overlay open title={`订阅进度 · ${entityLabel(sub.group)}`} onClose={onClose}>
       <Resource state={state}>
         {prog => (
           <Stack>

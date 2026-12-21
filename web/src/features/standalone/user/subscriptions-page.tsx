@@ -1,5 +1,5 @@
 import {api} from "@/lib/http";
-import {date} from "@/lib/format";
+import {date, entityLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {
@@ -120,7 +120,7 @@ export function StandaloneUserSubscriptionsPage() {
               {data.items.map(sub => (
                 <article key={sub.id} className="fleet-card fleet-card-pad">
                   <InlineStack density="compact" wrap>
-                    <strong>{sub.group?.name ?? `分组 ${sub.group_id}`}</strong>
+                    <strong>{entityLabel(sub.group?.name)}</strong>
                     <Status value={sub.status} label={formatUserStatusLabel(sub.status)} />
                     <span className="fleet-spacer" />
                     <span className="fleet-sec-hint">

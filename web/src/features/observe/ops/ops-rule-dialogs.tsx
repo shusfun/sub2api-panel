@@ -1,5 +1,6 @@
 import {useEffect, useId, useState} from "react";
 import {api} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {useAction} from "@/lib/requests";
 import {cooldownRuleResultSchema, empty} from "@/schemas";
 import {
@@ -67,7 +68,7 @@ export function OpsCooldownRuleDialog({
     setKeywordsText(suggestedKeywords[0] ?? "");
     setDurationMinutes(code === 401 || code === 403 ? "1440" : code === 429 ? "15" : "60");
     setScope(code === 401 || code === 403 ? "account" : "model");
-    setDescription(`来自 OPS 报错 #${errorRow.id}（HTTP ${code}）`);
+    setDescription(`来自 OPS 报错（HTTP ${code}）`);
     setPauseNow(code === 401 || code === 403);
     save.clearError();
   }, [open, errorRow, suggestedKeywords]);
@@ -130,7 +131,7 @@ export function OpsCooldownRuleDialog({
         }}
       >
         <p className="muted text-fine">
-          目标账号：{errorRow.account_name || `上游账号 ${errorRow.account_id}`}
+          目标账号：{entityLabel(errorRow.account_name)}
         </p>
 
         {summary && (
@@ -287,7 +288,7 @@ export function OpsPassthroughRuleDialog({
               passthrough_body: passthroughBody,
               custom_message: null,
               skip_monitoring: skipMonitoring,
-              description: `来自 OPS 报错 #${errorRow.id}`,
+              description: "来自 OPS 报错",
             });
             onSaved(`已创建透传规则「${name.trim()}」`);
             onClose();

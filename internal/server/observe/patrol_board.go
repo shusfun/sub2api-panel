@@ -3,7 +3,6 @@ package observe
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"time"
 
@@ -252,7 +251,7 @@ func projectPatrolRunDetail(row *ent.PatrolRun, siteKey, siteName string, admin 
 		view.RoutedAccountID = &id
 		view.RoutedAccountName = row.AccountName
 		if view.RoutedAccountName == "" {
-			view.RoutedAccountName = fmt.Sprintf("上游账号 %d", id)
+			view.RoutedAccountName = "未知"
 		}
 	}
 	return view
@@ -361,7 +360,7 @@ func buildPatrolBoard(s *core.Server, ctx context.Context, allSites bool, siteID
 				bar.RoutedAccountID = &id
 				bar.RoutedAccountName = r.AccountName
 				if bar.RoutedAccountName == "" {
-					bar.RoutedAccountName = fmt.Sprintf("上游账号 %d", id)
+					bar.RoutedAccountName = "未知"
 				}
 			}
 			bars = append(bars, bar)

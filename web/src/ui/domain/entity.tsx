@@ -2,6 +2,7 @@ import type {CSSProperties, ReactNode} from "react";
 import {Cpu, Hash, KeyRound, Layers3, Network, Server, UserRound, Workflow} from "lucide-react";
 import {cn} from "cn";
 import {entityHref, type EntityKind} from "@/lib/navigation";
+import {entityLabel} from "@/lib/format";
 import {platformIconURL, platformName, platformShort, platformToneStyle} from "@/lib/platforms";
 import {Badge} from "../primitives/badge";
 import {CopyButton} from "../patterns/copy-button";
@@ -109,7 +110,9 @@ export function EntityLink({
   className?: string;
 }) {
   const Icon = entityIcons[kind];
-  const display = label ?? `#${id}`;
+  const display = label === undefined || label === null || (typeof label === "string" && !label.trim())
+    ? entityLabel()
+    : label;
   const href = entityHref(kind, id, extra);
 
   const tip = typeof display === "string" && display.length > 14 ? display : undefined;

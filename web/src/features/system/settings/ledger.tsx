@@ -1,6 +1,7 @@
 import {useEffect, useState} from "react";
 import {X} from "lucide-react";
 import {api} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {empty} from "@/schemas";
 import {ledgerSettings, type LedgerSettings} from "@/schemas/ledger";
 import {fromMicros, parseUsdToMicros} from "@/lib/money";
@@ -94,12 +95,12 @@ export function LedgerSettingsSection({onDirty}: {onDirty: (dirty: boolean) => v
                   <InlineStack wrap>
                     {excludedIDs.map(id => (
                       <Badge key={id} variant="tag" tone="neutral">
-                        <span>{userLabels[id] ? `${userLabels[id]} (#${id})` : `用户 #${id}`}</span>
+                        <span>{entityLabel(userLabels[id])}</span>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-xs"
-                          aria-label={`移除用户 #${id}`}
+                          aria-label={`移除用户 ${entityLabel(userLabels[id])}`}
                           onClick={() => change(value, "excluded_self_user_ids", excludedIDs.filter(item => item !== id))}
                         >
                           <X aria-hidden />

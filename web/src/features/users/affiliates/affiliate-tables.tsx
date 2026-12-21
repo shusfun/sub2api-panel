@@ -1,5 +1,5 @@
 import {z} from "zod";
-import {date} from "@/lib/format";
+import {date, entityLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {Badge, EntityLink, type Column} from "@/ui";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
@@ -50,7 +50,7 @@ export function formatAffiliateTransferAction(value: string | null | undefined):
 }
 
 function person(id: number, email: string, username: string, onInspectUser: (target: AffUserTarget) => void) {
-  const label = email || username || `用户 ${id}`;
+  const label = entityLabel(email, username);
   return <EntityLink kind="user" id={id} label={label} onClick={() => onInspectUser({id, label})} />;
 }
 
@@ -80,7 +80,7 @@ export function formatAffiliatePayAmount(amount: number | null | undefined): str
 
 export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => void): Column<AffRebate>[] {
   return [
-    {id: "order", title: "订单号", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">{row.out_trade_no || (row.order_id != null ? `#${row.order_id}` : "—")}</span>},
+    {id: "order", title: "订单号", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">{row.out_trade_no || "未知"}</span>},
     {
       id: "users",
       title: "邀请人 / 被邀请人",
@@ -103,6 +103,7 @@ export function buildRebateColumns(onInspectUser: (target: AffUserTarget) => voi
 
 export function buildTransferColumns(onInspectUser: (target: AffUserTarget) => void): Column<AffTransfer>[] {
   return [
+    // id-fallback-ok: 返利转出流水自身编号，无其他展示名称
     {id: "ledger", title: "流水", width: "primary", render: row => <span className="code-mono text-fine whitespace-nowrap weir-digits">#{row.ledger_id}</span>},
     {id: "user", title: "用户", width: "text", render: row => person(row.user_id, row.user_email, row.username, onInspectUser)},
     {id: "action", title: "动作", width: "status", align: "center", render: row => <Badge variant="tag">{formatAffiliateTransferAction(row.action)}</Badge>},

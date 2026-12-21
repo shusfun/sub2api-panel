@@ -6,7 +6,6 @@ import (
 	"strconv"
 	"strings"
 
-	"sub2api-panel/ent/siteuser"
 	"sub2api-panel/internal/center/sitecall"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -289,26 +288,8 @@ func (h *handler) promoUsageRows(w http.ResponseWriter, r *http.Request, a core.
 }
 
 func (h *handler) resolveSiteUserLabels(ctx context.Context, siteID int64, userIDs []int64) map[int64]string {
-	out := make(map[int64]string, len(userIDs))
-	if h.s.Database == nil || siteID <= 0 || len(userIDs) == 0 {
-		return out
+	if h.s == nil {
+		return map[int64]string{}
 	}
-	// catalog:history
-	rows, err := h.s.Database.SiteUser.Query().
-		Where(siteuser.SiteIDEQ(siteID), siteuser.UserIDIn(userIDs...)).
-		Select(siteuser.FieldUserID, siteuser.FieldEmail, siteuser.FieldUsername).
-		All(ctx)
-	if err != nil {
-		return out
-	}
-	for _, u := range rows {
-		label := strings.TrimSpace(u.Email)
-		if label == "" {
-			label = strings.TrimSpace(u.Username)
-		}
-		if label != "" {
-			out[u.UserID] = label
-		}
-	}
-	return out
+	return core.ResolveSiteUserLabels(ctx, h.s.Database, siteID, userIDs)
 }

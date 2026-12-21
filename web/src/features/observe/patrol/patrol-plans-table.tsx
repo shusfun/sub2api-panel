@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import {Play, Plus, Settings2, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {compactTokens} from "@/lib/format";
+import {compactTokens, entityLabel} from "@/lib/format";
 import {money} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {empty, patrolPolicySchema, patrolRunDetailSchema} from "@/schemas";
@@ -120,7 +120,7 @@ export function PatrolPlansTable({
         width: "primary",
         render: row => {
           const isAccount = row.target_type === "account";
-          const targetLabel = isAccount ? (row.account_name || `上游账号 ${row.account_id}`) : (row.group_name || `渠道分组 ${row.group_id}`);
+          const targetLabel = entityLabel(isAccount ? row.account_name : row.group_name);
           return (
             <Stack>
               <InlineStack density="compact" wrap>
@@ -209,7 +209,7 @@ export function PatrolPlansTable({
           <PatrolSiteWriteGate siteKey={row.site_key} fallback={<Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "暂停"}</Badge>}>
             <Switch
               hideLabel
-              label={`切换计划 ${row.name || row.id}`}
+              label={`切换计划 ${entityLabel(row.name, row.group_name, row.account_name)}`}
               checked={row.enabled}
               disabled={act.busy}
               onChange={next => toggleEnabled(row, next)}
@@ -312,7 +312,7 @@ export function PatrolPlansTable({
       <ConfirmDialog
         open={!!deleting}
         title="删除巡检计划"
-        description={`确认删除计划「${deleting?.name || deleting?.group_name || deleting?.account_name || `计划 ${deleting?.id ?? ""}`}」？删除后将停止调度，历史执行记录不受影响。`}
+        description={`确认删除计划「${entityLabel(deleting?.name, deleting?.group_name, deleting?.account_name)}」？删除后将停止调度，历史执行记录不受影响。`}
         confirm="删除"
         busy={act.busy}
         error={act.error}

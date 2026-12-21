@@ -32,6 +32,7 @@ type IssueEvent struct {
 	Operation          string `json:"operation_id"`
 	SiteKey            string `json:"site_key,omitempty"`
 	Actor              int64  `json:"actor_id,omitempty"`
+	ActorName          string `json:"actor_name,omitempty"`
 	Kind               string `json:"kind"`
 	Amount             int64  `json:"amount_cents"`
 	FaceValueMicros    int64  `json:"face_value_micros"`

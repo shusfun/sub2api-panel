@@ -149,6 +149,22 @@ func (h *handler) riskEntries(w http.ResponseWriter, r *http.Request, a core.Ses
 	rows, err := toPageResult(raw, page, func(row RiskLogRow) (RiskLogRow, error) {
 		return row, platform.RequiredID(row.ID)
 	})
+	if err == nil && len(rows.Items) > 0 {
+		var missing []int64
+		for _, item := range rows.Items {
+			if strings.TrimSpace(item.Email) == "" && item.UserID != nil && *item.UserID > 0 {
+				missing = append(missing, *item.UserID)
+			}
+		}
+		if len(missing) > 0 {
+			labels := h.resolveSiteUserLabels(r.Context(), siteID, missing)
+			for i := range rows.Items {
+				if strings.TrimSpace(rows.Items[i].Email) == "" && rows.Items[i].UserID != nil {
+					rows.Items[i].Email = labels[*rows.Items[i].UserID]
+				}
+			}
+		}
+	}
 	return platform.Send(w, http.StatusOK, rows, err)
 }
 

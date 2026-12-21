@@ -1,6 +1,6 @@
 import {useId, useState} from "react";
 import {api} from "@/lib/http";
-import {count} from "@/lib/format";
+import {count, entityLabel} from "@/lib/format";
 import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {dashboardBackfillResultSchema, dashboardUserBreakdownSchema} from "@/schemas";
@@ -37,7 +37,7 @@ const breakdownCols: Column<BreakdownRow>[] = [
     id: "user",
     title: "用户",
     width: "primary",
-    render: row => <EntityLink kind="user" id={row.user_id} label={row.email || `用户 #${row.user_id}`} />,
+    render: row => <EntityLink kind="user" id={row.user_id} label={entityLabel(row.email)} />,
   },
   {id: "requests", title: "请求数", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.requests)}</span>},
   {id: "tokens", title: "总 Token", width: "number", align: "number", render: row => <span className="weir-digits">{count.format(row.total_tokens)}</span>},

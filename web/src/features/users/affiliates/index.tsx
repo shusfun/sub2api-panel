@@ -1,6 +1,7 @@
 import {useCallback, useMemo, useState} from "react";
 import {usePageAccess} from "@/app/page-access";
 import {navigateTo} from "@/app/route";
+import {entityLabel} from "@/lib/format";
 import {useDebouncedValue} from "@/lib/requests";
 import {affiliateInviteRow, affiliateRebateRow, affiliateTransferRow, affiliateUserRow} from "@/schemas";
 import {EmptyState, FilterBar, Inspector, RefreshButton, RemoteTable, SearchInput, Segmented, WorkspaceStage, useSiteKey} from "@/ui";
@@ -95,7 +96,7 @@ export function AffiliatesWorkspace({
             revision={revision}
             selection={canWrite ? {selected, onChange: setSelected} : undefined}
             activeRowID={inspecting?.id}
-            onRowClick={row => setInspecting({id: row.user_id, label: row.email || row.username || `用户 ${row.user_id}`})}
+            onRowClick={row => setInspecting({id: row.user_id, label: entityLabel(row.email, row.username)})}
             empty={none}
           />
         )}
@@ -108,7 +109,7 @@ export function AffiliatesWorkspace({
             rowID={row => `${row.inviter_id}-${row.invitee_id}`}
             label="邀请关系"
             revision={revision}
-            onRowClick={row => setInspecting({id: row.inviter_id, label: row.inviter_email || row.inviter_username || `用户 ${row.inviter_id}`})}
+            onRowClick={row => setInspecting({id: row.inviter_id, label: entityLabel(row.inviter_email, row.inviter_username)})}
             empty={none}
           />
         )}
@@ -121,7 +122,7 @@ export function AffiliatesWorkspace({
             rowID={row => `${row.out_trade_no}-${row.inviter_id}-${row.order_id ?? 0}`}
             label="返利记录"
             revision={revision}
-            onRowClick={row => setInspecting({id: row.inviter_id, label: row.inviter_email || row.inviter_username || `用户 ${row.inviter_id}`})}
+            onRowClick={row => setInspecting({id: row.inviter_id, label: entityLabel(row.inviter_email, row.inviter_username)})}
             empty={none}
           />
         )}
@@ -134,7 +135,7 @@ export function AffiliatesWorkspace({
             rowID={row => row.ledger_id}
             label="转出记录"
             revision={revision}
-            onRowClick={row => setInspecting({id: row.user_id, label: row.user_email || row.username || `用户 ${row.user_id}`})}
+            onRowClick={row => setInspecting({id: row.user_id, label: entityLabel(row.user_email, row.username)})}
             empty={none}
           />
         )}

@@ -1,6 +1,7 @@
 import {useState} from "react";
 import {z} from "zod";
 import {api, streamProbe} from "@/lib/http";
+import {entityLabel} from "@/lib/format";
 import {ephemeralPassSchema, patrolPolicySchema, type ProbeReport} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {useResource} from "@/lib/requests";
@@ -229,7 +230,7 @@ export function AccountScheduledTests({accountID}: {accountID: number}) {
               items.map(plan => (
                 <InsetRow
                   key={plan.id}
-                  label={plan.name || plan.model || `计划 #${plan.id}`}
+                  label={entityLabel(plan.name, plan.model)}
                   hint={`${formatPlanInterval(plan.interval_minutes)} · ${plan.active_only ? "仅在用时检测" : "固定周期检测"}`}
                 >
                   <InlineStack density="compact">

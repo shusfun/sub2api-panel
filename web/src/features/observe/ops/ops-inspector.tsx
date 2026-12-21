@@ -2,7 +2,7 @@ import {useState} from "react";
 import {ShieldAlert, Snowflake, Wrench} from "lucide-react";
 import type {z} from "zod";
 import {api} from "@/lib/http";
-import {date, durationText, enumLabel} from "@/lib/format";
+import {date, durationText, entityLabel, enumLabel} from "@/lib/format";
 import {useAction, useResource} from "@/lib/requests";
 import {account, empty, opsErrorDetailSchema, opsErrorRowSchema, opsRequestRowSchema, page} from "@/schemas";
 import {navigateTo} from "@/app/route";
@@ -96,9 +96,9 @@ export const opsErrorColumns: Column<OpsErrorRow>[] = [
     grow: true,
     render: row => (
       <InlineStack density="compact" wrap>
-        {row.user_id && <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} />}
-        {row.group_id && <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} />}
-        {row.account_id && <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} />}
+        {row.user_id && <EntityLink kind="user" id={row.user_id} label={entityLabel(row.user_email)} />}
+        {row.group_id && <EntityLink kind="group" id={row.group_id} label={entityLabel(row.group_name)} />}
+        {row.account_id && <EntityLink kind="account" id={row.account_id} label={entityLabel(row.account_name)} />}
       </InlineStack>
     ),
   },
@@ -284,7 +284,7 @@ export function OpsErrorInspector({
                         hint={`${date(item.created_at)} · ${phaseLabel(item.phase) || errorTypeLabel(item.type) || "上游调用"}${item.upstream_latency_ms != null ? ` · ${durationText(item.upstream_latency_ms)}` : ""}`}
                       >
                         <InlineStack density="compact">
-                          {item.account_id && <EntityLink kind="account" id={item.account_id} label={item.account_name || `上游账号 ${item.account_id}`} />}
+                          {item.account_id && <EntityLink kind="account" id={item.account_id} label={entityLabel(item.account_name)} />}
                           <Badge variant="soft" tone={(item.upstream_status_code ?? item.status_code) >= 500 ? "bad" : "warn"}>
                             {item.upstream_model || item.model || "—"}
                           </Badge>
@@ -300,14 +300,14 @@ export function OpsErrorInspector({
           )}
 
           <InsetGroup title="四维关联实体直达">
-            {errorRow.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={errorRow.user_id} label={errorRow.user_email || `用户 ${errorRow.user_id}`} /></InsetRow>}
+            {errorRow.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={errorRow.user_id} label={entityLabel(errorRow.user_email)} /></InsetRow>}
             {errorRow.api_key_id && (
               <InsetRow label="API Key">
-                <EntityLink kind="key" id={errorRow.api_key_id} label={errorRow.api_key_name || `密钥 ${errorRow.api_key_id}`} extra={errorRow.user_id ? {user_id: errorRow.user_id} : undefined} />
+                <EntityLink kind="key" id={errorRow.api_key_id} label={entityLabel(errorRow.api_key_name)} extra={errorRow.user_id ? {user_id: errorRow.user_id} : undefined} />
               </InsetRow>
             )}
-            {errorRow.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={errorRow.group_id} label={errorRow.group_name || `渠道分组 ${errorRow.group_id}`} /></InsetRow>}
-            {errorRow.account_id && <InsetRow label="故障上游账号"><EntityLink kind="account" id={errorRow.account_id} label={errorRow.account_name || `上游账号 ${errorRow.account_id}`} /></InsetRow>}
+            {errorRow.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={errorRow.group_id} label={entityLabel(errorRow.group_name)} /></InsetRow>}
+            {errorRow.account_id && <InsetRow label="故障上游账号"><EntityLink kind="account" id={errorRow.account_id} label={entityLabel(errorRow.account_name)} /></InsetRow>}
           </InsetGroup>
 
           <InsetGroup title="规则与止血处置">

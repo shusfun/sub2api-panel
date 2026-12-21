@@ -64,7 +64,7 @@ export type StandaloneAdminEntry =
  * Center-console mapping for all LegacyWorkspaceID routes.
  */
 export const CENTER_ADMIN_ROUTE_MAP: Readonly<Record<LegacyWorkspaceID, CenterAdminEntry>> = {
-  patrol: {component: "patrol", permissionPage: "patrol", feature: "渠道健康", requiresSiteScope: true},
+  patrol: {component: "patrol", permissionPage: "patrol", feature: "渠道健康", requiresSiteScope: false},
   usage: {component: "usage", permissionPage: "usage", feature: "用量分析", requiresSiteScope: true},
   accounts: {component: "accounts", permissionPage: "accounts", feature: "旧上游账号", requiresSiteScope: true},
   groups: {component: "groups", permissionPage: "groups", feature: "旧调度分组", requiresSiteScope: true},

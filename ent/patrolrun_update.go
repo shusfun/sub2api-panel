@@ -27,6 +27,27 @@ func (_u *PatrolRunUpdate) Where(ps ...predicate.PatrolRun) *PatrolRunUpdate {
 	return _u
 }
 
+// SetSiteID sets the "site_id" field.
+func (_u *PatrolRunUpdate) SetSiteID(v int64) *PatrolRunUpdate {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *PatrolRunUpdate) SetNillableSiteID(v *int64) *PatrolRunUpdate {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *PatrolRunUpdate) AddSiteID(v int64) *PatrolRunUpdate {
+	_u.mutation.AddSiteID(v)
+	return _u
+}
+
 // SetPolicyID sets the "policy_id" field.
 func (_u *PatrolRunUpdate) SetPolicyID(v int) *PatrolRunUpdate {
 	_u.mutation.ResetPolicyID()
@@ -486,6 +507,11 @@ func (_u *PatrolRunUpdate) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *PatrolRunUpdate) check() error {
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := patrolrun.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.GroupID(); ok {
 		if err := patrolrun.GroupIDValidator(v); err != nil {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.group_id": %w`, err)}
@@ -555,6 +581,12 @@ func (_u *PatrolRunUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(patrolrun.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(patrolrun.FieldSiteID, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.PolicyID(); ok {
 		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)
@@ -688,6 +720,27 @@ type PatrolRunUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *PatrolRunMutation
+}
+
+// SetSiteID sets the "site_id" field.
+func (_u *PatrolRunUpdateOne) SetSiteID(v int64) *PatrolRunUpdateOne {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *PatrolRunUpdateOne) SetNillableSiteID(v *int64) *PatrolRunUpdateOne {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *PatrolRunUpdateOne) AddSiteID(v int64) *PatrolRunUpdateOne {
+	_u.mutation.AddSiteID(v)
+	return _u
 }
 
 // SetPolicyID sets the "policy_id" field.
@@ -1162,6 +1215,11 @@ func (_u *PatrolRunUpdateOne) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *PatrolRunUpdateOne) check() error {
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := patrolrun.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.GroupID(); ok {
 		if err := patrolrun.GroupIDValidator(v); err != nil {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.group_id": %w`, err)}
@@ -1248,6 +1306,12 @@ func (_u *PatrolRunUpdateOne) sqlSave(ctx context.Context) (_node *PatrolRun, er
 				ps[i](selector)
 			}
 		}
+	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(patrolrun.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(patrolrun.FieldSiteID, field.TypeInt64, value)
 	}
 	if value, ok := _u.mutation.PolicyID(); ok {
 		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)

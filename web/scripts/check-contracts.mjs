@@ -176,6 +176,10 @@ try {
     ["admin_payment_config.json", mods["billing"].paymentConfigSchema],
     ["admin_payment_plans.json", mods["billing"].paymentPlanSchema.array()],
     ["admin_payment_providers.json", mods["billing"].paymentProviderInstanceSchema.array()],
+    ["patrol_board.json", mods["observe"].patrolBoardSchema],
+    ["patrol_policies.json", mods["observe"].patrolPolicySchema.array()],
+    ["patrol_run_detail.json", mods["observe"].patrolRunDetailSchema],
+    ["patrol_templates.json", mods["observe"].probeTemplateSchema.array()],
     ["standalone_login_ok.json", mods["auth"].standaloneLoginResponseSchema],
     ["standalone_login_ok.json", mods["auth"].standaloneSessionSchema],
     ["standalone_login_2fa.json", mods["auth"].standaloneLoginResponseSchema],
@@ -608,6 +612,28 @@ try {
     failures.push("usageStreamEvent unexpectedly accepted unknown unavailable reason");
   }
   negativeCases++;
+
+  // Strict site-isolation and secret-redaction checks for patrol contracts.
+  const patrolBoard = JSON.parse(readFileSync(join(fixturesDir, "patrol_board.json"), "utf8"));
+  const patrolPolicies = JSON.parse(readFileSync(join(fixturesDir, "patrol_policies.json"), "utf8"));
+  const patrolRun = JSON.parse(readFileSync(join(fixturesDir, "patrol_run_detail.json"), "utf8"));
+  const patrolRejectChecks = [
+    ["patrol_board row with site_id", mods["observe"].patrolGroupBoardSchema, {...patrolBoard.groups[0], site_id: 1}],
+    ["patrol_board row with numeric site_key", mods["observe"].patrolGroupBoardSchema, {...patrolBoard.groups[0], site_key: 1}],
+    ["patrol_board row with unknown field", mods["observe"].patrolGroupBoardSchema, {...patrolBoard.groups[0], extra: true}],
+    ["patrol_policy with site_id", mods["observe"].patrolPolicySchema, {...patrolPolicies[0], site_id: 1}],
+    ["patrol_policy with plaintext patrol_api_key", mods["observe"].patrolPolicySchema, {...patrolPolicies[0], patrol_api_key: "sk-plain"}],
+    ["patrol_policy with patrol_api_key_enc", mods["observe"].patrolPolicySchema, {...patrolPolicies[0], patrol_api_key_enc: "enc:v1:abc"}],
+    ["patrol_policy with numeric site_key", mods["observe"].patrolPolicySchema, {...patrolPolicies[0], site_key: 1}],
+    ["patrol_run_detail with site_id", mods["observe"].patrolRunDetailSchema, {...patrolRun, site_id: 1}],
+    ["patrol_run_detail with unknown field", mods["observe"].patrolRunDetailSchema, {...patrolRun, extra: true}],
+  ];
+  for (const [label, schema, sample] of patrolRejectChecks) {
+    if (schema.safeParse(sample).success) {
+      failures.push(`${label}: strict schema unexpectedly accepted invalid payload`);
+    }
+    negativeCases++;
+  }
 
   if (failures.length > 0) {
     console.error("Contract verification FAILED:\n" + failures.join("\n"));

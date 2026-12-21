@@ -57,6 +57,7 @@ export type AdminRenderContext = {
   siteKey: string;
   fixedSiteKey?: string;
   scope: SiteScope;
+  sites?: readonly SiteGateStatus[];
   period: FleetPeriod;
   params: URLSearchParams;
   queryString: string;
@@ -103,7 +104,10 @@ const ADMIN_COMPONENT_RENDERERS: Readonly<Record<AdminComponentID, (ctx: AdminRe
   ),
   patrol: ctx => (
     <PatrolWorkspace
-      canWrite={canWriteSite(ctx.session, "pool.write", ctx.siteKey)}
+      session={ctx.session}
+      scope={ctx.scope}
+      sites={ctx.sites}
+      fixedSiteKey={ctx.fixedSiteKey}
       queryString={ctx.queryString}
     />
   ),
@@ -230,6 +234,7 @@ export function renderCenterAdminPage({
     session,
     siteKey,
     scope,
+    sites,
     period,
     params,
     queryString,

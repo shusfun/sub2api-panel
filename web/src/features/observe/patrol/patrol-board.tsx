@@ -7,10 +7,13 @@ import {useAction, useResource} from "@/lib/requests";
 import {patrolBoardSchema, patrolRunDetailSchema} from "@/schemas";
 import {
   Badge, Button, ChevronMorphIcon, EmptyState, ErrorLine, FilterSlot, InlineStack, KpiStrip,
-  PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, useSiteKey, withSiteKey, type KpiItem,
+  PlatformBadge, QualitySparkBars, RefreshButton, Resource, Select, Stack, Verdict, withSiteKey,
+  type KpiItem, type SiteGateStatus, type SiteScope,
 } from "@/ui";
+import {PatrolSiteWriteGate} from "./index";
 import {PatrolRunDetailDialog} from "./patrol-details";
 import {PatrolAccountBreakdownStrip, PatrolHistorySection, patrolVerdictBadge} from "./patrol-history";
+import {buildPatrolPath, formatPatrolSiteLabel, patrolSingleSiteKey} from "./patrol-scope";
 
 type PatrolBoard = z.infer<typeof patrolBoardSchema>;
 type PatrolGroupRow = PatrolBoard["groups"][number];
@@ -55,20 +58,29 @@ function formatCountdown(sec: number) {
 }
 
 export function PatrolBoardSection({
+  scope,
+  sites = [],
+  fixedSiteKey,
   revision = 0,
+  canCreate = false,
   onRefresh,
   onEditPolicy,
   onOpenTemplates,
 }: {
+  scope?: SiteScope;
+  sites?: readonly SiteGateStatus[];
+  fixedSiteKey?: string;
   revision?: number;
+  canCreate?: boolean;
   onRefresh?: () => void;
-  onEditPolicy?: (groupID?: number) => void;
+  onEditPolicy?: (policyID?: number, siteKey?: string) => void;
   onOpenTemplates?: () => void;
 }) {
-  const siteKey = useSiteKey();
+  const singleSite = patrolSingleSiteKey(scope, fixedSiteKey);
+  const isSingleSite = Boolean(singleSite);
   const [localRev, bump] = useState(0);
   const mergedRev = revision + localRev;
-  const boardPath = withSiteKey("/patrol", siteKey);
+  const boardPath = buildPatrolPath("/patrol", scope, fixedSiteKey);
   const boardState = useResource(
     () => api(boardPath, patrolBoardSchema, "GET"),
     boardPath,
@@ -76,7 +88,7 @@ export function PatrolBoardSection({
     mergedRev,
   );
   const [groupScope, setGroupScope] = useState("all");
-  const [detailRunID, setDetailRunID] = useState<number>();
+  const [detailTarget, setDetailTarget] = useState<{id: number; siteKey: string}>();
   const [expandedIDs, setExpandedIDs] = useState<Record<number, boolean>>({});
   const [countdown, setCountdown] = useState(0);
   const triggerAct = useAction();
@@ -102,7 +114,6 @@ export function PatrolBoardSection({
   return (
     <Resource state={boardState}>
       {board => {
-        const isAdminView = true;
         const visibleGroups = groupScope === "all"
           ? board.groups
           : board.groups.filter(g => String(g.policy_id) === groupScope);
@@ -155,11 +166,11 @@ export function PatrolBoardSection({
                       </Select>
                     </FilterSlot>
                   )}
-                  {isAdminView && onOpenTemplates && (
+                  {canCreate && onOpenTemplates && (
                     <Button size="sm" variant="outline" onClick={onOpenTemplates}><Settings2 aria-hidden />探针模板</Button>
                   )}
-                  {isAdminView && onEditPolicy && (
-                    <Button size="sm" onClick={() => onEditPolicy(undefined)}><Plus aria-hidden />新增巡检计划</Button>
+                  {canCreate && onEditPolicy && (
+                    <Button size="sm" onClick={() => onEditPolicy(undefined, singleSite || undefined)}><Plus aria-hidden />新增巡检计划</Button>
                   )}
                 </InlineStack>
               }
@@ -184,17 +195,15 @@ export function PatrolBoardSection({
                   <span className="patrol-legend-key"><i className="patrol-legend-swatch" data-tone="skipped" aria-hidden />无人使用免检（0 Token）</span>
                   <span className="patrol-legend-key"><i className="patrol-legend-swatch" aria-hidden />请求失败 / 无数据</span>
                 </div>
-                {isAdminView && (
-                  <span>支持按渠道或单个上游账号建多条计划；开启「仅在使用时检测」后，无流量自动免检省 Token。</span>
-                )}
+                <span>支持按渠道或单个上游账号建多条计划；开启「仅在使用时检测」后，无流量自动免检省 Token。</span>
               </div>
 
               {visibleGroups.length === 0 ? (
                 <div className="stage-body">
                   <EmptyState
                     title="暂无巡检计划"
-                    description={isAdminView ? "按渠道或指定上游账号添加检测计划，无人使用时自动休眠省 Token。" : "当前暂无公开展示的渠道巡检计划。"}
-                    action={isAdminView && onEditPolicy ? <Button size="sm" onClick={() => onEditPolicy(undefined)}>新增首个巡检计划</Button> : undefined}
+                    description={canCreate ? "按渠道或指定上游账号添加检测计划，无人使用时自动休眠省 Token。" : "当前范围暂无巡检计划。"}
+                    action={canCreate && onEditPolicy ? <Button size="sm" onClick={() => onEditPolicy(undefined, singleSite || undefined)}>新增首个巡检计划</Button> : undefined}
                   />
                 </div>
               ) : (
@@ -216,6 +225,12 @@ export function PatrolBoardSection({
                       <div className="patrol-group-row">
                         <div className="patrol-group-id">
                           <InlineStack wrap>
+                            {!isSingleSite && (
+                              <Badge variant="tag">{formatPatrolSiteLabel(row.site_key, row.site_name, sites)}</Badge>
+                            )}
+                            {!row.site_online && (
+                              <Badge variant="soft" tone="warn">Gate 离线</Badge>
+                            )}
                             <PlatformBadge platform={row.platform} />
                             <Badge variant="soft" tone={isAccount ? "info" : "neutral"}>{isAccount ? "上游账号" : "渠道分组"}</Badge>
                             <span className="patrol-group-title" title={title}>{title}</span>
@@ -244,7 +259,7 @@ export function PatrolBoardSection({
                         </div>
 
                         <div className="patrol-group-bars">
-                          <QualitySparkBars bars={row.bars} onSelect={id => setDetailRunID(id)} />
+                          <QualitySparkBars bars={row.bars} onSelect={id => setDetailTarget({id, siteKey: row.site_key})} />
                         </div>
 
                         <div className="patrol-group-tail">
@@ -256,35 +271,36 @@ export function PatrolBoardSection({
                                 历史回答 ({row.bars.length})
                               </Button>
                             )}
-                            {isAdminView && (
+                            <PatrolSiteWriteGate siteKey={row.site_key}>
                               <Button
                                 size="xs"
                                 variant="outline"
                                 busy={triggerAct.busy}
+                                disabled={!row.site_online}
                                 onClick={() => void triggerAct.run(async () => {
-                                  const run = await api(withSiteKey(`/admin/patrol/policies/${row.policy_id}/run`, siteKey), patrolRunDetailSchema, "POST", {});
+                                  const run = await api(withSiteKey(`/admin/patrol/policies/${row.policy_id}/run`, row.site_key), patrolRunDetailSchema, "POST", {});
                                   reload();
-                                  setDetailRunID(run.id);
+                                  setDetailTarget({id: run.id, siteKey: row.site_key});
                                 })}
                               >
                                 <Play aria-hidden />测一次
                               </Button>
-                            )}
-                            {isAdminView && onEditPolicy && (
-                              <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id)}>编辑计划</Button>
-                            )}
+                              {onEditPolicy && (
+                                <Button size="xs" variant="outline" onClick={() => onEditPolicy(row.policy_id, row.site_key)}>编辑计划</Button>
+                              )}
+                            </PatrolSiteWriteGate>
                           </InlineStack>
                         </div>
                       </div>
 
-                      {isAdminView && row.account_breakdown && row.account_breakdown.length > 0 && (
+                      {row.account_breakdown && row.account_breakdown.length > 0 && (
                         <PatrolAccountBreakdownStrip items={row.account_breakdown} />
                       )}
 
                       {historyOpen && row.bars.length > 0 && (
                         <PatrolHistorySection
                           bars={row.bars}
-                          onOpenDetail={setDetailRunID}
+                          onOpenDetail={id => setDetailTarget({id, siteKey: row.site_key})}
                         />
                       )}
                     </div>
@@ -293,7 +309,11 @@ export function PatrolBoardSection({
               )}
             </section>
 
-            <PatrolRunDetailDialog runID={detailRunID} onClose={() => setDetailRunID(undefined)} />
+            <PatrolRunDetailDialog
+              runID={detailTarget?.id}
+              siteKey={detailTarget?.siteKey}
+              onClose={() => setDetailTarget(undefined)}
+            />
           </Stack>
         );
       }}

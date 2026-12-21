@@ -1,9 +1,9 @@
-// 变更类型: 新事实
-// 权威来源: patrol_runs 表为只追加的分组巡检与低峰免检事实账本
-// 查询方式: 按 (group_id, created_at DESC) 取最近 60 次历史柱状条，按 created_at 清理过期记录及统计当日预算 → Index(group_id, created_at), Index(created_at)
+// 变更类型: 新事实（按站点隔离，延续 ADR 0002 流量门控账本模型）
+// 权威来源: patrol_runs 表为只追加的分站分组/账号巡检与低峰免检事实账本
+// 查询方式: 按 (site_id, policy_id, created_at DESC) 与 (site_id, group_id, created_at DESC) 取最近 60 次历史柱状条，按 created_at 清理过期记录 → Index(site_id, policy_id, created_at), Index(site_id, group_id, created_at), Index(policy_id, created_at), Index(created_at)
 // 保留期限: 默认 30 天后由后台巡检协程按 created_at 自动清理
-// 旧数据: 新表，无历史行
-// 关联决策: docs/decisions/0002-流量门控智能巡检与数据模型.md
+// 旧数据: RC 阶段迁移时删除没有站点的旧记录（不做猜测性回填）
+// 关联决策: docs/decisions/0012-多站中控台与站点Gate架构.md
 package schema
 
 import (
@@ -16,12 +16,13 @@ type PatrolRun struct{ ent.Schema }
 
 func (PatrolRun) Fields() []ent.Field {
 	return []ent.Field{
+		field.Int64("site_id").Positive(),
 		field.Int("policy_id").Optional().Nillable(),
 		field.Int64("group_id").NonNegative().Default(0),
 		field.String("group_name").Default(""),
 		field.Int64("account_id").NonNegative().Default(0),
 		field.String("account_name").Default(""),
-		field.String("trigger").Default("scheduled"), // scheduled | peak | recheck | manual | idle_skip | budget_fuse
+		field.String("trigger").Default("scheduled"), // scheduled | peak | recheck | manual | idle_skip | budget_fuse | site_offline
 		field.String("verdict").Default("unknown"),   // ok | degraded | failed | skipped_idle
 		field.String("engine").Default(""),
 		field.String("model").Default(""),
@@ -45,8 +46,9 @@ func (PatrolRun) Fields() []ent.Field {
 
 func (PatrolRun) Indexes() []ent.Index {
 	return []ent.Index{
+		index.Fields("site_id", "policy_id", "created_at"),
+		index.Fields("site_id", "group_id", "created_at"),
 		index.Fields("policy_id", "created_at"),
-		index.Fields("group_id", "created_at"),
 		index.Fields("created_at"),
 	}
 }

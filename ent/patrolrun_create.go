@@ -20,6 +20,12 @@ type PatrolRunCreate struct {
 	hooks    []Hook
 }
 
+// SetSiteID sets the "site_id" field.
+func (_c *PatrolRunCreate) SetSiteID(v int64) *PatrolRunCreate {
+	_c.mutation.SetSiteID(v)
+	return _c
+}
+
 // SetPolicyID sets the "policy_id" field.
 func (_c *PatrolRunCreate) SetPolicyID(v int) *PatrolRunCreate {
 	_c.mutation.SetPolicyID(v)
@@ -471,6 +477,14 @@ func (_c *PatrolRunCreate) defaults() {
 
 // check runs all checks and user-defined validators on the builder.
 func (_c *PatrolRunCreate) check() error {
+	if _, ok := _c.mutation.SiteID(); !ok {
+		return &ValidationError{Name: "site_id", err: errors.New(`ent: missing required field "PatrolRun.site_id"`)}
+	}
+	if v, ok := _c.mutation.SiteID(); ok {
+		if err := patrolrun.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolRun.site_id": %w`, err)}
+		}
+	}
 	if _, ok := _c.mutation.GroupID(); !ok {
 		return &ValidationError{Name: "group_id", err: errors.New(`ent: missing required field "PatrolRun.group_id"`)}
 	}
@@ -618,6 +632,10 @@ func (_c *PatrolRunCreate) createSpec() (*PatrolRun, *sqlgraph.CreateSpec) {
 		_node = &PatrolRun{config: _c.config}
 		_spec = sqlgraph.NewCreateSpec(patrolrun.Table, sqlgraph.NewFieldSpec(patrolrun.FieldID, field.TypeInt))
 	)
+	if value, ok := _c.mutation.SiteID(); ok {
+		_spec.SetField(patrolrun.FieldSiteID, field.TypeInt64, value)
+		_node.SiteID = value
+	}
 	if value, ok := _c.mutation.PolicyID(); ok {
 		_spec.SetField(patrolrun.FieldPolicyID, field.TypeInt, value)
 		_node.PolicyID = &value

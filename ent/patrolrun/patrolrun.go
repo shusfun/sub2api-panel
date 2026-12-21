@@ -11,6 +11,8 @@ const (
 	Label = "patrol_run"
 	// FieldID holds the string denoting the id field in the database.
 	FieldID = "id"
+	// FieldSiteID holds the string denoting the site_id field in the database.
+	FieldSiteID = "site_id"
 	// FieldPolicyID holds the string denoting the policy_id field in the database.
 	FieldPolicyID = "policy_id"
 	// FieldGroupID holds the string denoting the group_id field in the database.
@@ -66,6 +68,7 @@ const (
 // Columns holds all SQL columns for patrolrun fields.
 var Columns = []string{
 	FieldID,
+	FieldSiteID,
 	FieldPolicyID,
 	FieldGroupID,
 	FieldGroupName,
@@ -103,6 +106,8 @@ func ValidColumn(column string) bool {
 }
 
 var (
+	// SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	SiteIDValidator func(int64) error
 	// DefaultGroupID holds the default value on creation for the "group_id" field.
 	DefaultGroupID int64
 	// GroupIDValidator is a validator for the "group_id" field. It is called by the builders before save.
@@ -175,6 +180,11 @@ type OrderOption func(*sql.Selector)
 // ByID orders the results by the id field.
 func ByID(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldID, opts...).ToFunc()
+}
+
+// BySiteID orders the results by the site_id field.
+func BySiteID(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldSiteID, opts...).ToFunc()
 }
 
 // ByPolicyID orders the results by the policy_id field.

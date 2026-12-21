@@ -45,7 +45,12 @@ export function resolveSiteGateState(
   return {kind: "ready", siteKey};
 }
 
-/** 读取当前旧管理页所在的单站 site_key 上下文（仅 SiteScopeGate 内部非空）。 */
+/** 显式为子树注入目标站点 site_key 上下文（用于多站页面弹层内按所选站点加载分组/账号选择器）。 */
+export function SiteKeyProvider({siteKey, children}: {siteKey: string; children: ReactNode}) {
+  return <SiteKeyContext.Provider value={siteKey.trim()}>{children}</SiteKeyContext.Provider>;
+}
+
+/** 读取当前旧管理页所在的单站 site_key 上下文（仅 SiteScopeGate / SiteKeyProvider 内部非空）。 */
 export function useSiteKey(): string {
   return useContext(SiteKeyContext);
 }

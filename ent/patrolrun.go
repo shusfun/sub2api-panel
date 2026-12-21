@@ -17,6 +17,8 @@ type PatrolRun struct {
 	config `json:"-"`
 	// ID of the ent.
 	ID int `json:"id,omitempty"`
+	// SiteID holds the value of the "site_id" field.
+	SiteID int64 `json:"site_id,omitempty"`
 	// PolicyID holds the value of the "policy_id" field.
 	PolicyID *int `json:"policy_id,omitempty"`
 	// GroupID holds the value of the "group_id" field.
@@ -75,7 +77,7 @@ func (*PatrolRun) scanValues(columns []string) ([]any, error) {
 		switch columns[i] {
 		case patrolrun.FieldConfidence:
 			values[i] = new(sql.NullFloat64)
-		case patrolrun.FieldID, patrolrun.FieldPolicyID, patrolrun.FieldGroupID, patrolrun.FieldAccountID, patrolrun.FieldActiveUsers, patrolrun.FieldWindowRequests, patrolrun.FieldDurationMs, patrolrun.FieldTtftMs, patrolrun.FieldInputTokens, patrolrun.FieldOutputTokens, patrolrun.FieldReasoningTokens, patrolrun.FieldCachedTokens, patrolrun.FieldEstimatedMicros:
+		case patrolrun.FieldID, patrolrun.FieldSiteID, patrolrun.FieldPolicyID, patrolrun.FieldGroupID, patrolrun.FieldAccountID, patrolrun.FieldActiveUsers, patrolrun.FieldWindowRequests, patrolrun.FieldDurationMs, patrolrun.FieldTtftMs, patrolrun.FieldInputTokens, patrolrun.FieldOutputTokens, patrolrun.FieldReasoningTokens, patrolrun.FieldCachedTokens, patrolrun.FieldEstimatedMicros:
 			values[i] = new(sql.NullInt64)
 		case patrolrun.FieldGroupName, patrolrun.FieldAccountName, patrolrun.FieldTrigger, patrolrun.FieldVerdict, patrolrun.FieldEngine, patrolrun.FieldModel, patrolrun.FieldEffort, patrolrun.FieldPredictedModel, patrolrun.FieldSummary, patrolrun.FieldReplyExcerpt:
 			values[i] = new(sql.NullString)
@@ -102,6 +104,12 @@ func (_m *PatrolRun) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field id", value)
 			}
 			_m.ID = int(value.Int64)
+		case patrolrun.FieldSiteID:
+			if value, ok := values[i].(*sql.NullInt64); !ok {
+				return fmt.Errorf("unexpected type %T for field site_id", values[i])
+			} else if value.Valid {
+				_m.SiteID = value.Int64
+			}
 		case patrolrun.FieldPolicyID:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field policy_id", values[i])
@@ -284,6 +292,9 @@ func (_m *PatrolRun) String() string {
 	var builder strings.Builder
 	builder.WriteString("PatrolRun(")
 	builder.WriteString(fmt.Sprintf("id=%v, ", _m.ID))
+	builder.WriteString("site_id=")
+	builder.WriteString(fmt.Sprintf("%v", _m.SiteID))
+	builder.WriteString(", ")
 	if v := _m.PolicyID; v != nil {
 		builder.WriteString("policy_id=")
 		builder.WriteString(fmt.Sprintf("%v", *v))

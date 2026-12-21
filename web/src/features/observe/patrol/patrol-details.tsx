@@ -4,18 +4,20 @@ import {moneyMicros} from "@/lib/money";
 import {useResource} from "@/lib/requests";
 import {patrolRunDetailSchema} from "@/schemas";
 import {
-  Button, CopyButton, InlineStack, InsetGroup, InsetRow, Overlay, Resource, Stack,
+  Badge, Button, CopyButton, InlineStack, InsetGroup, InsetRow, Overlay, Resource, Stack, withSiteKey,
 } from "@/ui";
 import {engineLabel, verdictBadge} from "./patrol-board";
 
 export function PatrolRunDetailDialog({
   runID,
+  siteKey = "",
   onClose,
 }: {
   runID: number | undefined;
+  siteKey?: string;
   onClose: () => void;
 }) {
-  const path = runID ? `/patrol/runs/${runID}` : "";
+  const path = runID ? withSiteKey(`/patrol/runs/${runID}`, siteKey) : "";
   const detail = useResource(
     () => api(path, patrolRunDetailSchema, "GET"),
     `patrol-run:${path}`,
@@ -44,6 +46,7 @@ export function PatrolRunDetailDialog({
               <Stack>
                 <div className="auth-inline-row">
                   <InlineStack wrap>
+                    <Badge variant="tag">{run.site_name || run.site_key}</Badge>
                     <strong>{run.group_name}</strong>
                     {verdictBadge(run.verdict)}
                   </InlineStack>

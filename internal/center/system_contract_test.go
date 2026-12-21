@@ -27,6 +27,9 @@ import (
 	"sub2api-panel/ent/gatedevice"
 	"sub2api-panel/ent/operator"
 	"sub2api-panel/ent/operatorsitegrant"
+	"sub2api-panel/ent/patrolpolicy"
+	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
 	"sub2api-panel/ent/usagehour"
@@ -163,6 +166,143 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 			}
 		}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: site.Columns, data: [][]any{row}}}
+	case strings.Contains(query, `"patrol_policies"`) && strings.Contains(query, `COUNT`):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
+	case strings.Contains(query, `"patrol_policies"`):
+		row := make([]any, len(patrolpolicy.Columns))
+		for i, col := range patrolpolicy.Columns {
+			switch col {
+			case patrolpolicy.FieldID:
+				row[i] = int64(201)
+			case patrolpolicy.FieldSiteID:
+				row[i] = int64(1)
+			case patrolpolicy.FieldName:
+				row[i] = "Alpha Main"
+			case patrolpolicy.FieldTargetType:
+				row[i] = "group"
+			case patrolpolicy.FieldGroupID:
+				row[i] = int64(8)
+			case patrolpolicy.FieldGroupName:
+				row[i] = "Example"
+			case patrolpolicy.FieldPlatform:
+				row[i] = "openai"
+			case patrolpolicy.FieldRateMultiplier:
+				row[i] = float64(1)
+			case patrolpolicy.FieldEnabled, patrolpolicy.FieldPublicVisible, patrolpolicy.FieldActiveOnly:
+				row[i] = true
+			case patrolpolicy.FieldEngine:
+				row[i] = "lmfpd"
+			case patrolpolicy.FieldModel:
+				row[i] = "gpt-5.4"
+			case patrolpolicy.FieldProtocol:
+				row[i] = "responses"
+			case patrolpolicy.FieldInspectorPreset:
+				row[i] = "fast"
+			case patrolpolicy.FieldPatrolAPIKeyEnc:
+				row[i] = ""
+			case patrolpolicy.FieldWindowMinutes:
+				row[i] = int64(15)
+			case patrolpolicy.FieldMinActiveUsers:
+				row[i] = int64(3)
+			case patrolpolicy.FieldMinWindowRequests:
+				row[i] = int64(15)
+			case patrolpolicy.FieldPeakActiveUsers:
+				row[i] = int64(15)
+			case patrolpolicy.FieldIntervalMinutes:
+				row[i] = int64(30)
+			case patrolpolicy.FieldPeakIntervalMinutes:
+				row[i] = int64(15)
+			case patrolpolicy.FieldRecheckMinutes:
+				row[i] = int64(5)
+			case patrolpolicy.FieldDailyTokenLimit:
+				row[i] = int64(300000)
+			case patrolpolicy.FieldDailyBudgetCents:
+				row[i] = int64(200)
+			case patrolpolicy.FieldNextCheckAt, patrolpolicy.FieldUpdatedAt:
+				row[i] = d.now.Unix()
+			case patrolpolicy.FieldTemplateID:
+				row[i] = nil
+			case patrolpolicy.FieldAccountID:
+				row[i] = int64(0)
+			default:
+				row[i] = ""
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: patrolpolicy.Columns, data: [][]any{row}}}
+	case strings.Contains(query, `"patrol_runs"`) && strings.Contains(query, `COUNT`):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
+	case strings.Contains(query, `"patrol_runs"`):
+		row := make([]any, len(patrolrun.Columns))
+		for i, col := range patrolrun.Columns {
+			switch col {
+			case patrolrun.FieldID:
+				row[i] = int64(501)
+			case patrolrun.FieldSiteID:
+				row[i] = int64(1)
+			case patrolrun.FieldPolicyID:
+				row[i] = int64(201)
+			case patrolrun.FieldGroupID:
+				row[i] = int64(8)
+			case patrolrun.FieldGroupName:
+				row[i] = "Example"
+			case patrolrun.FieldTrigger:
+				row[i] = "scheduled"
+			case patrolrun.FieldVerdict:
+				row[i] = "ok"
+			case patrolrun.FieldEngine:
+				row[i] = "lmfpd"
+			case patrolrun.FieldModel:
+				row[i] = "gpt-5.4"
+			case patrolrun.FieldDurationMs:
+				row[i] = int64(1200)
+			case patrolrun.FieldInputTokens:
+				row[i] = int64(100)
+			case patrolrun.FieldOutputTokens:
+				row[i] = int64(50)
+			case patrolrun.FieldSummary:
+				row[i] = "ok"
+			case patrolrun.FieldCreatedAt:
+				row[i] = d.now
+			case patrolrun.FieldConfidence:
+				row[i] = nil
+			case patrolrun.FieldAccountID, patrolrun.FieldActiveUsers, patrolrun.FieldWindowRequests, patrolrun.FieldTtftMs, patrolrun.FieldReasoningTokens, patrolrun.FieldCachedTokens, patrolrun.FieldEstimatedMicros:
+				row[i] = int64(0)
+			default:
+				row[i] = ""
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: patrolrun.Columns, data: [][]any{row}}}
+	case strings.Contains(query, `"probe_templates"`) && strings.Contains(query, `COUNT`):
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
+	case strings.Contains(query, `"probe_templates"`):
+		row := make([]any, len(probetemplate.Columns))
+		for i, col := range probetemplate.Columns {
+			switch col {
+			case probetemplate.FieldID:
+				row[i] = int64(1)
+			case probetemplate.FieldName:
+				row[i] = "Contract Probe"
+			case probetemplate.FieldProtocol:
+				row[i] = "chat_completions"
+			case probetemplate.FieldUserPrompt:
+				row[i] = "hello"
+			case probetemplate.FieldStream:
+				row[i] = true
+			case probetemplate.FieldMaxTokens:
+				row[i] = int64(1024)
+			case probetemplate.FieldMatchKind:
+				row[i] = "contains"
+			case probetemplate.FieldExpected:
+				row[i] = "ok"
+			case probetemplate.FieldMinReasoningTokens, probetemplate.FieldMaxTtftMs:
+				row[i] = int64(0)
+			case probetemplate.FieldUpdatedAt:
+				row[i] = d.now.Unix()
+			default:
+				row[i] = ""
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: probetemplate.Columns, data: [][]any{row}}}
 	case strings.Contains(query, `"gate_devices"`) && strings.Contains(query, `COUNT`):
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
 	case strings.Contains(query, `"gate_devices"`):
@@ -699,6 +839,10 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_payment_config.json":        doReq(http.MethodGet, "/api/admin/payment/config?site_key=site-alpha", nil),
 		"admin_payment_plans.json":         doReq(http.MethodGet, "/api/admin/payment/plans?site_key=site-alpha", nil),
 		"admin_payment_providers.json":     doReq(http.MethodGet, "/api/admin/payment/providers?site_key=site-alpha", nil),
+		"patrol_board.json":                doReq(http.MethodGet, "/api/patrol?site_key=site-alpha", nil),
+		"patrol_policies.json":             doReq(http.MethodGet, "/api/admin/patrol/policies?site_key=site-alpha", nil),
+		"patrol_run_detail.json":           doReq(http.MethodGet, "/api/patrol/runs/501?site_key=site-alpha", nil),
+		"patrol_templates.json":            doReq(http.MethodGet, "/api/admin/patrol/templates?site_key=site-alpha", nil),
 	}
 
 	for _, sec := range system.SettingCatalog {
@@ -733,6 +877,11 @@ func TestSystemContractFixtures(t *testing.T) {
 		"/api/admin/usage?site_id=1",
 		"/api/admin/backups?site_id=1",
 		"/api/admin/announcements?site_id=1",
+		"/api/patrol?site_id=1",
+		"/api/admin/patrol/policies?site_id=1",
+		"/api/admin/patrol/policies?site=1",
+		"/api/patrol/runs/501?site_id=1",
+		"/api/admin/patrol/templates?site_id=1",
 		"/api/admin/risk-control/logs?site_id=1",
 		"/api/admin/subscriptions/3/progress?site_id=1",
 		"/api/admin/groups/live-capability?site_id=1",

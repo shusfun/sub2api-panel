@@ -147,7 +147,7 @@ func (h *handler) countGroupAPIKeys(ctx context.Context, siteID, groupID int64) 
 	return total, active, nil
 }
 
-func (h *handler) applyFallbackGroupHealth(ctx context.Context, items []adminGroupView) {
+func (h *handler) applyFallbackGroupHealth(ctx context.Context, siteID int64, items []adminGroupView) {
 	missingIDs := make([]int64, 0, len(items))
 	need := make(map[int64]bool, len(items))
 	for _, item := range items {
@@ -162,7 +162,7 @@ func (h *handler) applyFallbackGroupHealth(ctx context.Context, items []adminGro
 		return
 	}
 	since := time.Now().Add(-24 * time.Hour)
-	patrolScores := h.groupPatrolHealth24h(ctx, missingIDs, since)
+	patrolScores := h.groupPatrolHealth24h(ctx, siteID, missingIDs, since)
 	for i := range items {
 		id := items[i].ID
 		if !need[id] {
@@ -189,13 +189,14 @@ func classifyGroupHealth(score float64) string {
 	}
 }
 
-func (h *handler) groupPatrolHealth24h(ctx context.Context, groupIDs []int64, since time.Time) map[int64]float64 {
+func (h *handler) groupPatrolHealth24h(ctx context.Context, siteID int64, groupIDs []int64, since time.Time) map[int64]float64 {
 	out := make(map[int64]float64)
-	if h.s.Database == nil || len(groupIDs) == 0 {
+	if h.s.Database == nil || siteID < 1 || len(groupIDs) == 0 {
 		return out
 	}
 	runs, err := h.s.Database.PatrolRun.Query().
 		Where(
+			patrolrun.SiteIDEQ(siteID),
 			patrolrun.GroupIDIn(groupIDs...),
 			patrolrun.CreatedAtGTE(since),
 			patrolrun.VerdictIn("ok", "degraded", "failed"),

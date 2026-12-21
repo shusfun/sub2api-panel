@@ -129,13 +129,13 @@ func TestPatrolAccountBreakdownAndPrivacyProjection(t *testing.T) {
 		t.Fatalf("expected healthy_rate 50, got %v", bd[0].HealthyRate)
 	}
 
-	pubRaw, _ := json.Marshal(projectPatrolRunDetail(runs[0], false))
+	pubRaw, _ := json.Marshal(projectPatrolRunDetail(runs[0], "site-alpha", "Alpha", false))
 	if strings.Contains(string(pubRaw), "routed_account_id") || strings.Contains(string(pubRaw), "routed_account_name") || strings.Contains(string(pubRaw), "Site-A") {
 		t.Fatalf("non-admin patrol run detail leaked upstream account: %s", pubRaw)
 	}
-	admRaw, _ := json.Marshal(projectPatrolRunDetail(runs[0], true))
-	if !strings.Contains(string(admRaw), `"routed_account_id":10`) || !strings.Contains(string(admRaw), `"routed_account_name":"Site-A"`) {
-		t.Fatalf("admin patrol run detail missing routed account: %s", admRaw)
+	admRaw, _ := json.Marshal(projectPatrolRunDetail(runs[0], "site-alpha", "Alpha", true))
+	if !strings.Contains(string(admRaw), `"routed_account_id":10`) || !strings.Contains(string(admRaw), `"routed_account_name":"Site-A"`) || !strings.Contains(string(admRaw), `"site_key":"site-alpha"`) {
+		t.Fatalf("admin patrol run detail missing routed account or site_key: %s", admRaw)
 	}
 }
 

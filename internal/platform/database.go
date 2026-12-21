@@ -58,6 +58,9 @@ func MigrateDatabase(ctx context.Context, raw string) error {
 	if err := migrateLegacyGateCommands(ctx, db); err != nil {
 		return err
 	}
+	if err := migrateLegacyPatrolIsolation(ctx, db); err != nil {
+		return err
+	}
 	return client.Schema.Create(ctx,
 		migrate.WithDropColumn(true),
 		migrate.WithDropIndex(true),
@@ -211,4 +214,161 @@ func truncateLegacyPanelSessions(ctx context.Context, db *sql.DB) error {
 	table := pgx.Identifier{schemaName.String, "panel_sessions"}.Sanitize()
 	_, err = db.ExecContext(ctx, `TRUNCATE TABLE `+table)
 	return err
+}
+
+// migrateLegacyPatrolIsolation prepares patrol_policies and patrol_runs for strict
+// per-site isolation and encrypted patrol API keys (RC stage, no speculative backfill):
+//   - If a patrol table predates site_id, all legacy rows without a site owner are truncated
+//     before Atlas adds site_id NOT NULL.
+//   - If site_id already exists, any orphan rows (site_id IS NULL OR site_id <= 0) are deleted
+//     in bounded cursor batches.
+//   - If patrol_policies.patrol_api_key_enc exists, any non-empty value missing the "enc:v1:"
+//     ciphertext prefix is cleared so plaintext keys cannot survive migration.
+//
+// Re-running on a clean table performs zero row updates or deletes.
+func migrateLegacyPatrolIsolation(ctx context.Context, db *sql.DB) error {
+	var schemaName sql.NullString
+	if err := db.QueryRowContext(ctx, `SELECT current_schema()`).Scan(&schemaName); err != nil {
+		return err
+	}
+	if !schemaName.Valid || schemaName.String == "" {
+		return nil
+	}
+	for _, tableName := range []string{"patrol_policies", "patrol_runs"} {
+		exists, err := schemaTableExists(ctx, db, schemaName.String, tableName)
+		if err != nil {
+			return err
+		}
+		if !exists {
+			continue
+		}
+		hasSiteID, err := schemaColumnExists(ctx, db, schemaName.String, tableName, "site_id")
+		if err != nil {
+			return err
+		}
+		table := pgx.Identifier{schemaName.String, tableName}.Sanitize()
+		if !hasSiteID {
+			if _, err := db.ExecContext(ctx, `TRUNCATE TABLE `+table); err != nil {
+				return err
+			}
+			continue
+		}
+		if err := deleteOrphanPatrolRows(ctx, db, table); err != nil {
+			return err
+		}
+		if tableName == "patrol_policies" {
+			hasEnc, err := schemaColumnExists(ctx, db, schemaName.String, tableName, "patrol_api_key_enc")
+			if err != nil {
+				return err
+			}
+			if hasEnc {
+				if err := clearPlaintextPatrolKeys(ctx, db, table); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func schemaTableExists(ctx context.Context, db *sql.DB, schemaName, tableName string) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM information_schema.tables
+			WHERE table_schema = $1 AND table_name = $2
+		)`, schemaName, tableName).Scan(&exists)
+	return exists, err
+}
+
+func schemaColumnExists(ctx context.Context, db *sql.DB, schemaName, tableName, columnName string) (bool, error) {
+	var exists bool
+	err := db.QueryRowContext(ctx, `
+		SELECT EXISTS (
+			SELECT 1
+			FROM information_schema.columns
+			WHERE table_schema = $1 AND table_name = $2 AND column_name = $3
+		)`, schemaName, tableName, columnName).Scan(&exists)
+	return exists, err
+}
+
+func deleteOrphanPatrolRows(ctx context.Context, db *sql.DB, table string) error {
+	const batchSize = 500
+	var lastID int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var maxID sql.NullInt64
+		var batchCount int64
+		err := db.QueryRowContext(ctx, `
+			WITH batch AS (
+				SELECT id
+				FROM `+table+`
+				WHERE id > $1 AND (site_id IS NULL OR site_id <= 0)
+				ORDER BY id ASC
+				LIMIT $2
+			),
+			del AS (
+				DELETE FROM `+table+` t
+				USING batch
+				WHERE t.id = batch.id
+				RETURNING t.id
+			)
+			SELECT COUNT(*), MAX(id) FROM del`, lastID, batchSize).Scan(&batchCount, &maxID)
+		if err != nil {
+			return err
+		}
+		if batchCount == 0 || !maxID.Valid || maxID.Int64 <= lastID {
+			break
+		}
+		lastID = maxID.Int64
+		if batchCount < batchSize {
+			break
+		}
+	}
+	return nil
+}
+
+func clearPlaintextPatrolKeys(ctx context.Context, db *sql.DB, table string) error {
+	const batchSize = 500
+	var lastID int64
+	for {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		var maxID sql.NullInt64
+		var batchCount int64
+		err := db.QueryRowContext(ctx, `
+			WITH batch AS (
+				SELECT id
+				FROM `+table+`
+				WHERE id > $1
+				  AND patrol_api_key_enc IS NOT NULL
+				  AND patrol_api_key_enc <> ''
+				  AND patrol_api_key_enc NOT LIKE 'enc:v1:%'
+				ORDER BY id ASC
+				LIMIT $2
+			),
+			upd AS (
+				UPDATE `+table+` t
+				SET patrol_api_key_enc = ''
+				FROM batch
+				WHERE t.id = batch.id
+				RETURNING t.id
+			)
+			SELECT COUNT(*), MAX(id) FROM upd`, lastID, batchSize).Scan(&batchCount, &maxID)
+		if err != nil {
+			return err
+		}
+		if batchCount == 0 || !maxID.Valid || maxID.Int64 <= lastID {
+			break
+		}
+		lastID = maxID.Int64
+		if batchCount < batchSize {
+			break
+		}
+	}
+	return nil
 }

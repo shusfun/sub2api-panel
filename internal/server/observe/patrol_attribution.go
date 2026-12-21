@@ -25,13 +25,13 @@ type patrolAccountBreakdown struct {
 	HealthyRate  *float64 `json:"healthy_rate"`
 }
 
-func resolvePatrolAccountName(ctx context.Context, s *core.Server, accountID int64) string {
+func resolvePatrolAccountName(ctx context.Context, s *core.Server, siteID, accountID int64) string {
 	if accountID < 1 {
 		return ""
 	}
-	if s != nil && s.Database != nil {
+	if s != nil && s.Database != nil && siteID > 0 {
 		if acct, err := s.Database.SiteAccount.Query().
-			Where(siteaccount.AccountIDEQ(accountID), siteaccount.NameNEQ("")).
+			Where(siteaccount.SiteIDEQ(siteID), siteaccount.AccountIDEQ(accountID), siteaccount.NameNEQ("")).
 			First(ctx); err == nil && strings.TrimSpace(acct.Name) != "" {
 			return strings.TrimSpace(acct.Name)
 		}
@@ -41,12 +41,12 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, accountID int
 			return strings.TrimSpace(acct.Name)
 		}
 		if pol, err := s.Database.PatrolPolicy.Query().
-			Where(patrolpolicy.AccountIDEQ(accountID), patrolpolicy.AccountNameNEQ("")).
+			Where(patrolpolicy.SiteIDEQ(siteID), patrolpolicy.AccountIDEQ(accountID), patrolpolicy.AccountNameNEQ("")).
 			First(ctx); err == nil && strings.TrimSpace(pol.AccountName) != "" {
 			return strings.TrimSpace(pol.AccountName)
 		}
 		if prev, err := s.Database.PatrolRun.Query().
-			Where(patrolrun.AccountIDEQ(accountID), patrolrun.AccountNameNEQ("")).
+			Where(patrolrun.SiteIDEQ(siteID), patrolrun.AccountIDEQ(accountID), patrolrun.AccountNameNEQ("")).
 			Order(ent.Desc(patrolrun.FieldID)).
 			First(ctx); err == nil && strings.TrimSpace(prev.AccountName) != "" {
 			return strings.TrimSpace(prev.AccountName)
@@ -56,11 +56,11 @@ func resolvePatrolAccountName(ctx context.Context, s *core.Server, accountID int
 }
 
 func resolvePatrolRunPolicy(ctx context.Context, db *ent.Client, run *ent.PatrolRun, publicOnly bool) (*ent.PatrolPolicy, error) {
-	if db == nil || run == nil {
+	if db == nil || run == nil || run.SiteID < 1 {
 		return nil, platform.Fail(404, "not_found")
 	}
 	if run.PolicyID != nil && *run.PolicyID > 0 {
-		pol, err := db.PatrolPolicy.Query().Where(patrolpolicy.IDEQ(*run.PolicyID)).Only(ctx)
+		pol, err := db.PatrolPolicy.Query().Where(patrolpolicy.IDEQ(*run.PolicyID), patrolpolicy.SiteIDEQ(run.SiteID)).Only(ctx)
 		if err == nil {
 			return pol, nil
 		}
@@ -72,6 +72,7 @@ func resolvePatrolRunPolicy(ctx context.Context, db *ent.Client, run *ent.Patrol
 		return nil, platform.Fail(404, "not_found")
 	}
 	q := db.PatrolPolicy.Query().Where(
+		patrolpolicy.SiteIDEQ(run.SiteID),
 		patrolpolicy.GroupIDEQ(run.GroupID),
 		patrolpolicy.TargetTypeNEQ("account"),
 	)

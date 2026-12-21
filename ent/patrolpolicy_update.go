@@ -27,6 +27,27 @@ func (_u *PatrolPolicyUpdate) Where(ps ...predicate.PatrolPolicy) *PatrolPolicyU
 	return _u
 }
 
+// SetSiteID sets the "site_id" field.
+func (_u *PatrolPolicyUpdate) SetSiteID(v int64) *PatrolPolicyUpdate {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *PatrolPolicyUpdate) SetNillableSiteID(v *int64) *PatrolPolicyUpdate {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *PatrolPolicyUpdate) AddSiteID(v int64) *PatrolPolicyUpdate {
+	_u.mutation.AddSiteID(v)
+	return _u
+}
+
 // SetName sets the "name" field.
 func (_u *PatrolPolicyUpdate) SetName(v string) *PatrolPolicyUpdate {
 	_u.mutation.SetName(v)
@@ -299,16 +320,16 @@ func (_u *PatrolPolicyUpdate) SetNillableInspectorPreset(v *string) *PatrolPolic
 	return _u
 }
 
-// SetPatrolAPIKey sets the "patrol_api_key" field.
-func (_u *PatrolPolicyUpdate) SetPatrolAPIKey(v string) *PatrolPolicyUpdate {
-	_u.mutation.SetPatrolAPIKey(v)
+// SetPatrolAPIKeyEnc sets the "patrol_api_key_enc" field.
+func (_u *PatrolPolicyUpdate) SetPatrolAPIKeyEnc(v string) *PatrolPolicyUpdate {
+	_u.mutation.SetPatrolAPIKeyEnc(v)
 	return _u
 }
 
-// SetNillablePatrolAPIKey sets the "patrol_api_key" field if the given value is not nil.
-func (_u *PatrolPolicyUpdate) SetNillablePatrolAPIKey(v *string) *PatrolPolicyUpdate {
+// SetNillablePatrolAPIKeyEnc sets the "patrol_api_key_enc" field if the given value is not nil.
+func (_u *PatrolPolicyUpdate) SetNillablePatrolAPIKeyEnc(v *string) *PatrolPolicyUpdate {
 	if v != nil {
-		_u.SetPatrolAPIKey(*v)
+		_u.SetPatrolAPIKeyEnc(*v)
 	}
 	return _u
 }
@@ -578,6 +599,11 @@ func (_u *PatrolPolicyUpdate) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *PatrolPolicyUpdate) check() error {
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := patrolpolicy.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.GroupID(); ok {
 		if err := patrolpolicy.GroupIDValidator(v); err != nil {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.group_id": %w`, err)}
@@ -653,6 +679,12 @@ func (_u *PatrolPolicyUpdate) sqlSave(ctx context.Context) (_node int, err error
 			}
 		}
 	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(patrolpolicy.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(patrolpolicy.FieldSiteID, field.TypeInt64, value)
+	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(patrolpolicy.FieldName, field.TypeString, value)
 	}
@@ -719,8 +751,8 @@ func (_u *PatrolPolicyUpdate) sqlSave(ctx context.Context) (_node int, err error
 	if value, ok := _u.mutation.InspectorPreset(); ok {
 		_spec.SetField(patrolpolicy.FieldInspectorPreset, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.PatrolAPIKey(); ok {
-		_spec.SetField(patrolpolicy.FieldPatrolAPIKey, field.TypeString, value)
+	if value, ok := _u.mutation.PatrolAPIKeyEnc(); ok {
+		_spec.SetField(patrolpolicy.FieldPatrolAPIKeyEnc, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.WindowMinutes(); ok {
 		_spec.SetField(patrolpolicy.FieldWindowMinutes, field.TypeInt, value)
@@ -806,6 +838,27 @@ type PatrolPolicyUpdateOne struct {
 	fields   []string
 	hooks    []Hook
 	mutation *PatrolPolicyMutation
+}
+
+// SetSiteID sets the "site_id" field.
+func (_u *PatrolPolicyUpdateOne) SetSiteID(v int64) *PatrolPolicyUpdateOne {
+	_u.mutation.ResetSiteID()
+	_u.mutation.SetSiteID(v)
+	return _u
+}
+
+// SetNillableSiteID sets the "site_id" field if the given value is not nil.
+func (_u *PatrolPolicyUpdateOne) SetNillableSiteID(v *int64) *PatrolPolicyUpdateOne {
+	if v != nil {
+		_u.SetSiteID(*v)
+	}
+	return _u
+}
+
+// AddSiteID adds value to the "site_id" field.
+func (_u *PatrolPolicyUpdateOne) AddSiteID(v int64) *PatrolPolicyUpdateOne {
+	_u.mutation.AddSiteID(v)
+	return _u
 }
 
 // SetName sets the "name" field.
@@ -1080,16 +1133,16 @@ func (_u *PatrolPolicyUpdateOne) SetNillableInspectorPreset(v *string) *PatrolPo
 	return _u
 }
 
-// SetPatrolAPIKey sets the "patrol_api_key" field.
-func (_u *PatrolPolicyUpdateOne) SetPatrolAPIKey(v string) *PatrolPolicyUpdateOne {
-	_u.mutation.SetPatrolAPIKey(v)
+// SetPatrolAPIKeyEnc sets the "patrol_api_key_enc" field.
+func (_u *PatrolPolicyUpdateOne) SetPatrolAPIKeyEnc(v string) *PatrolPolicyUpdateOne {
+	_u.mutation.SetPatrolAPIKeyEnc(v)
 	return _u
 }
 
-// SetNillablePatrolAPIKey sets the "patrol_api_key" field if the given value is not nil.
-func (_u *PatrolPolicyUpdateOne) SetNillablePatrolAPIKey(v *string) *PatrolPolicyUpdateOne {
+// SetNillablePatrolAPIKeyEnc sets the "patrol_api_key_enc" field if the given value is not nil.
+func (_u *PatrolPolicyUpdateOne) SetNillablePatrolAPIKeyEnc(v *string) *PatrolPolicyUpdateOne {
 	if v != nil {
-		_u.SetPatrolAPIKey(*v)
+		_u.SetPatrolAPIKeyEnc(*v)
 	}
 	return _u
 }
@@ -1372,6 +1425,11 @@ func (_u *PatrolPolicyUpdateOne) ExecX(ctx context.Context) {
 
 // check runs all checks and user-defined validators on the builder.
 func (_u *PatrolPolicyUpdateOne) check() error {
+	if v, ok := _u.mutation.SiteID(); ok {
+		if err := patrolpolicy.SiteIDValidator(v); err != nil {
+			return &ValidationError{Name: "site_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.site_id": %w`, err)}
+		}
+	}
 	if v, ok := _u.mutation.GroupID(); ok {
 		if err := patrolpolicy.GroupIDValidator(v); err != nil {
 			return &ValidationError{Name: "group_id", err: fmt.Errorf(`ent: validator failed for field "PatrolPolicy.group_id": %w`, err)}
@@ -1464,6 +1522,12 @@ func (_u *PatrolPolicyUpdateOne) sqlSave(ctx context.Context) (_node *PatrolPoli
 			}
 		}
 	}
+	if value, ok := _u.mutation.SiteID(); ok {
+		_spec.SetField(patrolpolicy.FieldSiteID, field.TypeInt64, value)
+	}
+	if value, ok := _u.mutation.AddedSiteID(); ok {
+		_spec.AddField(patrolpolicy.FieldSiteID, field.TypeInt64, value)
+	}
 	if value, ok := _u.mutation.Name(); ok {
 		_spec.SetField(patrolpolicy.FieldName, field.TypeString, value)
 	}
@@ -1530,8 +1594,8 @@ func (_u *PatrolPolicyUpdateOne) sqlSave(ctx context.Context) (_node *PatrolPoli
 	if value, ok := _u.mutation.InspectorPreset(); ok {
 		_spec.SetField(patrolpolicy.FieldInspectorPreset, field.TypeString, value)
 	}
-	if value, ok := _u.mutation.PatrolAPIKey(); ok {
-		_spec.SetField(patrolpolicy.FieldPatrolAPIKey, field.TypeString, value)
+	if value, ok := _u.mutation.PatrolAPIKeyEnc(); ok {
+		_spec.SetField(patrolpolicy.FieldPatrolAPIKeyEnc, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.WindowMinutes(); ok {
 		_spec.SetField(patrolpolicy.FieldWindowMinutes, field.TypeInt, value)

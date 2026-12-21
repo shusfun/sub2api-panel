@@ -138,7 +138,7 @@ try {
     ["settings_totp_setup.json", mods["system"].totpSetupSchema],
     ["admin_audit_logs.json", mods["system"].adminAuditPageSchema],
     ["admin_audit_log_detail.json", mods["system"].adminAuditEntrySchema],
-    ["admin_plugins.json", mods["system"].adminPluginsBundleSchema],
+    ["admin_builtin_modules.json", mods["system"].adminPluginsBundleSchema],
     ["admin_ledger_settings.json", mods["ledger"].ledgerSettings],
     ["admin_settings_sections.json", mods["system"].adminSettingSectionsSchema],
     ["admin_connection.json", mods["system"].adminConnectionInfoSchema],
@@ -407,9 +407,9 @@ try {
     failures.push("admin_audit_logs.json: strict schema unexpectedly accepted legacy site_id field");
   }
   negativeCases++;
-  const pluginsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_plugins.json"), "utf8"));
+  const pluginsFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_builtin_modules.json"), "utf8"));
   if (mods["system"].adminPluginsBundleSchema.safeParse({...pluginsFixture, upstream_enabled: true}).success) {
-    failures.push("admin_plugins.json: strict schema unexpectedly accepted removed upstream_enabled field");
+    failures.push("admin_builtin_modules.json: strict schema unexpectedly accepted removed upstream_enabled field");
   }
   negativeCases++;
   const connFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_connection.json"), "utf8"));

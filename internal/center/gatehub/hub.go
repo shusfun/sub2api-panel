@@ -71,6 +71,7 @@ type Hub struct {
 
 	waiters       *waitSet
 	resultWaiters *resultWaitSet
+	pluginStages  *PluginStageStore
 }
 
 // NewHub initializes a Hub. If KV is nil, a bounded in-memory TTL store is used
@@ -147,6 +148,7 @@ func NewHub(opts Options) (*Hub, error) {
 		nowFn:            nowFn,
 		waiters:          newWaitSet(),
 		resultWaiters:    newResultWaitSet(maxResultWaiters),
+		pluginStages:     newPluginStageStore(opts.DataDir, nowFn),
 	}
 	if hub.reportSink == nil {
 		hub.reportSink = noopReportSink{counters: &hub.reportMetrics}
@@ -185,6 +187,9 @@ func (h *Hub) StartCheckpoint(ctx context.Context) {
 				}
 				if _, err := h.ExpireCommands(ctx, now); err != nil && ctx.Err() == nil {
 					slog.Warn("gatehub command expiry sweep failed", "error", err)
+				}
+				if h.pluginStages != nil {
+					h.pluginStages.SweepExpired(now)
 				}
 			}
 		}

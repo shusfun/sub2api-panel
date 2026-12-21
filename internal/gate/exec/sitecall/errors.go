@@ -28,9 +28,11 @@ const (
 	ErrCodeNotFound     = "upstream_not_found"
 	ErrCodeConflict     = "upstream_conflict"
 	ErrCodeRateLimited  = "upstream_rate_limited"
-	ErrCodeTimeout      = "upstream_timeout"
-	ErrCodeUnavailable  = "upstream_unavailable"
-	ErrCodeUpstreamErr  = "upstream_error"
+	ErrCodeTimeout           = "upstream_timeout"
+	ErrCodeUnavailable       = "upstream_unavailable"
+	ErrCodeUpstreamErr       = "upstream_error"
+	ErrCodeStageUnavailable  = "plugin_stage_unavailable"
+	ErrCodeStageHashMismatch = "plugin_stage_hash_mismatch"
 )
 
 // Error carries only a controlled error code so worker error reporting cannot

@@ -1,5 +1,7 @@
 // Pure shared route-to-component mapping for center legacy admin pages and standalone admin pages.
 // Zero React or DOM imports so Node unit tests verify every route is exhaustively mapped.
+import type {PermissionPageID} from "./page-permissions";
+
 import {
   STANDALONE_ADMIN_PATHS,
   STANDALONE_REDIRECTS,
@@ -7,7 +9,6 @@ import {
   type StandaloneAdminPageID,
   type WorkspaceID,
 } from "./route-tables";
-
 export type AdminComponentID =
   | "overview"
   | "users"
@@ -38,7 +39,7 @@ export type AdminComponentID =
 
 export type CenterAdminEntry = {
   readonly component: AdminComponentID;
-  readonly permissionPage: LegacyWorkspaceID;
+  readonly permissionPage: PermissionPageID;
   readonly feature: string;
   readonly requiresSiteScope: boolean;
 };
@@ -70,7 +71,7 @@ export const CENTER_ADMIN_ROUTE_MAP: Readonly<Record<LegacyWorkspaceID, CenterAd
   groups: {component: "groups", permissionPage: "groups", feature: "旧调度分组", requiresSiteScope: true},
   proxies: {component: "proxies", permissionPage: "proxies", feature: "代理节点", requiresSiteScope: true},
   codes: {component: "codes", permissionPage: "codes", feature: "卡密与优惠", requiresSiteScope: true},
-  plugins: {component: "plugins", permissionPage: "plugins", feature: "内置插件", requiresSiteScope: false},
+  plugins: {component: "plugins", permissionPage: "gateway-plugins", feature: "网关插件", requiresSiteScope: true},
   settings: {component: "settings", permissionPage: "settings", feature: "账户设置", requiresSiteScope: false},
   "manage-announcements": {component: "manage-announcements", permissionPage: "manage-announcements", feature: "站点公告", requiresSiteScope: true},
   "audit-logs": {component: "audit-logs", permissionPage: "audit-logs", feature: "操作审计", requiresSiteScope: false},
@@ -100,7 +101,7 @@ export const STANDALONE_ADMIN_ROUTE_MAP: Readonly<Record<StandaloneAdminPageID, 
   "admin-channels-monitor": {kind: "page", component: "channel-monitor", feature: "渠道监控", requiresSiteScope: true},
   "admin-subscriptions": {kind: "page", component: "subscriptions", feature: "订阅管理", requiresSiteScope: true},
   "admin-accounts": {kind: "page", component: "accounts", feature: "上游账号", requiresSiteScope: true},
-  "admin-plugins": {kind: "page", component: "plugins", feature: "插件管理", requiresSiteScope: false},
+  "admin-plugins": {kind: "page", component: "plugins", feature: "插件管理", requiresSiteScope: true},
   "admin-announcements": {kind: "page", component: "manage-announcements", feature: "站点公告", requiresSiteScope: true},
   "admin-proxies": {kind: "page", component: "proxies", feature: "代理节点", requiresSiteScope: true},
   "admin-redeem": {kind: "page", component: "codes", feature: "卡密管理", requiresSiteScope: true},

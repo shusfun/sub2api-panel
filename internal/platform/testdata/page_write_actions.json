@@ -178,7 +178,23 @@
           "action": "system.settings",
           "scope": "global",
           "routes": [
-            "PUT /api/admin/plugins/builtin/{id}"
+            "PUT /api/admin/builtin-modules/{id}"
+          ]
+        }
+      }
+    },
+    "gateway-plugins": {
+      "write_actions": {
+        "write": {
+          "action": "site.write",
+          "scope": "site",
+          "routes": [
+            "POST /api/admin/gateway-plugins/upload",
+            "POST /api/admin/gateway-plugins/{id}/enable",
+            "POST /api/admin/gateway-plugins/{id}/disable",
+            "DELETE /api/admin/gateway-plugins/{id}",
+            "PUT /api/admin/gateway-plugins/{id}/config",
+            "POST /api/admin/gateway-plugins/{id}/test"
           ]
         }
       }

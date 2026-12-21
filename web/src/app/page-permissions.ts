@@ -1,7 +1,7 @@
 import {canOperatorAny, canOperatorAt, type SessionInfo} from "../schemas/auth";
 import type {LegacyWorkspaceID} from "./route-tables";
 
-export type PermissionPageID = LegacyWorkspaceID | "users";
+export type PermissionPageID = LegacyWorkspaceID | "users" | "gateway-plugins";
 
 export type WriteActionScope = "site" | "global";
 
@@ -105,9 +105,17 @@ export const PAGE_PERMISSIONS: Readonly<Record<PermissionPageID, PagePermissionR
   plugins: {
     kind: "global",
     action: "system.settings",
-    description: "内置插件配置仅限拥有系统设置权限（system.settings）的账号访问。",
+    description: "内置模块配置仅限拥有系统设置权限（system.settings）的账号访问。",
     writeActions: {
       write: {action: "system.settings", scope: "global"},
+    },
+  },
+  "gateway-plugins": {
+    kind: "site",
+    actions: ["site.read"],
+    description: "当前账号缺少网关插件查看权限（site.read）。如需查阅，请联系站长调整授权。",
+    writeActions: {
+      write: {action: "site.write", scope: "site"},
     },
   },
   "manage-announcements": {

@@ -11,11 +11,14 @@ import (
 )
 
 func (h *handler) pluginRoutes(mux *http.ServeMux) {
-	h.s.Route(mux, "GET /api/admin/plugins", false, h.adminPluginsOverview)
-	h.s.Route(mux, "PUT /api/admin/plugins/builtin/{id}", false, h.adminUpdateBuiltinPlugin)
+	h.s.Route(mux, "GET /api/admin/builtin-modules", false, h.adminPluginsOverview)
+	h.s.Route(mux, "PUT /api/admin/builtin-modules/{id}", false, h.adminUpdateBuiltinPlugin)
 }
 
 func (h *handler) adminPluginsOverview(w http.ResponseWriter, _ *http.Request, a core.SessionAuth) error {
+	if h.s.IsStandalone() {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	if err := platform.CheckAccess(a.Operator, platform.ActionSystemSettings, 0); err != nil {
 		return err
 	}
@@ -29,6 +32,9 @@ func (h *handler) adminPluginsOverview(w http.ResponseWriter, _ *http.Request, a
 }
 
 func (h *handler) adminUpdateBuiltinPlugin(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
+	if h.s.IsStandalone() {
+		return platform.Fail(http.StatusForbidden, "not_allowed")
+	}
 	if err := platform.CheckAccess(a.Operator, platform.ActionSystemSettings, 0); err != nil {
 		return err
 	}

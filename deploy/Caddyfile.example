@@ -38,6 +38,7 @@ site.example.com {
         /api/v1/mcp /api/v1/mcp/* \
         /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* \
         /.well-known/oauth-authorization-server \
+        /api/v1/plugin-ui/* \
         /setup/status
     reverse_proxy @gateway 127.0.0.1:8080 {
         flush_interval -1

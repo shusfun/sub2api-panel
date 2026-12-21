@@ -56,6 +56,10 @@ type Endpoint struct {
 	// RedactResponseLog omits raw upstream response snippets from local Gate logs
 	// (required for endpoints that may return tokens or credentials).
 	RedactResponseLog bool
+	// RawJSON disables the official {code,data} envelope check on responses and
+	// permits an arbitrary JSON object body on write endpoints whose schema is
+	// plugin-defined (used exclusively for /api/v1/admin/plugins/:id/config).
+	RawJSON bool
 	// LocalExec runs a multi-step local Sub2API flow strictly inside Gate (for example,
 	// OAuth code/cookie exchange followed immediately by account create/apply) so
 	// upstream tokens never leave the host.
@@ -332,6 +336,13 @@ func (c compiledEndpoint) filterBody(raw json.RawMessage) ([]byte, error) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(trimmed, &obj); err != nil || obj == nil {
 		return nil, newErr(ErrCodeInvalidBody)
+	}
+	if c.ep.RawJSON {
+		out, err := json.Marshal(obj)
+		if err != nil {
+			return nil, newErr(ErrCodeInvalidBody)
+		}
+		return out, nil
 	}
 	filtered := make(map[string]json.RawMessage, len(c.allowedBody))
 	for k, v := range obj {

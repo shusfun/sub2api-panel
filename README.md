@@ -68,6 +68,7 @@ site.example.com {
         /api/v1/mcp /api/v1/mcp/* \
         /.well-known/oauth-protected-resource /.well-known/oauth-protected-resource/* \
         /.well-known/oauth-authorization-server \
+        /api/v1/plugin-ui/* \
         /setup/status
     reverse_proxy @gateway 127.0.0.1:8080 {
         flush_interval -1
@@ -151,6 +152,17 @@ server {
     location = /.well-known/oauth-protected-resource { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
     location ^~ /.well-known/oauth-protected-resource/ { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
     location = /.well-known/oauth-authorization-server { proxy_pass http://127.0.0.1:8080; proxy_http_version 1.1; proxy_set_header Host $host; }
+
+    # 网关插件隔离 UI 静态资源直达本机官方 Sub2API
+    location ^~ /api/v1/plugin-ui/ {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+    }
 
     # 其余页面与 /api/* 全部交给面板（SSE 需关闭缓冲）
     location / {

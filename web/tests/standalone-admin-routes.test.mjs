@@ -99,7 +99,8 @@ test("CENTER_ADMIN_ROUTE_MAP maps every legacy center route without duplication"
   for (const id of legacyIds) {
     assert.ok(centerIds.has(id), `CENTER_ADMIN_ROUTE_MAP key ${id} missing from CENTER_WORKSPACE_PATHS`);
     const entry = adminMapMod.CENTER_ADMIN_ROUTE_MAP[id];
-    assert.equal(entry.permissionPage, id, `permissionPage mismatch for ${id}`);
+    const expectedPermPage = id === "plugins" ? "gateway-plugins" : id;
+    assert.equal(entry.permissionPage, expectedPermPage, `permissionPage mismatch for ${id}`);
     assert.ok(
       adminPagesSrc.includes(`"${entry.component}":`) || adminPagesSrc.includes(`${entry.component}:`),
       `admin-pages.tsx missing renderer for component "${entry.component}" (used by ${id})`,

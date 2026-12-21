@@ -121,6 +121,60 @@ export async function api<Schema extends z.ZodTypeAny>(path: string, schema: Sch
   return parsed.data;
 }
 
+export function uploadMultipart<Schema extends z.ZodTypeAny>(
+  path: string,
+  formData: FormData,
+  schema: Schema,
+  onProgress?: (percent: number) => void,
+  trace = currentActionTrace || traceHex(16),
+): Promise<z.output<Schema>> {
+  return new Promise((resolve, reject) => {
+    const url = new URL("/api" + path, location.origin);
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url.toString(), true);
+    xhr.withCredentials = true;
+    xhr.setRequestHeader("traceparent", "00-" + trace + "-" + traceHex(8) + "-01");
+    if (csrf) xhr.setRequestHeader("X-CSRF-Token", csrf);
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onerror = () => reject(new Error("连接失败，请检查网络后重试。"));
+    xhr.onabort = () => reject(new Error("上传已取消。"));
+    xhr.onload = () => {
+      let jsonBody: unknown = null;
+      try {
+        jsonBody = JSON.parse(xhr.responseText || "null");
+      } catch {
+        jsonBody = null;
+      }
+      if (xhr.status < 200 || xhr.status >= 300) {
+        const problem = errorSchema.safeParse(jsonBody);
+        const error = new ApiError(
+          xhr.status,
+          problem.data?.code ?? "service_unavailable",
+          problem.data?.request_id ?? "",
+          problem.data?.hint,
+          problem.data?.fields ?? {},
+        );
+        if (error.status === 401 && error.code === "sign_in_required") {
+          notifySessionEnded(true);
+        }
+        reject(error);
+        return;
+      }
+      const parsed = schema.safeParse(jsonBody);
+      if (!parsed.success) {
+        reject(new ApiError(502, "invalid_response", xhr.getResponseHeader("X-Request-ID") ?? ""));
+        return;
+      }
+      resolve(parsed.data);
+    };
+    xhr.send(formData);
+  });
+}
+
 export async function testAccount(id: number, model: string, progress: (state: string) => void, trace?: string, siteKey = "") {
   const path = "/admin/accounts/" + id + "/test" + (siteKey ? "?site_key=" + encodeURIComponent(siteKey) : "");
   const response = await request(path, "POST", model ? {model_id: model} : {}, undefined, trace);

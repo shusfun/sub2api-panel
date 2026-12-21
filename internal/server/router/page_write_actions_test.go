@@ -189,14 +189,21 @@ func collectBackendRoutes(t *testing.T, serverRoot string) map[string]registered
 						return true
 					}
 					sel, ok := call.Fun.(*ast.SelectorExpr)
-					if !ok || (sel.Sel.Name != "Route" && sel.Sel.Name != "RouteAction") {
+					if !ok || (sel.Sel.Name != "Route" && sel.Sel.Name != "RouteWithLimit" && sel.Sel.Name != "RouteAction") {
 						return true
 					}
 					pattern, ok := evalStringExpr(call.Args[1], locals)
 					if !ok {
 						return true
 					}
-					handlerName := extractHandlerName(call.Args[3])
+					handlerIdx := 3
+					if sel.Sel.Name == "RouteWithLimit" {
+						if len(call.Args) < 5 {
+							return true
+						}
+						handlerIdx = 4
+					}
+					handlerName := extractHandlerName(call.Args[handlerIdx])
 					actions := make(map[string]bool)
 					if sel.Sel.Name == "RouteAction" {
 						if act, ok := evalActionExpr(call.Args[2]); ok {

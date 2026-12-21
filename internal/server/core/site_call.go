@@ -228,6 +228,10 @@ func mapCallError(ce *gatehub.CallError) error {
 		return platform.Fail(http.StatusNotImplemented, "not_implemented")
 	case "sitecall_response_too_large", "sitecall_invalid_response", "upstream_error":
 		return platform.Fail(http.StatusBadGateway, "invalid_upstream")
+	case "plugin_stage_unavailable":
+		return platform.Fail(http.StatusBadGateway, "plugin_stage_unavailable")
+	case "plugin_stage_hash_mismatch":
+		return platform.Fail(http.StatusConflict, "plugin_stage_hash_mismatch")
 	case "sitecall_kind_mismatch":
 		return platform.Fail(http.StatusBadRequest, "invalid_input")
 	default:

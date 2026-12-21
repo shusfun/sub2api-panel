@@ -811,7 +811,7 @@ func TestSystemContractFixtures(t *testing.T) {
 		"settings_totp_setup.json":     doReq(http.MethodPost, "/api/settings/totp/setup", map[string]string{"password": "contract-test-password-123"}),
 		"admin_audit_logs.json":        doReq(http.MethodGet, "/api/admin/audit-logs", nil),
 		"admin_audit_log_detail.json":  doReq(http.MethodGet, "/api/admin/audit-logs/101", nil),
-		"admin_plugins.json":           doReq(http.MethodGet, "/api/admin/plugins", nil),
+		"admin_builtin_modules.json":   doReq(http.MethodGet, "/api/admin/builtin-modules", nil),
 		"admin_ledger_settings.json":   doReq(http.MethodGet, "/api/admin/ledger/settings", nil),
 		"admin_settings_sections.json": doReq(http.MethodGet, "/api/admin/settings", nil),
 		"admin_connection.json":        doReq(http.MethodGet, "/api/admin/settings-tools/connection", nil),

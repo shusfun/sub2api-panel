@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"mime/multipart"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,18 +27,20 @@ type Config struct {
 	BaseURL     string
 	AdminAPIKey string
 	HTTPClient  *http.Client
-	Registry    *Registry
-	Logger      *slog.Logger
+	Registry         *Registry
+	Logger           *slog.Logger
+	FetchPluginStage PluginStageFetcher
 }
 
 // Client calls allowlisted local Sub2API management endpoints using the
 // site-local admin API key, enforcing strict input filtering and response caps.
 type Client struct {
-	baseURL     *url.URL
-	adminAPIKey string
-	httpClient  *http.Client
-	registry    *Registry
-	logger      *slog.Logger
+	baseURL          *url.URL
+	adminAPIKey      string
+	httpClient       *http.Client
+	registry         *Registry
+	logger           *slog.Logger
+	fetchPluginStage PluginStageFetcher
 }
 
 // NewClient validates cfg and returns a ready-to-use Client.
@@ -68,8 +71,9 @@ func NewClient(cfg Config) (*Client, error) {
 		baseURL:     base,
 		adminAPIKey: strings.TrimSpace(cfg.AdminAPIKey),
 		httpClient:  hc,
-		registry:    reg,
-		logger:      logger,
+		registry:         reg,
+		logger:           logger,
+		fetchPluginStage: cfg.FetchPluginStage,
 	}, nil
 }
 
@@ -134,9 +138,10 @@ func (c *Client) executeWithOpID(ctx context.Context, kind fleetproto.CommandKin
 		return nil, err
 	}
 	if ce.ep.LocalExec != nil {
-		return ce.ep.LocalExec(c, ctx, opID, bodyBytes)
+		execCtx := withPathParams(ctx, params.PathParams)
+		return ce.ep.LocalExec(c, execCtx, opID, bodyBytes)
 	}
-	return c.doEndpoint(ctx, ce.ep.ID, ce.ep.Method, renderedPath, encodedQuery, bodyBytes, opID, ce.ep.NoAuth, ce.ep.SendIdempotencyKey, ce.ep.RedactResponseLog, ce.ep.MaxResponseBytes)
+	return c.doEndpointMode(ctx, ce.ep.ID, ce.ep.Method, renderedPath, encodedQuery, bodyBytes, opID, ce.ep.NoAuth, ce.ep.SendIdempotencyKey, ce.ep.RedactResponseLog, ce.ep.MaxResponseBytes, ce.ep.RawJSON)
 }
 
 func (c *Client) doEndpoint(
@@ -151,6 +156,23 @@ func (c *Client) doEndpoint(
 	sendIdempotencyKey bool,
 	redactResponseLog bool,
 	maxBytes int64,
+) (json.RawMessage, error) {
+	return c.doEndpointMode(ctx, endpointID, method, renderedPath, encodedQuery, bodyBytes, opID, noAuth, sendIdempotencyKey, redactResponseLog, maxBytes, false)
+}
+
+func (c *Client) doEndpointMode(
+	ctx context.Context,
+	endpointID string,
+	method string,
+	renderedPath string,
+	encodedQuery string,
+	bodyBytes []byte,
+	opID string,
+	noAuth bool,
+	sendIdempotencyKey bool,
+	redactResponseLog bool,
+	maxBytes int64,
+	rawJSON bool,
 ) (json.RawMessage, error) {
 	target := *c.baseURL
 	target.Path = strings.TrimRight(c.baseURL.Path, "/") + renderedPath
@@ -177,6 +199,54 @@ func (c *Client) doEndpoint(
 		req.Header.Set("Idempotency-Key", strings.TrimSpace(opID))
 	}
 
+	return c.readJSONResponse(endpointID, req, redactResponseLog, maxBytes, rawJSON)
+}
+
+// doMultipartFile sends a single multipart/form-data file upload strictly for
+// the allowlisted plugins.upload endpoint.
+func (c *Client) doMultipartFile(
+	ctx context.Context,
+	endpointID string,
+	renderedPath string,
+	fieldName string,
+	filename string,
+	fileData []byte,
+	opID string,
+	maxRespBytes int64,
+) (json.RawMessage, error) {
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	part, err := mw.CreateFormFile(fieldName, filename)
+	if err != nil {
+		return nil, newErr(ErrCodeInvalidBody)
+	}
+	if _, err := part.Write(fileData); err != nil {
+		return nil, newErr(ErrCodeInvalidBody)
+	}
+	if err := mw.Close(); err != nil {
+		return nil, newErr(ErrCodeInvalidBody)
+	}
+
+	target := *c.baseURL
+	target.Path = strings.TrimRight(c.baseURL.Path, "/") + renderedPath
+	target.RawPath = ""
+	target.RawQuery = ""
+	target.Fragment = ""
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, target.String(), &buf)
+	if err != nil {
+		return nil, newErr(ErrCodeConfigInvalid)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	req.Header.Set("x-api-key", c.adminAPIKey)
+	if trimmedOp := strings.TrimSpace(opID); trimmedOp != "" {
+		req.Header.Set("Idempotency-Key", trimmedOp)
+	}
+	return c.readJSONResponse(endpointID, req, true, maxRespBytes, false)
+}
+
+func (c *Client) readJSONResponse(endpointID string, req *http.Request, redactResponseLog bool, maxBytes int64, rawJSON bool) (json.RawMessage, error) {
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, c.mapTransportError(endpointID, err)
@@ -193,7 +263,6 @@ func (c *Client) doEndpoint(
 				"error_code", code,
 			)
 		} else {
-			// Raw upstream response stays strictly in local logs.
 			c.logger.Warn("sitecall upstream http error",
 				"endpoint_id", endpointID,
 				"status", resp.StatusCode,
@@ -203,7 +272,6 @@ func (c *Client) doEndpoint(
 		}
 		return nil, newErr(code)
 	}
-
 	if maxBytes <= 0 || maxBytes > fleetproto.MaxPayloadBytes {
 		maxBytes = fleetproto.MaxPayloadBytes
 	}
@@ -224,20 +292,15 @@ func (c *Client) doEndpoint(
 		c.logger.Warn("sitecall non-json response", "endpoint_id", endpointID, "status", resp.StatusCode)
 		return nil, newErr(ErrCodeInvalidResponse)
 	}
-	if errCode := detectEnvelopeError(trimmed); errCode != "" {
-		if redactResponseLog {
-			c.logger.Warn("sitecall upstream envelope error",
-				"endpoint_id", endpointID,
-				"error_code", errCode,
-			)
-		} else {
-			c.logger.Warn("sitecall upstream envelope error",
-				"endpoint_id", endpointID,
-				"error_code", errCode,
-				"body_snippet", truncateLog(string(trimmed), maxLogErrorBytes),
-			)
+	if !rawJSON {
+		if errCode := detectEnvelopeError(trimmed); errCode != "" {
+			if redactResponseLog {
+				c.logger.Warn("sitecall upstream envelope error", "endpoint_id", endpointID, "error_code", errCode)
+			} else {
+				c.logger.Warn("sitecall upstream envelope error", "endpoint_id", endpointID, "error_code", errCode, "body_snippet", truncateLog(string(trimmed), maxLogErrorBytes))
+			}
+			return nil, newErr(errCode)
 		}
-		return nil, newErr(errCode)
 	}
 	return json.RawMessage(trimmed), nil
 }

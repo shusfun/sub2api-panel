@@ -66,6 +66,9 @@ func (f *fixture) servePreviewBatchImages(w http.ResponseWriter, r *http.Request
 }
 
 func (f *fixture) servePreviewAdminExtra(w http.ResponseWriter, r *http.Request, path string) bool {
+	if f.servePreviewPlugins(w, r, path) {
+		return true
+	}
 	f.previewMu.Lock()
 	defer f.previewMu.Unlock()
 

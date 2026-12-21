@@ -17,6 +17,7 @@ import (
 	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate"
 	gateexec "sub2api-panel/internal/gate/exec"
+	"sub2api-panel/internal/gate/exec/sitecall"
 )
 
 const (
@@ -188,6 +189,13 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 			OfficialBaseURL: f.upstreamURL,
 			AdminAPIKey:     previewGateAdminKey,
 			HTTPClient:      siteCallClient,
+			FetchPluginStage: func(fctx context.Context, stageID, opID string) (sitecall.PluginStageBlob, error) {
+				name, data, sum, err := cc.DownloadPluginStage(fctx, stageID, opID, sitecall.MaxPluginUploadBytes)
+				if err != nil {
+					return sitecall.PluginStageBlob{}, err
+				}
+				return sitecall.PluginStageBlob{Filename: name, Data: data, SHA256: sum}, nil
+			},
 		})
 
 		// Perform the initial authenticated full heartbeat synchronously so online

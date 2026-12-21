@@ -98,6 +98,9 @@ var errorHints = map[string]string{
 	"csrf_invalid":                   "请求校验失败，请刷新页面后重试。",
 	"invalid_request":                "请求参数不正确，请检查后重试。",
 	"site_step_up_required":          "该站点开启了官方敏感操作二次验证，中控台无法代为执行，请在该站点的单站面板中操作。",
+	"stage_consumed":                 "暂存的插件包已被读取，请重新上传。",
+	"plugin_stage_unavailable":       "无法拉取暂存的插件包，请重新上传。",
+	"plugin_stage_hash_mismatch":     "插件包校验和不一致，已拒绝安装。",
 }
 
 type ProblemResponse struct {

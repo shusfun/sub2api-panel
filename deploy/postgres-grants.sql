@@ -1,5 +1,5 @@
--- Run with psql as the panel schema owner. Runtime roles must already exist.
-GRANT USAGE ON SCHEMA public TO panel_serve, panel_issuer;
+-- Run with psql as the panel schema owner. Runtime role must already exist.
+GRANT USAGE ON SCHEMA public TO panel_serve;
 
 GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.runtime_settings, public.panel_sessions, public.usage_observations, public.usage_snapshots,
@@ -11,12 +11,9 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
   public.site_groups, public.site_account_groups, public.usage_hours, public.usage_key_hours,
   public.usage_days, public.suppliers,
   public.sites, public.gate_devices, public.gate_commands,
-  public.operators, public.operator_roles, public.operator_site_grants, public.audit_events
+  public.operators, public.operator_roles, public.operator_site_grants, public.audit_events,
+  public.grants, public.issues, public.grant_audits
 TO panel_serve;
-
-GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE
-  public.runtime_settings, public.grants, public.issues, public.grant_audits
-TO panel_issuer;
 
 -- Grant access only to sequences owned by the tables listed above.
 WITH owned(table_name, runtime_role) AS (
@@ -29,10 +26,9 @@ WITH owned(table_name, runtime_role) AS (
     'site_groups', 'site_account_groups', 'usage_hours', 'usage_key_hours',
     'usage_days', 'suppliers',
     'sites', 'gate_devices', 'gate_commands',
-    'operators', 'operator_roles', 'operator_site_grants', 'audit_events'
+    'operators', 'operator_roles', 'operator_site_grants', 'audit_events',
+    'grants', 'issues', 'grant_audits'
   ]), 'panel_serve'
-  UNION ALL
-  SELECT unnest(ARRAY['runtime_settings', 'grants', 'issues', 'grant_audits']), 'panel_issuer'
 )
 SELECT format('GRANT USAGE, SELECT ON SEQUENCE %s TO %I;',
               pg_get_serial_sequence(format('public.%I', table_name), 'id'), runtime_role)

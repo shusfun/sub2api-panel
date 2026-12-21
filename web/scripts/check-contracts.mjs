@@ -167,6 +167,7 @@ try {
     ["admin_redeem_codes.json", mods["common"].page(mods["billing"].redeemCodeRow)],
     ["admin_subscriptions.json", mods["common"].page(mods["users"].adminSubscriptionRow)],
     ["admin_affiliates_users.json", mods["common"].page(mods["affiliates"].affiliateUserRow)],
+    ["admin_affiliates_rebates.json", mods["common"].page(mods["affiliates"].affiliateRebateRow)],
     ["admin_usage.json", mods["common"].page(mods["observe"].usageRecord)],
     ["admin_subscription_progress.json", mods["users"].subscriptionProgressSchema],
     ["admin_group_live_capability.json", mods["pool"].groupLiveCapabilitySchema],
@@ -452,6 +453,7 @@ try {
     ["admin_redeem_codes.json", mods["billing"].redeemCodeRow, true],
     ["admin_subscriptions.json", mods["users"].adminSubscriptionRow, true],
     ["admin_affiliates_users.json", mods["affiliates"].affiliateUserRow, true],
+    ["admin_affiliates_rebates.json", mods["affiliates"].affiliateRebateRow, true],
     ["admin_usage.json", mods["observe"].usageRecord, true],
     ["admin_backups.json", mods["system"].adminBackupRowSchema, false],
     ["admin_announcements.json", mods["system"].adminAnnouncementSummarySchema, true],
@@ -468,6 +470,26 @@ try {
       failures.push(`${file}: strict schema unexpectedly accepted legacy site_id field`);
     }
     negativeCases++;
+  }
+  const rebateFixture = JSON.parse(readFileSync(join(fixturesDir, "admin_affiliates_rebates.json"), "utf8"));
+  const rebateSample = rebateFixture.items[0];
+  if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: 123}).success) {
+    failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted numeric currency");
+  }
+  negativeCases++;
+  if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: null}).success) {
+    failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted null currency");
+  }
+  negativeCases++;
+  if (mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, extra: "leak"}).success) {
+    failures.push("admin_affiliates_rebates.json: strict schema unexpectedly accepted unknown field");
+  }
+  negativeCases++;
+  if (!mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: "USD"}).success) {
+    failures.push("admin_affiliates_rebates.json: affiliateRebateRow rejected valid currency USD");
+  }
+  if (!mods["affiliates"].affiliateRebateRow.strict().safeParse({...rebateSample, currency: "CNY"}).success) {
+    failures.push("admin_affiliates_rebates.json: affiliateRebateRow rejected valid currency CNY");
   }
 
   // Strict rejection checks for mode-discriminated config/session schemas and token leakage.

@@ -228,6 +228,7 @@ export function JobsPage({
           loading={Boolean(sitesRes?.loading)}
           planning={planAction.busy}
           canPlan={canPlanSelected}
+          canSelectSite={canRetrySite}
           onChangeSelected={setSelectedSites}
           onBack={() => setStep(0)}
           onPlan={generatePlan}

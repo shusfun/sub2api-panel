@@ -74,7 +74,6 @@ var errorHints = map[string]string{
 	"balance_not_supported":          "上游地址不支持所选余额接口，请点「探测上游」核对站点类型。",
 	"balance_upstream_disabled":      "上游站点暂时关闭了余额查询接口，请稍后再试或确认上游设置。",
 	"invalid_upstream":               "上游服务返回数据异常，请稍后重试或检查上游版本。",
-	"issuer_error":                   "发码服务处理失败，请稍后重试或查看发码记录。",
 	"upstream_unavailable":           "上游服务暂时不可用或响应超时，请稍后再试。",
 	"service_unavailable":            "服务暂不可用，请稍后再试。",
 	"invalid_credentials":            "邮箱或密码不正确。",

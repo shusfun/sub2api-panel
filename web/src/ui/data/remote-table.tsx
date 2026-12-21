@@ -45,7 +45,7 @@ export function RemoteTable<Schema extends z.ZodTypeAny, ID extends string | num
   revision?: number;
   onRowClick?: (row: z.output<Schema>) => void;
   activeRowID?: string | number;
-  selection?: TableSelection<ID>;
+  selection?: TableSelection<ID, z.output<Schema>>;
   sort?: TableSort;
   onSort?: (next: TableSort | undefined) => void;
   onItemsLoaded?: (items: z.output<Schema>[]) => void;

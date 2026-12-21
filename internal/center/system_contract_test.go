@@ -426,6 +426,8 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":3,"user_id":10,"group_id":2,"status":"active","expires_at":"2027-01-01T00:00:00Z","group":{"id":2,"name":"Pro","platform":"anthropic"}}],"total":1,"pages":1}}`)
 	case endpointID == "affiliates.users":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"user_id":10,"email":"alice@example.com","username":"alice","aff_code":"ALICE88","aff_code_custom":true,"aff_rebate_rate_percent":10,"aff_count":2}],"total":1,"pages":1}}`)
+	case endpointID == "affiliates.rebates":
+		return json.RawMessage(`{"code":0,"data":{"items":[{"order_id":101,"out_trade_no":"ORD20261220001","inviter_id":10,"inviter_email":"alice@example.com","inviter_username":"alice","invitee_id":11,"invitee_email":"bob@example.com","invitee_username":"bob","order_amount":32.5,"pay_amount":32.5,"rebate_amount":3.25,"payment_type":"alipay","order_status":"paid","created_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "pool.accounts.list":
 		return json.RawMessage(`{"code":0,"data":{"items":[{"id":5,"name":"Claude Primary","platform":"anthropic","type":"apikey","status":"active","schedulable":true,"priority":1,"rate_multiplier":1,"concurrency":5,"current_concurrency":1,"created_at":"2026-12-20T01:00:00Z","updated_at":"2026-12-20T01:00:00Z"}],"total":1,"pages":1}}`)
 	case endpointID == "pool.groups.list":
@@ -690,6 +692,7 @@ func TestSystemContractFixtures(t *testing.T) {
 		"admin_redeem_codes.json":      doReq(http.MethodGet, "/api/admin/redeem-codes?site_key=site-alpha", nil),
 		"admin_subscriptions.json":     doReq(http.MethodGet, "/api/admin/subscriptions?site_key=site-alpha", nil),
 		"admin_affiliates_users.json":  doReq(http.MethodGet, "/api/admin/affiliates/users?site_key=site-alpha", nil),
+		"admin_affiliates_rebates.json": doReq(http.MethodGet, "/api/admin/affiliates/rebates?site_key=site-alpha", nil),
 		"admin_usage.json":             doReq(http.MethodGet, "/api/admin/usage?site_key=site-alpha", nil),
 		"admin_subscription_progress.json": doReq(http.MethodGet, "/api/admin/subscriptions/3/progress?site_key=site-alpha", nil),
 		"admin_group_live_capability.json": doReq(http.MethodGet, "/api/admin/groups/live-capability?site_key=site-alpha", nil),

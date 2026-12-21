@@ -151,9 +151,9 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		runGateRole(ctx, version)
 		return
 	}
-	secret := required("PANEL_ISSUER_SECRET")
+	secret := required("PANEL_SECRET_KEY")
 	if len(secret) < 32 {
-		slog.Error("invalid issuer secret")
+		slog.Error("invalid PANEL_SECRET_KEY")
 		os.Exit(2)
 	}
 	db, err := platform.OpenDatabase(context.Background(), databaseURL())

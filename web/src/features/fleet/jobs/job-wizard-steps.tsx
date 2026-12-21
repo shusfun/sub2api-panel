@@ -51,6 +51,7 @@ export function SitesStep({
   loading,
   planning,
   canPlan,
+  canSelectSite,
   onChangeSelected,
   onBack,
   onPlan,
@@ -60,6 +61,7 @@ export function SitesStep({
   loading: boolean;
   planning: boolean;
   canPlan: boolean;
+  canSelectSite: (siteKey: string) => boolean;
   onChangeSelected: (ids: string[]) => void;
   onBack: () => void;
   onPlan: () => void;
@@ -72,6 +74,8 @@ export function SitesStep({
     const suggested = sites.filter(s => s.drift_count > 0 || s.health !== "ok" || s.upgrade_available === true);
     return suggested.length ? suggested : sites;
   }, [mode, sites]);
+  const canSelectRow = (row: FleetSiteItem) => canSelectSite(row.site_key);
+  const canSelectAny = visibleSites.some(canSelectRow);
 
   const columns = useMemo<Column<FleetSiteItem>[]>(() => [
     {
@@ -143,7 +147,11 @@ export function SitesStep({
           rows={visibleSites}
           rowID={row => row.site_key}
           stale={loading}
-          selection={{selected: selectedIds, onChange: onChangeSelected}}
+          selection={canSelectAny ? {
+            selected: selectedIds,
+            onChange: onChangeSelected,
+            canSelectRow,
+          } : undefined}
           empty={<EmptyState title="当前筛选没有站点" description="请切换为「全部站点」查看所有已纳管站点。" />}
         />
       </div>

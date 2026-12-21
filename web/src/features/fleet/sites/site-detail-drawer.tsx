@@ -239,6 +239,35 @@ function SiteConfigTab({
   );
 }
 
+function CollectorStatusValue({state, reason}: {state: FleetSiteDetail["gate"]["collector_state"]; reason: string}) {
+  if (state === "active") return <Status value="ok" label="采集中" />;
+  if (state === "unconfigured") {
+    return (
+      <span className="fleet-inline-actions">
+        <Badge variant="soft" tone="warn">未配置读库</Badge>
+        <span className="muted">{reason || "未配置官方只读数据库，用量、目录与支付汇总暂不上报"}</span>
+      </span>
+    );
+  }
+  if (state === "incompatible") {
+    return (
+      <span className="fleet-inline-actions">
+        <Badge variant="soft" tone="bad">版本不兼容</Badge>
+        <span className="muted">{reason || "当前站点版本不在支持范围内，已停止采集"}</span>
+      </span>
+    );
+  }
+  if (state === "error") {
+    return (
+      <span className="fleet-inline-actions">
+        <Badge variant="soft" tone="bad">采集异常</Badge>
+        <span className="muted">{reason || "读库连接或状态异常，已停止采集"}</span>
+      </span>
+    );
+  }
+  return <span className="muted">未知</span>;
+}
+
 function SiteGateTab({detail}: {detail: FleetSiteDetail}) {
   return (
     <InsetGroup title="Gate 与主机状态">
@@ -251,6 +280,9 @@ function SiteGateTab({detail}: {detail: FleetSiteDetail}) {
       </InsetRow>
       <InsetRow label="Gate 版本">
         <span className="code-mono">{detail.gate.version || "未知"}</span>
+      </InsetRow>
+      <InsetRow label="读库采集">
+        <CollectorStatusValue state={detail.gate.collector_state} reason={detail.gate.collector_reason} />
       </InsetRow>
       <InsetRow label="只读库游标">
         <span className="weir-digits">{detail.gate.db_cursor_at ? formatTimeAgo(detail.gate.db_cursor_at) : "未知"}</span>

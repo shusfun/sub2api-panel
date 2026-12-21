@@ -36,6 +36,7 @@ import (
 	"sub2api-panel/ent/panelsession"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
@@ -117,6 +118,8 @@ type Client struct {
 	PatrolPolicy *PatrolPolicyClient
 	// PatrolRun is the client for interacting with the PatrolRun builders.
 	PatrolRun *PatrolRunClient
+	// PaymentDay is the client for interacting with the PaymentDay builders.
+	PaymentDay *PaymentDayClient
 	// ProbeTemplate is the client for interacting with the ProbeTemplate builders.
 	ProbeTemplate *ProbeTemplateClient
 	// RuntimeSetting is the client for interacting with the RuntimeSetting builders.
@@ -193,6 +196,7 @@ func (c *Client) init() {
 	c.PanelSession = NewPanelSessionClient(c.config)
 	c.PatrolPolicy = NewPatrolPolicyClient(c.config)
 	c.PatrolRun = NewPatrolRunClient(c.config)
+	c.PaymentDay = NewPaymentDayClient(c.config)
 	c.ProbeTemplate = NewProbeTemplateClient(c.config)
 	c.RuntimeSetting = NewRuntimeSettingClient(c.config)
 	c.Site = NewSiteClient(c.config)
@@ -330,6 +334,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PanelSession:        NewPanelSessionClient(cfg),
 		PatrolPolicy:        NewPatrolPolicyClient(cfg),
 		PatrolRun:           NewPatrolRunClient(cfg),
+		PaymentDay:          NewPaymentDayClient(cfg),
 		ProbeTemplate:       NewProbeTemplateClient(cfg),
 		RuntimeSetting:      NewRuntimeSettingClient(cfg),
 		Site:                NewSiteClient(cfg),
@@ -394,6 +399,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PanelSession:        NewPanelSessionClient(cfg),
 		PatrolPolicy:        NewPatrolPolicyClient(cfg),
 		PatrolRun:           NewPatrolRunClient(cfg),
+		PaymentDay:          NewPaymentDayClient(cfg),
 		ProbeTemplate:       NewProbeTemplateClient(cfg),
 		RuntimeSetting:      NewRuntimeSettingClient(cfg),
 		Site:                NewSiteClient(cfg),
@@ -448,8 +454,8 @@ func (c *Client) Use(hooks ...Hook) {
 		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
 		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
 		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.Site,
-		c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
+		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.ProbeTemplate, c.RuntimeSetting,
+		c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
 		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
 		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
 		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
@@ -467,8 +473,8 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
 		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
 		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.ProbeTemplate, c.RuntimeSetting, c.Site,
-		c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
+		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.ProbeTemplate, c.RuntimeSetting,
+		c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
 		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
 		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
 		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
@@ -530,6 +536,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.PatrolPolicy.mutate(ctx, m)
 	case *PatrolRunMutation:
 		return c.PatrolRun.mutate(ctx, m)
+	case *PaymentDayMutation:
+		return c.PaymentDay.mutate(ctx, m)
 	case *ProbeTemplateMutation:
 		return c.ProbeTemplate.mutate(ctx, m)
 	case *RuntimeSettingMutation:
@@ -3900,6 +3908,139 @@ func (c *PatrolRunClient) mutate(ctx context.Context, m *PatrolRunMutation) (Val
 	}
 }
 
+// PaymentDayClient is a client for the PaymentDay schema.
+type PaymentDayClient struct {
+	config
+}
+
+// NewPaymentDayClient returns a client for the PaymentDay from the given config.
+func NewPaymentDayClient(c config) *PaymentDayClient {
+	return &PaymentDayClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `paymentday.Hooks(f(g(h())))`.
+func (c *PaymentDayClient) Use(hooks ...Hook) {
+	c.hooks.PaymentDay = append(c.hooks.PaymentDay, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `paymentday.Intercept(f(g(h())))`.
+func (c *PaymentDayClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PaymentDay = append(c.inters.PaymentDay, interceptors...)
+}
+
+// Create returns a builder for creating a PaymentDay entity.
+func (c *PaymentDayClient) Create() *PaymentDayCreate {
+	mutation := newPaymentDayMutation(c.config, OpCreate)
+	return &PaymentDayCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PaymentDay entities.
+func (c *PaymentDayClient) CreateBulk(builders ...*PaymentDayCreate) *PaymentDayCreateBulk {
+	return &PaymentDayCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PaymentDayClient) MapCreateBulk(slice any, setFunc func(*PaymentDayCreate, int)) *PaymentDayCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PaymentDayCreateBulk{err: fmt.Errorf("calling to PaymentDayClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PaymentDayCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PaymentDayCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PaymentDay.
+func (c *PaymentDayClient) Update() *PaymentDayUpdate {
+	mutation := newPaymentDayMutation(c.config, OpUpdate)
+	return &PaymentDayUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PaymentDayClient) UpdateOne(_m *PaymentDay) *PaymentDayUpdateOne {
+	mutation := newPaymentDayMutation(c.config, OpUpdateOne, withPaymentDay(_m))
+	return &PaymentDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PaymentDayClient) UpdateOneID(id int) *PaymentDayUpdateOne {
+	mutation := newPaymentDayMutation(c.config, OpUpdateOne, withPaymentDayID(id))
+	return &PaymentDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PaymentDay.
+func (c *PaymentDayClient) Delete() *PaymentDayDelete {
+	mutation := newPaymentDayMutation(c.config, OpDelete)
+	return &PaymentDayDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PaymentDayClient) DeleteOne(_m *PaymentDay) *PaymentDayDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PaymentDayClient) DeleteOneID(id int) *PaymentDayDeleteOne {
+	builder := c.Delete().Where(paymentday.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PaymentDayDeleteOne{builder}
+}
+
+// Query returns a query builder for PaymentDay.
+func (c *PaymentDayClient) Query() *PaymentDayQuery {
+	return &PaymentDayQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePaymentDay},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PaymentDay entity by its id.
+func (c *PaymentDayClient) Get(ctx context.Context, id int) (*PaymentDay, error) {
+	return c.Query().Where(paymentday.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PaymentDayClient) GetX(ctx context.Context, id int) *PaymentDay {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PaymentDayClient) Hooks() []Hook {
+	return c.hooks.PaymentDay
+}
+
+// Interceptors returns the client interceptors.
+func (c *PaymentDayClient) Interceptors() []Interceptor {
+	return c.inters.PaymentDay
+}
+
+func (c *PaymentDayClient) mutate(ctx context.Context, m *PaymentDayMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PaymentDayCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PaymentDayUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PaymentDayUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PaymentDayDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PaymentDay mutation op: %q", m.Op())
+	}
+}
+
 // ProbeTemplateClient is a client for the ProbeTemplate schema.
 type ProbeTemplateClient struct {
 	config
@@ -6567,10 +6708,10 @@ type (
 		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
 		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
 		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
-		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
-		SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding, SiteUser,
-		StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor, UsageDay,
-		UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		PatrolPolicy, PatrolRun, PaymentDay, ProbeTemplate, RuntimeSetting, Site,
+		SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding,
+		SiteUser, StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor,
+		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
 		UsageVersion []ent.Hook
 	}
 	inters struct {
@@ -6578,10 +6719,10 @@ type (
 		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
 		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
 		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
-		PatrolPolicy, PatrolRun, ProbeTemplate, RuntimeSetting, Site, SiteAPIKey,
-		SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding, SiteUser,
-		StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor, UsageDay,
-		UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
+		PatrolPolicy, PatrolRun, PaymentDay, ProbeTemplate, RuntimeSetting, Site,
+		SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding,
+		SiteUser, StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor,
+		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
 		UsageVersion []ent.Interceptor
 	}
 )

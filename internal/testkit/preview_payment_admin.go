@@ -2,7 +2,6 @@ package testkit
 
 import (
 	"encoding/json"
-	"fmt"
 	"maps"
 	"net/http"
 	"slices"
@@ -228,126 +227,15 @@ func (f *fixture) ensurePreviewPaymentPlansLocked() {
 	}
 }
 
-func (f *fixture) servePreviewPaymentDashboardLocked(w http.ResponseWriter, r *http.Request) {
-	days := 30
-	if raw := strings.TrimSpace(r.URL.Query().Get("days")); raw != "" {
-		if d, err := strconv.Atoi(raw); err == nil && d >= 1 && d <= 365 {
-			days = d
-		}
-	}
-	now := time.Now().UTC()
-	todayStr := now.Format("2006-01-02")
-	cutoff := now.AddDate(0, 0, -(days - 1)).Truncate(24 * time.Hour)
-
-	todayAmt := map[string]float64{}
-	totalAmt := map[string]float64{}
-	todayCount, totalCount, pendingOrders := 0, 0, 0
-	dailyByKey := map[string]struct {
-		amount map[string]float64
-		count  int
-	}{}
-	methodByKey := map[string]struct {
-		amount map[string]float64
-		count  int
-	}{}
-	topByCur := map[string]map[int64]float64{}
-
-	for user, order := range f.previewPayment {
+func (f *fixture) servePreviewPaymentDashboardLocked(w http.ResponseWriter, _ *http.Request) {
+	pendingOrders := 0
+	for _, order := range f.previewPayment {
 		if order.Status == "PENDING" {
 			pendingOrders++
 		}
-		if order.Status != "PAID" && order.Status != "COMPLETED" {
-			continue
-		}
-		ts := order.CreatedAt.UTC()
-		if ts.Before(cutoff) {
-			continue
-		}
-		cur := strings.TrimSpace(order.Currency)
-		if cur == "" {
-			cur = "USD"
-		}
-		amt := order.Amount
-		if amt <= 0 {
-			amt = order.Paid
-		}
-		totalCount++
-		totalAmt[cur] += amt
-		day := ts.Format("2006-01-02")
-		if day == todayStr {
-			todayCount++
-			todayAmt[cur] += amt
-		}
-		dEntry := dailyByKey[day]
-		if dEntry.amount == nil {
-			dEntry.amount = map[string]float64{}
-		}
-		dEntry.amount[cur] += amt
-		dEntry.count++
-		dailyByKey[day] = dEntry
-
-		mEntry := methodByKey[order.Method]
-		if mEntry.amount == nil {
-			mEntry.amount = map[string]float64{}
-		}
-		mEntry.amount[cur] += amt
-		mEntry.count++
-		methodByKey[order.Method] = mEntry
-
-		if topByCur[cur] == nil {
-			topByCur[cur] = map[int64]float64{}
-		}
-		topByCur[cur][user] += amt
-	}
-
-	avgAmt := map[string]float64{}
-	if totalCount > 0 {
-		for cur, sum := range totalAmt {
-			avgAmt[cur] = sum / float64(totalCount)
-		}
-	}
-	dailySeries := make([]map[string]any, 0, len(dailyByKey))
-	for day, entry := range dailyByKey {
-		dailySeries = append(dailySeries, map[string]any{"date": day, "amount": entry.amount, "count": entry.count})
-	}
-	slices.SortFunc(dailySeries, func(a, b map[string]any) int {
-		return strings.Compare(fmt.Sprint(a["date"]), fmt.Sprint(b["date"]))
-	})
-	methods := make([]map[string]any, 0, len(methodByKey))
-	for mType, entry := range methodByKey {
-		methods = append(methods, map[string]any{"type": mType, "amount": entry.amount, "count": entry.count})
-	}
-	slices.SortFunc(methods, func(a, b map[string]any) int {
-		return strings.Compare(fmt.Sprint(a["type"]), fmt.Sprint(b["type"]))
-	})
-	topUsers := map[string][]map[string]any{}
-	for cur, byUser := range topByCur {
-		rows := make([]map[string]any, 0, len(byUser))
-		for uid, amt := range byUser {
-			rows = append(rows, map[string]any{"user_id": uid, "email": f.previewUserEmail(uid), "amount": amt})
-		}
-		slices.SortFunc(rows, func(a, b map[string]any) int {
-			af, bf := a["amount"].(float64), b["amount"].(float64)
-			if af > bf {
-				return -1
-			}
-			if af < bf {
-				return 1
-			}
-			return 0
-		})
-		topUsers[cur] = rows
 	}
 	officialSuccess(w, map[string]any{
-		"today_amount":    todayAmt,
-		"total_amount":    totalAmt,
-		"today_count":     todayCount,
-		"total_count":     totalCount,
-		"avg_amount":      avgAmt,
-		"pending_orders":  pendingOrders,
-		"daily_series":    dailySeries,
-		"payment_methods": methods,
-		"top_users":       topUsers,
+		"pending_orders": pendingOrders,
 	})
 }
 

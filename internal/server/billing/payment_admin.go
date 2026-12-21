@@ -3,7 +3,6 @@ package billing
 import (
 	"math"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
@@ -51,23 +50,6 @@ func nonNegInt64(v *int64) bool {
 
 func nonNegInt(v *int) bool {
 	return v == nil || *v >= 0
-}
-
-func (h *handler) adminPaymentDashboard(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {
-	siteID, err := h.authorizeSite(r, a, platform.ActionUserRead)
-	if err != nil {
-		return err
-	}
-	params := url.Values{}
-	if rawDays := strings.TrimSpace(r.URL.Query().Get("days")); rawDays != "" {
-		d, pErr := strconv.Atoi(rawDays)
-		if pErr != nil || d < 1 || d > 365 {
-			return platform.Fail(http.StatusBadRequest, "invalid_input")
-		}
-		params.Set("days", strconv.Itoa(d))
-	}
-	view, err := siteQueryAs[sitecall.PaymentDashboardView](r.Context(), h.s, siteID, "payment.dashboard", nil, params)
-	return platform.Send(w, http.StatusOK, view, err)
 }
 
 func (h *handler) adminPaymentConfigGet(w http.ResponseWriter, r *http.Request, a core.SessionAuth) error {

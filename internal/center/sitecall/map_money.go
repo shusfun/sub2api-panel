@@ -28,23 +28,6 @@ func addMicrosChecked(a, b int64) (int64, error) {
 	return a + b, nil
 }
 
-// sumFloatMapMicros collapses a currency->float64 map into a single credited-wallet
-// int64 micro-unit total, rejecting NaN, Inf, and int64 overflow.
-func sumFloatMapMicros(src map[string]float64) (int64, error) {
-	var total int64
-	for _, v := range src {
-		m, err := FloatToMicros(v)
-		if err != nil {
-			return 0, err
-		}
-		total, err = addMicrosChecked(total, m)
-		if err != nil {
-			return 0, err
-		}
-	}
-	return total, nil
-}
-
 // FloatToInt64Quantity converts an official non-monetary numeric quantity (e.g.
 // concurrency slots, subscription days, invite count) into int64, rejecting NaN/Inf/overflow.
 func FloatToInt64Quantity(v float64) (int64, error) {

@@ -388,21 +388,10 @@ func startSnapshotPreviewGate(t testing.TB, parent context.Context, f *fixture, 
 	if err != nil {
 		return fmt.Errorf("create snapshot gate client: %w", err)
 	}
-	collector, err := collect.New(collect.Config{
-		OfficialDB:           env.officialDB,
-		DataDir:              gateDir,
-		DeployMode:           deployMode,
-		BatchSize:            snapshotCatchupBatchSize,
-		MaxBatchesPerCollect: snapshotCatchupMaxBatches,
-	})
-	if err != nil {
-		return fmt.Errorf("init snapshot collector: %w", err)
-	}
-	tracker := &trackingCollector{inner: collector}
+	var tracker *trackingCollector
 	agent := gate.NewAgentWithClient(paths, loaded, previewGateVersion, cc)
 	agent.HeartbeatEvery = 5 * time.Second
 	agent.HeartbeatFullEvery = fleetproto.HeartbeatFullEvery
-	agent.Collector = tracker
 
 	siteHTTP := &http.Client{
 		Timeout: 30 * time.Second,
@@ -410,6 +399,24 @@ func startSnapshotPreviewGate(t testing.TB, parent context.Context, f *fixture, 
 			return http.ErrUseLastResponse
 		},
 	}
+	colStatus, cleanupCollector, err := gate.AttachCollector(parent, agent, gate.CollectorAttachOptions{
+		OfficialDB:           env.officialDB,
+		OfficialURL:          env.cfg.officialURL,
+		HTTPClient:           siteHTTP,
+		DataDir:              gateDir,
+		DeployMode:           deployMode,
+		BatchSize:            snapshotCatchupBatchSize,
+		MaxBatchesPerCollect: snapshotCatchupMaxBatches,
+		WrapCollector: func(inner *collect.Service) gate.ReportCollector {
+			tracker = &trackingCollector{inner: inner}
+			return tracker
+		},
+	})
+	if err != nil {
+		cleanupCollector()
+		return fmt.Errorf("init snapshot collector (state=%s): %w", colStatus.State, err)
+	}
+	t.Cleanup(cleanupCollector)
 	sampler := &gate.OpsSampler{
 		BaseURL:     env.cfg.officialURL,
 		AdminAPIKey: env.cfg.adminAPIKey.Reveal(),

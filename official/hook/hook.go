@@ -80,6 +80,18 @@ func (f OpsErrorLogFunc) Mutate(ctx context.Context, m official.Mutation) (offic
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.OpsErrorLogMutation", m)
 }
 
+// The PaymentOrderFunc type is an adapter to allow the use of ordinary
+// function as PaymentOrder mutator.
+type PaymentOrderFunc func(context.Context, *official.PaymentOrderMutation) (official.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PaymentOrderFunc) Mutate(ctx context.Context, m official.Mutation) (official.Value, error) {
+	if mv, ok := m.(*official.PaymentOrderMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *official.PaymentOrderMutation", m)
+}
+
 // The PromoCodeUsageFunc type is an adapter to allow the use of ordinary
 // function as PromoCodeUsage mutator.
 type PromoCodeUsageFunc func(context.Context, *official.PromoCodeUsageMutation) (official.Value, error)

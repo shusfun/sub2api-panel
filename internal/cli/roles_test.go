@@ -257,3 +257,57 @@ func TestStandaloneLocalGateAutoPair(t *testing.T) {
 	cur, _ := store.GetCommand(context.Background(), cmd.CommandID)
 	t.Fatalf("expected standalone gate to process and report unsupported_command, got status=%s code=%s", cur.Status, cur.ErrorCode)
 }
+
+func TestAttachGateLocalServicesSetsCollectorAndReportsUnconfigured(t *testing.T) {
+	t.Setenv("GATE_OFFICIAL_DATABASE_URL", "")
+	t.Setenv("GATE_OFFICIAL_DATABASE_URL_FILE", "")
+	t.Setenv("GATE_SITE_OFFICIAL_URL", "")
+
+	dir := t.TempDir()
+	paths := gate.DefaultPaths(dir)
+	cfg := gate.Config{
+		Center:     "http://127.0.0.1:19999",
+		DeviceID:   "gate_test_01",
+		SiteKey:    "site-test",
+		PrivateKey: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+	}
+	// Generate a real Ed25519 keypair via Pair-less config save.
+	if err := gate.SaveConfig(paths.Config, cfg); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := gate.LoadConfig(paths.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cc, err := gate.NewCenterClientWithHTTP(loaded, &http.Client{}, &http.Client{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := gate.NewAgentWithClient(paths, loaded, "1.0.0", cc)
+	status, cleanup := attachGateLocalServices(context.Background(), agent, paths, "gate")
+	defer cleanup()
+
+	if agent.Collector == nil {
+		t.Fatal("expected production wiring to attach agent.Collector")
+	}
+	if status.State != fleetproto.CollectorStateUnconfigured {
+		t.Fatalf("expected collector state unconfigured, got %+v", status)
+	}
+	rep, tok, err := agent.Collector.Prepare(context.Background())
+	if err != nil {
+		t.Fatalf("Prepare failed: %v", err)
+	}
+	if tok == 0 || rep.Status == nil || rep.Status.CollectorState != fleetproto.CollectorStateUnconfigured || rep.Status.RejectReason == "" {
+		t.Fatalf("expected unconfigured status report with reason, got tok=%d status=%+v", tok, rep.Status)
+	}
+	if err := agent.Collector.Commit(tok); err != nil {
+		t.Fatalf("Commit failed: %v", err)
+	}
+	idleRep, idleTok, err := agent.Collector.Prepare(context.Background())
+	if err != nil {
+		t.Fatalf("idle Prepare failed: %v", err)
+	}
+	if idleTok != 0 || idleRep.HasChanges() {
+		t.Fatalf("expected idle zero changes after unconfigured status committed, got tok=%d rep=%+v", idleTok, idleRep)
+	}
+}

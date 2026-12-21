@@ -197,6 +197,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 			status = &fleetproto.SiteStatus{
 				MinSupportedVersion: compat.MinSupportedVersion,
 				Compatible:          false,
+				CollectorState:      fleetproto.CollectorStateIncompatible,
 				RejectReason:        err.Error(),
 				DeployMode:          s.deployMode,
 				Health:              "incompatible",
@@ -215,6 +216,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 				OfficialVersionSource: det.Source,
 				MinSupportedVersion:   res.MinSupportedVersion,
 				Compatible:            false,
+				CollectorState:        fleetproto.CollectorStateIncompatible,
 				RejectReason:          res.RejectReason,
 				DeployMode:            s.deployMode,
 				Health:                "incompatible",
@@ -234,6 +236,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 			OfficialVersionSource: det.Source,
 			MinSupportedVersion:   res.MinSupportedVersion,
 			Compatible:            true,
+			CollectorState:        fleetproto.CollectorStateActive,
 			DeployMode:            s.deployMode,
 			Health:                "healthy",
 			ObservedAt:            now,
@@ -265,6 +268,12 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 	}
 	nextCursor.PromoUsedAt, nextCursor.PromoID = pTime, pID
 
+	paymentDays, payTime, payID, err := collectPaymentDays(ctx, s.db, nextCursor.PaymentUpdatedAt, nextCursor.PaymentID, s.batchSize, s.maxBatches)
+	if err != nil {
+		return fleetproto.Report{}, 0, err
+	}
+	nextCursor.PaymentUpdatedAt, nextCursor.PaymentID = payTime, payID
+
 	cursorChanged := nextCursor != s.cursor
 	nextAgg := s.agg.clone()
 	if cursorChanged {
@@ -274,8 +283,9 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 	usageBuckets, keyBuckets := nextAgg.flush(now)
 	hasCatalog := catalogDelta.HasChanges()
 	hasSources := len(redeemActs) > 0 || len(promoUsages) > 0
+	hasPayments := len(paymentDays) > 0
 
-	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !hasSources && !cursorChanged {
+	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !hasSources && !hasPayments && !cursorChanged {
 		return fleetproto.Report{}, 0, nil
 	}
 
@@ -287,6 +297,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 		KeyUsageBuckets:   keyBuckets,
 		RedeemActivations: redeemActs,
 		PromoUsages:       promoUsages,
+		PaymentDays:       paymentDays,
 	}
 	if hasCatalog {
 		c := catalogDelta

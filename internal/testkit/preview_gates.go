@@ -175,6 +175,13 @@ func (f *fixture) startPreviewGateSpecs(t testing.TB, parent context.Context, sp
 		agent := gate.NewAgentWithClient(paths, loaded, previewGateVersion, cc)
 		agent.HeartbeatEvery = 5 * time.Second
 		agent.HeartbeatFullEvery = fleetproto.HeartbeatFullEvery
+		_, cleanupCol, _ := gate.AttachCollector(ctx, agent, gate.CollectorAttachOptions{
+			OfficialURL: f.upstreamURL,
+			HTTPClient:  siteCallClient,
+			DataDir:     paths.DataDir,
+			DeployMode:  spec.deployMode,
+		})
+		t.Cleanup(cleanupCol)
 		s := spec
 		var opsTick atomic.Int64
 		agent.SnapshotFn = func(context.Context) fleetproto.Heartbeat {

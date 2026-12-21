@@ -59,26 +59,36 @@ export const issue = z.object({
 });
 
 export const paymentDashboardSchema = z.object({
-  today_amount_micros: z.number().int().safe(),
-  total_amount_micros: z.number().int().safe(),
-  today_count: z.number(),
-  total_count: z.number(),
-  avg_amount_micros: z.number().int().safe(),
-  pending_orders: z.number(),
+  today_amount_micros: z.number().int().safe().nullable(),
+  total_amount_micros: z.number().int().safe().nullable(),
+  bonus_amount_micros: z.number().int().safe().nullable(),
+  pay_amount_micros: z.number().int().safe().nullable(),
+  refund_amount_micros: z.number().int().safe().nullable(),
+  avg_amount_micros: z.number().int().safe().nullable(),
+  today_count: z.number().int().nonnegative(),
+  total_count: z.number().int().nonnegative(),
+  pending_orders: z.number().int().nonnegative().nullable(),
   daily_series: z.array(z.object({
     date: z.string(),
     amount_micros: z.number().int().safe(),
-    count: z.number(),
+    bonus_amount_micros: z.number().int().safe(),
+    pay_amount_micros: z.number().int().safe(),
+    refund_amount_micros: z.number().int().safe(),
+    count: z.number().int().nonnegative(),
   }).strict()),
   payment_methods: z.array(z.object({
     type: z.string(),
     amount_micros: z.number().int().safe(),
-    count: z.number(),
+    bonus_amount_micros: z.number().int().safe(),
+    pay_amount_micros: z.number().int().safe(),
+    count: z.number().int().nonnegative(),
   }).strict()),
   top_users: z.array(z.object({
-    user_id: z.number(),
+    site_key: z.string(),
+    user_id: z.number().int().positive(),
     email: z.string(),
     amount_micros: z.number().int().safe(),
+    count: z.number().int().nonnegative(),
   }).strict()),
 }).strict();
 

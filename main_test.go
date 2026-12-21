@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"sort"
 	"strconv"
 	"strings"
 	"testing"
@@ -668,7 +669,12 @@ func TestArchGuard(t *testing.T) {
 			}
 		}
 	}
-	// 7. 校验仓库内全部 .go 文件（含 ent/、official/）已通过 go/format.Source 格式化（不依赖外部 gofmt）
+	// 7. 校验官方只读库授权脚本覆盖 official/schema 全部表且无任何写权限
+	checkOfficialReadOnlyGrants(t, []string{
+		filepath.Join("deploy", "official-grants-ro.sql"),
+		filepath.Join("deploy", "dev-snapshot", "grants-ro.sql"),
+	})
+	// 8. 校验仓库内全部 .go 文件（含 ent/、official/）已通过 go/format.Source 格式化（不依赖外部 gofmt）
 	checkGoFormat(t)
 }
 
@@ -811,4 +817,141 @@ func containsFloat64Type(expr ast.Expr) bool {
 		return containsFloat64Type(t.Value)
 	}
 	return false
+}
+
+func officialSchemaTables(t *testing.T) []string {
+	t.Helper()
+	schemaDir := filepath.Join("official", "schema")
+	entries, err := os.ReadDir(schemaDir)
+	if err != nil {
+		t.Fatalf("read %s dir: %v", schemaDir, err)
+	}
+	fset := token.NewFileSet()
+	seen := make(map[string]struct{})
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".go") || strings.HasSuffix(entry.Name(), "_test.go") {
+			continue
+		}
+		path := filepath.Join(schemaDir, entry.Name())
+		file, err := parser.ParseFile(fset, path, nil, 0)
+		if err != nil {
+			t.Fatalf("parse %s: %v", path, err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			cl, ok := n.(*ast.CompositeLit)
+			if !ok {
+				return true
+			}
+			sel, ok := cl.Type.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "Annotation" {
+				return true
+			}
+			pkgIdent, ok := sel.X.(*ast.Ident)
+			if !ok || pkgIdent.Name != "entsql" {
+				return true
+			}
+			for _, elt := range cl.Elts {
+				kv, ok := elt.(*ast.KeyValueExpr)
+				if !ok {
+					continue
+				}
+				key, ok := kv.Key.(*ast.Ident)
+				if !ok || key.Name != "Table" {
+					continue
+				}
+				lit, ok := kv.Value.(*ast.BasicLit)
+				if !ok || lit.Kind != token.STRING {
+					continue
+				}
+				table, err := strconv.Unquote(lit.Value)
+				if err != nil || table == "" {
+					t.Fatalf("invalid Table annotation in %s: %s", path, lit.Value)
+				}
+				seen[table] = struct{}{}
+			}
+			return true
+		})
+	}
+	if len(seen) == 0 {
+		t.Fatal("discovered zero tables in official/schema")
+	}
+	tables := make([]string, 0, len(seen))
+	for table := range seen {
+		tables = append(tables, table)
+	}
+	sort.Strings(tables)
+	return tables
+}
+
+var (
+	roGrantStmtRe   = regexp.MustCompile(`(?is)\bGRANT\s+([^;]+?)\s+ON\s+(?:TABLE\s+)?([^;]+?)\s+TO\b`)
+	roLineCommentRe = regexp.MustCompile(`(?m)--[^\n]*`)
+	roBlockCommRe   = regexp.MustCompile(`(?s)/\*.*?\*/`)
+	roWritePrivRe   = regexp.MustCompile(`(?i)\b(INSERT|UPDATE|DELETE|TRUNCATE|REFERENCES|TRIGGER|ALL|CREATE|TEMP|TEMPORARY|MAINTAIN)\b`)
+	roTableNameRe   = regexp.MustCompile(`(?i)(?:public\.)?([a-z_][a-z0-9_]*)`)
+)
+
+func checkOfficialReadOnlyGrants(t *testing.T, grantFiles []string) {
+	t.Helper()
+	want := officialSchemaTables(t)
+	wantSet := make(map[string]bool, len(want))
+	for _, tbl := range want {
+		wantSet[tbl] = true
+	}
+
+	for _, relPath := range grantFiles {
+		t.Run(filepath.ToSlash(relPath), func(t *testing.T) {
+			raw, err := os.ReadFile(relPath)
+			if err != nil {
+				t.Fatalf("read %s: %v", relPath, err)
+			}
+			stripped := roBlockCommRe.ReplaceAllString(roLineCommentRe.ReplaceAllString(string(raw), ""), "")
+			matches := roGrantStmtRe.FindAllStringSubmatch(stripped, -1)
+			if len(matches) == 0 {
+				t.Fatalf("%s contains no GRANT statements", relPath)
+			}
+
+			grantedSelect := make(map[string]bool)
+			for _, m := range matches {
+				privs := strings.TrimSpace(m[1])
+				target := strings.TrimSpace(m[2])
+				if roWritePrivRe.MatchString(privs) {
+					t.Fatalf("%s grants forbidden non-read-only privilege(s) %q on %q", relPath, privs, target)
+				}
+				upperTarget := strings.ToUpper(target)
+				if strings.HasPrefix(upperTarget, "SCHEMA ") {
+					if !strings.EqualFold(privs, "USAGE") {
+						t.Fatalf("%s grants unexpected schema privilege %q on %q (only USAGE allowed)", relPath, privs, target)
+					}
+					continue
+				}
+				if !strings.EqualFold(privs, "SELECT") {
+					t.Fatalf("%s grants unexpected table privilege %q on %q (only SELECT allowed)", relPath, privs, target)
+				}
+				for _, tm := range roTableNameRe.FindAllStringSubmatch(target, -1) {
+					tbl := strings.ToLower(tm[1])
+					if tbl == "" {
+						continue
+					}
+					if !wantSet[tbl] {
+						t.Fatalf("%s grants SELECT on table %q which is not mapped in official/schema", relPath, tbl)
+					}
+					grantedSelect[tbl] = true
+				}
+			}
+
+			for _, tbl := range want {
+				if !grantedSelect[tbl] {
+					t.Errorf("%s is missing GRANT SELECT on official/schema table %q", relPath, tbl)
+				}
+			}
+		})
+	}
+}
+
+func TestOfficialReadOnlyGrantsCoverAllSchemaTables(t *testing.T) {
+	checkOfficialReadOnlyGrants(t, []string{
+		filepath.Join("deploy", "official-grants-ro.sql"),
+		filepath.Join("deploy", "dev-snapshot", "grants-ro.sql"),
+	})
 }

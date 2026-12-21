@@ -29,9 +29,11 @@ import (
 	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
+	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
+	"sub2api-panel/ent/siteuser"
 	"sub2api-panel/ent/usagehour"
 	"sub2api-panel/internal/center/gatehub"
 	"sub2api-panel/internal/center/sitecall"
@@ -159,6 +161,8 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 				row[i] = "0.2.25"
 			case site.FieldHealthStatus:
 				row[i] = "healthy"
+			case site.FieldHealthError, site.FieldCollectorState, site.FieldCollectorReason, site.FieldSub2apiVersionSource:
+				row[i] = ""
 			case site.FieldTags:
 				row[i] = `["prod"]`
 			default:
@@ -166,6 +170,68 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 			}
 		}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: site.Columns, data: [][]any{row}}}
+	case strings.Contains(query, `"payment_days"`):
+		today := d.now.UTC().Format("2006-01-02")
+		row := make([]any, len(paymentday.Columns))
+		for i, col := range paymentday.Columns {
+			switch col {
+			case paymentday.FieldID:
+				row[i] = int64(1)
+			case paymentday.FieldSiteID:
+				row[i] = int64(1)
+			case paymentday.FieldDay:
+				row[i] = today
+			case paymentday.FieldAmountMicros:
+				row[i] = int64(19_900_000)
+			case paymentday.FieldBonusAmountMicros:
+				row[i] = int64(2_000_000)
+			case paymentday.FieldPayAmountMicros:
+				row[i] = int64(17_900_000)
+			case paymentday.FieldRefundAmountMicros:
+				row[i] = int64(0)
+			case paymentday.FieldOrderCount:
+				row[i] = int64(1)
+			case paymentday.FieldPaymentMethods:
+				row[i] = `[{"type":"alipay","amount_micros":19900000,"bonus_amount_micros":2000000,"pay_amount_micros":17900000,"count":1}]`
+			case paymentday.FieldTopUsers:
+				row[i] = `[{"user_id":10,"amount_micros":19900000,"count":1}]`
+			case paymentday.FieldUpdatedAt:
+				row[i] = d.now.Unix()
+			default:
+				row[i] = int64(0)
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: paymentday.Columns, data: [][]any{row}}}
+	case strings.Contains(query, `"site_users"`):
+		if strings.Contains(query, `"deleted"`) {
+			// Keep admin/users falling through to the live Gate mock in contract tests.
+			if strings.Contains(query, `COUNT`) {
+				*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(0)}}}}
+			} else {
+				*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{siteuser.FieldID}, data: nil}}
+			}
+			break
+		}
+		row := make([]any, len(siteuser.Columns))
+		for i, col := range siteuser.Columns {
+			switch col {
+			case siteuser.FieldID:
+				row[i] = int64(1)
+			case siteuser.FieldSiteID:
+				row[i] = int64(1)
+			case siteuser.FieldUserID:
+				row[i] = int64(10)
+			case siteuser.FieldEmail:
+				row[i] = "alice@example.com"
+			case siteuser.FieldUsername, siteuser.FieldRole, siteuser.FieldStatus:
+				row[i] = ""
+			case siteuser.FieldDeleted:
+				row[i] = false
+			default:
+				row[i] = int64(0)
+			}
+		}
+		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: siteuser.Columns, data: [][]any{row}}}
 	case strings.Contains(query, `"patrol_policies"`) && strings.Contains(query, `COUNT`):
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: []string{"count"}, data: [][]any{{int64(1)}}}}
 	case strings.Contains(query, `"patrol_policies"`):
@@ -607,7 +673,7 @@ func contractUpstreamPayload(endpointID string) json.RawMessage {
 	case endpointID == "observe.dashboard.user_breakdown":
 		return json.RawMessage(`{"code":0,"data":{"start_date":"2026-12-01","end_date":"2026-12-20","users":[{"user_id":10,"email":"alice@example.com","requests":12,"input_tokens":1000,"output_tokens":200,"cache_tokens":50,"total_tokens":1250,"cost":1.2,"actual_cost":1.0,"account_cost":0.6}]}}`)
 	case endpointID == "payment.dashboard":
-		return json.RawMessage(`{"code":0,"data":{"today_amount":{"USD":25},"total_amount":{"USD":100},"today_count":1,"total_count":4,"avg_amount":{"USD":25},"pending_orders":2,"daily_series":[{"date":"2026-12-20","amount":{"USD":25},"count":1}],"payment_methods":[{"type":"stripe","amount":{"USD":100},"count":4}],"top_users":{"USD":[{"user_id":10,"email":"alice@example.com","amount":100}]}}}`)
+		return json.RawMessage(`{"code":0,"data":{"pending_orders":2}}`)
 	case endpointID == "payment.config.get":
 		return json.RawMessage(`{"code":0,"data":{"enabled":true,"min_amount":1,"max_amount":1000,"daily_limit":5000,"order_timeout_minutes":30,"max_pending_orders":5,"enabled_payment_types":["stripe"],"balance_disabled":false,"balance_recharge_multiplier":1,"subscription_usd_to_cny_rate":7.2,"recharge_fee_rate":0,"load_balance_strategy":"round_robin","product_name_prefix":"","product_name_suffix":"","help_image_url":"","help_text":"","cancel_rate_limit_enabled":false,"cancel_rate_limit_max":5,"cancel_rate_limit_window":60,"cancel_rate_limit_unit":"minute","cancel_rate_limit_window_mode":"sliding","alipay_force_qrcode":false,"alipay_mobile_precreate_deep_link":false}}`)
 	case endpointID == "payment.plans.list":

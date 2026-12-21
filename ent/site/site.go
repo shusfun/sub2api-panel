@@ -31,6 +31,10 @@ const (
 	FieldHealthStatus = "health_status"
 	// FieldHealthError holds the string denoting the health_error field in the database.
 	FieldHealthError = "health_error"
+	// FieldCollectorState holds the string denoting the collector_state field in the database.
+	FieldCollectorState = "collector_state"
+	// FieldCollectorReason holds the string denoting the collector_reason field in the database.
+	FieldCollectorReason = "collector_reason"
 	// FieldLastHealthAt holds the string denoting the last_health_at field in the database.
 	FieldLastHealthAt = "last_health_at"
 	// FieldGatewayErrorRatePpm holds the string denoting the gateway_error_rate_ppm field in the database.
@@ -60,6 +64,8 @@ var Columns = []string{
 	FieldSub2apiVersionSource,
 	FieldHealthStatus,
 	FieldHealthError,
+	FieldCollectorState,
+	FieldCollectorReason,
 	FieldLastHealthAt,
 	FieldGatewayErrorRatePpm,
 	FieldGatewayLatencyMs,
@@ -97,6 +103,10 @@ var (
 	DefaultHealthStatus string
 	// DefaultHealthError holds the default value on creation for the "health_error" field.
 	DefaultHealthError string
+	// DefaultCollectorState holds the default value on creation for the "collector_state" field.
+	DefaultCollectorState string
+	// DefaultCollectorReason holds the default value on creation for the "collector_reason" field.
+	DefaultCollectorReason string
 	// DefaultLastHealthAt holds the default value on creation for the "last_health_at" field.
 	DefaultLastHealthAt int64
 	// DefaultGatewayErrorRatePpm holds the default value on creation for the "gateway_error_rate_ppm" field.
@@ -162,6 +172,16 @@ func ByHealthStatus(opts ...sql.OrderTermOption) OrderOption {
 // ByHealthError orders the results by the health_error field.
 func ByHealthError(opts ...sql.OrderTermOption) OrderOption {
 	return sql.OrderByField(FieldHealthError, opts...).ToFunc()
+}
+
+// ByCollectorState orders the results by the collector_state field.
+func ByCollectorState(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCollectorState, opts...).ToFunc()
+}
+
+// ByCollectorReason orders the results by the collector_reason field.
+func ByCollectorReason(opts ...sql.OrderTermOption) OrderOption {
+	return sql.OrderByField(FieldCollectorReason, opts...).ToFunc()
 }
 
 // ByLastHealthAt orders the results by the last_health_at field.

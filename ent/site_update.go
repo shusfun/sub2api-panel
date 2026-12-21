@@ -172,6 +172,34 @@ func (_u *SiteUpdate) SetNillableHealthError(v *string) *SiteUpdate {
 	return _u
 }
 
+// SetCollectorState sets the "collector_state" field.
+func (_u *SiteUpdate) SetCollectorState(v string) *SiteUpdate {
+	_u.mutation.SetCollectorState(v)
+	return _u
+}
+
+// SetNillableCollectorState sets the "collector_state" field if the given value is not nil.
+func (_u *SiteUpdate) SetNillableCollectorState(v *string) *SiteUpdate {
+	if v != nil {
+		_u.SetCollectorState(*v)
+	}
+	return _u
+}
+
+// SetCollectorReason sets the "collector_reason" field.
+func (_u *SiteUpdate) SetCollectorReason(v string) *SiteUpdate {
+	_u.mutation.SetCollectorReason(v)
+	return _u
+}
+
+// SetNillableCollectorReason sets the "collector_reason" field if the given value is not nil.
+func (_u *SiteUpdate) SetNillableCollectorReason(v *string) *SiteUpdate {
+	if v != nil {
+		_u.SetCollectorReason(*v)
+	}
+	return _u
+}
+
 // SetLastHealthAt sets the "last_health_at" field.
 func (_u *SiteUpdate) SetLastHealthAt(v int64) *SiteUpdate {
 	_u.mutation.ResetLastHealthAt()
@@ -405,6 +433,12 @@ func (_u *SiteUpdate) sqlSave(ctx context.Context) (_node int, err error) {
 	if value, ok := _u.mutation.HealthError(); ok {
 		_spec.SetField(site.FieldHealthError, field.TypeString, value)
 	}
+	if value, ok := _u.mutation.CollectorState(); ok {
+		_spec.SetField(site.FieldCollectorState, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CollectorReason(); ok {
+		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
+	}
 	if value, ok := _u.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)
 	}
@@ -601,6 +635,34 @@ func (_u *SiteUpdateOne) SetHealthError(v string) *SiteUpdateOne {
 func (_u *SiteUpdateOne) SetNillableHealthError(v *string) *SiteUpdateOne {
 	if v != nil {
 		_u.SetHealthError(*v)
+	}
+	return _u
+}
+
+// SetCollectorState sets the "collector_state" field.
+func (_u *SiteUpdateOne) SetCollectorState(v string) *SiteUpdateOne {
+	_u.mutation.SetCollectorState(v)
+	return _u
+}
+
+// SetNillableCollectorState sets the "collector_state" field if the given value is not nil.
+func (_u *SiteUpdateOne) SetNillableCollectorState(v *string) *SiteUpdateOne {
+	if v != nil {
+		_u.SetCollectorState(*v)
+	}
+	return _u
+}
+
+// SetCollectorReason sets the "collector_reason" field.
+func (_u *SiteUpdateOne) SetCollectorReason(v string) *SiteUpdateOne {
+	_u.mutation.SetCollectorReason(v)
+	return _u
+}
+
+// SetNillableCollectorReason sets the "collector_reason" field if the given value is not nil.
+func (_u *SiteUpdateOne) SetNillableCollectorReason(v *string) *SiteUpdateOne {
+	if v != nil {
+		_u.SetCollectorReason(*v)
 	}
 	return _u
 }
@@ -867,6 +929,12 @@ func (_u *SiteUpdateOne) sqlSave(ctx context.Context) (_node *Site, err error) {
 	}
 	if value, ok := _u.mutation.HealthError(); ok {
 		_spec.SetField(site.FieldHealthError, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CollectorState(); ok {
+		_spec.SetField(site.FieldCollectorState, field.TypeString, value)
+	}
+	if value, ok := _u.mutation.CollectorReason(); ok {
+		_spec.SetField(site.FieldCollectorReason, field.TypeString, value)
 	}
 	if value, ok := _u.mutation.LastHealthAt(); ok {
 		_spec.SetField(site.FieldLastHealthAt, field.TypeInt64, value)

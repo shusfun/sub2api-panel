@@ -251,6 +251,7 @@ func Run(args []string, version, commit string, frontendDist func(string) (fs.FS
 		ingest.NewEntSiteStore(db),
 		ingest.WithLocation(location),
 		ingest.WithBalanceSources(ingest.NewEntBalanceSourceStore(db)),
+		ingest.WithPaymentDays(ingest.NewEntPaymentDayStore(db)),
 		ingest.WithInviteBonusHandler(func(bgCtx context.Context, siteID int64, issueOp string) {
 			if creditor == nil {
 				return

@@ -24,6 +24,9 @@ type OfficialUser func(*sql.Selector)
 // OpsErrorLog is the predicate function for opserrorlog builders.
 type OpsErrorLog func(*sql.Selector)
 
+// PaymentOrder is the predicate function for paymentorder builders.
+type PaymentOrder func(*sql.Selector)
+
 // PromoCodeUsage is the predicate function for promocodeusage builders.
 type PromoCodeUsage func(*sql.Selector)
 

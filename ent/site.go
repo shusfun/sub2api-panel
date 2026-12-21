@@ -37,6 +37,10 @@ type Site struct {
 	HealthStatus string `json:"health_status,omitempty"`
 	// HealthError holds the value of the "health_error" field.
 	HealthError string `json:"health_error,omitempty"`
+	// CollectorState holds the value of the "collector_state" field.
+	CollectorState string `json:"collector_state,omitempty"`
+	// CollectorReason holds the value of the "collector_reason" field.
+	CollectorReason string `json:"collector_reason,omitempty"`
 	// LastHealthAt holds the value of the "last_health_at" field.
 	LastHealthAt int64 `json:"last_health_at,omitempty"`
 	// GatewayErrorRatePpm holds the value of the "gateway_error_rate_ppm" field.
@@ -61,7 +65,7 @@ func (*Site) scanValues(columns []string) ([]any, error) {
 			values[i] = new([]byte)
 		case site.FieldID, site.FieldLastHealthAt, site.FieldGatewayErrorRatePpm, site.FieldGatewayLatencyMs, site.FieldConfigDriftCount, site.FieldCreatedAt, site.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
-		case site.FieldSiteKey, site.FieldName, site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldSub2apiVersionSource, site.FieldHealthStatus, site.FieldHealthError:
+		case site.FieldSiteKey, site.FieldName, site.FieldDomain, site.FieldRegion, site.FieldDeployMode, site.FieldSub2apiVersion, site.FieldSub2apiVersionSource, site.FieldHealthStatus, site.FieldHealthError, site.FieldCollectorState, site.FieldCollectorReason:
 			values[i] = new(sql.NullString)
 		default:
 			values[i] = new(sql.UnknownType)
@@ -145,6 +149,18 @@ func (_m *Site) assignValues(columns []string, values []any) error {
 				return fmt.Errorf("unexpected type %T for field health_error", values[i])
 			} else if value.Valid {
 				_m.HealthError = value.String
+			}
+		case site.FieldCollectorState:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field collector_state", values[i])
+			} else if value.Valid {
+				_m.CollectorState = value.String
+			}
+		case site.FieldCollectorReason:
+			if value, ok := values[i].(*sql.NullString); !ok {
+				return fmt.Errorf("unexpected type %T for field collector_reason", values[i])
+			} else if value.Valid {
+				_m.CollectorReason = value.String
 			}
 		case site.FieldLastHealthAt:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
@@ -247,6 +263,12 @@ func (_m *Site) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("health_error=")
 	builder.WriteString(_m.HealthError)
+	builder.WriteString(", ")
+	builder.WriteString("collector_state=")
+	builder.WriteString(_m.CollectorState)
+	builder.WriteString(", ")
+	builder.WriteString("collector_reason=")
+	builder.WriteString(_m.CollectorReason)
 	builder.WriteString(", ")
 	builder.WriteString("last_health_at=")
 	builder.WriteString(fmt.Sprintf("%v", _m.LastHealthAt))

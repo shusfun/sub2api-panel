@@ -20,6 +20,16 @@ const (
 	// All monetary amounts (USD) and rate multipliers in reports are stored as
 	// int64 values scaled by MicroScale to avoid floating-point drift.
 	MicroScale int64 = 1_000_000
+
+	// PaymentTopUsersLimit caps the number of top users per site per day reported
+	// by Gate from official payment_orders.
+	PaymentTopUsersLimit = 20
+
+	// CollectorState values reported on SiteStatus.
+	CollectorStateActive       = "active"
+	CollectorStateUnconfigured = "unconfigured"
+	CollectorStateIncompatible = "incompatible"
+	CollectorStateError        = "error"
 )
 
 var (
@@ -44,14 +54,15 @@ type Report struct {
 	Catalog           *CatalogDelta              `json:"catalog,omitempty"`
 	RedeemActivations []RedeemActivationSnapshot `json:"redeem_activations,omitempty"`
 	PromoUsages       []PromoUsageSnapshot       `json:"promo_usages,omitempty"`
+	PaymentDays       []PaymentDaySnapshot       `json:"payment_days,omitempty"`
 	Cursor            *ReportCursor              `json:"cursor,omitempty"`
 }
 
-// HasChanges reports whether the report contains any state, usage, catalog, or
-// balance-source updates to transmit or persist.
+// HasChanges reports whether the report contains any state, usage, catalog,
+// balance-source, or payment-summary updates to transmit or persist.
 func (r Report) HasChanges() bool {
 	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 ||
-		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 {
+		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 || len(r.PaymentDays) > 0 {
 		return true
 	}
 	return r.Catalog != nil && r.Catalog.HasChanges()
@@ -142,6 +153,44 @@ func ValidateReport(r *Report) error {
 			return errors.New("invalid promo usage bonus_amount_micros")
 		}
 	}
+	if r.Status != nil {
+		if !validCollectorState(r.Status.CollectorState) {
+			return errors.New("invalid collector_state")
+		}
+		if len(r.Status.RejectReason) > 1000 {
+			return errors.New("status reject_reason too long")
+		}
+	}
+	if len(r.PaymentDays) > 1000 {
+		return errors.New("report payment_days exceeds limit")
+	}
+	for _, pd := range r.PaymentDays {
+		if len(pd.Day) != 10 {
+			return errors.New("invalid payment day format")
+		}
+		if _, err := time.Parse("2006-01-02", pd.Day); err != nil {
+			return errors.New("invalid payment day format")
+		}
+		if pd.OrderCount < 0 || pd.AmountMicros < 0 || pd.BonusAmountMicros < 0 || pd.PayAmountMicros < 0 || pd.RefundAmountMicros < 0 {
+			return errors.New("invalid negative payment day aggregate")
+		}
+		if len(pd.PaymentMethods) > 64 {
+			return errors.New("payment day methods exceed limit")
+		}
+		for _, m := range pd.PaymentMethods {
+			if len(m.Type) > 64 || m.Count < 0 || m.AmountMicros < 0 || m.BonusAmountMicros < 0 || m.PayAmountMicros < 0 {
+				return errors.New("invalid payment day method stat")
+			}
+		}
+		if len(pd.TopUsers) > PaymentTopUsersLimit {
+			return errors.New("payment day top_users exceed limit")
+		}
+		for _, u := range pd.TopUsers {
+			if u.UserID <= 0 || u.Count < 0 || u.AmountMicros < 0 {
+				return errors.New("invalid payment day top user stat")
+			}
+		}
+	}
 	raw, err := json.Marshal(r)
 	if err != nil {
 		return errors.New("invalid report encoding")
@@ -159,9 +208,19 @@ type SiteStatus struct {
 	MinSupportedVersion   string    `json:"min_supported_version"`
 	Compatible            bool      `json:"compatible"`
 	RejectReason          string    `json:"reject_reason,omitempty"`
+	CollectorState        string    `json:"collector_state,omitempty"`
 	DeployMode            string    `json:"deploy_mode,omitempty"`
 	Health                string    `json:"health"`
 	ObservedAt            time.Time `json:"observed_at"`
+}
+
+func validCollectorState(s string) bool {
+	switch s {
+	case "", CollectorStateActive, CollectorStateUnconfigured, CollectorStateIncompatible, CollectorStateError:
+		return true
+	default:
+		return false
+	}
 }
 
 // UsageAccountHourBucket aggregates usage_logs by (hour, group, account, model).
@@ -332,9 +391,38 @@ type PromoUsageSnapshot struct {
 	UsedAt            time.Time `json:"used_at"`
 }
 
+// PaymentMethodDaySnapshot aggregates successful payment orders by method for one day.
+type PaymentMethodDaySnapshot struct {
+	Type              string `json:"type"`
+	AmountMicros      int64  `json:"amount_micros"`
+	BonusAmountMicros int64  `json:"bonus_amount_micros"`
+	PayAmountMicros   int64  `json:"pay_amount_micros"`
+	Count             int64  `json:"count"`
+}
+
+// PaymentTopUserDaySnapshot aggregates successful payment orders for one top user on one day.
+type PaymentTopUserDaySnapshot struct {
+	UserID       int64 `json:"user_id"`
+	AmountMicros int64 `json:"amount_micros"`
+	Count        int64 `json:"count"`
+}
+
+// PaymentDaySnapshot carries one day's complete credited-amount rollup for a site.
+// Raw payment_orders rows never leave the site host.
+type PaymentDaySnapshot struct {
+	Day                string                      `json:"day"`
+	AmountMicros       int64                       `json:"amount_micros"`
+	BonusAmountMicros  int64                       `json:"bonus_amount_micros"`
+	PayAmountMicros    int64                       `json:"pay_amount_micros"`
+	RefundAmountMicros int64                       `json:"refund_amount_micros"`
+	OrderCount         int64                       `json:"order_count"`
+	PaymentMethods     []PaymentMethodDaySnapshot  `json:"payment_methods,omitempty"`
+	TopUsers           []PaymentTopUserDaySnapshot `json:"top_users,omitempty"`
+}
+
 // ReportCursor stores strictly monotonic incremental cursors persisted locally
-// on the Gate host. Catalog entities use (updated_at, id) to break timestamp ties;
-// redeem activations and promo usages use (used_at, id).
+// on the Gate host. Catalog entities and payment orders use (updated_at, id) to
+// break timestamp ties; redeem activations and promo usages use (used_at, id).
 type ReportCursor struct {
 	UsageLogID        int64     `json:"usage_log_id"`
 	UsersUpdatedAt    time.Time `json:"users_updated_at,omitempty"`
@@ -349,6 +437,8 @@ type ReportCursor struct {
 	RedeemID          int64     `json:"redeem_id,omitempty"`
 	PromoUsedAt       time.Time `json:"promo_used_at,omitempty"`
 	PromoID           int64     `json:"promo_id,omitempty"`
+	PaymentUpdatedAt  time.Time `json:"payment_updated_at,omitempty"`
+	PaymentID         int64     `json:"payment_id,omitempty"`
 }
 
 // AccountCostMicros computes the official Sub2API account cost formula:

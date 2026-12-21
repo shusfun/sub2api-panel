@@ -26,6 +26,8 @@ func (Site) Fields() []ent.Field {
 		field.String("sub2api_version_source").Default(""),
 		field.String("health_status").Default("unknown"),
 		field.String("health_error").Default(""),
+		field.String("collector_state").Default(""),
+		field.String("collector_reason").Default(""),
 		field.Int64("last_health_at").Default(0),
 		field.Int64("gateway_error_rate_ppm").Default(0),
 		field.Int64("gateway_latency_ms").Default(0),

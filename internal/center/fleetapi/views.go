@@ -153,12 +153,14 @@ type SiteDetailView struct {
 
 // SiteGateDetailView expands Gate status for the site detail page.
 type SiteGateDetailView struct {
-	Online     bool         `json:"online"`
-	LastSeen   *string      `json:"last_seen"`
-	Version    string       `json:"version"`
-	DBCursorAt *string      `json:"db_cursor_at"`
-	ExitProbe  *string      `json:"exit_probe"`
-	Host       SiteHostView `json:"host"`
+	Online          bool         `json:"online"`
+	LastSeen        *string      `json:"last_seen"`
+	Version         string       `json:"version"`
+	CollectorState  string       `json:"collector_state"`
+	CollectorReason string       `json:"collector_reason"`
+	DBCursorAt      *string      `json:"db_cursor_at"`
+	ExitProbe       *string      `json:"exit_probe"`
+	Host            SiteHostView `json:"host"`
 }
 
 // SiteHostView carries optional host telemetry sampled by Gate.

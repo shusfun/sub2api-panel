@@ -8,6 +8,7 @@ import (
 	"sub2api-panel/official/apikey"
 	"sub2api-panel/official/group"
 	"sub2api-panel/official/officialuser"
+	"sub2api-panel/official/paymentorder"
 	"sub2api-panel/official/promocodeusage"
 	"sub2api-panel/official/redeemcode"
 	"sub2api-panel/official/schema"
@@ -160,6 +161,36 @@ func init() {
 	officialuserDescStatus := officialuserFields[9].Descriptor()
 	// officialuser.DefaultStatus holds the default value on creation for the status field.
 	officialuser.DefaultStatus = officialuserDescStatus.Default.(string)
+	paymentorderFields := schema.PaymentOrder{}.Fields()
+	_ = paymentorderFields
+	// paymentorderDescAmount is the schema descriptor for amount field.
+	paymentorderDescAmount := paymentorderFields[2].Descriptor()
+	// paymentorder.DefaultAmount holds the default value on creation for the amount field.
+	paymentorder.DefaultAmount = paymentorderDescAmount.Default.(float64)
+	// paymentorderDescBonusAmount is the schema descriptor for bonus_amount field.
+	paymentorderDescBonusAmount := paymentorderFields[3].Descriptor()
+	// paymentorder.DefaultBonusAmount holds the default value on creation for the bonus_amount field.
+	paymentorder.DefaultBonusAmount = paymentorderDescBonusAmount.Default.(float64)
+	// paymentorderDescPayAmount is the schema descriptor for pay_amount field.
+	paymentorderDescPayAmount := paymentorderFields[4].Descriptor()
+	// paymentorder.DefaultPayAmount holds the default value on creation for the pay_amount field.
+	paymentorder.DefaultPayAmount = paymentorderDescPayAmount.Default.(float64)
+	// paymentorderDescRefundAmount is the schema descriptor for refund_amount field.
+	paymentorderDescRefundAmount := paymentorderFields[5].Descriptor()
+	// paymentorder.DefaultRefundAmount holds the default value on creation for the refund_amount field.
+	paymentorder.DefaultRefundAmount = paymentorderDescRefundAmount.Default.(float64)
+	// paymentorderDescOrderType is the schema descriptor for order_type field.
+	paymentorderDescOrderType := paymentorderFields[6].Descriptor()
+	// paymentorder.DefaultOrderType holds the default value on creation for the order_type field.
+	paymentorder.DefaultOrderType = paymentorderDescOrderType.Default.(string)
+	// paymentorderDescPaymentType is the schema descriptor for payment_type field.
+	paymentorderDescPaymentType := paymentorderFields[7].Descriptor()
+	// paymentorder.DefaultPaymentType holds the default value on creation for the payment_type field.
+	paymentorder.DefaultPaymentType = paymentorderDescPaymentType.Default.(string)
+	// paymentorderDescStatus is the schema descriptor for status field.
+	paymentorderDescStatus := paymentorderFields[8].Descriptor()
+	// paymentorder.DefaultStatus holds the default value on creation for the status field.
+	paymentorder.DefaultStatus = paymentorderDescStatus.Default.(string)
 	promocodeusageFields := schema.PromoCodeUsage{}.Fields()
 	_ = promocodeusageFields
 	// promocodeusageDescBonusAmount is the schema descriptor for bonus_amount field.

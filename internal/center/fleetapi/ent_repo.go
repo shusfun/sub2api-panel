@@ -527,6 +527,8 @@ func toSiteRow(row *ent.Site) SiteRow {
 		Sub2APIVersionSource: row.Sub2apiVersionSource,
 		HealthStatus:         row.HealthStatus,
 		HealthError:          row.HealthError,
+		CollectorState:       row.CollectorState,
+		CollectorReason:      row.CollectorReason,
 		LastHealthAt:         row.LastHealthAt,
 		GatewayErrorRatePPM:  row.GatewayErrorRatePpm,
 		GatewayLatencyMS:     row.GatewayLatencyMs,

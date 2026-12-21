@@ -85,6 +85,7 @@ func setupFixtureWithURL(t testing.TB, static http.Handler, kv platform.KV, data
 		fleetstore.NewEntStore(db),
 		ingest.NewEntSiteStore(db),
 		ingest.WithBalanceSources(ingest.NewEntBalanceSourceStore(db)),
+		ingest.WithPaymentDays(ingest.NewEntPaymentDayStore(db)),
 		ingest.WithInviteBonusHandler(func(bgCtx context.Context, siteID int64, issueOp string) {
 			if creditor == nil {
 				return

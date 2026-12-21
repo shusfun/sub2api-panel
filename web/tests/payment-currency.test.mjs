@@ -12,7 +12,8 @@ test("currency-display module is removed and billing/affiliate pages format cred
 
   const dashboard = readFileSync(join(webDir, "src", "features", "billing", "payment-dashboard.tsx"), "utf8");
   assert.doesNotMatch(dashboard, /currency-display|formatUsdPayment|币种|\bcurrency\b/);
-  assert.match(dashboard, /moneyMicros\(data\.today_amount_micros\)/);
+  assert.match(dashboard, /moneyOrUnknown\(data\.today_amount_micros\)/);
+  assert.match(dashboard, /其中实付（网关）/);
   assert.match(dashboard, /moneyMicros\(r\.amount_micros\)/);
 
   const orders = readFileSync(join(webDir, "src", "features", "billing", "payment.tsx"), "utf8");

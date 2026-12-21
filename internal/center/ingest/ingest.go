@@ -27,6 +27,8 @@ type SiteState struct {
 	Sub2APIVersionSource string
 	HealthStatus         string
 	HealthError          string
+	CollectorState       string
+	CollectorReason      string
 	LastHealthAt         int64
 	UpdatedAt            int64
 }
@@ -74,6 +76,7 @@ type Ingestor struct {
 	fleet          fleetstore.Store
 	sites          SiteStore
 	balanceSources BalanceSourceStore
+	paymentDays    PaymentDayStore
 	inviteBonusFn  InviteBonusHandler
 	loc            *time.Location
 	nowFn          func() time.Time
@@ -139,6 +142,10 @@ func (in *Ingestor) HandleReport(ctx context.Context, siteID int64, report fleet
 		return err
 	}
 
+	if err := in.applyPaymentDays(ctx, siteID, report, nowUnix); err != nil {
+		return err
+	}
+
 	return in.applyUsageAndRollup(ctx, siteID, report, nowUnix)
 }
 
@@ -174,9 +181,23 @@ func (in *Ingestor) applyStatus(ctx context.Context, siteID int64, status fleetp
 		changed = true
 	}
 	reason := strings.TrimSpace(status.RejectReason)
-	if next.HealthError != reason {
-		next.HealthError = reason
-		changed = true
+	collectorState := strings.TrimSpace(status.CollectorState)
+	if collectorState != "" {
+		if next.CollectorState != collectorState {
+			next.CollectorState = collectorState
+			changed = true
+		}
+		if next.CollectorReason != reason {
+			next.CollectorReason = reason
+			changed = true
+		}
+	}
+	// Do not overwrite site health_error when unconfigured collector leaves health empty.
+	if health != "" || collectorState != fleetproto.CollectorStateUnconfigured {
+		if next.HealthError != reason {
+			next.HealthError = reason
+			changed = true
+		}
 	}
 	if !changed {
 		return nil
@@ -466,6 +487,8 @@ func (s *EntSiteStore) GetSiteState(ctx context.Context, siteID int64) (*SiteSta
 		Sub2APIVersionSource: row.Sub2apiVersionSource,
 		HealthStatus:         row.HealthStatus,
 		HealthError:          row.HealthError,
+		CollectorState:       row.CollectorState,
+		CollectorReason:      row.CollectorReason,
 		LastHealthAt:         row.LastHealthAt,
 		UpdatedAt:            row.UpdatedAt,
 	}, nil
@@ -481,6 +504,8 @@ func (s *EntSiteStore) UpdateSiteState(ctx context.Context, state SiteState) err
 		SetSub2apiVersionSource(state.Sub2APIVersionSource).
 		SetHealthStatus(state.HealthStatus).
 		SetHealthError(state.HealthError).
+		SetCollectorState(state.CollectorState).
+		SetCollectorReason(state.CollectorReason).
 		SetLastHealthAt(state.LastHealthAt).
 		SetUpdatedAt(state.UpdatedAt).
 		Save(ctx)

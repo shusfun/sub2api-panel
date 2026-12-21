@@ -99,6 +99,7 @@ export function PluginConfigForm({
           return (
             <InsetRow key={key} label={label}>
               <Switch
+                hideLabel
                 label={label}
                 checked={Boolean(val)}
                 disabled={disabled}

@@ -40,23 +40,24 @@ func TestStatefulUserBalanceFixture(t *testing.T) {
 		return out.BalanceMicros
 	}
 
-	if got := readBalance(); got != 12_500_000 {
-		t.Fatalf("initial balance = %d, want 12500000", got)
+	// Initial balance follows the unified previewFleetUsers() source for (site-caowo, 2) = 640_000_000.
+	if got := readBalance(); got != 640_000_000 {
+		t.Fatalf("initial balance = %d, want 640000000", got)
 	}
-	// add 12.340000 -> 24.840000
+	// add 12.340000 -> 652.340000
 	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"add","balance_micros":12340000}`, http.StatusOK)
-	if got := readBalance(); got != 24_840_000 {
-		t.Fatalf("after add balance = %d, want 24840000", got)
+	if got := readBalance(); got != 652_340_000 {
+		t.Fatalf("after add balance = %d, want 652340000", got)
 	}
-	// subtract 0.340000 -> 24.500000
+	// subtract 0.340000 -> 652.000000
 	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","balance_micros":340000}`, http.StatusOK)
-	if got := readBalance(); got != 24_500_000 {
-		t.Fatalf("after subtract balance = %d, want 24500000", got)
+	if got := readBalance(); got != 652_000_000 {
+		t.Fatalf("after subtract balance = %d, want 652000000", got)
 	}
 	// subtract exceeding balance -> 400 and balance unchanged
-	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","balance_micros":99000000}`, http.StatusBadRequest)
-	if got := readBalance(); got != 24_500_000 {
-		t.Fatalf("after rejected subtract balance = %d, want 24500000", got)
+	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"subtract","balance_micros":999000000}`, http.StatusBadRequest)
+	if got := readBalance(); got != 652_000_000 {
+		t.Fatalf("after rejected subtract balance = %d, want 652000000", got)
 	}
 	// set 100.123456 (sub-cent micro precision) -> 100123456
 	admin.expect(http.MethodPost, withSiteKey("/admin/users/2/balance", previewSingleSiteKey), `{"operation":"set","balance_micros":100123456}`, http.StatusOK)

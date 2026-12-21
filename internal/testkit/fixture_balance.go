@@ -94,9 +94,27 @@ func formatMicrosDecimal(v int64) json.Number {
 	return json.Number(fmt.Sprintf("%s%d.%s", sign, whole, fracStr))
 }
 
+func siteUserBalanceKey(siteKey string, id int64) string {
+	return siteKey + ":" + strconv.FormatInt(id, 10)
+}
+
 func (f *fixture) userBalanceMicros(id int64) int64 {
+	return f.userBalanceMicrosForSite("", id)
+}
+
+func (f *fixture) userBalanceMicrosForSite(siteKey string, id int64) int64 {
 	f.previewMu.Lock()
 	defer f.previewMu.Unlock()
+	if siteKey != "" {
+		if f.previewUserBalancesBySite != nil {
+			if v, ok := f.previewUserBalancesBySite[siteUserBalanceKey(siteKey, id)]; ok {
+				return v
+			}
+		}
+		if spec, ok := lookupPreviewFleetUser(siteKey, id); ok {
+			return spec.balanceMicros
+		}
+	}
 	if f.previewUserBalances != nil {
 		if v, ok := f.previewUserBalances[id]; ok {
 			return v
@@ -109,18 +127,50 @@ func (f *fixture) userBalanceDecimal(id int64) json.Number {
 	return formatMicrosDecimal(f.userBalanceMicros(id))
 }
 
+func (f *fixture) userBalanceDecimalForSite(siteKey string, id int64) json.Number {
+	return formatMicrosDecimal(f.userBalanceMicrosForSite(siteKey, id))
+}
+
 func (f *fixture) applyUserBalanceAdjustment(id int64, op string, amountMicros int64) (int64, string) {
+	return f.applyUserBalanceAdjustmentForSite("", id, op, amountMicros)
+}
+
+func (f *fixture) applyUserBalanceAdjustmentForSite(siteKey string, id int64, op string, amountMicros int64) (int64, string) {
 	if amountMicros < 0 || amountMicros > maxFixtureUserBalanceMicros {
 		return 0, "INVALID_REQUEST"
 	}
 	f.previewMu.Lock()
 	defer f.previewMu.Unlock()
-	if f.previewUserBalances == nil {
-		f.previewUserBalances = map[int64]int64{}
-	}
-	cur, ok := f.previewUserBalances[id]
-	if !ok {
-		cur = defaultFixtureUserBalanceMicros
+	var cur int64
+	if siteKey != "" {
+		if f.previewUserBalancesBySite == nil {
+			f.previewUserBalancesBySite = map[string]int64{}
+		}
+		key := siteUserBalanceKey(siteKey, id)
+		var ok bool
+		cur, ok = f.previewUserBalancesBySite[key]
+		if !ok {
+			if spec, found := lookupPreviewFleetUser(siteKey, id); found {
+				cur = spec.balanceMicros
+			} else if f.previewUserBalances != nil {
+				if v, has := f.previewUserBalances[id]; has {
+					cur = v
+				} else {
+					cur = defaultFixtureUserBalanceMicros
+				}
+			} else {
+				cur = defaultFixtureUserBalanceMicros
+			}
+		}
+	} else {
+		if f.previewUserBalances == nil {
+			f.previewUserBalances = map[int64]int64{}
+		}
+		var ok bool
+		cur, ok = f.previewUserBalances[id]
+		if !ok {
+			cur = defaultFixtureUserBalanceMicros
+		}
 	}
 	var next int64
 	switch op {
@@ -142,7 +192,11 @@ func (f *fixture) applyUserBalanceAdjustment(id int64, op string, amountMicros i
 	default:
 		return 0, "INVALID_REQUEST"
 	}
-	f.previewUserBalances[id] = next
+	if siteKey != "" {
+		f.previewUserBalancesBySite[siteUserBalanceKey(siteKey, id)] = next
+	} else {
+		f.previewUserBalances[id] = next
+	}
 	return next, ""
 }
 
@@ -176,13 +230,18 @@ func (f *fixture) serveFixtureUserBalance(w http.ResponseWriter, r *http.Request
 		}
 		amountMicros = parsed
 	}
-	next, reason := f.applyUserBalanceAdjustment(userID, in.Operation, amountMicros)
+	siteKey := strings.TrimSpace(r.Header.Get("X-Preview-Site-Key"))
+	next, reason := f.applyUserBalanceAdjustmentForSite(siteKey, userID, in.Operation, amountMicros)
 	if reason != "" {
 		officialFail(w, http.StatusBadRequest, reason, "balance adjustment rejected")
 		return
 	}
+	email := "user@example.test"
+	if spec, ok := lookupPreviewFleetUser(siteKey, userID); ok {
+		email = spec.email
+	}
 	officialSuccess(w, map[string]any{
-		"id": userID, "role": "user", "email": "user@example.test",
+		"id": userID, "role": "user", "email": email,
 		"balance": formatMicrosDecimal(next), "status": "active", "concurrency": 5, "secret": fixtureLeak,
 	})
 }

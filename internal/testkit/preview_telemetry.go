@@ -106,12 +106,12 @@ func (f *fixture) servePreviewModels(w http.ResponseWriter, r *http.Request, pat
 		if endpoint != "models" && endpoint != "models/sync-upstream" && endpoint != "test" {
 			return false
 		}
-		index, ok := previewEntryIndex(id, previewAccountBase, f.preview.Accounts)
+		acc, _, ok := f.lookupPreviewAccount(f.previewSiteKey(r), id)
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return true
 		}
-		platformName = f.preview.Accounts[index].Platform
+		platformName, _ = acc["platform"].(string)
 		switch {
 		case endpoint == "models" && r.Method == http.MethodGet:
 			officialSuccess(w, previewModels(platformName))
@@ -213,16 +213,26 @@ func previewModelMatchesPlatform(model, platform string, known []string) bool {
 	}
 }
 
-func (f *fixture) previewAccountWindowStats(accountID int64, days int) (requests, tokens int64, cost float64) {
-	index, ok := previewEntryIndex(accountID, previewAccountBase, f.preview.Accounts)
-	if !ok || len(f.usageRows) == 0 {
+func (f *fixture) previewAccountWindowStats(siteKey string, accountID int64, days int) (requests, tokens int64, cost float64) {
+	rows := f.previewAccountsForSite(siteKey)
+	var platformName string
+	found := false
+	for _, acc := range rows {
+		if acc["id"] == accountID {
+			platformName, _ = acc["platform"].(string)
+			found = true
+			break
+		}
+	}
+	if !found || len(f.usageRows) == 0 {
 		return 0, 0, 0
 	}
-	platformName := f.preview.Accounts[index].Platform
 	samePlatform := make([]int64, 0, 4)
-	for i, acc := range f.preview.Accounts {
-		if acc.Platform == platformName {
-			samePlatform = append(samePlatform, int64(previewAccountBase+i))
+	for _, acc := range rows {
+		if p, _ := acc["platform"].(string); p == platformName {
+			if id, ok := acc["id"].(int64); ok {
+				samePlatform = append(samePlatform, id)
+			}
 		}
 	}
 	slot := slices.Index(samePlatform, accountID)
@@ -248,6 +258,7 @@ func (f *fixture) previewAccountWindowStats(accountID int64, days int) (requests
 }
 
 func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Request, path string) bool {
+	siteKey := f.previewSiteKey(r)
 	if path == "/admin/accounts/today-stats/batch" && r.Method == http.MethodPost {
 		var in struct {
 			AccountIDs []int64 `json:"account_ids"`
@@ -258,7 +269,7 @@ func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Re
 		}
 		stats := make(map[string]any, len(in.AccountIDs))
 		for _, id := range in.AccountIDs {
-			req, tok, cost := f.previewAccountWindowStats(id, 1)
+			req, tok, cost := f.previewAccountWindowStats(siteKey, id, 1)
 			stats[strconv.FormatInt(id, 10)] = map[string]any{
 				"requests": req, "tokens": tok, "cost": cost, "user_cost": cost,
 			}
@@ -276,12 +287,11 @@ func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Re
 		}
 		usage := map[string]any{}
 		for _, id := range in.AccountIDs {
-			idx, ok := previewEntryIndex(id, previewAccountBase, f.preview.Accounts)
+			acc, idx, ok := f.lookupPreviewAccount(siteKey, id)
 			if !ok {
 				continue
 			}
-			entry := f.preview.Accounts[idx]
-			kind := previewAccountKind(entry, idx)
+			kind, _ := acc["type"].(string)
 			if kind == "oauth" || kind == "setup-token" {
 				usage[strconv.FormatInt(id, 10)] = map[string]any{
 					"five_hour": map[string]any{"utilization": float64((idx*17 + 23) % 85), "resets_at": time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)},
@@ -295,12 +305,12 @@ func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Re
 	if strings.HasPrefix(path, "/admin/cn-providers/accounts/") && strings.HasSuffix(path, "/balance") && r.Method == http.MethodGet {
 		idText := strings.TrimSuffix(strings.TrimPrefix(path, "/admin/cn-providers/accounts/"), "/balance")
 		id, err := strconv.ParseInt(idText, 10, 64)
-		idx, ok := previewEntryIndex(id, previewAccountBase, f.preview.Accounts)
+		acc, _, ok := f.lookupPreviewAccount(siteKey, id)
 		if err != nil || !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return true
 		}
-		if f.preview.Accounts[idx].Platform != "deepseek" {
+		if acc["platform"] != "deepseek" {
 			w.WriteHeader(http.StatusBadRequest)
 			return true
 		}
@@ -318,7 +328,7 @@ func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Re
 		rest := strings.TrimPrefix(path, "/admin/accounts/")
 		idText, action, hasSub := strings.Cut(rest, "/")
 		id, err := strconv.ParseInt(idText, 10, 64)
-		idx, ok := previewEntryIndex(id, previewAccountBase, f.preview.Accounts)
+		acc, idx, ok := f.lookupPreviewAccount(siteKey, id)
 		if !hasSub || err != nil || !ok {
 			return false
 		}
@@ -328,14 +338,13 @@ func (f *fixture) servePreviewAccountTelemetry(w http.ResponseWriter, r *http.Re
 			if d, dErr := strconv.Atoi(r.URL.Query().Get("days")); dErr == nil && d >= 1 && d <= 90 {
 				days = d
 			}
-			req, tok, cost := f.previewAccountWindowStats(id, days)
+			req, tok, cost := f.previewAccountWindowStats(siteKey, id, days)
 			officialSuccess(w, map[string]any{
 				"summary": map[string]any{"total_requests": req, "total_tokens": tok, "total_cost": cost},
 			})
 			return true
 		case "usage":
-			entry := f.preview.Accounts[idx]
-			kind := previewAccountKind(entry, idx)
+			kind, _ := acc["type"].(string)
 			if kind == "oauth" || kind == "setup-token" {
 				officialSuccess(w, map[string]any{
 					"five_hour": map[string]any{"utilization": float64((idx*17 + 23) % 85), "resets_at": time.Now().UTC().Add(2 * time.Hour).Format(time.RFC3339)},

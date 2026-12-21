@@ -8,6 +8,7 @@ import {Field, FieldBoundary} from "./field";
 import {SearchInput} from "./filter-bar";
 import {FormGrid} from "./form";
 import {Input} from "../primitives/input";
+import {MoneyInput} from "../primitives/money-input";
 import {InsetRow} from "./inset-group";
 import {InlineStack, Stack} from "../primitives/layout";
 import {MultiGroupSelect} from "../domain/plan-picker";
@@ -178,6 +179,7 @@ export function AccessRuleBuilder({
           </Field>
           <InsetRow label="适用全部分组">
             <Switch
+              hideLabel
               label={`规则 ${index + 1} 适用全部分组`}
               checked={rule.all_groups}
               onChange={all_groups => update(index, {all_groups})}
@@ -193,6 +195,7 @@ export function AccessRuleBuilder({
               </Field>
               <InsetRow label="包含未分组资源">
                 <Switch
+                  hideLabel
                   label={`规则 ${index + 1} 包含未分组资源`}
                   checked={rule.include_ungrouped}
                   onChange={include_ungrouped => update(index, {include_ungrouped})}
@@ -361,16 +364,15 @@ export function AudienceRuleBuilder({
                           </Select>
                         </Field>
                         <Field label="阈值">
-                          <Input
-                            type="number"
-                            step="any"
+                          <MoneyInput
+                            prefix={null}
                             suffix="USD"
                             required
-                            value={Number.isNaN(cond.value) ? "" : cond.value}
-                            onChange={e =>
+                            value={Number.isNaN(cond.value) ? "" : String(cond.value)}
+                            onValueChange={raw =>
                               updateGroup(
                                 groupIndex,
-                                group.map((c, i) => (i === condIndex ? {...cond, value: e.currentTarget.valueAsNumber} : c)),
+                                group.map((c, i) => (i === condIndex ? {...cond, value: raw === "" ? Number.NaN : Number(raw)} : c)),
                               )
                             }
                           />

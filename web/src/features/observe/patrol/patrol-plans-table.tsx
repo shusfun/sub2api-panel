@@ -208,6 +208,7 @@ export function PatrolPlansTable({
         render: row => (
           <PatrolSiteWriteGate siteKey={row.site_key} fallback={<Badge variant="soft" tone={row.enabled ? "ok" : "neutral"}>{row.enabled ? "启用" : "暂停"}</Badge>}>
             <Switch
+              hideLabel
               label={`切换计划 ${row.name || row.id}`}
               checked={row.enabled}
               disabled={act.busy}

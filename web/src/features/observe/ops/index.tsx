@@ -285,10 +285,7 @@ export function OpsWorkspace({
             {errorSource !== "requests" && (
               <>
                 <QuickPills label="状态码筛选" value={statusCodes} options={statusCodePresets} onChange={setStatusCodes} />
-                <label className="inline-stack cursor-pointer" data-density="compact">
-                  <Switch label="仅看未处理" checked={unresolvedOnly} onChange={setUnresolvedOnly} />
-                  <span className="text-meta whitespace-nowrap">仅看未处理</span>
-                </label>
+                <Switch label="仅看未处理" checked={unresolvedOnly} onChange={setUnresolvedOnly} />
               </>
             )}
             <SearchInput value={search} onChange={setSearch} placeholder="搜请求编号或模型…" ariaLabel="搜索请求编号或模型" />

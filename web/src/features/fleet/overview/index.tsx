@@ -205,10 +205,7 @@ export function OverviewPage({
         summary={summary}
         actions={
           <div className="fleet-inline-actions">
-            <label className="fleet-switch-label">
-              <Switch checked={includeSelfCost} onChange={setIncludeSelfCost} label="扣除自用成本" />
-              <span>扣除自用成本</span>
-            </label>
+            <Switch checked={includeSelfCost} onChange={setIncludeSelfCost} label="扣除自用成本" />
             <RefreshButton
               busy={Boolean(overviewRes?.loading || todosRes?.loading || sitesRes?.loading)}
               onClick={() => setRevision(r => r + 1)}

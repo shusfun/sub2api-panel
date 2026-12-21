@@ -132,11 +132,11 @@ function ImageStorageForm({initial, secretConfigured, stepUp}: {initial: Config;
           </Button>
         }
       >
-        <InsetRow label="启用生图对象存储"><Switch label="启用生图对象存储" checked={values.enabled} onChange={enabled => set({enabled})} /></InsetRow>
-        <InsetRow label="复用备份对象存储"><Switch label="复用备份存储" checked={values.reuse_backup_s3} onChange={reuse_backup_s3 => set({reuse_backup_s3})} /></InsetRow>
+        <InsetRow label="启用生图对象存储"><Switch hideLabel label="启用生图对象存储" checked={values.enabled} onChange={enabled => set({enabled})} /></InsetRow>
+        <InsetRow label="复用备份对象存储"><Switch hideLabel label="复用备份存储" checked={values.reuse_backup_s3} onChange={reuse_backup_s3 => set({reuse_backup_s3})} /></InsetRow>
         {own && (
           <InsetRow label="使用路径式寻址（Path-Style）">
-            <Switch label="使用路径式寻址" checked={values.force_path_style} onChange={force_path_style => set({force_path_style})} />
+            <Switch hideLabel label="使用路径式寻址" checked={values.force_path_style} onChange={force_path_style => set({force_path_style})} />
           </InsetRow>
         )}
       </InsetGroup>

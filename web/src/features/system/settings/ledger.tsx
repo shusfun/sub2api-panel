@@ -76,7 +76,7 @@ export function LedgerSettingsSection({onDirty}: {onDirty: (dirty: boolean) => v
           >
             <FormSection title="展示与自用排除">
               <InsetRow label="显示毛利">
-                <Switch label="显示毛利" checked={current.show_profit} onChange={next => change(value, "show_profit", next)} />
+                <Switch hideLabel label="显示毛利" checked={current.show_profit} onChange={next => change(value, "show_profit", next)} />
               </InsetRow>
               <Field label="自用排除用户（默认不计入对外毛利）" name="excluded_self_user_ids">
                 <UserSelect

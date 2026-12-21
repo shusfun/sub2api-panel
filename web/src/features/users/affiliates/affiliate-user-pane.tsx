@@ -1,11 +1,11 @@
 import {useId, useState} from "react";
 import {usePageAccess} from "@/app/page-access";
 import {api} from "@/lib/http";
-import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useResource} from "@/lib/requests";
 import {affiliateOverview, affiliateWithdrawResult, empty} from "@/schemas";
 import {
-  Button, ConfirmDialog, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, Overlay, Resource, Toolbar, toast, useSiteKey, withSiteKey,
+  Button, ConfirmDialog, ErrorLine, Field, Form, Input, InsetGroup, InsetRow, MoneyInput, Overlay, Resource, Toolbar, toast, useSiteKey, validateMoneyMicros, withSiteKey,
 } from "@/ui";
 
 type Task = "withdraw" | "code" | "rate" | "clear";
@@ -63,14 +63,14 @@ function WithdrawDialog({userId, maxMicros, onClose, onDone}: {userId: number; m
       </>
     }>
       <Form id={formID} busy={op.busy} onSubmit={e => {
-        const amountMicros = parseUsdToMicros(String(new FormData(e.currentTarget).get("amount") ?? ""), false);
+        const check = validateMoneyMicros(String(new FormData(e.currentTarget).get("amount") ?? ""), {required: true, allowZero: false, minMicros: 1, maxMicros});
         void op.run(async () => {
-          if (amountMicros === null || amountMicros <= 0 || amountMicros > maxMicros) throw new Error("转出金额需大于 0 且不超过可转出返利（最多 6 位小数）");
-          await api(withSiteKey(`/admin/affiliates/users/${userId}/withdraw`, siteKey), affiliateWithdrawResult, "POST", {amount_micros: amountMicros, operation_id: operationID});
+          if (check.error || check.micros === null) throw new Error(check.error || "转出金额需大于 0 且不超过可转出返利（最多 6 位小数）");
+          await api(withSiteKey(`/admin/affiliates/users/${userId}/withdraw`, siteKey), affiliateWithdrawResult, "POST", {amount_micros: check.micros, operation_id: operationID});
           onDone("返利已转出");
         });
       }}>
-        <Field label={`转出金额（USD，最多 ${moneyMicros(maxMicros)}）`}><Input name="amount" type="number" min="0.000001" max={fromMicros(maxMicros) ?? undefined} step="0.000001" defaultValue={fromMicros(maxMicros) ?? 0} required /></Field>
+        <Field label={`转出金额（USD，最多 ${moneyMicros(maxMicros)}）`}><MoneyInput name="amount" allowZero={false} minMicros={1} maxMicros={maxMicros} defaultMicros={maxMicros} required /></Field>
         <ErrorLine value={op.error} />
       </Form>
     </Overlay>

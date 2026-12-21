@@ -5,6 +5,7 @@ export {Checkbox} from "./primitives/checkbox";
 export {Badge} from "./primitives/badge";
 export {Panel} from "./primitives/card";
 export {Input} from "./primitives/input";
+export {MoneyInput, formatMicrosInput, sanitizeMoneyInput, validateMoneyMicros, type MoneyInputProps, type MoneyInputRules} from "./primitives/money-input";
 export {PasswordInput} from "./primitives/password-input";
 export {OtpInput} from "./primitives/otp-input";
 export {MeterBar} from "./primitives/progress";

@@ -128,7 +128,7 @@ export function RowsEditor({label, columns, value, onChange}: {
               const cell = row[column.key];
               return (
                 <Field key={column.key} label={column.label} data-wide={column.kind === "long" || column.kind === "list" || column.kind === "users" || undefined}>
-                  {column.kind === "bool" ? <Switch label={name} checked={cell === true} onChange={next => update(index, column.key, next)} />
+                  {column.kind === "bool" ? <Switch hideLabel label={name} checked={cell === true} onChange={next => update(index, column.key, next)} />
                     : column.kind === "select" ? (
                       <Select aria-label={name} value={String(cell ?? "")} onChange={event => update(index, column.key, event.target.value)}>
                         {column.options?.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}

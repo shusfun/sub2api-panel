@@ -125,7 +125,7 @@ function RuleForm({value, action, formID, onSaved}: {value?: Rule; action: Retur
         <TagInput value={extraModels} placeholder="输入模型 ID 后按回车" onChange={setExtraModels} />
       </Field>
     )}
-    <InsetRow label="启用此监控规则"><Switch label="启用监控" checked={enabled} onChange={setEnabled} /></InsetRow>
+    <InsetRow label="启用此监控规则"><Switch hideLabel label="启用监控" checked={enabled} onChange={setEnabled} /></InsetRow>
     <ErrorLine value={action.error} />
   </Form>;
 }

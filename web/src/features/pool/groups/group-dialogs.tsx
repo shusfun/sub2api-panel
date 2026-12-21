@@ -79,7 +79,7 @@ export function CreateGroupDialog({open, revision = 0, onClose, onCreated}: {ope
         </Field>
         <InsetGroup>
           <InsetRow label="设为专属分组" hint="仅授权给指定用户或开通订阅后可见">
-            <Switch label="专属分组" checked={exclusive} onChange={setExclusive} />
+            <Switch hideLabel label="专属分组" checked={exclusive} onChange={setExclusive} />
           </InsetRow>
         </InsetGroup>
         <ErrorLine value={op.error} />

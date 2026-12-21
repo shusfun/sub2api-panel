@@ -57,6 +57,7 @@ export function BuiltinModulesSection() {
       align: "center",
       render: mod => (
         <Switch
+          hideLabel
           label={`启用 ${mod.name}`}
           checked={mod.enabled}
           disabled={act.busy}
@@ -169,6 +170,7 @@ function BuiltinModuleConfigDrawer({mod, onClose, onSaved}: {mod: BuiltinModule;
           setting.kind === "bool" ? (
             <InsetRow key={setting.key} label={setting.title}>
               <Switch
+                hideLabel
                 label={setting.title}
                 checked={Boolean(draft[setting.key])}
                 onChange={next => setDraft(prev => ({...prev, [setting.key]: next}))}

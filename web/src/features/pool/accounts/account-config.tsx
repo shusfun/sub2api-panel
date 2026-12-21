@@ -290,7 +290,7 @@ export function AccountConfigForm({
       <Form busy={save.busy} onSubmit={() => void save.run(() => submitAccount(false))}>
         <FormSection title="基本参数与归属">
           <InsetRow label="账号启用状态">
-            <Switch label="账号启用" checked={enabled} onChange={setEnabled} />
+            <Switch hideLabel label="账号启用" checked={enabled} onChange={setEnabled} />
           </InsetRow>
           <FormGrid>
             <Field label="账号名称" error={fieldErrors.name}>

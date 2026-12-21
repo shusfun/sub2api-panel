@@ -446,7 +446,7 @@ export function PatrolPolicyDialog({
           </FormSection>
 
           <InsetGroup title="开关、可见性与无人值守凭据">
-            <InsetRow label="启用此巡检计划"><Switch label="启用此巡检计划" checked={enabled} onChange={setEnabled} /></InsetRow>
+            <InsetRow label="启用此巡检计划"><Switch hideLabel label="启用此巡检计划" checked={enabled} onChange={setEnabled} /></InsetRow>
             {targetType === "group" && (
               <InsetRow
                 label="巡检专用受限 Key"

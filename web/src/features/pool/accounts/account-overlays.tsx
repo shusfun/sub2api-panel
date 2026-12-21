@@ -169,7 +169,7 @@ export function BulkBindAccountsDialog({
       >
         <Form id={formID} busy={op.busy} onSubmit={() => void op.run(() => submitBulk(false))}>
           <FormSection title="分组与代理归属">
-            <InsetRow label="同步修改所属调度分组"><Switch label="修改所属分组" checked={applyGroups} onChange={setApplyGroups} /></InsetRow>
+            <InsetRow label="同步修改所属调度分组"><Switch hideLabel label="修改所属分组" checked={applyGroups} onChange={setApplyGroups} /></InsetRow>
             {applyGroups && (
               <>
                 <Field label="分组更新方式">
@@ -183,7 +183,7 @@ export function BulkBindAccountsDialog({
                 <Field label="目标分组列表"><MultiGroupSelect value={groupIDs} revision={revision} onChange={setGroupIDs} /></Field>
               </>
             )}
-            <InsetRow label="同步切换代理节点"><Switch label="修改代理节点" checked={applyProxy} onChange={setApplyProxy} /></InsetRow>
+            <InsetRow label="同步切换代理节点"><Switch hideLabel label="修改代理节点" checked={applyProxy} onChange={setApplyProxy} /></InsetRow>
             {applyProxy && <Field label="目标代理（清空即改回直连）"><ProxySelect value={proxyID} revision={revision} onChange={setProxyID} /></Field>}
           </FormSection>
           <FormSection title="调度参数覆写（留空不改）">

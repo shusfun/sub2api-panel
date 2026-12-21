@@ -49,9 +49,18 @@
   .obs-panel-actions {
     display: flex;
     align-items: center;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     gap: var(--weir-space-2);
+    max-width: 100%;
     min-width: 0;
+  }
+  .obs-panel-actions > .inline-stack {
+    flex-wrap: nowrap;
+  }
+  .obs-panel-actions .obs-filter-slot {
+    flex: 0 0 auto;
+    width: min(var(--weir-filter-slot-width), 100%);
   }
   .obs-panel-body {
     padding: var(--weir-space-3) var(--weir-space-4) var(--weir-space-4);

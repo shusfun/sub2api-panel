@@ -3,13 +3,13 @@ import {z} from "zod";
 import {api} from "@/lib/http";
 import {adminPaymentOrderSchema, empty} from "@/schemas";
 import {date, enumLabel} from "@/lib/format";
-import {fromMicros, moneyMicros, parseUsdToMicros} from "@/lib/money";
+import {moneyMicros} from "@/lib/money";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {usePageAccess} from "@/app/page-access";
 import {
   Button, Checkbox, EmptyState, EntityLink, ErrorLine, Field, FilterBar, FilterSlot, Form,
-  Input, InsetGroup, InsetRow, Overlay, RefreshButton, Resource, SearchInput, Select, Status,
-  Tabs, WorkspaceContent, WorkspaceStage, toast, useSiteKey, withSiteKey, type Column, type TabItem,
+  Input, InsetGroup, InsetRow, MoneyInput, Overlay, RefreshButton, Resource, SearchInput, Select, Status,
+  Tabs, WorkspaceContent, WorkspaceStage, toast, useSiteKey, validateMoneyMicros, withSiteKey, type Column, type TabItem,
 } from "@/ui";
 import {RemoteTable} from "@/ui";
 import {formatUsdPaymentAmount} from "./currency-display";
@@ -172,9 +172,9 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
           const fields = new FormData(event.currentTarget);
           void action.run(async () => {
             if (operation === "refund") {
-              const amountMicros = parseUsdToMicros(String(fields.get("amount") ?? ""), false);
-              if (amountMicros === null || amountMicros <= 0) throw new Error("请输入大于 0 的退款金额（最多 6 位小数）");
-              const result = await api(withSiteKey(path + "/refund", siteKey), refund, "POST", {amount_micros: amountMicros,
+              const check = validateMoneyMicros(String(fields.get("amount") ?? ""), {required: true, allowZero: false, minMicros: 1, maxMicros: row.amount_micros});
+              if (check.error || check.micros === null) throw new Error(check.error || "请输入大于 0 的退款金额（最多 6 位小数）");
+              const result = await api(withSiteKey(path + "/refund", siteKey), refund, "POST", {amount_micros: check.micros,
                 reason: String(fields.get("reason")), deduct_balance: deduct, force});
               if (result.require_force) { requireForce(true); return; }
               if (!result.success) { reset(); update("退款尚未完成，已刷新订单状态"); return; }
@@ -189,8 +189,8 @@ function AdminOrderDetail({id, revision, close, update}: {id: number; revision: 
         }}>
           {operation === "refund" && <>
             <Field label="退款原订单金额" hint="按订单入账金额填写，实际退回金额由官方按支付汇率换算。">
-              <Input type="number" name="amount" prefix="$" min={0.000001} max={fromMicros(row.amount_micros) ?? undefined} step={0.000001}
-                defaultValue={fromMicros(row.status === "REFUND_REQUESTED" ? row.refund_amount_micros || row.amount_micros : row.amount_micros) ?? 0} required />
+              <MoneyInput name="amount" allowZero={false} minMicros={1} maxMicros={row.amount_micros}
+                defaultMicros={row.status === "REFUND_REQUESTED" ? row.refund_amount_micros || row.amount_micros : row.amount_micros} required />
             </Field>
             <Field label="退款原因"><Input name="reason" maxLength={500} /></Field>
             <Checkbox label="扣回已入账的余额或订阅" checked={deduct} onChange={setDeduct}>扣回已入账的余额或订阅</Checkbox>

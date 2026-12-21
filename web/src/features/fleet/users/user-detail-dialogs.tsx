@@ -1,7 +1,7 @@
 import {useEffect, useId, useState} from "react";
 import {z} from "zod";
 import {api, describeError} from "@/lib/http";
-import {MICROS, moneyMicros, parseUsdToMicros} from "@/lib/money";
+import {MICROS, moneyMicros} from "@/lib/money";
 import {useAction} from "@/lib/requests";
 import {empty} from "@/schemas/common";
 import {userRow, type AdminUserDetail} from "@/schemas/users";
@@ -20,6 +20,7 @@ import {
   FormGrid,
   GroupSelect,
   Input,
+  MoneyInput,
   MultiGroupSelect,
   Overlay,
   Select,
@@ -27,6 +28,7 @@ import {
   Switch,
   Textarea,
   toast,
+  validateMoneyMicros,
   withSiteKey,
 } from "@/ui";
 
@@ -72,10 +74,11 @@ export function UserBalanceDialog({
       fieldErrors={op.fieldErrors}
       onClose={onClose}
       onConfirm={({totp}) => void op.run(async () => {
-        const balanceMicros = parseUsdToMicros(amount, false);
-        if (balanceMicros === null || balanceMicros < 0 || balanceMicros > MAX_BALANCE_MICROS || (operation !== "set" && balanceMicros === 0)) {
-          throw new Error(operation === "set" ? "请输入 0 到 1,000,000 之间的金额（最多 6 位小数）。" : "请输入大于 0 且不超过 1,000,000 的金额（最多 6 位小数）。");
+        const check = validateMoneyMicros(amount, {required: true, allowZero: operation === "set", minMicros: operation === "set" ? 0 : 1, maxMicros: MAX_BALANCE_MICROS});
+        if (check.error || check.micros === null) {
+          throw new Error(check.error || (operation === "set" ? "请输入 0 到 1,000,000 之间的金额（最多 6 位小数）。" : "请输入大于 0 且不超过 1,000,000 的金额（最多 6 位小数）。"));
         }
+        const balanceMicros = check.micros;
         if (operation === "subtract" && user.balance_micros != null && balanceMicros > user.balance_micros) {
           throw new Error(`扣减金额超过当前余额（${moneyMicros(user.balance_micros)}），余额不能扣成负数。`);
         }
@@ -104,12 +107,13 @@ export function UserBalanceDialog({
           </Select>
         </Field>
         <Field label="金额（USD）" name="balance_micros">
-          <Input
+          <MoneyInput
             name="balance_micros"
-            inputMode="decimal"
-            prefix="$"
+            allowZero={operation === "set"}
+            minMicros={operation === "set" ? 0 : 1}
+            maxMicros={MAX_BALANCE_MICROS}
             value={amount}
-            onChange={e => setAmount(e.currentTarget.value)}
+            onValueChange={raw => setAmount(raw)}
             placeholder="例如 10.00"
             required
           />
@@ -256,10 +260,7 @@ export function UserEditDialog({
             <Input name="rpm_limit" type="number" min="0" max="100000" value={rpmLimit} onChange={e => setRpmLimit(e.currentTarget.value)} />
           </Field>
         </FormGrid>
-        <div className="flex items-center gap-2">
-          <Switch checked={restrictPublic} label="限制使用公开分组" onChange={setRestrictPublic} />
-          <span className="text-sm">限制使用公开分组</span>
-        </div>
+        <Switch checked={restrictPublic} label="限制使用公开分组" onChange={setRestrictPublic} />
         <Field label="备注" name="notes">
           <Textarea name="notes" rows={3} maxLength={1000} value={notes} onChange={e => setNotes(e.currentTarget.value)} />
         </Field>

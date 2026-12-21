@@ -363,15 +363,7 @@ func seedPreviewCatalog(ctx context.Context, store *fleetstore.EntStore, siteIDs
 		}
 	}
 
-	accounts := []previewAccountSpec{
-		{siteKey: "site-caowo", accountID: 101, name: "Alpha-Claude-主号", platform: "anthropic", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 20, rateMicros: 420_000, upstreamRate: int64Ptr(420_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
-		{siteKey: "site-caowo", accountID: 102, name: "Anthropic-Max-官号", platform: "anthropic", accountType: "oauth", official: true, status: "active", schedulable: true, priority: 5, concurrency: 8, rateMicros: 1_000_000, upstreamHost: "api.anthropic.com", groupID: 1},
-		{siteKey: "site-caowo", accountID: 103, name: "Beta-GPT-偏差号", platform: "openai", accountType: "apikey", status: "active", schedulable: true, priority: 20, concurrency: 15, rateMicros: 650_000, upstreamRate: int64Ptr(500_000), upstreamHost: "relay-beta.example", groupID: 2},
-		{siteKey: "site-hk-01", accountID: 201, name: "Alpha-HK-Claude", platform: "anthropic", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 25, rateMicros: 400_000, upstreamRate: int64Ptr(400_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
-		{siteKey: "site-hk-01", accountID: 202, name: "Beta-HK-Gemini", platform: "gemini", accountType: "apikey", status: "active", schedulable: true, priority: 15, concurrency: 12, rateMicros: 250_000, upstreamRate: int64Ptr(250_000), rateSync: true, upstreamHost: "relay-beta.example", groupID: 2},
-		{siteKey: "site-sg-02", accountID: 301, name: "Alpha-SG-OpenAI", platform: "openai", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 16, rateMicros: 550_000, upstreamRate: int64Ptr(550_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
-		{siteKey: "site-jp-03", accountID: 401, name: "Beta-JP-停用", platform: "openai", accountType: "apikey", status: "disabled", priority: 30, concurrency: 4, rateMicros: 700_000, upstreamHost: "relay-beta.example", groupID: 1},
-	}
+	accounts := previewFleetAccounts()
 	accBySite := make(map[int64][]fleetstore.SiteAccountRecord)
 	agBySite := make(map[int64][]fleetstore.SiteAccountGroupRecord)
 	for _, a := range accounts {
@@ -442,6 +434,43 @@ func seedPreviewCatalog(ctx context.Context, store *fleetstore.EntStore, siteIDs
 		}
 	}
 	return nil
+}
+
+func previewFleetAccounts() []previewAccountSpec {
+	return []previewAccountSpec{
+		{siteKey: "site-caowo", accountID: 101, name: "Alpha-Claude-主号", platform: "anthropic", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 20, rateMicros: 420_000, upstreamRate: int64Ptr(420_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
+		{siteKey: "site-caowo", accountID: 102, name: "Anthropic-Max-官号", platform: "anthropic", accountType: "oauth", official: true, status: "active", schedulable: true, priority: 5, concurrency: 8, rateMicros: 1_000_000, upstreamHost: "api.anthropic.com", groupID: 1},
+		{siteKey: "site-caowo", accountID: 103, name: "Beta-GPT-偏差号", platform: "openai", accountType: "apikey", status: "active", schedulable: true, priority: 20, concurrency: 15, rateMicros: 650_000, upstreamRate: int64Ptr(500_000), upstreamHost: "relay-beta.example", groupID: 2},
+		{siteKey: "site-hk-01", accountID: 201, name: "Alpha-HK-Claude", platform: "anthropic", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 25, rateMicros: 400_000, upstreamRate: int64Ptr(400_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
+		{siteKey: "site-hk-01", accountID: 202, name: "Beta-HK-Gemini", platform: "gemini", accountType: "apikey", status: "active", schedulable: true, priority: 15, concurrency: 12, rateMicros: 250_000, upstreamRate: int64Ptr(250_000), rateSync: true, upstreamHost: "relay-beta.example", groupID: 2},
+		{siteKey: "site-sg-02", accountID: 301, name: "Alpha-SG-OpenAI", platform: "openai", accountType: "apikey", status: "active", schedulable: true, priority: 10, concurrency: 16, rateMicros: 550_000, upstreamRate: int64Ptr(550_000), rateSync: true, upstreamHost: "relay-alpha.example", groupID: 1},
+		{siteKey: "site-jp-03", accountID: 401, name: "Beta-JP-停用", platform: "openai", accountType: "apikey", status: "disabled", priority: 30, concurrency: 4, rateMicros: 700_000, upstreamHost: "relay-beta.example", groupID: 1},
+	}
+}
+
+func previewFleetAccountsForSite(siteKey string) []previewAccountSpec {
+	if siteKey == "" {
+		return nil
+	}
+	var out []previewAccountSpec
+	for _, a := range previewFleetAccounts() {
+		if a.siteKey == siteKey {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func lookupPreviewFleetAccount(siteKey string, accountID int64) (previewAccountSpec, bool) {
+	if siteKey == "" || accountID < 1 {
+		return previewAccountSpec{}, false
+	}
+	for _, a := range previewFleetAccounts() {
+		if a.siteKey == siteKey && a.accountID == accountID {
+			return a, true
+		}
+	}
+	return previewAccountSpec{}, false
 }
 
 type previewFleetUserSpec struct {

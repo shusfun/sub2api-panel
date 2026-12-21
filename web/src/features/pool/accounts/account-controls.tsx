@@ -265,6 +265,7 @@ export function createAccountRowControls({
 }) {
   const scheduleSwitch = (row: AccountRow) => canWrite ? (
     <Switch
+      hideLabel
       label={`${row.schedulable ? "暂停" : "开启"} ${row.name} 调度`}
       checked={row.schedulable}
       disabled={busyID !== undefined}

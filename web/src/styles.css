@@ -709,15 +709,6 @@ strong { font-weight: var(--weir-weight-medium); }
   flex-wrap: wrap;
   gap: var(--weir-gap-9);
 }
-.fleet-switch-label {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--weir-gap-7);
-  color: var(--weir-ink-2);
-  font-size: var(--weir-text-body);
-  white-space: nowrap;
-  cursor: pointer;
-}
 .fleet-spacer {
   flex: 1 1 auto;
 }

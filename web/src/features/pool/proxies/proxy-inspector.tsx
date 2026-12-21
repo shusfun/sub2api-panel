@@ -233,7 +233,7 @@ function ProxyEditForm({
       })}
     >
       <FormSection title="连接与协议设置">
-        <InsetRow label="启用代理"><Switch label="启用代理" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
+        <InsetRow label="启用代理"><Switch hideLabel label="启用代理" disabled={!canWrite} checked={active} onChange={setActive} /></InsetRow>
         <Field label="名称"><Input required maxLength={100} disabled={!canWrite} value={name} onChange={e => setName(e.target.value)} /></Field>
         <Field label="协议">
           <div className="row-field">
@@ -291,6 +291,7 @@ function ProxyEditForm({
         {canWrite && px.has_auth && (
           <InsetRow label="清除已有代理认证">
             <Switch
+              hideLabel
               label="清除代理认证"
               checked={clearAuth}
               onChange={next => {

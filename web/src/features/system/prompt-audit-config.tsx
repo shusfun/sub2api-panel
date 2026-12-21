@@ -114,12 +114,12 @@ function ConfigForm({value, onSaved}: {value: Config; onSaved: () => void}) {
     >
       <InsetGroup title="提示词审计配置">
         <InsetRow label="启用提示词审计" hint={`配置版本 ${value.config_version} · 更新于 ${date(value.updated_at)}`}>
-          <Switch label="启用提示词审计" disabled={!canWrite} checked={enabled} onChange={mark(setEnabled)} />
+          <Switch hideLabel label="启用提示词审计" disabled={!canWrite} checked={enabled} onChange={mark(setEnabled)} />
         </InsetRow>
-        <InsetRow label="命中后拦截请求"><Switch label="拦截请求" disabled={!canWrite} checked={blocking} onChange={mark(setBlocking)} /></InsetRow>
-        <InsetRow label="拦截只看最新一轮"><Switch label="只看最新一轮" disabled={!canWrite} checked={latestOnly} onChange={mark(setLatestOnly)} /></InsetRow>
-        <InsetRow label="保存放行事件"><Switch label="保存放行事件" disabled={!canWrite} checked={storePass} onChange={mark(setStorePass)} /></InsetRow>
-        <InsetRow label="覆盖全部调度分组"><Switch label="覆盖全部分组" disabled={!canWrite} checked={allGroups} onChange={mark(setAllGroups)} /></InsetRow>
+        <InsetRow label="命中后拦截请求"><Switch hideLabel label="拦截请求" disabled={!canWrite} checked={blocking} onChange={mark(setBlocking)} /></InsetRow>
+        <InsetRow label="拦截只看最新一轮"><Switch hideLabel label="只看最新一轮" disabled={!canWrite} checked={latestOnly} onChange={mark(setLatestOnly)} /></InsetRow>
+        <InsetRow label="保存放行事件"><Switch hideLabel label="保存放行事件" disabled={!canWrite} checked={storePass} onChange={mark(setStorePass)} /></InsetRow>
+        <InsetRow label="覆盖全部调度分组"><Switch hideLabel label="覆盖全部分组" disabled={!canWrite} checked={allGroups} onChange={mark(setAllGroups)} /></InsetRow>
         {!allGroups && <InsetRow label="适用调度分组" vertical><MultiGroupSelect value={groups} onChange={canWrite ? mark(setGroups) : () => {}} /></InsetRow>}
         <InsetRow label="检测策略与容量" vertical>
           <FormGrid>

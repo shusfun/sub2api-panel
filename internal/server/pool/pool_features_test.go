@@ -468,8 +468,13 @@ func TestAdminGroupStatsUsesCenterDBWithoutMockOrOfficialDB(t *testing.T) {
 				}
 				return []string{site.FieldID}, nil, nil
 			case strings.Contains(query, "COUNT") && strings.Contains(query, "site_api_keys"):
-				if strings.Contains(query, "status") {
-					return []string{"count"}, [][]any{{int64(2)}}, nil
+				// Both counts exclude deleted keys; only the active count also matches status = 'active'.
+				if argSlice, ok := args.([]any); ok {
+					for _, a := range argSlice {
+						if v, ok := a.(string); ok && v == "active" {
+							return []string{"count"}, [][]any{{int64(2)}}, nil
+						}
+					}
 				}
 				return []string{"count"}, [][]any{{int64(3)}}, nil
 			case strings.Contains(query, "usage_hours"):

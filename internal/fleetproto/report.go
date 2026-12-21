@@ -21,9 +21,14 @@ const (
 	// int64 values scaled by MicroScale to avoid floating-point drift.
 	MicroScale int64 = 1_000_000
 
-	// PaymentTopUsersLimit caps the number of top users per site per day reported
-	// by Gate from official payment_orders.
+	// PaymentTopUsersLimit caps the number of top users per site per day surfaced
+	// by the center payment dashboard.
 	PaymentTopUsersLimit = 20
+
+	// PaymentHourUsersLimit caps the number of distinct paying users carried in
+	// one UTC hourly payment bucket so center daily Top N rollups stay accurate
+	// while keeping heartbeat payloads strictly bounded.
+	PaymentHourUsersLimit = 500
 
 	// CollectorState values reported on SiteStatus.
 	CollectorStateActive       = "active"
@@ -54,7 +59,7 @@ type Report struct {
 	Catalog           *CatalogDelta              `json:"catalog,omitempty"`
 	RedeemActivations []RedeemActivationSnapshot `json:"redeem_activations,omitempty"`
 	PromoUsages       []PromoUsageSnapshot       `json:"promo_usages,omitempty"`
-	PaymentDays       []PaymentDaySnapshot       `json:"payment_days,omitempty"`
+	PaymentHours      []PaymentHourSnapshot      `json:"payment_hours,omitempty"`
 	Cursor            *ReportCursor              `json:"cursor,omitempty"`
 }
 
@@ -62,7 +67,7 @@ type Report struct {
 // balance-source, or payment-summary updates to transmit or persist.
 func (r Report) HasChanges() bool {
 	if r.Status != nil || len(r.UsageBuckets) > 0 || len(r.KeyUsageBuckets) > 0 ||
-		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 || len(r.PaymentDays) > 0 {
+		len(r.RedeemActivations) > 0 || len(r.PromoUsages) > 0 || len(r.PaymentHours) > 0 {
 		return true
 	}
 	return r.Catalog != nil && r.Catalog.HasChanges()
@@ -84,7 +89,7 @@ func ValidateReport(r *Report) error {
 		return errors.New("report usage buckets exceed limit")
 	}
 	for _, b := range r.UsageBuckets {
-		if b.HourStart.IsZero() || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
+		if b.HourStart.IsZero() || b.GroupID < 0 || b.AccountID < 0 || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
 			return errors.New("invalid usage bucket")
 		}
 		if len(b.Model) > 160 {
@@ -92,7 +97,7 @@ func ValidateReport(r *Report) error {
 		}
 	}
 	for _, b := range r.KeyUsageBuckets {
-		if b.HourStart.IsZero() || b.APIKeyID <= 0 || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
+		if b.HourStart.IsZero() || b.APIKeyID < 0 || b.Requests < 0 || b.InputTokens < 0 || b.OutputTokens < 0 || b.CacheReadTokens < 0 || b.CacheCreationTokens < 0 {
 			return errors.New("invalid key usage bucket")
 		}
 		if len(b.Model) > 160 {
@@ -161,33 +166,30 @@ func ValidateReport(r *Report) error {
 			return errors.New("status reject_reason too long")
 		}
 	}
-	if len(r.PaymentDays) > 1000 {
-		return errors.New("report payment_days exceeds limit")
+	if len(r.PaymentHours) > 2000 {
+		return errors.New("report payment_hours exceeds limit")
 	}
-	for _, pd := range r.PaymentDays {
-		if len(pd.Day) != 10 {
-			return errors.New("invalid payment day format")
+	for _, ph := range r.PaymentHours {
+		if ph.HourStart.IsZero() || !ph.HourStart.UTC().Truncate(time.Hour).Equal(ph.HourStart.UTC()) {
+			return errors.New("invalid payment hour_start")
 		}
-		if _, err := time.Parse("2006-01-02", pd.Day); err != nil {
-			return errors.New("invalid payment day format")
+		if ph.OrderCount < 0 || ph.AmountMicros < 0 || ph.BonusAmountMicros < 0 || ph.PayAmountMicros < 0 || ph.RefundAmountMicros < 0 {
+			return errors.New("invalid negative payment hour aggregate")
 		}
-		if pd.OrderCount < 0 || pd.AmountMicros < 0 || pd.BonusAmountMicros < 0 || pd.PayAmountMicros < 0 || pd.RefundAmountMicros < 0 {
-			return errors.New("invalid negative payment day aggregate")
+		if len(ph.PaymentMethods) > 64 {
+			return errors.New("payment hour methods exceed limit")
 		}
-		if len(pd.PaymentMethods) > 64 {
-			return errors.New("payment day methods exceed limit")
-		}
-		for _, m := range pd.PaymentMethods {
+		for _, m := range ph.PaymentMethods {
 			if len(m.Type) > 64 || m.Count < 0 || m.AmountMicros < 0 || m.BonusAmountMicros < 0 || m.PayAmountMicros < 0 {
-				return errors.New("invalid payment day method stat")
+				return errors.New("invalid payment hour method stat")
 			}
 		}
-		if len(pd.TopUsers) > PaymentTopUsersLimit {
-			return errors.New("payment day top_users exceed limit")
+		if len(ph.Users) > PaymentHourUsersLimit {
+			return errors.New("payment hour users exceed limit")
 		}
-		for _, u := range pd.TopUsers {
+		for _, u := range ph.Users {
 			if u.UserID <= 0 || u.Count < 0 || u.AmountMicros < 0 {
-				return errors.New("invalid payment day top user stat")
+				return errors.New("invalid payment hour user stat")
 			}
 		}
 	}
@@ -391,8 +393,8 @@ type PromoUsageSnapshot struct {
 	UsedAt            time.Time `json:"used_at"`
 }
 
-// PaymentMethodDaySnapshot aggregates successful payment orders by method for one day.
-type PaymentMethodDaySnapshot struct {
+// PaymentMethodHourSnapshot aggregates successful payment orders by method for one UTC hour.
+type PaymentMethodHourSnapshot struct {
 	Type              string `json:"type"`
 	AmountMicros      int64  `json:"amount_micros"`
 	BonusAmountMicros int64  `json:"bonus_amount_micros"`
@@ -400,24 +402,25 @@ type PaymentMethodDaySnapshot struct {
 	Count             int64  `json:"count"`
 }
 
-// PaymentTopUserDaySnapshot aggregates successful payment orders for one top user on one day.
-type PaymentTopUserDaySnapshot struct {
+// PaymentUserHourSnapshot aggregates successful payment orders for one paying user in one UTC hour.
+type PaymentUserHourSnapshot struct {
 	UserID       int64 `json:"user_id"`
 	AmountMicros int64 `json:"amount_micros"`
 	Count        int64 `json:"count"`
 }
 
-// PaymentDaySnapshot carries one day's complete credited-amount rollup for a site.
+// PaymentHourSnapshot carries one UTC hour's complete credited-amount rollup for a site.
+// Center aggregates UTC hours into local calendar days using its configured timezone.
 // Raw payment_orders rows never leave the site host.
-type PaymentDaySnapshot struct {
-	Day                string                      `json:"day"`
+type PaymentHourSnapshot struct {
+	HourStart          time.Time                   `json:"hour_start"`
 	AmountMicros       int64                       `json:"amount_micros"`
 	BonusAmountMicros  int64                       `json:"bonus_amount_micros"`
 	PayAmountMicros    int64                       `json:"pay_amount_micros"`
 	RefundAmountMicros int64                       `json:"refund_amount_micros"`
 	OrderCount         int64                       `json:"order_count"`
-	PaymentMethods     []PaymentMethodDaySnapshot  `json:"payment_methods,omitempty"`
-	TopUsers           []PaymentTopUserDaySnapshot `json:"top_users,omitempty"`
+	PaymentMethods     []PaymentMethodHourSnapshot `json:"payment_methods,omitempty"`
+	Users              []PaymentUserHourSnapshot   `json:"users,omitempty"`
 }
 
 // ReportCursor stores strictly monotonic incremental cursors persisted locally
@@ -427,12 +430,16 @@ type ReportCursor struct {
 	UsageLogID        int64     `json:"usage_log_id"`
 	UsersUpdatedAt    time.Time `json:"users_updated_at,omitempty"`
 	UsersID           int64     `json:"users_id,omitempty"`
+	UsersReady        bool      `json:"users_ready,omitempty"`
 	APIKeysUpdatedAt  time.Time `json:"api_keys_updated_at,omitempty"`
 	APIKeysID         int64     `json:"api_keys_id,omitempty"`
+	APIKeysReady      bool      `json:"api_keys_ready,omitempty"`
 	AccountsUpdatedAt time.Time `json:"accounts_updated_at,omitempty"`
 	AccountsID        int64     `json:"accounts_id,omitempty"`
+	AccountsReady     bool      `json:"accounts_ready,omitempty"`
 	GroupsUpdatedAt   time.Time `json:"groups_updated_at,omitempty"`
 	GroupsID          int64     `json:"groups_id,omitempty"`
+	GroupsReady       bool      `json:"groups_ready,omitempty"`
 	RedeemUsedAt      time.Time `json:"redeem_used_at,omitempty"`
 	RedeemID          int64     `json:"redeem_id,omitempty"`
 	PromoUsedAt       time.Time `json:"promo_used_at,omitempty"`

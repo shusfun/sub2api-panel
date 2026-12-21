@@ -84,6 +84,9 @@ type PatrolRun func(*sql.Selector)
 // PaymentDay is the predicate function for paymentday builders.
 type PaymentDay func(*sql.Selector)
 
+// PaymentHour is the predicate function for paymenthour builders.
+type PaymentHour func(*sql.Selector)
+
 // ProbeTemplate is the predicate function for probetemplate builders.
 type ProbeTemplate func(*sql.Selector)
 

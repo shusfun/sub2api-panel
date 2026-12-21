@@ -81,15 +81,19 @@ func TestCollectPaymentDaysCreditedRefundAndLatePaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep1.PaymentDays) != 1 {
-		t.Fatalf("expected 1 payment day, got %+v", rep1.PaymentDays)
+	if len(rep1.PaymentHours) != 2 {
+		t.Fatalf("expected 2 payment hours (t0 pending + t1 paid/refund), got %+v", rep1.PaymentHours)
 	}
-	d1 := rep1.PaymentDays[0]
+	h0, h1 := rep1.PaymentHours[0], rep1.PaymentHours[1]
+	if !h0.HourStart.Equal(t0.Truncate(time.Hour)) || h0.OrderCount != 0 || h0.AmountMicros != 0 || h0.RefundAmountMicros != 0 {
+		t.Fatalf("unexpected pending t0 hour rollup: %+v", h0)
+	}
 	// Paid: #2 (100/10/95) + #3 (30/0/31.5) = 130 / 10 / 126.5, count=2
 	// Refund: #4 = 5.0 (independent of paid status whitelist)
-	if d1.AmountMicros != 130_000_000 || d1.BonusAmountMicros != 10_000_000 || d1.PayAmountMicros != 126_500_000 ||
-		d1.RefundAmountMicros != 5_000_000 || d1.OrderCount != 2 {
-		t.Fatalf("unexpected first day rollup: %+v", d1)
+	if !h1.HourStart.Equal(t1.Truncate(time.Hour)) ||
+		h1.AmountMicros != 130_000_000 || h1.BonusAmountMicros != 10_000_000 || h1.PayAmountMicros != 126_500_000 ||
+		h1.RefundAmountMicros != 5_000_000 || h1.OrderCount != 2 {
+		t.Fatalf("unexpected first hour rollup: %+v", h1)
 	}
 	if err := fleetproto.ValidateReport(&rep1); err != nil {
 		t.Fatalf("ValidateReport failed: %v", err)
@@ -141,18 +145,28 @@ func TestCollectPaymentDaysCreditedRefundAndLatePaid(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rep2.PaymentDays) != 1 {
-		t.Fatalf("expected 1 updated payment day, got %+v", rep2.PaymentDays)
+	if len(rep2.PaymentHours) != 2 {
+		t.Fatalf("expected 2 updated payment hours (t1 refund + t2 paid), got %+v", rep2.PaymentHours)
 	}
-	d2 := rep2.PaymentDays[0]
-	// Total paid: #1 (19.9/2.0/17.9) + #2 (100/10/95) + #3 (30/0/31.5) = 149.9 / 12.0 / 144.4, count=3
-	// Refund must be replaced to 12.5 (NOT double-counted as 17.5!).
-	if d2.AmountMicros != 149_900_000 || d2.BonusAmountMicros != 12_000_000 || d2.PayAmountMicros != 144_400_000 ||
-		d2.RefundAmountMicros != 12_500_000 || d2.OrderCount != 3 {
-		t.Fatalf("unexpected second day rollup: %+v", d2)
+	h1u, h2u := rep2.PaymentHours[0], rep2.PaymentHours[1]
+	if !h1u.HourStart.Equal(t1.Truncate(time.Hour)) || !h2u.HourStart.Equal(t2.Truncate(time.Hour)) {
+		t.Fatalf("unexpected updated payment hour timestamps: %+v", rep2.PaymentHours)
 	}
-	if len(d2.TopUsers) != 2 || d2.TopUsers[0].UserID != 102 || d2.TopUsers[0].AmountMicros != 100_000_000 ||
-		d2.TopUsers[1].UserID != 101 || d2.TopUsers[1].AmountMicros != 49_900_000 {
-		t.Fatalf("unexpected top users ranking: %+v", d2.TopUsers)
+	// Hour t1: paid #2 (100/10/95) + #3 (30/0/31.5) = 130/10/126.5, refund replaced to 12.5 (NOT 17.5!)
+	if h1u.AmountMicros != 130_000_000 || h1u.BonusAmountMicros != 10_000_000 || h1u.PayAmountMicros != 126_500_000 ||
+		h1u.RefundAmountMicros != 12_500_000 || h1u.OrderCount != 2 {
+		t.Fatalf("unexpected updated t1 hour rollup: %+v", h1u)
+	}
+	// Hour t2: paid #1 (19.9/2.0/17.9)
+	if h2u.AmountMicros != 19_900_000 || h2u.BonusAmountMicros != 2_000_000 || h2u.PayAmountMicros != 17_900_000 ||
+		h2u.RefundAmountMicros != 0 || h2u.OrderCount != 1 {
+		t.Fatalf("unexpected updated t2 hour rollup: %+v", h2u)
+	}
+	if len(h1u.Users) != 2 || h1u.Users[0].UserID != 102 || h1u.Users[0].AmountMicros != 100_000_000 ||
+		h1u.Users[1].UserID != 101 || h1u.Users[1].AmountMicros != 30_000_000 {
+		t.Fatalf("unexpected t1 users ranking: %+v", h1u.Users)
+	}
+	if len(h2u.Users) != 1 || h2u.Users[0].UserID != 101 || h2u.Users[0].AmountMicros != 19_900_000 {
+		t.Fatalf("unexpected t2 users ranking: %+v", h2u.Users)
 	}
 }

@@ -122,7 +122,7 @@ func TestSnapshotPaymentCollectorMatchesSQL(t *testing.T) {
 		ingest.NewEntSiteStore(centerDB),
 		ingest.WithPaymentDays(ingest.NewEntPaymentDayStore(centerDB)),
 	)
-	// Bound rounds and ingest only PaymentDays + Status so this payment check
+	// Bound rounds and ingest only PaymentHours + Status so this payment check
 	// stays fast even when the snapshot has a large usage_logs history.
 	for round := 0; round < 3; round++ {
 		rep, tok, err := agent.Collector.Prepare(ctx)
@@ -136,7 +136,7 @@ func TestSnapshotPaymentCollectorMatchesSQL(t *testing.T) {
 			SchemaVersion: rep.SchemaVersion,
 			GeneratedAt:   rep.GeneratedAt,
 			Status:        rep.Status,
-			PaymentDays:   rep.PaymentDays,
+			PaymentHours:  rep.PaymentHours,
 		}
 		if err := ing.HandleReport(ctx, int64(sRow.ID), payOnly); err != nil {
 			t.Fatalf("HandleReport round %d: %v", round, err)
@@ -144,7 +144,7 @@ func TestSnapshotPaymentCollectorMatchesSQL(t *testing.T) {
 		if err := agent.Collector.Commit(tok); err != nil {
 			t.Fatalf("Commit round %d: %v", round, err)
 		}
-		if len(rep.PaymentDays) == 0 && round > 0 {
+		if len(rep.PaymentHours) == 0 && round > 0 {
 			break
 		}
 	}

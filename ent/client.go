@@ -37,6 +37,7 @@ import (
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/paymentday"
+	"sub2api-panel/ent/paymenthour"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/site"
@@ -120,6 +121,8 @@ type Client struct {
 	PatrolRun *PatrolRunClient
 	// PaymentDay is the client for interacting with the PaymentDay builders.
 	PaymentDay *PaymentDayClient
+	// PaymentHour is the client for interacting with the PaymentHour builders.
+	PaymentHour *PaymentHourClient
 	// ProbeTemplate is the client for interacting with the ProbeTemplate builders.
 	ProbeTemplate *ProbeTemplateClient
 	// RuntimeSetting is the client for interacting with the RuntimeSetting builders.
@@ -197,6 +200,7 @@ func (c *Client) init() {
 	c.PatrolPolicy = NewPatrolPolicyClient(c.config)
 	c.PatrolRun = NewPatrolRunClient(c.config)
 	c.PaymentDay = NewPaymentDayClient(c.config)
+	c.PaymentHour = NewPaymentHourClient(c.config)
 	c.ProbeTemplate = NewProbeTemplateClient(c.config)
 	c.RuntimeSetting = NewRuntimeSettingClient(c.config)
 	c.Site = NewSiteClient(c.config)
@@ -335,6 +339,7 @@ func (c *Client) Tx(ctx context.Context) (*Tx, error) {
 		PatrolPolicy:        NewPatrolPolicyClient(cfg),
 		PatrolRun:           NewPatrolRunClient(cfg),
 		PaymentDay:          NewPaymentDayClient(cfg),
+		PaymentHour:         NewPaymentHourClient(cfg),
 		ProbeTemplate:       NewProbeTemplateClient(cfg),
 		RuntimeSetting:      NewRuntimeSettingClient(cfg),
 		Site:                NewSiteClient(cfg),
@@ -400,6 +405,7 @@ func (c *Client) BeginTx(ctx context.Context, opts *sql.TxOptions) (*Tx, error) 
 		PatrolPolicy:        NewPatrolPolicyClient(cfg),
 		PatrolRun:           NewPatrolRunClient(cfg),
 		PaymentDay:          NewPaymentDayClient(cfg),
+		PaymentHour:         NewPaymentHourClient(cfg),
 		ProbeTemplate:       NewProbeTemplateClient(cfg),
 		RuntimeSetting:      NewRuntimeSettingClient(cfg),
 		Site:                NewSiteClient(cfg),
@@ -454,11 +460,12 @@ func (c *Client) Use(hooks ...Hook) {
 		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
 		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
 		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.ProbeTemplate, c.RuntimeSetting,
-		c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
-		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
-		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
-		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.PaymentHour, c.ProbeTemplate,
+		c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup,
+		c.SiteGroup, c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession,
+		c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay,
+		c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Use(hooks...)
 	}
@@ -473,11 +480,12 @@ func (c *Client) Intercept(interceptors ...Interceptor) {
 		c.GrantAudit, c.Issue, c.KeyPurpose, c.LedgerAccount, c.LedgerAlert,
 		c.LedgerDay, c.LedgerEvent, c.LedgerHour, c.LedgerSample, c.LedgerWallet,
 		c.Operator, c.OperatorRole, c.OperatorSiteGrant, c.PanelSession,
-		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.ProbeTemplate, c.RuntimeSetting,
-		c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup, c.SiteGroup,
-		c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession, c.Supplier,
-		c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay, c.UsageHour,
-		c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot, c.UsageVersion,
+		c.PatrolPolicy, c.PatrolRun, c.PaymentDay, c.PaymentHour, c.ProbeTemplate,
+		c.RuntimeSetting, c.Site, c.SiteAPIKey, c.SiteAccount, c.SiteAccountGroup,
+		c.SiteGroup, c.SiteTemplateBinding, c.SiteUser, c.StandaloneSession,
+		c.Supplier, c.UpgradePlan, c.UpgradeWave, c.UsageCursor, c.UsageDay,
+		c.UsageHour, c.UsageKeyHour, c.UsageObservation, c.UsageSnapshot,
+		c.UsageVersion,
 	} {
 		n.Intercept(interceptors...)
 	}
@@ -538,6 +546,8 @@ func (c *Client) Mutate(ctx context.Context, m Mutation) (Value, error) {
 		return c.PatrolRun.mutate(ctx, m)
 	case *PaymentDayMutation:
 		return c.PaymentDay.mutate(ctx, m)
+	case *PaymentHourMutation:
+		return c.PaymentHour.mutate(ctx, m)
 	case *ProbeTemplateMutation:
 		return c.ProbeTemplate.mutate(ctx, m)
 	case *RuntimeSettingMutation:
@@ -4041,6 +4051,139 @@ func (c *PaymentDayClient) mutate(ctx context.Context, m *PaymentDayMutation) (V
 	}
 }
 
+// PaymentHourClient is a client for the PaymentHour schema.
+type PaymentHourClient struct {
+	config
+}
+
+// NewPaymentHourClient returns a client for the PaymentHour from the given config.
+func NewPaymentHourClient(c config) *PaymentHourClient {
+	return &PaymentHourClient{config: c}
+}
+
+// Use adds a list of mutation hooks to the hooks stack.
+// A call to `Use(f, g, h)` equals to `paymenthour.Hooks(f(g(h())))`.
+func (c *PaymentHourClient) Use(hooks ...Hook) {
+	c.hooks.PaymentHour = append(c.hooks.PaymentHour, hooks...)
+}
+
+// Intercept adds a list of query interceptors to the interceptors stack.
+// A call to `Intercept(f, g, h)` equals to `paymenthour.Intercept(f(g(h())))`.
+func (c *PaymentHourClient) Intercept(interceptors ...Interceptor) {
+	c.inters.PaymentHour = append(c.inters.PaymentHour, interceptors...)
+}
+
+// Create returns a builder for creating a PaymentHour entity.
+func (c *PaymentHourClient) Create() *PaymentHourCreate {
+	mutation := newPaymentHourMutation(c.config, OpCreate)
+	return &PaymentHourCreate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// CreateBulk returns a builder for creating a bulk of PaymentHour entities.
+func (c *PaymentHourClient) CreateBulk(builders ...*PaymentHourCreate) *PaymentHourCreateBulk {
+	return &PaymentHourCreateBulk{config: c.config, builders: builders}
+}
+
+// MapCreateBulk creates a bulk creation builder from the given slice. For each item in the slice, the function creates
+// a builder and applies setFunc on it.
+func (c *PaymentHourClient) MapCreateBulk(slice any, setFunc func(*PaymentHourCreate, int)) *PaymentHourCreateBulk {
+	rv := reflect.ValueOf(slice)
+	if rv.Kind() != reflect.Slice {
+		return &PaymentHourCreateBulk{err: fmt.Errorf("calling to PaymentHourClient.MapCreateBulk with wrong type %T, need slice", slice)}
+	}
+	builders := make([]*PaymentHourCreate, rv.Len())
+	for i := 0; i < rv.Len(); i++ {
+		builders[i] = c.Create()
+		setFunc(builders[i], i)
+	}
+	return &PaymentHourCreateBulk{config: c.config, builders: builders}
+}
+
+// Update returns an update builder for PaymentHour.
+func (c *PaymentHourClient) Update() *PaymentHourUpdate {
+	mutation := newPaymentHourMutation(c.config, OpUpdate)
+	return &PaymentHourUpdate{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOne returns an update builder for the given entity.
+func (c *PaymentHourClient) UpdateOne(_m *PaymentHour) *PaymentHourUpdateOne {
+	mutation := newPaymentHourMutation(c.config, OpUpdateOne, withPaymentHour(_m))
+	return &PaymentHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// UpdateOneID returns an update builder for the given id.
+func (c *PaymentHourClient) UpdateOneID(id int) *PaymentHourUpdateOne {
+	mutation := newPaymentHourMutation(c.config, OpUpdateOne, withPaymentHourID(id))
+	return &PaymentHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// Delete returns a delete builder for PaymentHour.
+func (c *PaymentHourClient) Delete() *PaymentHourDelete {
+	mutation := newPaymentHourMutation(c.config, OpDelete)
+	return &PaymentHourDelete{config: c.config, hooks: c.Hooks(), mutation: mutation}
+}
+
+// DeleteOne returns a builder for deleting the given entity.
+func (c *PaymentHourClient) DeleteOne(_m *PaymentHour) *PaymentHourDeleteOne {
+	return c.DeleteOneID(_m.ID)
+}
+
+// DeleteOneID returns a builder for deleting the given entity by its id.
+func (c *PaymentHourClient) DeleteOneID(id int) *PaymentHourDeleteOne {
+	builder := c.Delete().Where(paymenthour.ID(id))
+	builder.mutation.id = &id
+	builder.mutation.op = OpDeleteOne
+	return &PaymentHourDeleteOne{builder}
+}
+
+// Query returns a query builder for PaymentHour.
+func (c *PaymentHourClient) Query() *PaymentHourQuery {
+	return &PaymentHourQuery{
+		config: c.config,
+		ctx:    &QueryContext{Type: TypePaymentHour},
+		inters: c.Interceptors(),
+	}
+}
+
+// Get returns a PaymentHour entity by its id.
+func (c *PaymentHourClient) Get(ctx context.Context, id int) (*PaymentHour, error) {
+	return c.Query().Where(paymenthour.ID(id)).Only(ctx)
+}
+
+// GetX is like Get, but panics if an error occurs.
+func (c *PaymentHourClient) GetX(ctx context.Context, id int) *PaymentHour {
+	obj, err := c.Get(ctx, id)
+	if err != nil {
+		panic(err)
+	}
+	return obj
+}
+
+// Hooks returns the client hooks.
+func (c *PaymentHourClient) Hooks() []Hook {
+	return c.hooks.PaymentHour
+}
+
+// Interceptors returns the client interceptors.
+func (c *PaymentHourClient) Interceptors() []Interceptor {
+	return c.inters.PaymentHour
+}
+
+func (c *PaymentHourClient) mutate(ctx context.Context, m *PaymentHourMutation) (Value, error) {
+	switch m.Op() {
+	case OpCreate:
+		return (&PaymentHourCreate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdate:
+		return (&PaymentHourUpdate{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpUpdateOne:
+		return (&PaymentHourUpdateOne{config: c.config, hooks: c.Hooks(), mutation: m}).Save(ctx)
+	case OpDelete, OpDeleteOne:
+		return (&PaymentHourDelete{config: c.config, hooks: c.Hooks(), mutation: m}).Exec(ctx)
+	default:
+		return nil, fmt.Errorf("ent: unknown PaymentHour mutation op: %q", m.Op())
+	}
+}
+
 // ProbeTemplateClient is a client for the ProbeTemplate schema.
 type ProbeTemplateClient struct {
 	config
@@ -6708,21 +6851,21 @@ type (
 		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
 		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
 		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
-		PatrolPolicy, PatrolRun, PaymentDay, ProbeTemplate, RuntimeSetting, Site,
-		SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding,
-		SiteUser, StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor,
-		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
-		UsageVersion []ent.Hook
+		PatrolPolicy, PatrolRun, PaymentDay, PaymentHour, ProbeTemplate,
+		RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup,
+		SiteTemplateBinding, SiteUser, StandaloneSession, Supplier, UpgradePlan,
+		UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour, UsageObservation,
+		UsageSnapshot, UsageVersion []ent.Hook
 	}
 	inters struct {
 		AuditEvent, BalanceSourceLedger, BatchJob, BatchJobItem, ConfigTemplate,
 		DriftReport, GateCommand, GateDevice, Grant, GrantAudit, Issue, KeyPurpose,
 		LedgerAccount, LedgerAlert, LedgerDay, LedgerEvent, LedgerHour, LedgerSample,
 		LedgerWallet, Operator, OperatorRole, OperatorSiteGrant, PanelSession,
-		PatrolPolicy, PatrolRun, PaymentDay, ProbeTemplate, RuntimeSetting, Site,
-		SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup, SiteTemplateBinding,
-		SiteUser, StandaloneSession, Supplier, UpgradePlan, UpgradeWave, UsageCursor,
-		UsageDay, UsageHour, UsageKeyHour, UsageObservation, UsageSnapshot,
-		UsageVersion []ent.Interceptor
+		PatrolPolicy, PatrolRun, PaymentDay, PaymentHour, ProbeTemplate,
+		RuntimeSetting, Site, SiteAPIKey, SiteAccount, SiteAccountGroup, SiteGroup,
+		SiteTemplateBinding, SiteUser, StandaloneSession, Supplier, UpgradePlan,
+		UpgradeWave, UsageCursor, UsageDay, UsageHour, UsageKeyHour, UsageObservation,
+		UsageSnapshot, UsageVersion []ent.Interceptor
 	}
 )

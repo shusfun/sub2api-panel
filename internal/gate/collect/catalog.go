@@ -34,21 +34,21 @@ func collectCatalog(
 	var delta fleetproto.CatalogDelta
 	next := cursor
 
-	users, uTime, uID, err := collectUsers(ctx, db, next.UsersUpdatedAt, next.UsersID, batchSize, maxBatches)
+	users, uTime, uID, uReady, err := collectUsers(ctx, db, next.UsersUpdatedAt, next.UsersID, next.UsersReady, batchSize, maxBatches)
 	if err != nil {
 		return delta, cursor, err
 	}
 	delta.Users = users
-	next.UsersUpdatedAt, next.UsersID = uTime, uID
+	next.UsersUpdatedAt, next.UsersID, next.UsersReady = uTime, uID, uReady
 
-	keys, kTime, kID, err := collectAPIKeys(ctx, db, next.APIKeysUpdatedAt, next.APIKeysID, batchSize, maxBatches)
+	keys, kTime, kID, kReady, err := collectAPIKeys(ctx, db, next.APIKeysUpdatedAt, next.APIKeysID, next.APIKeysReady, batchSize, maxBatches)
 	if err != nil {
 		return delta, cursor, err
 	}
 	delta.APIKeys = keys
-	next.APIKeysUpdatedAt, next.APIKeysID = kTime, kID
+	next.APIKeysUpdatedAt, next.APIKeysID, next.APIKeysReady = kTime, kID, kReady
 
-	accounts, aTime, aID, err := collectAccounts(ctx, db, next.AccountsUpdatedAt, next.AccountsID, batchSize, maxBatches)
+	accounts, aTime, aID, aReady, err := collectAccounts(ctx, db, next.AccountsUpdatedAt, next.AccountsID, next.AccountsReady, batchSize, maxBatches)
 	if err != nil {
 		return delta, cursor, err
 	}
@@ -85,14 +85,14 @@ func collectCatalog(
 		delta.AccountGroups = memberships
 	}
 	delta.Accounts = accounts
-	next.AccountsUpdatedAt, next.AccountsID = aTime, aID
+	next.AccountsUpdatedAt, next.AccountsID, next.AccountsReady = aTime, aID, aReady
 
-	groups, gTime, gID, err := collectGroups(ctx, db, next.GroupsUpdatedAt, next.GroupsID, batchSize, maxBatches)
+	groups, gTime, gID, gReady, err := collectGroups(ctx, db, next.GroupsUpdatedAt, next.GroupsID, next.GroupsReady, batchSize, maxBatches)
 	if err != nil {
 		return delta, cursor, err
 	}
 	delta.Groups = groups
-	next.GroupsUpdatedAt, next.GroupsID = gTime, gID
+	next.GroupsUpdatedAt, next.GroupsID, next.GroupsReady = gTime, gID, gReady
 
 	return delta, next, nil
 }
@@ -102,11 +102,13 @@ func collectUsers(
 	db *officialent.Client,
 	cursorTime time.Time,
 	cursorID int64,
+	ready bool,
 	batchSize int,
 	maxBatches int,
-) ([]fleetproto.UserSnapshot, time.Time, int64, error) {
+) ([]fleetproto.UserSnapshot, time.Time, int64, bool, error) {
 	var out []fleetproto.UserSnapshot
 	curT, curID := cursorTime.UTC(), cursorID
+	done := ready
 	for batch := 0; batch < maxBatches; batch++ {
 		q := db.OfficialUser.Query()
 		if !curT.IsZero() {
@@ -122,37 +124,44 @@ func collectUsers(
 			Limit(batchSize).
 			All(ctx)
 		if err != nil {
-			return nil, cursorTime, cursorID, fmt.Errorf("collect: query users: %w", err)
+			return nil, cursorTime, cursorID, ready, fmt.Errorf("collect: query users: %w", err)
 		}
 		if len(rows) == 0 {
+			done = true
 			break
 		}
 		prevT, prevID := curT, curID
 		for _, r := range rows {
-			out = append(out, fleetproto.UserSnapshot{
-				ID:                  r.ID,
-				Email:               r.Email,
-				Username:            r.Username,
-				Role:                r.Role,
-				Status:              r.Status,
-				BalanceMicros:       fleetproto.FloatToMicrosOrZero(r.Balance),
-				FrozenBalanceMicros: fleetproto.FloatToMicrosOrZero(r.FrozenBalance),
-				TotalRechargedMicro: fleetproto.FloatToMicrosOrZero(r.TotalRecharged),
-				Concurrency:         r.Concurrency,
-				RPMLimit:            r.RpmLimit,
-				UpdatedAt:           r.UpdatedAt.UTC(),
-				DeletedAt:           utcTimePtr(r.DeletedAt),
-			})
+			if ready || r.DeletedAt == nil {
+				out = append(out, fleetproto.UserSnapshot{
+					ID:                  r.ID,
+					Email:               r.Email,
+					Username:            r.Username,
+					Role:                r.Role,
+					Status:              r.Status,
+					BalanceMicros:       fleetproto.FloatToMicrosOrZero(r.Balance),
+					FrozenBalanceMicros: fleetproto.FloatToMicrosOrZero(r.FrozenBalance),
+					TotalRechargedMicro: fleetproto.FloatToMicrosOrZero(r.TotalRecharged),
+					Concurrency:         r.Concurrency,
+					RPMLimit:            r.RpmLimit,
+					UpdatedAt:           r.UpdatedAt.UTC(),
+					DeletedAt:           utcTimePtr(r.DeletedAt),
+				})
+			}
 			rt := r.UpdatedAt.UTC()
 			if advancesCursor(curT, curID, rt, r.ID) {
 				curT, curID = rt, r.ID
 			}
 		}
-		if !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
+		if len(rows) < batchSize {
+			done = true
+			break
+		}
+		if !advancesCursor(prevT, prevID, curT, curID) {
 			break
 		}
 	}
-	return out, curT, curID, nil
+	return out, curT, curID, done, nil
 }
 
 func collectAPIKeys(
@@ -160,11 +169,13 @@ func collectAPIKeys(
 	db *officialent.Client,
 	cursorTime time.Time,
 	cursorID int64,
+	ready bool,
 	batchSize int,
 	maxBatches int,
-) ([]fleetproto.APIKeySnapshot, time.Time, int64, error) {
+) ([]fleetproto.APIKeySnapshot, time.Time, int64, bool, error) {
 	var out []fleetproto.APIKeySnapshot
 	curT, curID := cursorTime.UTC(), cursorID
+	done := ready
 	for batch := 0; batch < maxBatches; batch++ {
 		q := db.APIKey.Query()
 		if !curT.IsZero() {
@@ -180,40 +191,47 @@ func collectAPIKeys(
 			Limit(batchSize).
 			All(ctx)
 		if err != nil {
-			return nil, cursorTime, cursorID, fmt.Errorf("collect: query api_keys: %w", err)
+			return nil, cursorTime, cursorID, ready, fmt.Errorf("collect: query api_keys: %w", err)
 		}
 		if len(rows) == 0 {
+			done = true
 			break
 		}
 		prevT, prevID := curT, curID
 		for _, r := range rows {
-			// Never store or emit the raw key; derive only prefix and mask.
-			prefix, mask := fleetproto.MaskAPIKey(r.Key)
-			out = append(out, fleetproto.APIKeySnapshot{
-				ID:              r.ID,
-				UserID:          r.UserID,
-				GroupID:         r.GroupID,
-				Name:            r.Name,
-				Prefix:          prefix,
-				Mask:            mask,
-				Status:          r.Status,
-				QuotaMicros:     fleetproto.FloatToMicrosOrZero(r.Quota),
-				QuotaUsedMicros: fleetproto.FloatToMicrosOrZero(r.QuotaUsed),
-				LastUsedAt:      utcTimePtr(r.LastUsedAt),
-				ExpiresAt:       utcTimePtr(r.ExpiresAt),
-				UpdatedAt:       r.UpdatedAt.UTC(),
-				DeletedAt:       utcTimePtr(r.DeletedAt),
-			})
+			if ready || r.DeletedAt == nil {
+				// Never store or emit the raw key; derive only prefix and mask.
+				prefix, mask := fleetproto.MaskAPIKey(r.Key)
+				out = append(out, fleetproto.APIKeySnapshot{
+					ID:              r.ID,
+					UserID:          r.UserID,
+					GroupID:         r.GroupID,
+					Name:            r.Name,
+					Prefix:          prefix,
+					Mask:            mask,
+					Status:          r.Status,
+					QuotaMicros:     fleetproto.FloatToMicrosOrZero(r.Quota),
+					QuotaUsedMicros: fleetproto.FloatToMicrosOrZero(r.QuotaUsed),
+					LastUsedAt:      utcTimePtr(r.LastUsedAt),
+					ExpiresAt:       utcTimePtr(r.ExpiresAt),
+					UpdatedAt:       r.UpdatedAt.UTC(),
+					DeletedAt:       utcTimePtr(r.DeletedAt),
+				})
+			}
 			rt := r.UpdatedAt.UTC()
 			if advancesCursor(curT, curID, rt, r.ID) {
 				curT, curID = rt, r.ID
 			}
 		}
-		if !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
+		if len(rows) < batchSize {
+			done = true
+			break
+		}
+		if !advancesCursor(prevT, prevID, curT, curID) {
 			break
 		}
 	}
-	return out, curT, curID, nil
+	return out, curT, curID, done, nil
 }
 
 func collectAccounts(
@@ -221,11 +239,13 @@ func collectAccounts(
 	db *officialent.Client,
 	cursorTime time.Time,
 	cursorID int64,
+	ready bool,
 	batchSize int,
 	maxBatches int,
-) ([]fleetproto.AccountSnapshot, time.Time, int64, error) {
+) ([]fleetproto.AccountSnapshot, time.Time, int64, bool, error) {
 	var out []fleetproto.AccountSnapshot
 	curT, curID := cursorTime.UTC(), cursorID
+	done := ready
 	for batch := 0; batch < maxBatches; batch++ {
 		q := db.Account.Query()
 		if !curT.IsZero() {
@@ -241,45 +261,52 @@ func collectAccounts(
 			Limit(batchSize).
 			All(ctx)
 		if err != nil {
-			return nil, cursorTime, cursorID, fmt.Errorf("collect: query accounts: %w", err)
+			return nil, cursorTime, cursorID, ready, fmt.Errorf("collect: query accounts: %w", err)
 		}
 		if len(rows) == 0 {
+			done = true
 			break
 		}
 		prevT, prevID := curT, curID
 		for _, r := range rows {
-			probe := extractUpstreamBillingProbe(r.Extra)
-			out = append(out, fleetproto.AccountSnapshot{
-				ID:                                   r.ID,
-				Name:                                 r.Name,
-				Platform:                             r.Platform,
-				Type:                                 r.Type,
-				Status:                               r.Status,
-				Schedulable:                          r.Schedulable,
-				Priority:                             r.Priority,
-				Concurrency:                          r.Concurrency,
-				RateMultiplierMicros:                 fleetproto.FloatToMicrosOrZero(r.RateMultiplier),
-				UpstreamProbeStatus:                  probe.status,
-				UpstreamRateMultiplierMicros:         probe.resolvedRateMicros,
-				UpstreamEffectiveRateMultiplierMicro: probe.effectiveRateMicros,
-				UpstreamSyncedRateMultiplierMicros:   probe.syncedRateMicros,
-				UpstreamRateSyncEnabled:              probe.rateSyncEnabled,
-				UpstreamProbeReceivedAt:              probe.receivedAt,
-				LastUsedAt:                           utcTimePtr(r.LastUsedAt),
-				ExpiresAt:                            utcTimePtr(r.ExpiresAt),
-				UpdatedAt:                            r.UpdatedAt.UTC(),
-				DeletedAt:                            utcTimePtr(r.DeletedAt),
-			})
+			if ready || r.DeletedAt == nil {
+				probe := extractUpstreamBillingProbe(r.Extra)
+				out = append(out, fleetproto.AccountSnapshot{
+					ID:                                   r.ID,
+					Name:                                 r.Name,
+					Platform:                             r.Platform,
+					Type:                                 r.Type,
+					Status:                               r.Status,
+					Schedulable:                          r.Schedulable,
+					Priority:                             r.Priority,
+					Concurrency:                          r.Concurrency,
+					RateMultiplierMicros:                 fleetproto.FloatToMicrosOrZero(r.RateMultiplier),
+					UpstreamProbeStatus:                  probe.status,
+					UpstreamRateMultiplierMicros:         probe.resolvedRateMicros,
+					UpstreamEffectiveRateMultiplierMicro: probe.effectiveRateMicros,
+					UpstreamSyncedRateMultiplierMicros:   probe.syncedRateMicros,
+					UpstreamRateSyncEnabled:              probe.rateSyncEnabled,
+					UpstreamProbeReceivedAt:              probe.receivedAt,
+					LastUsedAt:                           utcTimePtr(r.LastUsedAt),
+					ExpiresAt:                            utcTimePtr(r.ExpiresAt),
+					UpdatedAt:                            r.UpdatedAt.UTC(),
+					DeletedAt:                            utcTimePtr(r.DeletedAt),
+				})
+			}
 			rt := r.UpdatedAt.UTC()
 			if advancesCursor(curT, curID, rt, r.ID) {
 				curT, curID = rt, r.ID
 			}
 		}
-		if !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
+		if len(rows) < batchSize {
+			done = true
+			break
+		}
+		if !advancesCursor(prevT, prevID, curT, curID) {
 			break
 		}
 	}
-	return out, curT, curID, nil
+	return out, curT, curID, done, nil
 }
 
 func collectGroups(
@@ -287,11 +314,13 @@ func collectGroups(
 	db *officialent.Client,
 	cursorTime time.Time,
 	cursorID int64,
+	ready bool,
 	batchSize int,
 	maxBatches int,
-) ([]fleetproto.GroupSnapshot, time.Time, int64, error) {
+) ([]fleetproto.GroupSnapshot, time.Time, int64, bool, error) {
 	var out []fleetproto.GroupSnapshot
 	curT, curID := cursorTime.UTC(), cursorID
+	done := ready
 	for batch := 0; batch < maxBatches; batch++ {
 		q := db.Group.Query()
 		if !curT.IsZero() {
@@ -307,37 +336,44 @@ func collectGroups(
 			Limit(batchSize).
 			All(ctx)
 		if err != nil {
-			return nil, cursorTime, cursorID, fmt.Errorf("collect: query groups: %w", err)
+			return nil, cursorTime, cursorID, ready, fmt.Errorf("collect: query groups: %w", err)
 		}
 		if len(rows) == 0 {
+			done = true
 			break
 		}
 		prevT, prevID := curT, curID
 		for _, r := range rows {
-			out = append(out, fleetproto.GroupSnapshot{
-				ID:                       r.ID,
-				Name:                     r.Name,
-				Platform:                 r.Platform,
-				Status:                   r.Status,
-				IsExclusive:              r.IsExclusive,
-				RateMultiplierMicros:     fleetproto.FloatToMicrosOrZero(r.RateMultiplier),
-				PeakRateEnabled:          r.PeakRateEnabled,
-				PeakStart:                r.PeakStart,
-				PeakEnd:                  r.PeakEnd,
-				PeakRateMultiplierMicros: fleetproto.FloatToMicrosOrZero(r.PeakRateMultiplier),
-				UpdatedAt:                r.UpdatedAt.UTC(),
-				DeletedAt:                utcTimePtr(r.DeletedAt),
-			})
+			if ready || r.DeletedAt == nil {
+				out = append(out, fleetproto.GroupSnapshot{
+					ID:                       r.ID,
+					Name:                     r.Name,
+					Platform:                 r.Platform,
+					Status:                   r.Status,
+					IsExclusive:              r.IsExclusive,
+					RateMultiplierMicros:     fleetproto.FloatToMicrosOrZero(r.RateMultiplier),
+					PeakRateEnabled:          r.PeakRateEnabled,
+					PeakStart:                r.PeakStart,
+					PeakEnd:                  r.PeakEnd,
+					PeakRateMultiplierMicros: fleetproto.FloatToMicrosOrZero(r.PeakRateMultiplier),
+					UpdatedAt:                r.UpdatedAt.UTC(),
+					DeletedAt:                utcTimePtr(r.DeletedAt),
+				})
+			}
 			rt := r.UpdatedAt.UTC()
 			if advancesCursor(curT, curID, rt, r.ID) {
 				curT, curID = rt, r.ID
 			}
 		}
-		if !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
+		if len(rows) < batchSize {
+			done = true
+			break
+		}
+		if !advancesCursor(prevT, prevID, curT, curID) {
 			break
 		}
 	}
-	return out, curT, curID, nil
+	return out, curT, curID, done, nil
 }
 
 func collectAccountGroups(

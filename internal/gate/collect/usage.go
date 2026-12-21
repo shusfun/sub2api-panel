@@ -21,8 +21,6 @@ type accountBucketKey struct {
 type keyBucketKey struct {
 	hourUnix int64
 	apiKeyID int64
-	userID   int64
-	groupID  int64
 	model    string
 }
 
@@ -102,15 +100,16 @@ func (a *usageAggregator) addRow(row *officialent.UsageLog) {
 		return
 	}
 	hourUnix := row.CreatedAt.UTC().Truncate(time.Hour).Unix()
-	var groupID, userID, apiKeyID int64
-	if row.GroupID != nil {
+	var groupID, apiKeyID int64
+	if row.GroupID != nil && *row.GroupID > 0 {
 		groupID = *row.GroupID
 	}
-	if row.UserID != nil {
-		userID = *row.UserID
-	}
-	if row.APIKeyID != nil {
+	if row.APIKeyID != nil && *row.APIKeyID > 0 {
 		apiKeyID = *row.APIKeyID
+	}
+	accountID := row.AccountID
+	if accountID < 0 {
+		accountID = 0
 	}
 	model := row.Model
 	if model == "" {
@@ -145,7 +144,7 @@ func (a *usageAggregator) addRow(row *officialent.UsageLog) {
 	ak := accountBucketKey{
 		hourUnix:  hourUnix,
 		groupID:   groupID,
-		accountID: row.AccountID,
+		accountID: accountID,
 		model:     model,
 	}
 	acc := a.openAccount[ak]
@@ -156,29 +155,67 @@ func (a *usageAggregator) addRow(row *officialent.UsageLog) {
 	acc.add(delta)
 	a.dirtyAccount[ak] = struct{}{}
 
-	if apiKeyID > 0 {
-		kk := keyBucketKey{
-			hourUnix: hourUnix,
-			apiKeyID: apiKeyID,
-			userID:   userID,
-			groupID:  groupID,
-			model:    model,
-		}
-		kacc := a.openKey[kk]
-		if kacc == nil {
-			kacc = &usageTotals{}
-			a.openKey[kk] = kacc
-		}
-		kacc.add(delta)
-		a.dirtyKey[kk] = struct{}{}
+	// Always emit to the key dimension (api_key_id=0 represents the explicit
+	// unknown-key bucket) so account and key totals never diverge.
+	kk := keyBucketKey{
+		hourUnix: hourUnix,
+		apiKeyID: apiKeyID,
+		model:    model,
 	}
+	kacc := a.openKey[kk]
+	if kacc == nil {
+		kacc = &usageTotals{}
+		a.openKey[kk] = kacc
+	}
+	kacc.add(delta)
+	a.dirtyKey[kk] = struct{}{}
+}
+
+func (a *usageAggregator) hasOpenHour(hourUnix int64) bool {
+	for k := range a.openAccount {
+		if k.hourUnix == hourUnix {
+			return true
+		}
+	}
+	for k := range a.openKey {
+		if k.hourUnix == hourUnix {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *usageAggregator) touchedHours() []int64 {
+	seen := make(map[int64]struct{})
+	for k := range a.openAccount {
+		seen[k.hourUnix] = struct{}{}
+	}
+	for k := range a.openKey {
+		seen[k.hourUnix] = struct{}{}
+	}
+	if len(seen) == 0 {
+		return nil
+	}
+	out := make([]int64, 0, len(seen))
+	for h := range seen {
+		out = append(out, h)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 func (a *usageAggregator) mergeFrom(stage *usageAggregator) {
+	a.mergeFromExcluding(stage, nil)
+}
+
+func (a *usageAggregator) mergeFromExcluding(stage *usageAggregator, exclude map[int64]struct{}) {
 	if stage == nil {
 		return
 	}
 	for k, v := range stage.openAccount {
+		if _, skip := exclude[k.hourUnix]; skip {
+			continue
+		}
 		acc := a.openAccount[k]
 		if acc == nil {
 			acc = &usageTotals{}
@@ -188,12 +225,49 @@ func (a *usageAggregator) mergeFrom(stage *usageAggregator) {
 		a.dirtyAccount[k] = struct{}{}
 	}
 	for k, v := range stage.openKey {
+		if _, skip := exclude[k.hourUnix]; skip {
+			continue
+		}
 		acc := a.openKey[k]
 		if acc == nil {
 			acc = &usageTotals{}
 			a.openKey[k] = acc
 		}
 		acc.add(*v)
+		a.dirtyKey[k] = struct{}{}
+	}
+}
+
+func (a *usageAggregator) replaceHour(hourUnix int64, full *usageAggregator) {
+	for k := range a.openAccount {
+		if k.hourUnix == hourUnix {
+			delete(a.openAccount, k)
+			delete(a.dirtyAccount, k)
+		}
+	}
+	for k := range a.openKey {
+		if k.hourUnix == hourUnix {
+			delete(a.openKey, k)
+			delete(a.dirtyKey, k)
+		}
+	}
+	if full == nil {
+		return
+	}
+	for k, v := range full.openAccount {
+		if k.hourUnix != hourUnix {
+			continue
+		}
+		vc := *v
+		a.openAccount[k] = &vc
+		a.dirtyAccount[k] = struct{}{}
+	}
+	for k, v := range full.openKey {
+		if k.hourUnix != hourUnix {
+			continue
+		}
+		vc := *v
+		a.openKey[k] = &vc
 		a.dirtyKey[k] = struct{}{}
 	}
 }
@@ -320,8 +394,6 @@ func (a *usageAggregator) flush(now time.Time) ([]fleetproto.UsageAccountHourBuc
 			keyOut = append(keyOut, fleetproto.UsageKeyHourBucket{
 				HourStart:           time.Unix(k.hourUnix, 0).UTC(),
 				APIKeyID:            k.apiKeyID,
-				UserID:              k.userID,
-				GroupID:             k.groupID,
 				Model:               k.model,
 				Requests:            tot.requests,
 				InputTokens:         tot.inputTokens,
@@ -359,8 +431,13 @@ func collectUsage(
 	cursorID int64,
 	batchSize int,
 	maxBatches int,
+	maxHours int,
 ) (int64, *usageAggregator, error) {
-	stage := newUsageAggregator(defaultMaxOpenHours)
+	if maxHours < 1 {
+		maxHours = defaultMaxOpenHours
+	}
+	stage := newUsageAggregator(maxHours)
+	hours := make(map[int64]struct{})
 	cur := cursorID
 	for batch := 0; batch < maxBatches; batch++ {
 		rows, err := db.UsageLog.Query().
@@ -375,7 +452,14 @@ func collectUsage(
 			break
 		}
 		prev := cur
+		stoppedForHourCap := false
 		for _, row := range rows {
+			h := row.CreatedAt.UTC().Truncate(time.Hour).Unix()
+			if _, exists := hours[h]; !exists && len(hours) >= maxHours {
+				stoppedForHourCap = true
+				break
+			}
+			hours[h] = struct{}{}
 			stage.addRow(row)
 			if row.ID > cur {
 				cur = row.ID
@@ -383,9 +467,59 @@ func collectUsage(
 		}
 		// Mechanical forward-progress guard prevents infinite loops if a driver
 		// returns duplicate/non-advancing rows.
-		if cur <= prev || len(rows) < batchSize {
+		if stoppedForHourCap || cur <= prev || len(rows) < batchSize {
 			break
 		}
 	}
 	return cur, stage, nil
+}
+
+// recomputeUsageHour computes the complete account- and key-dimension buckets
+// for a single UTC hour up to maxID (inclusive) via bounded paginated scans on
+// the indexed created_at range. This prevents historical backfill splits, Gate
+// restarts, or late-arriving rows from overwriting previously emitted buckets
+// with partial counts.
+func recomputeUsageHour(
+	ctx context.Context,
+	db *officialent.Client,
+	hourUnix int64,
+	maxID int64,
+	batchSize int,
+) (*usageAggregator, error) {
+	hourStart := time.Unix(hourUnix, 0).UTC()
+	hourEnd := hourStart.Add(time.Hour)
+	agg := newUsageAggregator(1)
+	var afterID int64
+	for {
+		q := db.UsageLog.Query().
+			Where(
+				usagelog.CreatedAtGTE(hourStart),
+				usagelog.CreatedAtLT(hourEnd),
+				usagelog.IDLTE(maxID),
+			)
+		if afterID > 0 {
+			q = q.Where(usagelog.IDGT(afterID))
+		}
+		rows, err := q.
+			Order(officialent.Asc(usagelog.FieldID)).
+			Limit(batchSize).
+			All(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("collect: recompute usage_logs hour %s: %w", hourStart.Format(time.RFC3339), err)
+		}
+		if len(rows) == 0 {
+			break
+		}
+		prev := afterID
+		for _, row := range rows {
+			agg.addRow(row)
+			if row.ID > afterID {
+				afterID = row.ID
+			}
+		}
+		if afterID <= prev || len(rows) < batchSize {
+			break
+		}
+	}
+	return agg, nil
 }

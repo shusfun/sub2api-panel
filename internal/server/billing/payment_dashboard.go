@@ -130,9 +130,15 @@ func (h *handler) adminPaymentDashboard(w http.ResponseWriter, r *http.Request, 
 		return platform.Send(w, http.StatusOK, out, nil)
 	}
 
-	now := time.Now().UTC()
+	var loc *time.Location
+	if h.s != nil {
+		loc = h.s.UsageZone()
+	} else {
+		loc, _ = core.LoadUsageLocation("")
+	}
+	now := time.Now().In(loc)
 	today := now.Format("2006-01-02")
-	startDay := now.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	startDay := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc).AddDate(0, 0, -(days - 1)).Format("2006-01-02")
 
 	rows, err := db.PaymentDay.Query().
 		Where(

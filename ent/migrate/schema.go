@@ -927,6 +927,38 @@ var (
 			},
 		},
 	}
+	// PaymentHoursColumns holds the columns for the "payment_hours" table.
+	PaymentHoursColumns = []*schema.Column{
+		{Name: "id", Type: field.TypeInt, Increment: true},
+		{Name: "site_id", Type: field.TypeInt64},
+		{Name: "hour", Type: field.TypeInt64},
+		{Name: "amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "bonus_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "pay_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "refund_amount_micros", Type: field.TypeInt64, Default: 0},
+		{Name: "order_count", Type: field.TypeInt64, Default: 0},
+		{Name: "payment_methods", Type: field.TypeJSON},
+		{Name: "users", Type: field.TypeJSON},
+		{Name: "updated_at", Type: field.TypeInt64},
+	}
+	// PaymentHoursTable holds the schema information for the "payment_hours" table.
+	PaymentHoursTable = &schema.Table{
+		Name:       "payment_hours",
+		Columns:    PaymentHoursColumns,
+		PrimaryKey: []*schema.Column{PaymentHoursColumns[0]},
+		Indexes: []*schema.Index{
+			{
+				Name:    "paymenthour_site_id_hour",
+				Unique:  true,
+				Columns: []*schema.Column{PaymentHoursColumns[1], PaymentHoursColumns[2]},
+			},
+			{
+				Name:    "paymenthour_hour",
+				Unique:  false,
+				Columns: []*schema.Column{PaymentHoursColumns[2]},
+			},
+		},
+	}
 	// ProbeTemplatesColumns holds the columns for the "probe_templates" table.
 	ProbeTemplatesColumns = []*schema.Column{
 		{Name: "id", Type: field.TypeInt, Increment: true},
@@ -1569,6 +1601,7 @@ var (
 		PatrolPoliciesTable,
 		PatrolRunsTable,
 		PaymentDaysTable,
+		PaymentHoursTable,
 		ProbeTemplatesTable,
 		RuntimeSettingsTable,
 		SitesTable,

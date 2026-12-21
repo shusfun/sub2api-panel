@@ -46,7 +46,8 @@ func TestPaymentAdminEndpointsAndSecretStripping(t *testing.T) {
 	})
 	defer cleanup()
 
-	todayStr := time.Now().UTC().Format("2006-01-02")
+	loc, _ := core.LoadUsageLocation("")
+	todayStr := time.Now().In(loc).Format("2006-01-02")
 	emptyPaymentDays := false
 	s.Database = ent.NewClient(ent.Driver(&fakeLedgerDriver{
 		queryFn: func(query string, args any) ([]string, [][]any, error) {

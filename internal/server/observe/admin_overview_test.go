@@ -17,9 +17,11 @@ type fakeOverviewAccountsDriver struct {
 	rows [][]any
 }
 
-func (d *fakeOverviewAccountsDriver) Close() error                                 { return nil }
-func (d *fakeOverviewAccountsDriver) Dialect() string                              { return dialect.Postgres }
-func (d *fakeOverviewAccountsDriver) Tx(context.Context) (dialect.Tx, error)       { return nil, errors.New("no tx") }
+func (d *fakeOverviewAccountsDriver) Close() error    { return nil }
+func (d *fakeOverviewAccountsDriver) Dialect() string { return dialect.Postgres }
+func (d *fakeOverviewAccountsDriver) Tx(context.Context) (dialect.Tx, error) {
+	return nil, errors.New("no tx")
+}
 func (d *fakeOverviewAccountsDriver) Exec(context.Context, string, any, any) error { return nil }
 func (d *fakeOverviewAccountsDriver) Query(_ context.Context, query string, _, v any) error {
 	out, ok := v.(*entsql.Rows)

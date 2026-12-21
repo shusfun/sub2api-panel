@@ -83,6 +83,7 @@ type SiteSnapshot struct {
 	Version             string
 	DeviceID            string
 	GateOnline          bool
+	MissingCapabilities []string
 	GatewayErrorRatePPM int64
 	GatewayLatencyMS    int64
 	HealthStatus        string
@@ -333,6 +334,7 @@ func (s *entStore) hydrateSiteSnapshots(ctx context.Context, rows []*ent.Site) (
 		// never inferred from DB last_seen_at.
 		if dev, ok := devBySite[r.SiteKey]; ok {
 			sn.DeviceID = dev.DeviceID
+			sn.MissingCapabilities = append([]string(nil), dev.MissingCapabilities...)
 		}
 		out = append(out, sn)
 	}

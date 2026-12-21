@@ -43,23 +43,24 @@ type SiteRecord struct {
 
 // DeviceRecord is gatehub's internal persistence view of a Gate device identity.
 type DeviceRecord struct {
-	DeviceID       string
-	SiteKey        string
-	Name           string
-	PublicKey      string
-	Status         string // active, revoked
-	Version        string
-	Arch           string
-	Hostname       string
-	CenterURL      string
-	DeployMode     string
-	Sub2APIVersion string
-	LastDigest     string
-	LastSeenAt     int64
-	SelfUpdate     map[string]any
-	RevokedAt      int64
-	CreatedAt      int64
-	UpdatedAt      int64
+	DeviceID            string
+	SiteKey             string
+	Name                string
+	PublicKey           string
+	Status              string // active, revoked
+	Version             string
+	Arch                string
+	Hostname            string
+	CenterURL           string
+	DeployMode          string
+	Sub2APIVersion      string
+	LastDigest          string
+	LastSeenAt          int64
+	SelfUpdate          map[string]any
+	MissingCapabilities []string
+	RevokedAt           int64
+	CreatedAt           int64
+	UpdatedAt           int64
 }
 
 // CommandRecord is gatehub's internal persistence view of a signed command row.
@@ -164,6 +165,7 @@ func (s *entStore) CreateSiteAndDevice(ctx context.Context, sr SiteRecord, dr De
 		SetSub2apiVersion(dr.Sub2APIVersion).
 		SetLastDigest(dr.LastDigest).
 		SetLastSeenAt(dr.LastSeenAt).
+		SetMissingCapabilities(canonicalCaps(dr.MissingCapabilities)).
 		SetRevokedAt(0).
 		SetCreatedAt(dr.CreatedAt).
 		SetUpdatedAt(dr.UpdatedAt).
@@ -306,6 +308,7 @@ func (s *entStore) UpdateDeviceSnapshot(ctx context.Context, dr DeviceRecord) er
 		SetSub2apiVersion(dr.Sub2APIVersion).
 		SetLastDigest(dr.LastDigest).
 		SetLastSeenAt(dr.LastSeenAt).
+		SetMissingCapabilities(canonicalCaps(dr.MissingCapabilities)).
 		SetUpdatedAt(dr.UpdatedAt)
 	if dr.SelfUpdate == nil {
 		upd.ClearSelfUpdate()
@@ -461,23 +464,24 @@ func (s *entStore) UpdateCommand(ctx context.Context, cmd CommandRecord) error {
 
 func toDeviceRecord(row *ent.GateDevice) *DeviceRecord {
 	return &DeviceRecord{
-		DeviceID:       row.DeviceID,
-		SiteKey:        row.SiteKey,
-		Name:           row.Name,
-		PublicKey:      row.PublicKey,
-		Status:         string(row.Status),
-		Version:        row.Version,
-		Arch:           row.Arch,
-		Hostname:       row.Hostname,
-		CenterURL:      row.CenterURL,
-		DeployMode:     row.DeployMode,
-		Sub2APIVersion: row.Sub2apiVersion,
-		LastDigest:     row.LastDigest,
-		LastSeenAt:     row.LastSeenAt,
-		SelfUpdate:     row.SelfUpdate,
-		RevokedAt:      row.RevokedAt,
-		CreatedAt:      row.CreatedAt,
-		UpdatedAt:      row.UpdatedAt,
+		DeviceID:            row.DeviceID,
+		SiteKey:             row.SiteKey,
+		Name:                row.Name,
+		PublicKey:           row.PublicKey,
+		Status:              string(row.Status),
+		Version:             row.Version,
+		Arch:                row.Arch,
+		Hostname:            row.Hostname,
+		CenterURL:           row.CenterURL,
+		DeployMode:          row.DeployMode,
+		Sub2APIVersion:      row.Sub2apiVersion,
+		LastDigest:          row.LastDigest,
+		LastSeenAt:          row.LastSeenAt,
+		SelfUpdate:          row.SelfUpdate,
+		MissingCapabilities: canonicalCaps(row.MissingCapabilities),
+		RevokedAt:           row.RevokedAt,
+		CreatedAt:           row.CreatedAt,
+		UpdatedAt:           row.UpdatedAt,
 	}
 }
 

@@ -8883,34 +8883,36 @@ func (m *GateCommandMutation) ResetEdge(name string) error {
 // GateDeviceMutation represents an operation that mutates the GateDevice nodes in the graph.
 type GateDeviceMutation struct {
 	config
-	op              Op
-	typ             string
-	id              *int
-	device_id       *string
-	site_key        *string
-	name            *string
-	public_key      *string
-	status          *gatedevice.Status
-	version         *string
-	arch            *string
-	hostname        *string
-	center_url      *string
-	deploy_mode     *string
-	sub2api_version *string
-	last_digest     *string
-	last_seen_at    *int64
-	addlast_seen_at *int64
-	self_update     *map[string]interface{}
-	revoked_at      *int64
-	addrevoked_at   *int64
-	created_at      *int64
-	addcreated_at   *int64
-	updated_at      *int64
-	addupdated_at   *int64
-	clearedFields   map[string]struct{}
-	done            bool
-	oldValue        func(context.Context) (*GateDevice, error)
-	predicates      []predicate.GateDevice
+	op                         Op
+	typ                        string
+	id                         *int
+	device_id                  *string
+	site_key                   *string
+	name                       *string
+	public_key                 *string
+	status                     *gatedevice.Status
+	version                    *string
+	arch                       *string
+	hostname                   *string
+	center_url                 *string
+	deploy_mode                *string
+	sub2api_version            *string
+	last_digest                *string
+	last_seen_at               *int64
+	addlast_seen_at            *int64
+	self_update                *map[string]interface{}
+	missing_capabilities       *[]string
+	appendmissing_capabilities []string
+	revoked_at                 *int64
+	addrevoked_at              *int64
+	created_at                 *int64
+	addcreated_at              *int64
+	updated_at                 *int64
+	addupdated_at              *int64
+	clearedFields              map[string]struct{}
+	done                       bool
+	oldValue                   func(context.Context) (*GateDevice, error)
+	predicates                 []predicate.GateDevice
 }
 
 var _ ent.Mutation = (*GateDeviceMutation)(nil)
@@ -9548,6 +9550,71 @@ func (m *GateDeviceMutation) ResetSelfUpdate() {
 	delete(m.clearedFields, gatedevice.FieldSelfUpdate)
 }
 
+// SetMissingCapabilities sets the "missing_capabilities" field.
+func (m *GateDeviceMutation) SetMissingCapabilities(s []string) {
+	m.missing_capabilities = &s
+	m.appendmissing_capabilities = nil
+}
+
+// MissingCapabilities returns the value of the "missing_capabilities" field in the mutation.
+func (m *GateDeviceMutation) MissingCapabilities() (r []string, exists bool) {
+	v := m.missing_capabilities
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldMissingCapabilities returns the old "missing_capabilities" field's value of the GateDevice entity.
+// If the GateDevice object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *GateDeviceMutation) OldMissingCapabilities(ctx context.Context) (v []string, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldMissingCapabilities is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldMissingCapabilities requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldMissingCapabilities: %w", err)
+	}
+	return oldValue.MissingCapabilities, nil
+}
+
+// AppendMissingCapabilities adds s to the "missing_capabilities" field.
+func (m *GateDeviceMutation) AppendMissingCapabilities(s []string) {
+	m.appendmissing_capabilities = append(m.appendmissing_capabilities, s...)
+}
+
+// AppendedMissingCapabilities returns the list of values that were appended to the "missing_capabilities" field in this mutation.
+func (m *GateDeviceMutation) AppendedMissingCapabilities() ([]string, bool) {
+	if len(m.appendmissing_capabilities) == 0 {
+		return nil, false
+	}
+	return m.appendmissing_capabilities, true
+}
+
+// ClearMissingCapabilities clears the value of the "missing_capabilities" field.
+func (m *GateDeviceMutation) ClearMissingCapabilities() {
+	m.missing_capabilities = nil
+	m.appendmissing_capabilities = nil
+	m.clearedFields[gatedevice.FieldMissingCapabilities] = struct{}{}
+}
+
+// MissingCapabilitiesCleared returns if the "missing_capabilities" field was cleared in this mutation.
+func (m *GateDeviceMutation) MissingCapabilitiesCleared() bool {
+	_, ok := m.clearedFields[gatedevice.FieldMissingCapabilities]
+	return ok
+}
+
+// ResetMissingCapabilities resets all changes to the "missing_capabilities" field.
+func (m *GateDeviceMutation) ResetMissingCapabilities() {
+	m.missing_capabilities = nil
+	m.appendmissing_capabilities = nil
+	delete(m.clearedFields, gatedevice.FieldMissingCapabilities)
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (m *GateDeviceMutation) SetRevokedAt(i int64) {
 	m.revoked_at = &i
@@ -9750,7 +9817,7 @@ func (m *GateDeviceMutation) Type() string {
 // order to get all numeric fields that were incremented/decremented, call
 // AddedFields().
 func (m *GateDeviceMutation) Fields() []string {
-	fields := make([]string, 0, 17)
+	fields := make([]string, 0, 18)
 	if m.device_id != nil {
 		fields = append(fields, gatedevice.FieldDeviceID)
 	}
@@ -9792,6 +9859,9 @@ func (m *GateDeviceMutation) Fields() []string {
 	}
 	if m.self_update != nil {
 		fields = append(fields, gatedevice.FieldSelfUpdate)
+	}
+	if m.missing_capabilities != nil {
+		fields = append(fields, gatedevice.FieldMissingCapabilities)
 	}
 	if m.revoked_at != nil {
 		fields = append(fields, gatedevice.FieldRevokedAt)
@@ -9838,6 +9908,8 @@ func (m *GateDeviceMutation) Field(name string) (ent.Value, bool) {
 		return m.LastSeenAt()
 	case gatedevice.FieldSelfUpdate:
 		return m.SelfUpdate()
+	case gatedevice.FieldMissingCapabilities:
+		return m.MissingCapabilities()
 	case gatedevice.FieldRevokedAt:
 		return m.RevokedAt()
 	case gatedevice.FieldCreatedAt:
@@ -9881,6 +9953,8 @@ func (m *GateDeviceMutation) OldField(ctx context.Context, name string) (ent.Val
 		return m.OldLastSeenAt(ctx)
 	case gatedevice.FieldSelfUpdate:
 		return m.OldSelfUpdate(ctx)
+	case gatedevice.FieldMissingCapabilities:
+		return m.OldMissingCapabilities(ctx)
 	case gatedevice.FieldRevokedAt:
 		return m.OldRevokedAt(ctx)
 	case gatedevice.FieldCreatedAt:
@@ -9994,6 +10068,13 @@ func (m *GateDeviceMutation) SetField(name string, value ent.Value) error {
 		}
 		m.SetSelfUpdate(v)
 		return nil
+	case gatedevice.FieldMissingCapabilities:
+		v, ok := value.([]string)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetMissingCapabilities(v)
+		return nil
 	case gatedevice.FieldRevokedAt:
 		v, ok := value.(int64)
 		if !ok {
@@ -10099,6 +10180,9 @@ func (m *GateDeviceMutation) ClearedFields() []string {
 	if m.FieldCleared(gatedevice.FieldSelfUpdate) {
 		fields = append(fields, gatedevice.FieldSelfUpdate)
 	}
+	if m.FieldCleared(gatedevice.FieldMissingCapabilities) {
+		fields = append(fields, gatedevice.FieldMissingCapabilities)
+	}
 	return fields
 }
 
@@ -10115,6 +10199,9 @@ func (m *GateDeviceMutation) ClearField(name string) error {
 	switch name {
 	case gatedevice.FieldSelfUpdate:
 		m.ClearSelfUpdate()
+		return nil
+	case gatedevice.FieldMissingCapabilities:
+		m.ClearMissingCapabilities()
 		return nil
 	}
 	return fmt.Errorf("unknown GateDevice nullable field %s", name)
@@ -10165,6 +10252,9 @@ func (m *GateDeviceMutation) ResetField(name string) error {
 		return nil
 	case gatedevice.FieldSelfUpdate:
 		m.ResetSelfUpdate()
+		return nil
+	case gatedevice.FieldMissingCapabilities:
+		m.ResetMissingCapabilities()
 		return nil
 	case gatedevice.FieldRevokedAt:
 		m.ResetRevokedAt()

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"time"
 
 	"sub2api-panel/internal/fleetproto"
@@ -98,6 +99,12 @@ func (s *Service) dispatchWave(ctx context.Context, plan *PlanRecord, wave *Wave
 			st.Status = "waiting_gate"
 			st.DeviceID = sn.DeviceID
 			continue
+		}
+		if slices.Contains(sn.MissingCapabilities, string(fleetproto.CommandSiteUpgrade)) {
+			reason := missingUpgradeReasonLabel(sn.MissingCapabilities)
+			st.Status = "failed"
+			st.Error = reason
+			return s.pauseWithFailure(ctx, plan, wave, fmt.Sprintf("站点「%s」无法升级：%s", st.SiteName, reason), now)
 		}
 		payload := map[string]any{
 			"plan_id":      plan.PlanID,

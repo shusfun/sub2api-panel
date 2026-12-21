@@ -11,6 +11,7 @@ import (
 
 	"entgo.io/ent/dialect/sql"
 	"entgo.io/ent/dialect/sql/sqlgraph"
+	"entgo.io/ent/dialect/sql/sqljson"
 	"entgo.io/ent/schema/field"
 )
 
@@ -228,6 +229,24 @@ func (_u *GateDeviceUpdate) ClearSelfUpdate() *GateDeviceUpdate {
 	return _u
 }
 
+// SetMissingCapabilities sets the "missing_capabilities" field.
+func (_u *GateDeviceUpdate) SetMissingCapabilities(v []string) *GateDeviceUpdate {
+	_u.mutation.SetMissingCapabilities(v)
+	return _u
+}
+
+// AppendMissingCapabilities appends value to the "missing_capabilities" field.
+func (_u *GateDeviceUpdate) AppendMissingCapabilities(v []string) *GateDeviceUpdate {
+	_u.mutation.AppendMissingCapabilities(v)
+	return _u
+}
+
+// ClearMissingCapabilities clears the value of the "missing_capabilities" field.
+func (_u *GateDeviceUpdate) ClearMissingCapabilities() *GateDeviceUpdate {
+	_u.mutation.ClearMissingCapabilities()
+	return _u
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (_u *GateDeviceUpdate) SetRevokedAt(v int64) *GateDeviceUpdate {
 	_u.mutation.ResetRevokedAt()
@@ -422,6 +441,17 @@ func (_u *GateDeviceUpdate) sqlSave(ctx context.Context) (_node int, err error) 
 	}
 	if _u.mutation.SelfUpdateCleared() {
 		_spec.ClearField(gatedevice.FieldSelfUpdate, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.MissingCapabilities(); ok {
+		_spec.SetField(gatedevice.FieldMissingCapabilities, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedMissingCapabilities(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, gatedevice.FieldMissingCapabilities, value)
+		})
+	}
+	if _u.mutation.MissingCapabilitiesCleared() {
+		_spec.ClearField(gatedevice.FieldMissingCapabilities, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(gatedevice.FieldRevokedAt, field.TypeInt64, value)
@@ -662,6 +692,24 @@ func (_u *GateDeviceUpdateOne) ClearSelfUpdate() *GateDeviceUpdateOne {
 	return _u
 }
 
+// SetMissingCapabilities sets the "missing_capabilities" field.
+func (_u *GateDeviceUpdateOne) SetMissingCapabilities(v []string) *GateDeviceUpdateOne {
+	_u.mutation.SetMissingCapabilities(v)
+	return _u
+}
+
+// AppendMissingCapabilities appends value to the "missing_capabilities" field.
+func (_u *GateDeviceUpdateOne) AppendMissingCapabilities(v []string) *GateDeviceUpdateOne {
+	_u.mutation.AppendMissingCapabilities(v)
+	return _u
+}
+
+// ClearMissingCapabilities clears the value of the "missing_capabilities" field.
+func (_u *GateDeviceUpdateOne) ClearMissingCapabilities() *GateDeviceUpdateOne {
+	_u.mutation.ClearMissingCapabilities()
+	return _u
+}
+
 // SetRevokedAt sets the "revoked_at" field.
 func (_u *GateDeviceUpdateOne) SetRevokedAt(v int64) *GateDeviceUpdateOne {
 	_u.mutation.ResetRevokedAt()
@@ -886,6 +934,17 @@ func (_u *GateDeviceUpdateOne) sqlSave(ctx context.Context) (_node *GateDevice, 
 	}
 	if _u.mutation.SelfUpdateCleared() {
 		_spec.ClearField(gatedevice.FieldSelfUpdate, field.TypeJSON)
+	}
+	if value, ok := _u.mutation.MissingCapabilities(); ok {
+		_spec.SetField(gatedevice.FieldMissingCapabilities, field.TypeJSON, value)
+	}
+	if value, ok := _u.mutation.AppendedMissingCapabilities(); ok {
+		_spec.AddModifier(func(u *sql.UpdateBuilder) {
+			sqljson.Append(u, gatedevice.FieldMissingCapabilities, value)
+		})
+	}
+	if _u.mutation.MissingCapabilitiesCleared() {
+		_spec.ClearField(gatedevice.FieldMissingCapabilities, field.TypeJSON)
 	}
 	if value, ok := _u.mutation.RevokedAt(); ok {
 		_spec.SetField(gatedevice.FieldRevokedAt, field.TypeInt64, value)

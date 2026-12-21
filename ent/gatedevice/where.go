@@ -913,6 +913,16 @@ func SelfUpdateNotNil() predicate.GateDevice {
 	return predicate.GateDevice(sql.FieldNotNull(FieldSelfUpdate))
 }
 
+// MissingCapabilitiesIsNil applies the IsNil predicate on the "missing_capabilities" field.
+func MissingCapabilitiesIsNil() predicate.GateDevice {
+	return predicate.GateDevice(sql.FieldIsNull(FieldMissingCapabilities))
+}
+
+// MissingCapabilitiesNotNil applies the NotNil predicate on the "missing_capabilities" field.
+func MissingCapabilitiesNotNil() predicate.GateDevice {
+	return predicate.GateDevice(sql.FieldNotNull(FieldMissingCapabilities))
+}
+
 // RevokedAtEQ applies the EQ predicate on the "revoked_at" field.
 func RevokedAtEQ(v int64) predicate.GateDevice {
 	return predicate.GateDevice(sql.FieldEQ(FieldRevokedAt, v))

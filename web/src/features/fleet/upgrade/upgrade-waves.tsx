@@ -1,5 +1,6 @@
 import type {FleetSiteItem} from "@/schemas/fleet-sites";
 import type {FleetUpgradeDetail} from "@/schemas/fleet-upgrade";
+import {describeMissingUpgradeReason, hasMissingUpgradeCapability} from "../gate-capabilities";
 import {Badge, Button, EmptyState, Select} from "@/ui";
 
 export type PlannedWave = {
@@ -15,6 +16,7 @@ export function buildDefaultWaves(
 ): PlannedWave[] {
   const upgradable = sites.filter(s => {
     if (!s.supported) return false;
+    if (hasMissingUpgradeCapability(s.gate.missing_capabilities)) return false;
     if (targetVersion && compareFn) {
       const cmp = compareFn(s.version, targetVersion);
       return cmp !== null && cmp < 0;
@@ -77,10 +79,21 @@ export function UpgradeWavesPlanner({
       </div>
     );
   }
+  const blockedSites = (sites ?? []).filter(s => s.supported && hasMissingUpgradeCapability(s.gate.missing_capabilities));
   if (!waves.length) {
     return (
       <div className="fleet-card fleet-card-pad">
-        <EmptyState title="当前没有可升级的受支持站点" description="不支持的旧版本站点需先人工处理后再接入升级计划。" />
+        <EmptyState title="当前没有可升级的受支持站点" description="不支持的旧版本或缺少升级能力的站点需先处理后再接入升级计划。" />
+        {blockedSites.length > 0 && (
+          <div className="fleet-drawer-stack">
+            {blockedSites.map(site => (
+              <div key={site.site_key} className="fleet-inline-actions">
+                <Badge variant="soft" tone="warn">{site.name}</Badge>
+                <span className="muted">无法升级：{describeMissingUpgradeReason(site.gate.missing_capabilities)}</span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     );
   }
@@ -129,6 +142,25 @@ export function UpgradeWavesPlanner({
           </div>
         </div>
       ))}
+      {blockedSites.length > 0 && (
+        <div className="fleet-wave">
+          <div>
+            <strong>已拦截</strong>
+            <div className="fleet-cell-sub weir-digits">{blockedSites.length} 个站点</div>
+          </div>
+          <div className="fleet-drawer-stack">
+            {blockedSites.map(site => (
+              <div key={site.site_key} className="fleet-inline-actions">
+                <Badge variant="soft" tone="warn">{site.name}</Badge>
+                <span className="muted">无法升级：{describeMissingUpgradeReason(site.gate.missing_capabilities)}</span>
+              </div>
+            ))}
+          </div>
+          <div>
+            <span className="muted">缺少升级能力</span>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -410,6 +410,8 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 		if tags == nil {
 			tags = []string{}
 		}
+		missingCaps := make([]string, len(st.row.MissingCapabilities))
+		copy(missingCaps, st.row.MissingCapabilities)
 		out = append(out, SiteSummaryView{
 			SiteKey:            s.SiteKey,
 			Name:               s.Name,
@@ -423,7 +425,7 @@ func (h *Handler) buildSiteSummaries(r *http.Request, scope siteScope) ([]SiteSu
 			Supported:          isVersionSupported(s.Sub2APIVersion),
 			Health:             health,
 			Issue:              issue,
-			Gate:               SiteGateSummaryView{Online: st.online, LastSeen: lastSeen},
+			Gate:               SiteGateSummaryView{Online: st.online, LastSeen: lastSeen, MissingCapabilities: missingCaps},
 			TodayRevenueMicros: todayRev,
 			Revenue7dMicros:    rev7d,
 			Profit7dMicros:     rev7d - cost7d,
@@ -486,13 +488,14 @@ func (h *Handler) buildSiteDetailView(r *http.Request, row SiteRow) (SiteDetailV
 		Health:           base.Health,
 		Issue:            base.Issue,
 		Gate: SiteGateDetailView{
-			Online:          base.Gate.Online,
-			LastSeen:        base.Gate.LastSeen,
-			Version:         gateVer,
-			CollectorState:  row.CollectorState,
-			CollectorReason: row.CollectorReason,
-			DBCursorAt:      formatUnixRFC3339Ptr(row.DBCursorAt),
-			UsageCursor:     row.UsageCursor,
+			Online:              base.Gate.Online,
+			LastSeen:            base.Gate.LastSeen,
+			Version:             gateVer,
+			MissingCapabilities: base.Gate.MissingCapabilities,
+			CollectorState:      row.CollectorState,
+			CollectorReason:     row.CollectorReason,
+			DBCursorAt:          formatUnixRFC3339Ptr(row.DBCursorAt),
+			UsageCursor:         row.UsageCursor,
 		},
 		TodayRevenueMicros: base.TodayRevenueMicros,
 		Revenue7dMicros:    base.Revenue7dMicros,

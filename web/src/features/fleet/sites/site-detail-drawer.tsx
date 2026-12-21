@@ -16,6 +16,7 @@ import {
   Input, InsetGroup, InsetRow, MeterBar, Overlay, SaveBar, Status, StatusDot,
   StepUpDialog, Tabs, TagInput, toast, type TabItem,
 } from "@/ui";
+import {describeMissingCapabilities} from "../gate-capabilities";
 import {formatCount, formatPct, formatTimeAgo, siteHealthMeta, siteIssueLabel} from "../shared";
 import {compareVersions} from "../version";
 
@@ -269,6 +270,7 @@ function CollectorStatusValue({state, reason}: {state: FleetSiteDetail["gate"]["
 }
 
 function SiteGateTab({detail}: {detail: FleetSiteDetail}) {
+  const missingLabels = describeMissingCapabilities(detail.gate.missing_capabilities);
   return (
     <InsetGroup title="Gate 与主机状态">
       <InsetRow label="连接状态">
@@ -283,6 +285,17 @@ function SiteGateTab({detail}: {detail: FleetSiteDetail}) {
       </InsetRow>
       <InsetRow label="读库采集">
         <CollectorStatusValue state={detail.gate.collector_state} reason={detail.gate.collector_reason} />
+      </InsetRow>
+      <InsetRow label="缺失能力">
+        {missingLabels.length === 0 ? (
+          <Status value="ok" label="全部可用" />
+        ) : (
+          <div className="fleet-drawer-stack">
+            {missingLabels.map(label => (
+              <Badge key={label} variant="soft" tone="warn">{label}</Badge>
+            ))}
+          </div>
+        )}
       </InsetRow>
       <InsetRow label="只读库游标">
         <span className="weir-digits">

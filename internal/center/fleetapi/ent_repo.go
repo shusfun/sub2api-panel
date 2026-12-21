@@ -111,11 +111,12 @@ func (r *EntRepo) ListGateDevices(ctx context.Context, siteKeys []string) ([]Gat
 	out := make([]GateDeviceRow, 0, len(rows))
 	for _, d := range rows {
 		out = append(out, GateDeviceRow{
-			DeviceID:   d.DeviceID,
-			SiteKey:    d.SiteKey,
-			Status:     string(d.Status),
-			Version:    d.Version,
-			LastSeenAt: d.LastSeenAt,
+			DeviceID:            d.DeviceID,
+			SiteKey:             d.SiteKey,
+			Status:              string(d.Status),
+			Version:             d.Version,
+			MissingCapabilities: append([]string(nil), d.MissingCapabilities...),
+			LastSeenAt:          d.LastSeenAt,
 		})
 	}
 	return out, nil

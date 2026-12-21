@@ -41,6 +41,8 @@ const (
 	FieldLastSeenAt = "last_seen_at"
 	// FieldSelfUpdate holds the string denoting the self_update field in the database.
 	FieldSelfUpdate = "self_update"
+	// FieldMissingCapabilities holds the string denoting the missing_capabilities field in the database.
+	FieldMissingCapabilities = "missing_capabilities"
 	// FieldRevokedAt holds the string denoting the revoked_at field in the database.
 	FieldRevokedAt = "revoked_at"
 	// FieldCreatedAt holds the string denoting the created_at field in the database.
@@ -68,6 +70,7 @@ var Columns = []string{
 	FieldLastDigest,
 	FieldLastSeenAt,
 	FieldSelfUpdate,
+	FieldMissingCapabilities,
 	FieldRevokedAt,
 	FieldCreatedAt,
 	FieldUpdatedAt,

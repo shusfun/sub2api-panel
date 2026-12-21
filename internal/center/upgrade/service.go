@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -255,6 +256,9 @@ func (s *Service) CreatePlan(ctx context.Context, op platform.OperatorPrincipal,
 			if !exists {
 				return "", platform.Fail(404, "not_found")
 			}
+			if slices.Contains(sn.MissingCapabilities, string(fleetproto.CommandSiteUpgrade)) {
+				return "", platform.FailField("waves", fmt.Sprintf("站点「%s」无法升级：%s", sn.SiteName, missingUpgradeReasonLabel(sn.MissingCapabilities)))
+			}
 			sites = append(sites, WaveSiteState{
 				SiteID:            sn.SiteID,
 				SiteKey:           sn.SiteKey,
@@ -442,4 +446,32 @@ func randomHex(n int) string {
 		panic("crypto/rand failed: " + err.Error())
 	}
 	return hex.EncodeToString(b)
+}
+
+func missingUpgradeReasonLabel(caps []string) string {
+	var parts []string
+	for _, c := range caps {
+		switch c {
+		case "upgrade_reason:deploy_unknown":
+			parts = append(parts, "未检测到受支持的部署方式")
+		case "upgrade_reason:backup_dir_unwritable":
+			parts = append(parts, "备份目录不可写")
+		case "upgrade_reason:docker_unavailable":
+			parts = append(parts, "缺少 Docker 或 Docker Compose 权限")
+		case "upgrade_reason:systemctl_unavailable":
+			parts = append(parts, "缺少 systemctl 或无权限")
+		case "upgrade_reason:binary_unwritable":
+			parts = append(parts, "官方程序目录不可写")
+		case "upgrade_reason:compose_unwritable":
+			parts = append(parts, "compose 配置目录不可写")
+		case "upgrade_reason:pg_dump_unavailable":
+			parts = append(parts, "缺少 pg_dump 备份工具")
+		case "upgrade_reason:official_url_missing":
+			parts = append(parts, "未配置官方站点地址")
+		}
+	}
+	if len(parts) == 0 {
+		return "Gate 未启用升级能力"
+	}
+	return strings.Join(parts, "、")
 }

@@ -113,8 +113,9 @@ type SiteSummaryView struct {
 
 // SiteGateSummaryView holds Gate liveness fields for site list rows.
 type SiteGateSummaryView struct {
-	Online   bool    `json:"online"`
-	LastSeen *string `json:"last_seen"`
+	Online              bool     `json:"online"`
+	LastSeen            *string  `json:"last_seen"`
+	MissingCapabilities []string `json:"missing_capabilities"`
 }
 
 // SiteTrendPointView holds one day's revenue/cost point for a site sparkline.
@@ -153,15 +154,16 @@ type SiteDetailView struct {
 
 // SiteGateDetailView expands Gate status for the site detail page.
 type SiteGateDetailView struct {
-	Online          bool         `json:"online"`
-	LastSeen        *string      `json:"last_seen"`
-	Version         string       `json:"version"`
-	CollectorState  string       `json:"collector_state"`
-	CollectorReason string       `json:"collector_reason"`
-	DBCursorAt      *string      `json:"db_cursor_at"`
-	UsageCursor     int64        `json:"usage_cursor"`
-	ExitProbe       *string      `json:"exit_probe"`
-	Host            SiteHostView `json:"host"`
+	Online              bool         `json:"online"`
+	LastSeen            *string      `json:"last_seen"`
+	Version             string       `json:"version"`
+	MissingCapabilities []string     `json:"missing_capabilities"`
+	CollectorState      string       `json:"collector_state"`
+	CollectorReason     string       `json:"collector_reason"`
+	DBCursorAt          *string      `json:"db_cursor_at"`
+	UsageCursor         int64        `json:"usage_cursor"`
+	ExitProbe           *string      `json:"exit_probe"`
+	Host                SiteHostView `json:"host"`
 }
 
 // SiteHostView carries optional host telemetry sampled by Gate.

@@ -40,11 +40,12 @@ type SiteRow struct {
 
 // GateDeviceRow is the internal center projection of a paired Gate device.
 type GateDeviceRow struct {
-	DeviceID   string
-	SiteKey    string
-	Status     string
-	Version    string
-	LastSeenAt int64
+	DeviceID            string
+	SiteKey             string
+	Status              string
+	Version             string
+	MissingCapabilities []string
+	LastSeenAt          int64
 }
 
 // CommandRow is the internal center projection of a Gate command row.

@@ -45,6 +45,8 @@ type GateDevice struct {
 	LastSeenAt int64 `json:"last_seen_at,omitempty"`
 	// SelfUpdate holds the value of the "self_update" field.
 	SelfUpdate map[string]interface{} `json:"self_update,omitempty"`
+	// MissingCapabilities holds the value of the "missing_capabilities" field.
+	MissingCapabilities []string `json:"missing_capabilities,omitempty"`
 	// RevokedAt holds the value of the "revoked_at" field.
 	RevokedAt int64 `json:"revoked_at,omitempty"`
 	// CreatedAt holds the value of the "created_at" field.
@@ -59,7 +61,7 @@ func (*GateDevice) scanValues(columns []string) ([]any, error) {
 	values := make([]any, len(columns))
 	for i := range columns {
 		switch columns[i] {
-		case gatedevice.FieldSelfUpdate:
+		case gatedevice.FieldSelfUpdate, gatedevice.FieldMissingCapabilities:
 			values[i] = new([]byte)
 		case gatedevice.FieldID, gatedevice.FieldLastSeenAt, gatedevice.FieldRevokedAt, gatedevice.FieldCreatedAt, gatedevice.FieldUpdatedAt:
 			values[i] = new(sql.NullInt64)
@@ -172,6 +174,14 @@ func (_m *GateDevice) assignValues(columns []string, values []any) error {
 					return fmt.Errorf("unmarshal field self_update: %w", err)
 				}
 			}
+		case gatedevice.FieldMissingCapabilities:
+			if value, ok := values[i].(*[]byte); !ok {
+				return fmt.Errorf("unexpected type %T for field missing_capabilities", values[i])
+			} else if value != nil && len(*value) > 0 {
+				if err := json.Unmarshal(*value, &_m.MissingCapabilities); err != nil {
+					return fmt.Errorf("unmarshal field missing_capabilities: %w", err)
+				}
+			}
 		case gatedevice.FieldRevokedAt:
 			if value, ok := values[i].(*sql.NullInt64); !ok {
 				return fmt.Errorf("unexpected type %T for field revoked_at", values[i])
@@ -267,6 +277,9 @@ func (_m *GateDevice) String() string {
 	builder.WriteString(", ")
 	builder.WriteString("self_update=")
 	builder.WriteString(fmt.Sprintf("%v", _m.SelfUpdate))
+	builder.WriteString(", ")
+	builder.WriteString("missing_capabilities=")
+	builder.WriteString(fmt.Sprintf("%v", _m.MissingCapabilities))
 	builder.WriteString(", ")
 	builder.WriteString("revoked_at=")
 	builder.WriteString(fmt.Sprintf("%v", _m.RevokedAt))

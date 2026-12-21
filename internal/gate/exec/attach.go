@@ -47,6 +47,8 @@ type LocalServiceOptions struct {
 	FetchPluginStage     sitecall.PluginStageFetcher
 	Settings             AdminSettingsClient
 	UpgradeRunner        UpgradeRunner
+	UpgradeFS            UpgradeFS
+	UpgradeCmd           CommandExecutor
 	DeployFS             DeploymentFS
 	DetectOptions        *DetectOptions
 	CurrentVersion       func() string
@@ -113,7 +115,7 @@ func AttachLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Path
 		detectedVer.Store(colStatus.OfficialVersion)
 	}
 
-	// 2. Determine site settings client and capability gaps honestly.
+	// 2. Determine site settings client, host upgrade runner, and capability gaps honestly.
 	settingsClient := opts.Settings
 	if settingsClient == nil && officialURL != "" && adminKey != "" {
 		cli, err := NewHTTPAdminSettingsClient(officialURL, adminKey)
@@ -127,7 +129,65 @@ func AttachLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Path
 		}
 	}
 
-	missing := computeMissingCapabilities(officialURL, adminKey, settingsClient, opts.UpgradeRunner)
+	detectOpts := DetectOptions{
+		OnePanelDBPath:   localCfg.SiteOnePanelDB,
+		OnePanelAppsDir:  localCfg.SiteOnePanelAppsDir,
+		ComposeDirs:      append([]string(nil), localCfg.SiteComposeDirs...),
+		SystemdUnitPaths: append([]string(nil), localCfg.SiteSystemdUnits...),
+	}
+	if opts.DetectOptions != nil {
+		detectOpts = *opts.DetectOptions
+	}
+
+	upgradeRunner := opts.UpgradeRunner
+	var upgradeReasons []string
+	if upgradeRunner == nil {
+		pubHTTP := opts.PublicHTTPClient
+		if pubHTTP == nil && opts.PublicDialer != nil {
+			dialer := *opts.PublicDialer
+			tr := &http.Transport{
+				Proxy:                 nil,
+				DialContext:           dialer.DialContext,
+				TLSHandshakeTimeout:   10 * time.Second,
+				ResponseHeaderTimeout: 10 * time.Second,
+				IdleConnTimeout:       30 * time.Second,
+				MaxIdleConnsPerHost:   4,
+			}
+			pubHTTP = &http.Client{
+				Timeout:   2 * time.Minute,
+				Transport: tr,
+				CheckRedirect: func(req *http.Request, via []*http.Request) error {
+					if len(via) >= 5 {
+						return platform.ErrPublicRedirectLimit
+					}
+					_, err := platform.ValidatePublicURL(req.URL.String(), false)
+					return err
+				},
+			}
+		}
+		runnerOpts := HostUpgradeRunnerOptions{
+			DataDir:             paths.DataDir,
+			OfficialURL:         officialURL,
+			OfficialDatabaseURL: localCfg.OfficialDatabaseURL.Reveal(),
+			OfficialDB:          opts.OfficialDB,
+			OfficialHTTPClient:  opts.OfficialHTTPClient,
+			PublicHTTPClient:    pubHTTP,
+			DeployFS:            opts.DeployFS,
+			UpgradeFS:           opts.UpgradeFS,
+			Cmd:                 opts.UpgradeCmd,
+			DetectOptions:       detectOpts,
+			Now:                 opts.Now,
+			Logger:              log,
+		}
+		_, upgradeReasons = ProbeUpgradeCapabilities(ctx, runnerOpts)
+		if len(upgradeReasons) == 0 {
+			upgradeRunner = NewHostUpgradeRunner(runnerOpts)
+		} else {
+			log.Info("gate host upgrade runner disabled; reporting missing capabilities", "reasons", upgradeReasons)
+		}
+	}
+
+	missing := computeMissingCapabilities(officialURL, adminKey, settingsClient, upgradeRunner, upgradeReasons)
 
 	// 3. Wire heartbeat snapshot provider (OpsSampler + missing capabilities).
 	var sampler *gate.OpsSampler
@@ -189,15 +249,6 @@ func AttachLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Path
 	})
 
 	// 6. Register site config/upgrade/rollback executors (site.config_check, site.config_apply, site.upgrade, site.rollback).
-	detectOpts := DetectOptions{
-		OnePanelDBPath:   localCfg.SiteOnePanelDB,
-		OnePanelAppsDir:  localCfg.SiteOnePanelAppsDir,
-		ComposeDirs:      append([]string(nil), localCfg.SiteComposeDirs...),
-		SystemdUnitPaths: append([]string(nil), localCfg.SiteSystemdUnits...),
-	}
-	if opts.DetectOptions != nil {
-		detectOpts = *opts.DetectOptions
-	}
 	currentVer := opts.CurrentVersion
 	if currentVer == nil {
 		currentVer = func() string {
@@ -207,7 +258,7 @@ func AttachLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Path
 	}
 	RegisterSiteExecutors(agent, SiteExecutorDeps{
 		Settings:       settingsClient,
-		UpgradeRunner:  opts.UpgradeRunner,
+		UpgradeRunner:  upgradeRunner,
 		DeployFS:       opts.DeployFS,
 		DetectOptions:  detectOpts,
 		CurrentVersion: currentVer,
@@ -228,7 +279,7 @@ func AttachLocalServices(ctx context.Context, agent *gate.Agent, paths gate.Path
 	}
 }
 
-func computeMissingCapabilities(officialURL, adminKey string, settings AdminSettingsClient, upgradeRunner UpgradeRunner) []string {
+func computeMissingCapabilities(officialURL, adminKey string, settings AdminSettingsClient, upgradeRunner UpgradeRunner, upgradeReasons []string) []string {
 	var out []string
 	if officialURL == "" {
 		out = append(out, capabilityOfficialURL)
@@ -241,10 +292,24 @@ func computeMissingCapabilities(officialURL, adminKey string, settings AdminSett
 	}
 	if upgradeRunner == nil {
 		out = append(out, capabilitySiteUpgrade, capabilitySiteRollback)
+		out = append(out, upgradeReasons...)
 	}
 	out = append(out, capabilityPatrolRun, capabilityUninstall)
-	sort.Strings(out)
-	return out
+	seen := make(map[string]struct{}, len(out))
+	dedup := make([]string, 0, len(out))
+	for _, item := range out {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if _, dup := seen[item]; dup {
+			continue
+		}
+		seen[item] = struct{}{}
+		dedup = append(dedup, item)
+	}
+	sort.Strings(dedup)
+	return dedup
 }
 
 func newUnavailableExecutor(kind fleetproto.CommandKind, msg string) gate.ExecutorFunc {

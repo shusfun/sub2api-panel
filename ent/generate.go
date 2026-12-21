@@ -1,3 +1,3 @@
 package ent
 
-//go:generate go run -mod=readonly entc.go
+//go:generate go run -mod=readonly ../internal/entgen/cmd/entc.go --dir . --pkg sub2api-panel/ent

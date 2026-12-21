@@ -303,7 +303,8 @@ func TestStandalonePreviewFixture(t *testing.T) {
 func TestStandalonePreviewMCPFlow(t *testing.T) {
 	origin := "http://" + browserFixtureAddr
 	static := fstest.MapFS{"index.html": {Data: []byte("<!doctype html><html><body>standalone</body></html>")}}
-	f := setupFixtureWithKV(t, http.FileServerFS(static), nil, origin)
+	scopedURL, _ := pgtest.IsolatedSchema(t, "standalone_mcp")
+	f := setupFixtureWithURL(t, http.FileServerFS(static), nil, scopedURL, origin)
 	f.applyDefaultPreviewSeed(true)
 	if _, err := configureStandalonePreview(t, f, http.FileServerFS(static), nil, origin, "standalone-preview-test-mcp-key-32b"); err != nil {
 		t.Fatalf("configureStandalonePreview: %v", err)

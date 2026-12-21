@@ -21,10 +21,10 @@ import (
 	"sub2api-panel/internal/server/system"
 )
 
-func setupFixture(t testing.TB, static http.Handler, origin ...string) *fixture {
-	return setupFixtureWithKV(t, static, nil, origin...)
-}
-
+// setupFixtureWithKV opens PANEL_TEST_DATABASE_URL as-is (no temporary schema).
+// Only the long-running browser preview fixture may use it; tests must isolate
+// their schema via pgtest.IsolatedSchema + setupFixtureWithURL (see
+// TestFixturesUseIsolatedSchema).
 func setupFixtureWithKV(t testing.TB, static http.Handler, kv platform.KV, origin ...string) *fixture {
 	t.Helper()
 	databaseURL := pgtest.RequireURL(t, "configure PANEL_TEST_DATABASE_URL for PostgreSQL integration tests")

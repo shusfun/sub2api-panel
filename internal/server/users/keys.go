@@ -129,7 +129,7 @@ func ProjectKey(k KeyWire, owner int64) (KeyView, error) {
 		BatchImage:  k.BatchGroup != nil && k.BatchGroup.Platform == "gemini" && k.BatchGroup.Enabled,
 		IPWhitelist: k.IPWhitelist, IPBlacklist: k.IPBlacklist,
 		QuotaMicros: quotaMicros, QuotaUsedMicros: quotaUsedMicros, Expires: k.Expires,
-		LastUsed: k.LastUsed, LastIP: k.LastIP, Concurrency: k.Concurrency,
+		LastUsed: k.LastUsed, LastIP: platform.MaskClientIPPtr(k.LastIP), Concurrency: k.Concurrency,
 		Limit5hMicros: limit5hMicros, Limit1dMicros: limit1dMicros, Limit7dMicros: limit7dMicros,
 		Usage5hMicros: usage5hMicros, Usage1dMicros: usage1dMicros, Usage7dMicros: usage7dMicros,
 	}, platform.RequiredID(k.ID)
@@ -278,7 +278,7 @@ func (h *handler) adminUserKeys(w http.ResponseWriter, r *http.Request, a core.S
 				QuotaUsedMicros: key.QuotaUsedMicros,
 				Expires:         key.Expires,
 				LastUsed:        key.LastUsed,
-				LastIP:          key.LastIP,
+				LastIP:          platform.MaskClientIPPtr(key.LastIP),
 				Concurrency:     key.Concurrency,
 				Limit5hMicros:   key.Limit5hMicros,
 				Limit1dMicros:   key.Limit1dMicros,

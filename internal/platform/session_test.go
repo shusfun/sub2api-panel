@@ -493,3 +493,17 @@ func TestMaskClientIP(t *testing.T) {
 		}
 	}
 }
+
+func TestMaskClientIPPtr(t *testing.T) {
+	if MaskClientIPPtr(nil) != nil {
+		t.Fatal("nil must stay nil")
+	}
+	bad := "not-an-ip"
+	if MaskClientIPPtr(&bad) != nil {
+		t.Fatal("unparseable value must not be echoed back")
+	}
+	v4 := "203.0.113.10"
+	if got := MaskClientIPPtr(&v4); got == nil || *got != "203.0.113.0/24" {
+		t.Fatalf("ipv4 mask = %v", got)
+	}
+}

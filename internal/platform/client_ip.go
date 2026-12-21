@@ -43,3 +43,16 @@ func MaskClientIP(raw string) string {
 	}
 	return netip.PrefixFrom(addr, 24).Masked().String()
 }
+
+// MaskClientIPPtr applies MaskClientIP to an optional value; nil or values that
+// mask to empty stay nil so unparseable input is never echoed back.
+func MaskClientIPPtr(raw *string) *string {
+	if raw == nil {
+		return nil
+	}
+	masked := MaskClientIP(*raw)
+	if masked == "" {
+		return nil
+	}
+	return &masked
+}

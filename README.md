@@ -26,19 +26,20 @@ Linux systemd 的正式版本规则、面板在线更新、首次部署与故障
 
 ## 开发
 
-修改 `ent/schema/*.go` 后，使用唯一入口重新生成 `ent/` 代码（依赖 `go.mod` 中锁定的 `entgo.io/ent v0.14.6` 与 `toolchain go1.26.11`）：
+修改 `ent/schema/*.go` 或 `official/schema/*.go` 后，使用共享入口 `internal/entgen/cmd/entc.go` 重新生成对应代码（依赖 `go.mod` 中锁定的 `entgo.io/ent v0.14.6` 与 `toolchain go1.26.11`）：
 
 ```sh
 GOTOOLCHAIN=go1.26.11 go generate ./ent
+GOTOOLCHAIN=go1.26.11 go generate ./official
 ```
 
 Windows PowerShell：
 
 ```powershell
-$env:GOTOOLCHAIN='go1.26.11'; go generate ./ent
+$env:GOTOOLCHAIN='go1.26.11'; go generate ./ent; go generate ./official
 ```
 
-Go 默认 `GOTOOLCHAIN=auto` 不会把高版本宿主（如 Go 1.27）降级到 `go.mod` 声明的 `toolchain go1.26.11`。`ent/entc.go` 会校验宿主 Go 主次版本：版本不符且未设置 `GOTOOLCHAIN=local` 时自动以 `GOTOOLCHAIN=go1.26.11` 重新执行；设置了 `GOTOOLCHAIN=local` 时直接失败。
+Go 默认 `GOTOOLCHAIN=auto` 不会把高版本宿主（如 Go 1.27）降级到 `go.mod` 声明的 `toolchain go1.26.11`。`internal/entgen/cmd/entc.go` 会校验宿主 Go 主次版本：版本不符且未设置 `GOTOOLCHAIN=local` 时自动以 `GOTOOLCHAIN=go1.26.11` 重新执行；设置了 `GOTOOLCHAIN=local` 时直接失败。
 
 ## 同机 HTTPS 与反向代理部署
 
@@ -233,7 +234,7 @@ server {
 
 ## 验证
 
-从仓库根目录运行 `go test ./...`。所有 PostgreSQL 集成测试统一经 `internal/platform/pgtest` 获取 `PANEL_TEST_DATABASE_URL` 并创建随机临时 schema（测完自动 `DROP SCHEMA CASCADE`；若 URL 已带 `search_path` 则原样使用），覆盖迁移升级、会话持久化、Gate 指令加密、用量汇总、权限、站点调用与账号管理。**收口验收必须携带 `PANEL_CHECK_ENT=1` 与 `PANEL_REQUIRE_DB_TESTS=1`**：`PANEL_CHECK_ENT=1` 启用 `TestEntGenerateConsistency`（在临时目录重新执行 `ent/entc.go` 并与仓库 `ent/` 逐文件对比，日常 `go test ./...` 跳过以节省时间与内存）；当缺少 `PANEL_TEST_DATABASE_URL` 时，所有 PG 集成测试都会直接失败而不是静默跳过：
+从仓库根目录运行 `go test ./...`。所有 PostgreSQL 集成测试统一经 `internal/platform/pgtest` 获取 `PANEL_TEST_DATABASE_URL` 并创建随机临时 schema（测完自动 `DROP SCHEMA CASCADE`；若 URL 已带 `search_path` 则原样使用），覆盖迁移升级、会话持久化、Gate 指令加密、用量汇总、权限、站点调用与账号管理。**收口验收必须携带 `PANEL_CHECK_ENT=1` 与 `PANEL_REQUIRE_DB_TESTS=1`**：`PANEL_CHECK_ENT=1` 同时启用 `./ent` 的 `TestEntGenerateConsistency` 与 `./official` 的 `TestOfficialGenerateConsistency`（在临时目录重新执行 `internal/entgen/cmd/entc.go` 并分别与仓库 `ent/`、`official/` 逐文件对比，日常 `go test ./...` 跳过以节省时间与内存）；当缺少 `PANEL_TEST_DATABASE_URL` 时，所有 PG 集成测试都会直接失败而不是静默跳过：
 
 ```sh
 GOMEMLIMIT=8GiB PANEL_CHECK_ENT=1 PANEL_REQUIRE_DB_TESTS=1 PANEL_TEST_DATABASE_URL='postgres://panel:panel-dev-only@127.0.0.1:28743/sub2api_panel_dev?sslmode=disable' go test -count=1 -p 2 ./...

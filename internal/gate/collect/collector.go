@@ -245,7 +245,8 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 
 	nextCursor := s.cursor
 
-	usageCursor, stageUsage, err := collectUsage(ctx, s.db, nextCursor.UsageLogID, s.batchSize, s.maxBatches)
+	prevUsageCursor := nextCursor.UsageLogID
+	usageCursor, stageUsage, err := collectUsage(ctx, s.db, prevUsageCursor, s.batchSize, s.maxBatches, s.agg.maxOpenHours)
 	if err != nil {
 		return fleetproto.Report{}, 0, err
 	}
@@ -268,7 +269,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 	}
 	nextCursor.PromoUsedAt, nextCursor.PromoID = pTime, pID
 
-	paymentDays, payTime, payID, err := collectPaymentDays(ctx, s.db, nextCursor.PaymentUpdatedAt, nextCursor.PaymentID, s.batchSize, s.maxBatches)
+	paymentHours, payTime, payID, err := collectPaymentHours(ctx, s.db, nextCursor.PaymentUpdatedAt, nextCursor.PaymentID, s.batchSize, s.maxBatches)
 	if err != nil {
 		return fleetproto.Report{}, 0, err
 	}
@@ -276,14 +277,29 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 
 	cursorChanged := nextCursor != s.cursor
 	nextAgg := s.agg.clone()
-	if cursorChanged {
-		nextAgg.mergeFrom(stageUsage)
+	if usageCursor != prevUsageCursor {
+		currentHourUnix := now.Truncate(time.Hour).Unix()
+		replaced := make(map[int64]struct{})
+		for _, h := range stageUsage.touchedHours() {
+			// Reload any hour that is not currently open in memory when either
+			// the hour is historical (< currentHour) or the collector resumed
+			// from a persisted cursor (restart mid-hour / late-arriving row).
+			if !nextAgg.hasOpenHour(h) && (prevUsageCursor > 0 || h < currentHourUnix) {
+				fullHour, err := recomputeUsageHour(ctx, s.db, h, usageCursor, s.batchSize)
+				if err != nil {
+					return fleetproto.Report{}, 0, err
+				}
+				nextAgg.replaceHour(h, fullHour)
+				replaced[h] = struct{}{}
+			}
+		}
+		nextAgg.mergeFromExcluding(stageUsage, replaced)
 	}
 
 	usageBuckets, keyBuckets := nextAgg.flush(now)
 	hasCatalog := catalogDelta.HasChanges()
 	hasSources := len(redeemActs) > 0 || len(promoUsages) > 0
-	hasPayments := len(paymentDays) > 0
+	hasPayments := len(paymentHours) > 0
 
 	if status == nil && len(usageBuckets) == 0 && len(keyBuckets) == 0 && !hasCatalog && !hasSources && !hasPayments && !cursorChanged {
 		return fleetproto.Report{}, 0, nil
@@ -297,7 +313,7 @@ func (s *Service) Prepare(ctx context.Context) (fleetproto.Report, uint64, error
 		KeyUsageBuckets:   keyBuckets,
 		RedeemActivations: redeemActs,
 		PromoUsages:       promoUsages,
-		PaymentDays:       paymentDays,
+		PaymentHours:      paymentHours,
 	}
 	if hasCatalog {
 		c := catalogDelta

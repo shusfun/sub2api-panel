@@ -171,7 +171,8 @@ func (d *contractSQLDriver) Query(_ context.Context, query string, _, v any) err
 		}
 		*out = entsql.Rows{ColumnScanner: &contractSQLRows{cols: site.Columns, data: [][]any{row}}}
 	case strings.Contains(query, `"payment_days"`):
-		today := d.now.UTC().Format("2006-01-02")
+		loc, _ := time.LoadLocation("Asia/Shanghai")
+		today := d.now.In(loc).Format("2006-01-02")
 		row := make([]any, len(paymentday.Columns))
 		for i, col := range paymentday.Columns {
 			switch col {

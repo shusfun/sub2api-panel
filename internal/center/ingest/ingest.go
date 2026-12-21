@@ -142,7 +142,7 @@ func (in *Ingestor) HandleReport(ctx context.Context, siteID int64, report fleet
 		return err
 	}
 
-	if err := in.applyPaymentDays(ctx, siteID, report, nowUnix); err != nil {
+	if err := in.applyPaymentHours(ctx, siteID, report, nowUnix); err != nil {
 		return err
 	}
 
@@ -236,6 +236,10 @@ func (in *Ingestor) applyCatalog(ctx context.Context, siteID int64, delta fleetp
 	if len(delta.APIKeys) > 0 {
 		keys := make([]fleetstore.SiteAPIKeyRecord, 0, len(delta.APIKeys))
 		for _, k := range delta.APIKeys {
+			status := strings.TrimSpace(k.Status)
+			if k.DeletedAt != nil {
+				status = "deleted"
+			}
 			keys = append(keys, fleetstore.SiteAPIKeyRecord{
 				SiteID:          siteID,
 				KeyID:           k.ID,
@@ -244,7 +248,7 @@ func (in *Ingestor) applyCatalog(ctx context.Context, siteID int64, delta fleetp
 				Prefix:          strings.TrimSpace(k.Prefix),
 				Mask:            strings.TrimSpace(k.Mask),
 				GroupID:         cloneInt64Ptr(k.GroupID),
-				Status:          strings.TrimSpace(k.Status),
+				Status:          status,
 				QuotaMicros:     k.QuotaMicros,
 				QuotaUsedMicros: k.QuotaUsedMicros,
 				ExpiresAt:       unixPtr(k.ExpiresAt),
@@ -382,30 +386,9 @@ func (in *Ingestor) applyUsageAndRollup(ctx context.Context, siteID int64, repor
 	changedHours := make([]int64, 0)
 
 	if len(report.UsageBuckets) > 0 {
-		rows := make([]fleetstore.UsageHourRecord, 0, len(report.UsageBuckets))
-		hours := make([]int64, 0, len(report.UsageBuckets))
-		for _, b := range report.UsageBuckets {
-			if b.HourStart.IsZero() {
-				return fmt.Errorf("%w: usage bucket hour_start is required", fleetstore.ErrInvalidInput)
-			}
-			h := fleetstore.TruncateUTCHour(b.HourStart)
-			rows = append(rows, fleetstore.UsageHourRecord{
-				SiteID:            siteID,
-				Hour:              h,
-				GroupID:           b.GroupID,
-				AccountID:         b.AccountID,
-				Model:             strings.TrimSpace(b.Model),
-				Requests:          b.Requests,
-				InputTokens:       b.InputTokens,
-				OutputTokens:      b.OutputTokens,
-				CacheReadTokens:   b.CacheReadTokens,
-				CacheWriteTokens:  b.CacheCreationTokens,
-				StdMicros:         b.TotalCostMicros,
-				ActualMicros:      b.ActualCostMicros,
-				AccountCostMicros: b.AccountCostMicros,
-				Sealed:            b.Sealed,
-			})
-			hours = append(hours, h)
+		rows, hours, err := mergeUsageAccountBuckets(siteID, report.UsageBuckets)
+		if err != nil {
+			return err
 		}
 		res, err := in.fleet.UpsertUsageHours(ctx, siteID, rows, nowUnix)
 		if err != nil {
@@ -417,29 +400,9 @@ func (in *Ingestor) applyUsageAndRollup(ctx context.Context, siteID int64, repor
 	}
 
 	if len(report.KeyUsageBuckets) > 0 {
-		rows := make([]fleetstore.UsageKeyHourRecord, 0, len(report.KeyUsageBuckets))
-		hours := make([]int64, 0, len(report.KeyUsageBuckets))
-		for _, b := range report.KeyUsageBuckets {
-			if b.HourStart.IsZero() {
-				return fmt.Errorf("%w: key usage bucket hour_start is required", fleetstore.ErrInvalidInput)
-			}
-			h := fleetstore.TruncateUTCHour(b.HourStart)
-			rows = append(rows, fleetstore.UsageKeyHourRecord{
-				SiteID:            siteID,
-				Hour:              h,
-				KeyID:             b.APIKeyID,
-				Model:             strings.TrimSpace(b.Model),
-				Requests:          b.Requests,
-				InputTokens:       b.InputTokens,
-				OutputTokens:      b.OutputTokens,
-				CacheReadTokens:   b.CacheReadTokens,
-				CacheWriteTokens:  b.CacheCreationTokens,
-				StdMicros:         b.TotalCostMicros,
-				ActualMicros:      b.ActualCostMicros,
-				AccountCostMicros: b.AccountCostMicros,
-				Sealed:            b.Sealed,
-			})
-			hours = append(hours, h)
+		rows, hours, err := mergeUsageKeyBuckets(siteID, report.KeyUsageBuckets)
+		if err != nil {
+			return err
 		}
 		res, err := in.fleet.UpsertUsageKeyHours(ctx, siteID, rows, nowUnix)
 		if err != nil {

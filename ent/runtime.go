@@ -29,6 +29,7 @@ import (
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/paymentday"
+	"sub2api-panel/ent/paymenthour"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
 	"sub2api-panel/ent/schema"
@@ -1206,6 +1207,50 @@ func init() {
 	paymentdayDescUpdatedAt := paymentdayFields[9].Descriptor()
 	// paymentday.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
 	paymentday.UpdatedAtValidator = paymentdayDescUpdatedAt.Validators[0].(func(int64) error)
+	paymenthourFields := schema.PaymentHour{}.Fields()
+	_ = paymenthourFields
+	// paymenthourDescSiteID is the schema descriptor for site_id field.
+	paymenthourDescSiteID := paymenthourFields[0].Descriptor()
+	// paymenthour.SiteIDValidator is a validator for the "site_id" field. It is called by the builders before save.
+	paymenthour.SiteIDValidator = paymenthourDescSiteID.Validators[0].(func(int64) error)
+	// paymenthourDescHour is the schema descriptor for hour field.
+	paymenthourDescHour := paymenthourFields[1].Descriptor()
+	// paymenthour.HourValidator is a validator for the "hour" field. It is called by the builders before save.
+	paymenthour.HourValidator = paymenthourDescHour.Validators[0].(func(int64) error)
+	// paymenthourDescAmountMicros is the schema descriptor for amount_micros field.
+	paymenthourDescAmountMicros := paymenthourFields[2].Descriptor()
+	// paymenthour.DefaultAmountMicros holds the default value on creation for the amount_micros field.
+	paymenthour.DefaultAmountMicros = paymenthourDescAmountMicros.Default.(int64)
+	// paymenthourDescBonusAmountMicros is the schema descriptor for bonus_amount_micros field.
+	paymenthourDescBonusAmountMicros := paymenthourFields[3].Descriptor()
+	// paymenthour.DefaultBonusAmountMicros holds the default value on creation for the bonus_amount_micros field.
+	paymenthour.DefaultBonusAmountMicros = paymenthourDescBonusAmountMicros.Default.(int64)
+	// paymenthourDescPayAmountMicros is the schema descriptor for pay_amount_micros field.
+	paymenthourDescPayAmountMicros := paymenthourFields[4].Descriptor()
+	// paymenthour.DefaultPayAmountMicros holds the default value on creation for the pay_amount_micros field.
+	paymenthour.DefaultPayAmountMicros = paymenthourDescPayAmountMicros.Default.(int64)
+	// paymenthourDescRefundAmountMicros is the schema descriptor for refund_amount_micros field.
+	paymenthourDescRefundAmountMicros := paymenthourFields[5].Descriptor()
+	// paymenthour.DefaultRefundAmountMicros holds the default value on creation for the refund_amount_micros field.
+	paymenthour.DefaultRefundAmountMicros = paymenthourDescRefundAmountMicros.Default.(int64)
+	// paymenthourDescOrderCount is the schema descriptor for order_count field.
+	paymenthourDescOrderCount := paymenthourFields[6].Descriptor()
+	// paymenthour.DefaultOrderCount holds the default value on creation for the order_count field.
+	paymenthour.DefaultOrderCount = paymenthourDescOrderCount.Default.(int64)
+	// paymenthour.OrderCountValidator is a validator for the "order_count" field. It is called by the builders before save.
+	paymenthour.OrderCountValidator = paymenthourDescOrderCount.Validators[0].(func(int64) error)
+	// paymenthourDescPaymentMethods is the schema descriptor for payment_methods field.
+	paymenthourDescPaymentMethods := paymenthourFields[7].Descriptor()
+	// paymenthour.DefaultPaymentMethods holds the default value on creation for the payment_methods field.
+	paymenthour.DefaultPaymentMethods = paymenthourDescPaymentMethods.Default.([]schema.PaymentMethodDayJSON)
+	// paymenthourDescUsers is the schema descriptor for users field.
+	paymenthourDescUsers := paymenthourFields[8].Descriptor()
+	// paymenthour.DefaultUsers holds the default value on creation for the users field.
+	paymenthour.DefaultUsers = paymenthourDescUsers.Default.([]schema.PaymentTopUserDayJSON)
+	// paymenthourDescUpdatedAt is the schema descriptor for updated_at field.
+	paymenthourDescUpdatedAt := paymenthourFields[9].Descriptor()
+	// paymenthour.UpdatedAtValidator is a validator for the "updated_at" field. It is called by the builders before save.
+	paymenthour.UpdatedAtValidator = paymenthourDescUpdatedAt.Validators[0].(func(int64) error)
 	probetemplateFields := schema.ProbeTemplate{}.Fields()
 	_ = probetemplateFields
 	// probetemplateDescProtocol is the schema descriptor for protocol field.

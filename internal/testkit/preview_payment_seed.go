@@ -11,6 +11,7 @@ import (
 	"sub2api-panel/ent/operatorsitegrant"
 	"sub2api-panel/ent/paymentday"
 	"sub2api-panel/ent/schema"
+	"sub2api-panel/internal/center/fleetstore"
 )
 
 // ensurePreviewOperatorSiteGrant converges an operator's site grants to exactly
@@ -52,7 +53,11 @@ func seedPreviewPaymentDays(ctx context.Context, db *ent.Client, siteIDByKey map
 	if sid <= 0 {
 		return nil
 	}
-	day := now.UTC().Format("2006-01-02")
+	loc, err := time.LoadLocation(fleetstore.DefaultTimezone)
+	if err != nil {
+		loc = time.UTC
+	}
+	day := now.In(loc).Format("2006-01-02")
 	exists, err := db.PaymentDay.Query().Where(paymentday.SiteIDEQ(sid), paymentday.DayEQ(day)).Exist(ctx)
 	if err != nil {
 		return err

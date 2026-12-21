@@ -320,6 +320,18 @@ func (f PaymentDayFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, 
 	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PaymentDayMutation", m)
 }
 
+// The PaymentHourFunc type is an adapter to allow the use of ordinary
+// function as PaymentHour mutator.
+type PaymentHourFunc func(context.Context, *ent.PaymentHourMutation) (ent.Value, error)
+
+// Mutate calls f(ctx, m).
+func (f PaymentHourFunc) Mutate(ctx context.Context, m ent.Mutation) (ent.Value, error) {
+	if mv, ok := m.(*ent.PaymentHourMutation); ok {
+		return f(ctx, mv)
+	}
+	return nil, fmt.Errorf("unexpected mutation type %T. expect *ent.PaymentHourMutation", m)
+}
+
 // The ProbeTemplateFunc type is an adapter to allow the use of ordinary
 // function as ProbeTemplate mutator.
 type ProbeTemplateFunc func(context.Context, *ent.ProbeTemplateMutation) (ent.Value, error)

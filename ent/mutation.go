@@ -33,6 +33,7 @@ import (
 	"sub2api-panel/ent/patrolpolicy"
 	"sub2api-panel/ent/patrolrun"
 	"sub2api-panel/ent/paymentday"
+	"sub2api-panel/ent/paymenthour"
 	"sub2api-panel/ent/predicate"
 	"sub2api-panel/ent/probetemplate"
 	"sub2api-panel/ent/runtimesetting"
@@ -97,6 +98,7 @@ const (
 	TypePatrolPolicy        = "PatrolPolicy"
 	TypePatrolRun           = "PatrolRun"
 	TypePaymentDay          = "PaymentDay"
+	TypePaymentHour         = "PaymentHour"
 	TypeProbeTemplate       = "ProbeTemplate"
 	TypeRuntimeSetting      = "RuntimeSetting"
 	TypeSite                = "Site"
@@ -30977,6 +30979,1117 @@ func (m *PaymentDayMutation) ClearEdge(name string) error {
 // It returns an error if the edge is not defined in the schema.
 func (m *PaymentDayMutation) ResetEdge(name string) error {
 	return fmt.Errorf("unknown PaymentDay edge %s", name)
+}
+
+// PaymentHourMutation represents an operation that mutates the PaymentHour nodes in the graph.
+type PaymentHourMutation struct {
+	config
+	op                      Op
+	typ                     string
+	id                      *int
+	site_id                 *int64
+	addsite_id              *int64
+	hour                    *int64
+	addhour                 *int64
+	amount_micros           *int64
+	addamount_micros        *int64
+	bonus_amount_micros     *int64
+	addbonus_amount_micros  *int64
+	pay_amount_micros       *int64
+	addpay_amount_micros    *int64
+	refund_amount_micros    *int64
+	addrefund_amount_micros *int64
+	order_count             *int64
+	addorder_count          *int64
+	payment_methods         *[]schema.PaymentMethodDayJSON
+	appendpayment_methods   []schema.PaymentMethodDayJSON
+	users                   *[]schema.PaymentTopUserDayJSON
+	appendusers             []schema.PaymentTopUserDayJSON
+	updated_at              *int64
+	addupdated_at           *int64
+	clearedFields           map[string]struct{}
+	done                    bool
+	oldValue                func(context.Context) (*PaymentHour, error)
+	predicates              []predicate.PaymentHour
+}
+
+var _ ent.Mutation = (*PaymentHourMutation)(nil)
+
+// paymenthourOption allows management of the mutation configuration using functional options.
+type paymenthourOption func(*PaymentHourMutation)
+
+// newPaymentHourMutation creates new mutation for the PaymentHour entity.
+func newPaymentHourMutation(c config, op Op, opts ...paymenthourOption) *PaymentHourMutation {
+	m := &PaymentHourMutation{
+		config:        c,
+		op:            op,
+		typ:           TypePaymentHour,
+		clearedFields: make(map[string]struct{}),
+	}
+	for _, opt := range opts {
+		opt(m)
+	}
+	return m
+}
+
+// withPaymentHourID sets the ID field of the mutation.
+func withPaymentHourID(id int) paymenthourOption {
+	return func(m *PaymentHourMutation) {
+		var (
+			err   error
+			once  sync.Once
+			value *PaymentHour
+		)
+		m.oldValue = func(ctx context.Context) (*PaymentHour, error) {
+			once.Do(func() {
+				if m.done {
+					err = errors.New("querying old values post mutation is not allowed")
+				} else {
+					value, err = m.Client().PaymentHour.Get(ctx, id)
+				}
+			})
+			return value, err
+		}
+		m.id = &id
+	}
+}
+
+// withPaymentHour sets the old PaymentHour of the mutation.
+func withPaymentHour(node *PaymentHour) paymenthourOption {
+	return func(m *PaymentHourMutation) {
+		m.oldValue = func(context.Context) (*PaymentHour, error) {
+			return node, nil
+		}
+		m.id = &node.ID
+	}
+}
+
+// Client returns a new `ent.Client` from the mutation. If the mutation was
+// executed in a transaction (ent.Tx), a transactional client is returned.
+func (m PaymentHourMutation) Client() *Client {
+	client := &Client{config: m.config}
+	client.init()
+	return client
+}
+
+// Tx returns an `ent.Tx` for mutations that were executed in transactions;
+// it returns an error otherwise.
+func (m PaymentHourMutation) Tx() (*Tx, error) {
+	if _, ok := m.driver.(*txDriver); !ok {
+		return nil, errors.New("ent: mutation is not running in a transaction")
+	}
+	tx := &Tx{config: m.config}
+	tx.init()
+	return tx, nil
+}
+
+// ID returns the ID value in the mutation. Note that the ID is only available
+// if it was provided to the builder or after it was returned from the database.
+func (m *PaymentHourMutation) ID() (id int, exists bool) {
+	if m.id == nil {
+		return
+	}
+	return *m.id, true
+}
+
+// IDs queries the database and returns the entity ids that match the mutation's predicate.
+// That means, if the mutation is applied within a transaction with an isolation level such
+// as sql.LevelSerializable, the returned ids match the ids of the rows that will be updated
+// or updated by the mutation.
+func (m *PaymentHourMutation) IDs(ctx context.Context) ([]int, error) {
+	switch {
+	case m.op.Is(OpUpdateOne | OpDeleteOne):
+		id, exists := m.ID()
+		if exists {
+			return []int{id}, nil
+		}
+		fallthrough
+	case m.op.Is(OpUpdate | OpDelete):
+		return m.Client().PaymentHour.Query().Where(m.predicates...).IDs(ctx)
+	default:
+		return nil, fmt.Errorf("IDs is not allowed on %s operations", m.op)
+	}
+}
+
+// SetSiteID sets the "site_id" field.
+func (m *PaymentHourMutation) SetSiteID(i int64) {
+	m.site_id = &i
+	m.addsite_id = nil
+}
+
+// SiteID returns the value of the "site_id" field in the mutation.
+func (m *PaymentHourMutation) SiteID() (r int64, exists bool) {
+	v := m.site_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldSiteID returns the old "site_id" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldSiteID(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldSiteID is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldSiteID requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldSiteID: %w", err)
+	}
+	return oldValue.SiteID, nil
+}
+
+// AddSiteID adds i to the "site_id" field.
+func (m *PaymentHourMutation) AddSiteID(i int64) {
+	if m.addsite_id != nil {
+		*m.addsite_id += i
+	} else {
+		m.addsite_id = &i
+	}
+}
+
+// AddedSiteID returns the value that was added to the "site_id" field in this mutation.
+func (m *PaymentHourMutation) AddedSiteID() (r int64, exists bool) {
+	v := m.addsite_id
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetSiteID resets all changes to the "site_id" field.
+func (m *PaymentHourMutation) ResetSiteID() {
+	m.site_id = nil
+	m.addsite_id = nil
+}
+
+// SetHour sets the "hour" field.
+func (m *PaymentHourMutation) SetHour(i int64) {
+	m.hour = &i
+	m.addhour = nil
+}
+
+// Hour returns the value of the "hour" field in the mutation.
+func (m *PaymentHourMutation) Hour() (r int64, exists bool) {
+	v := m.hour
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldHour returns the old "hour" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldHour(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldHour is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldHour requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldHour: %w", err)
+	}
+	return oldValue.Hour, nil
+}
+
+// AddHour adds i to the "hour" field.
+func (m *PaymentHourMutation) AddHour(i int64) {
+	if m.addhour != nil {
+		*m.addhour += i
+	} else {
+		m.addhour = &i
+	}
+}
+
+// AddedHour returns the value that was added to the "hour" field in this mutation.
+func (m *PaymentHourMutation) AddedHour() (r int64, exists bool) {
+	v := m.addhour
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetHour resets all changes to the "hour" field.
+func (m *PaymentHourMutation) ResetHour() {
+	m.hour = nil
+	m.addhour = nil
+}
+
+// SetAmountMicros sets the "amount_micros" field.
+func (m *PaymentHourMutation) SetAmountMicros(i int64) {
+	m.amount_micros = &i
+	m.addamount_micros = nil
+}
+
+// AmountMicros returns the value of the "amount_micros" field in the mutation.
+func (m *PaymentHourMutation) AmountMicros() (r int64, exists bool) {
+	v := m.amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldAmountMicros returns the old "amount_micros" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldAmountMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldAmountMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldAmountMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldAmountMicros: %w", err)
+	}
+	return oldValue.AmountMicros, nil
+}
+
+// AddAmountMicros adds i to the "amount_micros" field.
+func (m *PaymentHourMutation) AddAmountMicros(i int64) {
+	if m.addamount_micros != nil {
+		*m.addamount_micros += i
+	} else {
+		m.addamount_micros = &i
+	}
+}
+
+// AddedAmountMicros returns the value that was added to the "amount_micros" field in this mutation.
+func (m *PaymentHourMutation) AddedAmountMicros() (r int64, exists bool) {
+	v := m.addamount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetAmountMicros resets all changes to the "amount_micros" field.
+func (m *PaymentHourMutation) ResetAmountMicros() {
+	m.amount_micros = nil
+	m.addamount_micros = nil
+}
+
+// SetBonusAmountMicros sets the "bonus_amount_micros" field.
+func (m *PaymentHourMutation) SetBonusAmountMicros(i int64) {
+	m.bonus_amount_micros = &i
+	m.addbonus_amount_micros = nil
+}
+
+// BonusAmountMicros returns the value of the "bonus_amount_micros" field in the mutation.
+func (m *PaymentHourMutation) BonusAmountMicros() (r int64, exists bool) {
+	v := m.bonus_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldBonusAmountMicros returns the old "bonus_amount_micros" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldBonusAmountMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldBonusAmountMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldBonusAmountMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldBonusAmountMicros: %w", err)
+	}
+	return oldValue.BonusAmountMicros, nil
+}
+
+// AddBonusAmountMicros adds i to the "bonus_amount_micros" field.
+func (m *PaymentHourMutation) AddBonusAmountMicros(i int64) {
+	if m.addbonus_amount_micros != nil {
+		*m.addbonus_amount_micros += i
+	} else {
+		m.addbonus_amount_micros = &i
+	}
+}
+
+// AddedBonusAmountMicros returns the value that was added to the "bonus_amount_micros" field in this mutation.
+func (m *PaymentHourMutation) AddedBonusAmountMicros() (r int64, exists bool) {
+	v := m.addbonus_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetBonusAmountMicros resets all changes to the "bonus_amount_micros" field.
+func (m *PaymentHourMutation) ResetBonusAmountMicros() {
+	m.bonus_amount_micros = nil
+	m.addbonus_amount_micros = nil
+}
+
+// SetPayAmountMicros sets the "pay_amount_micros" field.
+func (m *PaymentHourMutation) SetPayAmountMicros(i int64) {
+	m.pay_amount_micros = &i
+	m.addpay_amount_micros = nil
+}
+
+// PayAmountMicros returns the value of the "pay_amount_micros" field in the mutation.
+func (m *PaymentHourMutation) PayAmountMicros() (r int64, exists bool) {
+	v := m.pay_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPayAmountMicros returns the old "pay_amount_micros" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldPayAmountMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPayAmountMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPayAmountMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPayAmountMicros: %w", err)
+	}
+	return oldValue.PayAmountMicros, nil
+}
+
+// AddPayAmountMicros adds i to the "pay_amount_micros" field.
+func (m *PaymentHourMutation) AddPayAmountMicros(i int64) {
+	if m.addpay_amount_micros != nil {
+		*m.addpay_amount_micros += i
+	} else {
+		m.addpay_amount_micros = &i
+	}
+}
+
+// AddedPayAmountMicros returns the value that was added to the "pay_amount_micros" field in this mutation.
+func (m *PaymentHourMutation) AddedPayAmountMicros() (r int64, exists bool) {
+	v := m.addpay_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetPayAmountMicros resets all changes to the "pay_amount_micros" field.
+func (m *PaymentHourMutation) ResetPayAmountMicros() {
+	m.pay_amount_micros = nil
+	m.addpay_amount_micros = nil
+}
+
+// SetRefundAmountMicros sets the "refund_amount_micros" field.
+func (m *PaymentHourMutation) SetRefundAmountMicros(i int64) {
+	m.refund_amount_micros = &i
+	m.addrefund_amount_micros = nil
+}
+
+// RefundAmountMicros returns the value of the "refund_amount_micros" field in the mutation.
+func (m *PaymentHourMutation) RefundAmountMicros() (r int64, exists bool) {
+	v := m.refund_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldRefundAmountMicros returns the old "refund_amount_micros" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldRefundAmountMicros(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldRefundAmountMicros is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldRefundAmountMicros requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldRefundAmountMicros: %w", err)
+	}
+	return oldValue.RefundAmountMicros, nil
+}
+
+// AddRefundAmountMicros adds i to the "refund_amount_micros" field.
+func (m *PaymentHourMutation) AddRefundAmountMicros(i int64) {
+	if m.addrefund_amount_micros != nil {
+		*m.addrefund_amount_micros += i
+	} else {
+		m.addrefund_amount_micros = &i
+	}
+}
+
+// AddedRefundAmountMicros returns the value that was added to the "refund_amount_micros" field in this mutation.
+func (m *PaymentHourMutation) AddedRefundAmountMicros() (r int64, exists bool) {
+	v := m.addrefund_amount_micros
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetRefundAmountMicros resets all changes to the "refund_amount_micros" field.
+func (m *PaymentHourMutation) ResetRefundAmountMicros() {
+	m.refund_amount_micros = nil
+	m.addrefund_amount_micros = nil
+}
+
+// SetOrderCount sets the "order_count" field.
+func (m *PaymentHourMutation) SetOrderCount(i int64) {
+	m.order_count = &i
+	m.addorder_count = nil
+}
+
+// OrderCount returns the value of the "order_count" field in the mutation.
+func (m *PaymentHourMutation) OrderCount() (r int64, exists bool) {
+	v := m.order_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldOrderCount returns the old "order_count" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldOrderCount(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldOrderCount is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldOrderCount requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldOrderCount: %w", err)
+	}
+	return oldValue.OrderCount, nil
+}
+
+// AddOrderCount adds i to the "order_count" field.
+func (m *PaymentHourMutation) AddOrderCount(i int64) {
+	if m.addorder_count != nil {
+		*m.addorder_count += i
+	} else {
+		m.addorder_count = &i
+	}
+}
+
+// AddedOrderCount returns the value that was added to the "order_count" field in this mutation.
+func (m *PaymentHourMutation) AddedOrderCount() (r int64, exists bool) {
+	v := m.addorder_count
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetOrderCount resets all changes to the "order_count" field.
+func (m *PaymentHourMutation) ResetOrderCount() {
+	m.order_count = nil
+	m.addorder_count = nil
+}
+
+// SetPaymentMethods sets the "payment_methods" field.
+func (m *PaymentHourMutation) SetPaymentMethods(smdj []schema.PaymentMethodDayJSON) {
+	m.payment_methods = &smdj
+	m.appendpayment_methods = nil
+}
+
+// PaymentMethods returns the value of the "payment_methods" field in the mutation.
+func (m *PaymentHourMutation) PaymentMethods() (r []schema.PaymentMethodDayJSON, exists bool) {
+	v := m.payment_methods
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldPaymentMethods returns the old "payment_methods" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldPaymentMethods(ctx context.Context) (v []schema.PaymentMethodDayJSON, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldPaymentMethods is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldPaymentMethods requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldPaymentMethods: %w", err)
+	}
+	return oldValue.PaymentMethods, nil
+}
+
+// AppendPaymentMethods adds smdj to the "payment_methods" field.
+func (m *PaymentHourMutation) AppendPaymentMethods(smdj []schema.PaymentMethodDayJSON) {
+	m.appendpayment_methods = append(m.appendpayment_methods, smdj...)
+}
+
+// AppendedPaymentMethods returns the list of values that were appended to the "payment_methods" field in this mutation.
+func (m *PaymentHourMutation) AppendedPaymentMethods() ([]schema.PaymentMethodDayJSON, bool) {
+	if len(m.appendpayment_methods) == 0 {
+		return nil, false
+	}
+	return m.appendpayment_methods, true
+}
+
+// ResetPaymentMethods resets all changes to the "payment_methods" field.
+func (m *PaymentHourMutation) ResetPaymentMethods() {
+	m.payment_methods = nil
+	m.appendpayment_methods = nil
+}
+
+// SetUsers sets the "users" field.
+func (m *PaymentHourMutation) SetUsers(studj []schema.PaymentTopUserDayJSON) {
+	m.users = &studj
+	m.appendusers = nil
+}
+
+// Users returns the value of the "users" field in the mutation.
+func (m *PaymentHourMutation) Users() (r []schema.PaymentTopUserDayJSON, exists bool) {
+	v := m.users
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUsers returns the old "users" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldUsers(ctx context.Context) (v []schema.PaymentTopUserDayJSON, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUsers is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUsers requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUsers: %w", err)
+	}
+	return oldValue.Users, nil
+}
+
+// AppendUsers adds studj to the "users" field.
+func (m *PaymentHourMutation) AppendUsers(studj []schema.PaymentTopUserDayJSON) {
+	m.appendusers = append(m.appendusers, studj...)
+}
+
+// AppendedUsers returns the list of values that were appended to the "users" field in this mutation.
+func (m *PaymentHourMutation) AppendedUsers() ([]schema.PaymentTopUserDayJSON, bool) {
+	if len(m.appendusers) == 0 {
+		return nil, false
+	}
+	return m.appendusers, true
+}
+
+// ResetUsers resets all changes to the "users" field.
+func (m *PaymentHourMutation) ResetUsers() {
+	m.users = nil
+	m.appendusers = nil
+}
+
+// SetUpdatedAt sets the "updated_at" field.
+func (m *PaymentHourMutation) SetUpdatedAt(i int64) {
+	m.updated_at = &i
+	m.addupdated_at = nil
+}
+
+// UpdatedAt returns the value of the "updated_at" field in the mutation.
+func (m *PaymentHourMutation) UpdatedAt() (r int64, exists bool) {
+	v := m.updated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// OldUpdatedAt returns the old "updated_at" field's value of the PaymentHour entity.
+// If the PaymentHour object wasn't provided to the builder, the object is fetched from the database.
+// An error is returned if the mutation operation is not UpdateOne, or the database query fails.
+func (m *PaymentHourMutation) OldUpdatedAt(ctx context.Context) (v int64, err error) {
+	if !m.op.Is(OpUpdateOne) {
+		return v, errors.New("OldUpdatedAt is only allowed on UpdateOne operations")
+	}
+	if m.id == nil || m.oldValue == nil {
+		return v, errors.New("OldUpdatedAt requires an ID field in the mutation")
+	}
+	oldValue, err := m.oldValue(ctx)
+	if err != nil {
+		return v, fmt.Errorf("querying old value for OldUpdatedAt: %w", err)
+	}
+	return oldValue.UpdatedAt, nil
+}
+
+// AddUpdatedAt adds i to the "updated_at" field.
+func (m *PaymentHourMutation) AddUpdatedAt(i int64) {
+	if m.addupdated_at != nil {
+		*m.addupdated_at += i
+	} else {
+		m.addupdated_at = &i
+	}
+}
+
+// AddedUpdatedAt returns the value that was added to the "updated_at" field in this mutation.
+func (m *PaymentHourMutation) AddedUpdatedAt() (r int64, exists bool) {
+	v := m.addupdated_at
+	if v == nil {
+		return
+	}
+	return *v, true
+}
+
+// ResetUpdatedAt resets all changes to the "updated_at" field.
+func (m *PaymentHourMutation) ResetUpdatedAt() {
+	m.updated_at = nil
+	m.addupdated_at = nil
+}
+
+// Where appends a list predicates to the PaymentHourMutation builder.
+func (m *PaymentHourMutation) Where(ps ...predicate.PaymentHour) {
+	m.predicates = append(m.predicates, ps...)
+}
+
+// WhereP appends storage-level predicates to the PaymentHourMutation builder. Using this method,
+// users can use type-assertion to append predicates that do not depend on any generated package.
+func (m *PaymentHourMutation) WhereP(ps ...func(*sql.Selector)) {
+	p := make([]predicate.PaymentHour, len(ps))
+	for i := range ps {
+		p[i] = ps[i]
+	}
+	m.Where(p...)
+}
+
+// Op returns the operation name.
+func (m *PaymentHourMutation) Op() Op {
+	return m.op
+}
+
+// SetOp allows setting the mutation operation.
+func (m *PaymentHourMutation) SetOp(op Op) {
+	m.op = op
+}
+
+// Type returns the node type of this mutation (PaymentHour).
+func (m *PaymentHourMutation) Type() string {
+	return m.typ
+}
+
+// Fields returns all fields that were changed during this mutation. Note that in
+// order to get all numeric fields that were incremented/decremented, call
+// AddedFields().
+func (m *PaymentHourMutation) Fields() []string {
+	fields := make([]string, 0, 10)
+	if m.site_id != nil {
+		fields = append(fields, paymenthour.FieldSiteID)
+	}
+	if m.hour != nil {
+		fields = append(fields, paymenthour.FieldHour)
+	}
+	if m.amount_micros != nil {
+		fields = append(fields, paymenthour.FieldAmountMicros)
+	}
+	if m.bonus_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldBonusAmountMicros)
+	}
+	if m.pay_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldPayAmountMicros)
+	}
+	if m.refund_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldRefundAmountMicros)
+	}
+	if m.order_count != nil {
+		fields = append(fields, paymenthour.FieldOrderCount)
+	}
+	if m.payment_methods != nil {
+		fields = append(fields, paymenthour.FieldPaymentMethods)
+	}
+	if m.users != nil {
+		fields = append(fields, paymenthour.FieldUsers)
+	}
+	if m.updated_at != nil {
+		fields = append(fields, paymenthour.FieldUpdatedAt)
+	}
+	return fields
+}
+
+// Field returns the value of a field with the given name. The second boolean
+// return value indicates that this field was not set, or was not defined in the
+// schema.
+func (m *PaymentHourMutation) Field(name string) (ent.Value, bool) {
+	switch name {
+	case paymenthour.FieldSiteID:
+		return m.SiteID()
+	case paymenthour.FieldHour:
+		return m.Hour()
+	case paymenthour.FieldAmountMicros:
+		return m.AmountMicros()
+	case paymenthour.FieldBonusAmountMicros:
+		return m.BonusAmountMicros()
+	case paymenthour.FieldPayAmountMicros:
+		return m.PayAmountMicros()
+	case paymenthour.FieldRefundAmountMicros:
+		return m.RefundAmountMicros()
+	case paymenthour.FieldOrderCount:
+		return m.OrderCount()
+	case paymenthour.FieldPaymentMethods:
+		return m.PaymentMethods()
+	case paymenthour.FieldUsers:
+		return m.Users()
+	case paymenthour.FieldUpdatedAt:
+		return m.UpdatedAt()
+	}
+	return nil, false
+}
+
+// OldField returns the old value of the field from the database. An error is
+// returned if the mutation operation is not UpdateOne, or the query to the
+// database failed.
+func (m *PaymentHourMutation) OldField(ctx context.Context, name string) (ent.Value, error) {
+	switch name {
+	case paymenthour.FieldSiteID:
+		return m.OldSiteID(ctx)
+	case paymenthour.FieldHour:
+		return m.OldHour(ctx)
+	case paymenthour.FieldAmountMicros:
+		return m.OldAmountMicros(ctx)
+	case paymenthour.FieldBonusAmountMicros:
+		return m.OldBonusAmountMicros(ctx)
+	case paymenthour.FieldPayAmountMicros:
+		return m.OldPayAmountMicros(ctx)
+	case paymenthour.FieldRefundAmountMicros:
+		return m.OldRefundAmountMicros(ctx)
+	case paymenthour.FieldOrderCount:
+		return m.OldOrderCount(ctx)
+	case paymenthour.FieldPaymentMethods:
+		return m.OldPaymentMethods(ctx)
+	case paymenthour.FieldUsers:
+		return m.OldUsers(ctx)
+	case paymenthour.FieldUpdatedAt:
+		return m.OldUpdatedAt(ctx)
+	}
+	return nil, fmt.Errorf("unknown PaymentHour field %s", name)
+}
+
+// SetField sets the value of a field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PaymentHourMutation) SetField(name string, value ent.Value) error {
+	switch name {
+	case paymenthour.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetSiteID(v)
+		return nil
+	case paymenthour.FieldHour:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetHour(v)
+		return nil
+	case paymenthour.FieldAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetAmountMicros(v)
+		return nil
+	case paymenthour.FieldBonusAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetBonusAmountMicros(v)
+		return nil
+	case paymenthour.FieldPayAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPayAmountMicros(v)
+		return nil
+	case paymenthour.FieldRefundAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetRefundAmountMicros(v)
+		return nil
+	case paymenthour.FieldOrderCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetOrderCount(v)
+		return nil
+	case paymenthour.FieldPaymentMethods:
+		v, ok := value.([]schema.PaymentMethodDayJSON)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetPaymentMethods(v)
+		return nil
+	case paymenthour.FieldUsers:
+		v, ok := value.([]schema.PaymentTopUserDayJSON)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUsers(v)
+		return nil
+	case paymenthour.FieldUpdatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.SetUpdatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PaymentHour field %s", name)
+}
+
+// AddedFields returns all numeric fields that were incremented/decremented during
+// this mutation.
+func (m *PaymentHourMutation) AddedFields() []string {
+	var fields []string
+	if m.addsite_id != nil {
+		fields = append(fields, paymenthour.FieldSiteID)
+	}
+	if m.addhour != nil {
+		fields = append(fields, paymenthour.FieldHour)
+	}
+	if m.addamount_micros != nil {
+		fields = append(fields, paymenthour.FieldAmountMicros)
+	}
+	if m.addbonus_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldBonusAmountMicros)
+	}
+	if m.addpay_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldPayAmountMicros)
+	}
+	if m.addrefund_amount_micros != nil {
+		fields = append(fields, paymenthour.FieldRefundAmountMicros)
+	}
+	if m.addorder_count != nil {
+		fields = append(fields, paymenthour.FieldOrderCount)
+	}
+	if m.addupdated_at != nil {
+		fields = append(fields, paymenthour.FieldUpdatedAt)
+	}
+	return fields
+}
+
+// AddedField returns the numeric value that was incremented/decremented on a field
+// with the given name. The second boolean return value indicates that this field
+// was not set, or was not defined in the schema.
+func (m *PaymentHourMutation) AddedField(name string) (ent.Value, bool) {
+	switch name {
+	case paymenthour.FieldSiteID:
+		return m.AddedSiteID()
+	case paymenthour.FieldHour:
+		return m.AddedHour()
+	case paymenthour.FieldAmountMicros:
+		return m.AddedAmountMicros()
+	case paymenthour.FieldBonusAmountMicros:
+		return m.AddedBonusAmountMicros()
+	case paymenthour.FieldPayAmountMicros:
+		return m.AddedPayAmountMicros()
+	case paymenthour.FieldRefundAmountMicros:
+		return m.AddedRefundAmountMicros()
+	case paymenthour.FieldOrderCount:
+		return m.AddedOrderCount()
+	case paymenthour.FieldUpdatedAt:
+		return m.AddedUpdatedAt()
+	}
+	return nil, false
+}
+
+// AddField adds the value to the field with the given name. It returns an error if
+// the field is not defined in the schema, or if the type mismatched the field
+// type.
+func (m *PaymentHourMutation) AddField(name string, value ent.Value) error {
+	switch name {
+	case paymenthour.FieldSiteID:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddSiteID(v)
+		return nil
+	case paymenthour.FieldHour:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddHour(v)
+		return nil
+	case paymenthour.FieldAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddAmountMicros(v)
+		return nil
+	case paymenthour.FieldBonusAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddBonusAmountMicros(v)
+		return nil
+	case paymenthour.FieldPayAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddPayAmountMicros(v)
+		return nil
+	case paymenthour.FieldRefundAmountMicros:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddRefundAmountMicros(v)
+		return nil
+	case paymenthour.FieldOrderCount:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddOrderCount(v)
+		return nil
+	case paymenthour.FieldUpdatedAt:
+		v, ok := value.(int64)
+		if !ok {
+			return fmt.Errorf("unexpected type %T for field %s", value, name)
+		}
+		m.AddUpdatedAt(v)
+		return nil
+	}
+	return fmt.Errorf("unknown PaymentHour numeric field %s", name)
+}
+
+// ClearedFields returns all nullable fields that were cleared during this
+// mutation.
+func (m *PaymentHourMutation) ClearedFields() []string {
+	return nil
+}
+
+// FieldCleared returns a boolean indicating if a field with the given name was
+// cleared in this mutation.
+func (m *PaymentHourMutation) FieldCleared(name string) bool {
+	_, ok := m.clearedFields[name]
+	return ok
+}
+
+// ClearField clears the value of the field with the given name. It returns an
+// error if the field is not defined in the schema.
+func (m *PaymentHourMutation) ClearField(name string) error {
+	return fmt.Errorf("unknown PaymentHour nullable field %s", name)
+}
+
+// ResetField resets all changes in the mutation for the field with the given name.
+// It returns an error if the field is not defined in the schema.
+func (m *PaymentHourMutation) ResetField(name string) error {
+	switch name {
+	case paymenthour.FieldSiteID:
+		m.ResetSiteID()
+		return nil
+	case paymenthour.FieldHour:
+		m.ResetHour()
+		return nil
+	case paymenthour.FieldAmountMicros:
+		m.ResetAmountMicros()
+		return nil
+	case paymenthour.FieldBonusAmountMicros:
+		m.ResetBonusAmountMicros()
+		return nil
+	case paymenthour.FieldPayAmountMicros:
+		m.ResetPayAmountMicros()
+		return nil
+	case paymenthour.FieldRefundAmountMicros:
+		m.ResetRefundAmountMicros()
+		return nil
+	case paymenthour.FieldOrderCount:
+		m.ResetOrderCount()
+		return nil
+	case paymenthour.FieldPaymentMethods:
+		m.ResetPaymentMethods()
+		return nil
+	case paymenthour.FieldUsers:
+		m.ResetUsers()
+		return nil
+	case paymenthour.FieldUpdatedAt:
+		m.ResetUpdatedAt()
+		return nil
+	}
+	return fmt.Errorf("unknown PaymentHour field %s", name)
+}
+
+// AddedEdges returns all edge names that were set/added in this mutation.
+func (m *PaymentHourMutation) AddedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// AddedIDs returns all IDs (to other nodes) that were added for the given edge
+// name in this mutation.
+func (m *PaymentHourMutation) AddedIDs(name string) []ent.Value {
+	return nil
+}
+
+// RemovedEdges returns all edge names that were removed in this mutation.
+func (m *PaymentHourMutation) RemovedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// RemovedIDs returns all IDs (to other nodes) that were removed for the edge with
+// the given name in this mutation.
+func (m *PaymentHourMutation) RemovedIDs(name string) []ent.Value {
+	return nil
+}
+
+// ClearedEdges returns all edge names that were cleared in this mutation.
+func (m *PaymentHourMutation) ClearedEdges() []string {
+	edges := make([]string, 0, 0)
+	return edges
+}
+
+// EdgeCleared returns a boolean which indicates if the edge with the given name
+// was cleared in this mutation.
+func (m *PaymentHourMutation) EdgeCleared(name string) bool {
+	return false
+}
+
+// ClearEdge clears the value of the edge with the given name. It returns an error
+// if that edge is not defined in the schema.
+func (m *PaymentHourMutation) ClearEdge(name string) error {
+	return fmt.Errorf("unknown PaymentHour unique edge %s", name)
+}
+
+// ResetEdge resets all changes to the edge with the given name in this mutation.
+// It returns an error if the edge is not defined in the schema.
+func (m *PaymentHourMutation) ResetEdge(name string) error {
+	return fmt.Errorf("unknown PaymentHour edge %s", name)
 }
 
 // ProbeTemplateMutation represents an operation that mutates the ProbeTemplate nodes in the graph.

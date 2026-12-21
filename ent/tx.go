@@ -64,6 +64,8 @@ type Tx struct {
 	PatrolRun *PatrolRunClient
 	// PaymentDay is the client for interacting with the PaymentDay builders.
 	PaymentDay *PaymentDayClient
+	// PaymentHour is the client for interacting with the PaymentHour builders.
+	PaymentHour *PaymentHourClient
 	// ProbeTemplate is the client for interacting with the ProbeTemplate builders.
 	ProbeTemplate *ProbeTemplateClient
 	// RuntimeSetting is the client for interacting with the RuntimeSetting builders.
@@ -261,6 +263,7 @@ func (tx *Tx) init() {
 	tx.PatrolPolicy = NewPatrolPolicyClient(tx.config)
 	tx.PatrolRun = NewPatrolRunClient(tx.config)
 	tx.PaymentDay = NewPaymentDayClient(tx.config)
+	tx.PaymentHour = NewPaymentHourClient(tx.config)
 	tx.ProbeTemplate = NewProbeTemplateClient(tx.config)
 	tx.RuntimeSetting = NewRuntimeSettingClient(tx.config)
 	tx.Site = NewSiteClient(tx.config)

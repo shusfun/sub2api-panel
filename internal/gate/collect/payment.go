@@ -13,9 +13,9 @@ import (
 )
 
 const (
-	// paymentDayMaxAffected caps how many distinct local days are recomputed per
+	// paymentHourMaxAffected caps how many distinct UTC hours are recomputed per
 	// collection cycle to keep per-cycle DB work strictly bounded.
-	paymentDayMaxAffected = 31
+	paymentHourMaxAffected = 168
 )
 
 func isPaidPaymentStatus(status string) bool {
@@ -37,24 +37,25 @@ func paymentOrderAttrTime(o *officialent.PaymentOrder) time.Time {
 	return o.CreatedAt.UTC()
 }
 
-// collectPaymentDays incrementally scans official payment_orders using a
+// collectPaymentHours incrementally scans official payment_orders using a
 // monotonic (updated_at, id) cursor so older orders that later transition to
 // paid/completed/recharging or receive refunds are always captured.
 //
-// For each affected UTC day, it performs a bounded paginated scan over orders
-// attributed to that day to emit an idempotent daily aggregate without ever
-// sending raw order rows off the site host. Idle cycles return nil and perform
-// zero recomputation or cursor writes.
-func collectPaymentDays(
+// For each affected UTC hour, it performs a bounded paginated scan over orders
+// attributed to that hour to emit an idempotent hourly aggregate without ever
+// sending raw order rows off the site host. The center rolls UTC hours into
+// local calendar days using its configured timezone. Idle cycles return nil and
+// perform zero recomputation or cursor writes.
+func collectPaymentHours(
 	ctx context.Context,
 	db *officialent.Client,
 	cursorTime time.Time,
 	cursorID int64,
 	batchSize int,
 	maxBatches int,
-) ([]fleetproto.PaymentDaySnapshot, time.Time, int64, error) {
+) ([]fleetproto.PaymentHourSnapshot, time.Time, int64, error) {
 	curT, curID := cursorTime.UTC(), cursorID
-	affectedDays := make(map[string]struct{})
+	affectedHours := make(map[int64]struct{})
 	lastT, lastID := curT, curID
 
 	for batch := 0; batch < maxBatches; batch++ {
@@ -78,38 +79,37 @@ func collectPaymentDays(
 			break
 		}
 		prevT, prevID := curT, curID
-		stoppedForDayCap := false
+		stoppedForHourCap := false
 		for _, r := range rows {
-			attrTime := paymentOrderAttrTime(r)
-			day := attrTime.Format("2006-01-02")
-			if _, exists := affectedDays[day]; !exists && len(affectedDays) >= paymentDayMaxAffected {
-				stoppedForDayCap = true
+			hourUnix := paymentOrderAttrTime(r).Truncate(time.Hour).Unix()
+			if _, exists := affectedHours[hourUnix]; !exists && len(affectedHours) >= paymentHourMaxAffected {
+				stoppedForHourCap = true
 				break
 			}
-			affectedDays[day] = struct{}{}
+			affectedHours[hourUnix] = struct{}{}
 			rt := r.UpdatedAt.UTC()
 			if advancesCursor(curT, curID, rt, r.ID) {
 				curT, curID = rt, r.ID
 			}
 		}
-		if stoppedForDayCap || !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
+		if stoppedForHourCap || !advancesCursor(prevT, prevID, curT, curID) || len(rows) < batchSize {
 			break
 		}
 	}
 
-	if len(affectedDays) == 0 {
+	if len(affectedHours) == 0 {
 		return nil, lastT, lastID, nil
 	}
 
-	days := make([]string, 0, len(affectedDays))
-	for d := range affectedDays {
-		days = append(days, d)
+	hours := make([]int64, 0, len(affectedHours))
+	for h := range affectedHours {
+		hours = append(hours, h)
 	}
-	sort.Strings(days)
+	sort.Slice(hours, func(i, j int) bool { return hours[i] < hours[j] })
 
-	out := make([]fleetproto.PaymentDaySnapshot, 0, len(days))
-	for _, day := range days {
-		snap, err := aggregatePaymentDay(ctx, db, day, batchSize)
+	out := make([]fleetproto.PaymentHourSnapshot, 0, len(hours))
+	for _, hourUnix := range hours {
+		snap, err := aggregatePaymentHour(ctx, db, hourUnix, batchSize)
 		if err != nil {
 			return nil, cursorTime, cursorID, err
 		}
@@ -118,20 +118,16 @@ func collectPaymentDays(
 	return out, curT, curID, nil
 }
 
-func aggregatePaymentDay(
+func aggregatePaymentHour(
 	ctx context.Context,
 	db *officialent.Client,
-	day string,
+	hourUnix int64,
 	batchSize int,
-) (fleetproto.PaymentDaySnapshot, error) {
-	dayStart, err := time.Parse("2006-01-02", day)
-	if err != nil {
-		return fleetproto.PaymentDaySnapshot{}, fmt.Errorf("collect: invalid payment day %q: %w", day, err)
-	}
-	dayStart = dayStart.UTC()
-	dayEnd := dayStart.Add(24 * time.Hour)
+) (fleetproto.PaymentHourSnapshot, error) {
+	hourStart := time.Unix(hourUnix, 0).UTC()
+	hourEnd := hourStart.Add(time.Hour)
 
-	snap := fleetproto.PaymentDaySnapshot{Day: day}
+	snap := fleetproto.PaymentHourSnapshot{HourStart: hourStart}
 	type methodAgg struct {
 		amount int64
 		bonus  int64
@@ -150,9 +146,9 @@ func aggregatePaymentDay(
 		q := db.PaymentOrder.Query().
 			Where(
 				paymentorder.Or(
-					paymentorder.And(paymentorder.PaidAtGTE(dayStart), paymentorder.PaidAtLT(dayEnd)),
-					paymentorder.And(paymentorder.PaidAtIsNil(), paymentorder.CompletedAtGTE(dayStart), paymentorder.CompletedAtLT(dayEnd)),
-					paymentorder.And(paymentorder.PaidAtIsNil(), paymentorder.CompletedAtIsNil(), paymentorder.CreatedAtGTE(dayStart), paymentorder.CreatedAtLT(dayEnd)),
+					paymentorder.And(paymentorder.PaidAtGTE(hourStart), paymentorder.PaidAtLT(hourEnd)),
+					paymentorder.And(paymentorder.PaidAtIsNil(), paymentorder.CompletedAtGTE(hourStart), paymentorder.CompletedAtLT(hourEnd)),
+					paymentorder.And(paymentorder.PaidAtIsNil(), paymentorder.CompletedAtIsNil(), paymentorder.CreatedAtGTE(hourStart), paymentorder.CreatedAtLT(hourEnd)),
 				),
 			)
 		if afterID > 0 {
@@ -163,11 +159,12 @@ func aggregatePaymentDay(
 			Limit(batchSize).
 			All(ctx)
 		if err != nil {
-			return fleetproto.PaymentDaySnapshot{}, fmt.Errorf("collect: aggregate payment_orders day %s: %w", day, err)
+			return fleetproto.PaymentHourSnapshot{}, fmt.Errorf("collect: aggregate payment_orders hour %s: %w", hourStart.Format(time.RFC3339), err)
 		}
 		if len(rows) == 0 {
 			break
 		}
+		prevID := afterID
 		for _, r := range rows {
 			if r.ID > afterID {
 				afterID = r.ID
@@ -220,15 +217,15 @@ func aggregatePaymentDay(
 				ua.count++
 			}
 		}
-		if len(rows) < batchSize {
+		if afterID <= prevID || len(rows) < batchSize {
 			break
 		}
 	}
 
 	if len(methods) > 0 {
-		mList := make([]fleetproto.PaymentMethodDaySnapshot, 0, len(methods))
+		mList := make([]fleetproto.PaymentMethodHourSnapshot, 0, len(methods))
 		for t, ma := range methods {
-			mList = append(mList, fleetproto.PaymentMethodDaySnapshot{
+			mList = append(mList, fleetproto.PaymentMethodHourSnapshot{
 				Type:              t,
 				AmountMicros:      ma.amount,
 				BonusAmountMicros: ma.bonus,
@@ -246,9 +243,9 @@ func aggregatePaymentDay(
 	}
 
 	if len(users) > 0 {
-		uList := make([]fleetproto.PaymentTopUserDaySnapshot, 0, len(users))
+		uList := make([]fleetproto.PaymentUserHourSnapshot, 0, len(users))
 		for uid, ua := range users {
-			uList = append(uList, fleetproto.PaymentTopUserDaySnapshot{
+			uList = append(uList, fleetproto.PaymentUserHourSnapshot{
 				UserID:       uid,
 				AmountMicros: ua.amount,
 				Count:        ua.count,
@@ -260,10 +257,10 @@ func aggregatePaymentDay(
 			}
 			return uList[i].UserID < uList[j].UserID
 		})
-		if len(uList) > fleetproto.PaymentTopUsersLimit {
-			uList = uList[:fleetproto.PaymentTopUsersLimit]
+		if len(uList) > fleetproto.PaymentHourUsersLimit {
+			uList = uList[:fleetproto.PaymentHourUsersLimit]
 		}
-		snap.TopUsers = uList
+		snap.Users = uList
 	}
 	return snap, nil
 }

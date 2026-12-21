@@ -38,16 +38,17 @@ type mockLogin struct {
 }
 
 type mockPaymentOrder struct {
-	ID        int64      `json:"id"`
-	Amount    float64    `json:"amount"`
-	Paid      float64    `json:"pay_amount"`
-	Currency  string     `json:"currency"`
-	Method    string     `json:"payment_type"`
-	Type      string     `json:"order_type"`
-	Status    string     `json:"status"`
-	CreatedAt time.Time  `json:"created_at"`
-	ExpiresAt time.Time  `json:"expires_at"`
-	PaidAt    *time.Time `json:"paid_at,omitempty"`
+	ID          int64      `json:"id"`
+	Amount      float64    `json:"amount"`
+	BonusAmount float64    `json:"bonus_amount"`
+	Paid        float64    `json:"pay_amount"`
+	Currency    string     `json:"currency"`
+	Method      string     `json:"payment_type"`
+	Type        string     `json:"order_type"`
+	Status      string     `json:"status"`
+	CreatedAt   time.Time  `json:"created_at"`
+	ExpiresAt   time.Time  `json:"expires_at"`
+	PaidAt      *time.Time `json:"paid_at,omitempty"`
 }
 
 type mockAdminPaymentOrder struct {

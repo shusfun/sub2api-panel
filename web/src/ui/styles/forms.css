@@ -145,13 +145,32 @@
 
 .form-fields { display: grid; min-width: 0; gap: var(--weir-space-3); margin: 0; border: 0; padding: 0; }
 .setting-fields { max-inline-size: 841px; }
-.form-grid-container { container: weir-form-grid / inline-size; min-inline-size: 0; }
-.form-grid { display: grid; grid-template-columns: minmax(0, 1fr); align-items: start; min-width: 0; gap: var(--weir-space-3); }
-@container weir-form-grid (min-width: 21rem) {
-  .form-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 使用 auto-fill + 列上限公式实现容器自适应分栏，避免 container-type: inline-size 在子字段动态卸载时触发 Chromium 高度塌陷为 0。 */
+.form-grid-container { min-inline-size: 0; }
+.form-grid {
+  --form-grid-cols: 2;
+  --form-grid-min: 10rem;
+  display: grid;
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(
+      min(
+        100%,
+        max(
+          var(--form-grid-min),
+          calc((100% - (var(--form-grid-cols) - 1) * var(--weir-space-3)) / var(--form-grid-cols))
+        )
+      ),
+      1fr
+    )
+  );
+  align-items: start;
+  min-width: 0;
+  gap: var(--weir-space-3);
 }
-@container weir-form-grid (min-width: 33rem) {
-  .form-grid[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.form-grid[data-columns="3"] {
+  --form-grid-cols: 3;
+  --form-grid-min: 10.33rem;
 }
 .field[data-width="md"] { max-inline-size: min(var(--weir-field-md-width), 100%); }
 .form-section { display: grid; min-width: 0; gap: var(--weir-space-3); }

@@ -2,12 +2,12 @@ import {useMemo, useState} from "react";
 import {Download, Power, Ticket, TimerOff, Trash2} from "lucide-react";
 import {z} from "zod";
 import {api} from "@/lib/http";
-import {count, date, enumLabel, statusLabel} from "@/lib/format";
-import {moneyMicros} from "@/lib/money";
+import {count, date, statusLabel} from "@/lib/format";
 import {useAction, useDebouncedValue, useResource} from "@/lib/requests";
 import {empty, redeemCodeRow} from "@/schemas";
 import {navigateTo} from "@/app/route";
 import {usePageAccess} from "@/app/page-access";
+import {formatRedeemAmount, formatRedeemTypeLabel} from "@/features/standalone/user/logic";
 import {
   Badge, BatchBar, Button, ConfirmDialog, CopyButton, EmptyState, EntityLink, ErrorLine, FilterBar,
   FilterSlot, InlineStack, MetricStrip, Panel, PlanIdentity, QuickPills, RefreshButton,
@@ -19,14 +19,6 @@ import {IssuerAuditSection} from "./issue-panel";
 import {PromoCodes} from "./promo-codes";
 
 type RedeemRow = z.infer<typeof redeemCodeRow>;
-
-const typeNames: Record<string, string> = {
-  balance: "余额码",
-  admin_balance: "后台调账",
-  subscription: "订阅码",
-  concurrency: "并发码",
-  invitation: "邀请码",
-};
 
 export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {}) {
   const siteKey = useSiteKey();
@@ -72,7 +64,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
       ...rows.map(row => [
         row.id,
         row.code,
-        typeNames[row.type] ?? enumLabel(row.type),
+        formatRedeemTypeLabel(row.type),
         statusLabel(row.status),
         row.expires_at ? date(row.expires_at) : "",
       ]),
@@ -111,15 +103,9 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
       width: "short",
       render: row => (
         <InlineStack density="compact" className="table-label-value">
-          <Badge variant="soft" tone="neutral">{typeNames[row.type] ?? enumLabel(row.type)}</Badge>
+          <Badge variant="soft" tone="neutral">{formatRedeemTypeLabel(row.type)}</Badge>
           <strong className="weir-digits">
-            {row.type === "balance" || row.type === "admin_balance"
-              ? moneyMicros(row.value_micros)
-              : row.type === "subscription"
-                ? `${row.validity_days} 天`
-                : row.type === "concurrency"
-                  ? `+${row.quantity ?? 0}`
-                  : "注册资格"}
+            {formatRedeemAmount(row)}
           </strong>
         </InlineStack>
       ),
@@ -129,7 +115,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
       width: "text",
       hideWhenNarrow: true,
       title: "关联订阅组",
-      render: row => row.group_id ? <PlanIdentity item={{id: row.group_id, name: row.group_name || `渠道分组 ${row.group_id}`}} /> : <span className="muted">—</span>,
+      render: row => row.group_id ? <PlanIdentity item={{id: row.group_id, name: row.group_name || "未知"}} /> : <span className="muted">—</span>,
     },
     {
       id: "usedBy",
@@ -139,7 +125,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
       title: "兑换人",
       render: row =>
         row.used_by ? (
-          <EntityLink kind="user" id={row.used_by} label={row.used_email || `用户 ${row.used_by}`} />
+          <EntityLink kind="user" id={row.used_by} label={row.used_email || "未知"} />
         ) : (
           <span className="muted">—</span>
         ),
@@ -392,7 +378,7 @@ export function CodesWorkspace({showIssues = true}: {showIssues?: boolean} = {})
                 label="兑换码"
                 pinActions={canAdminWrite}
                 revision={revision}
-                selection={canAdminWrite ? {selected: selectedCodes, onChange: setSelectedCodes} : undefined}
+                selection={canAdminWrite ? {selected: selectedCodes, onChange: setSelectedCodes, rowLabel: row => `选择 ${row.code}`} : undefined}
                 empty={
                   <EmptyState
                     title="没有符合条件的兑换码"

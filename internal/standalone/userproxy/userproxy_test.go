@@ -1161,4 +1161,46 @@ func TestTOTPSendCodeCSRFAndRateLimitAndVerificationMethod(t *testing.T) {
 	}
 }
 
+func TestProjectRedeemHistoryAllTypes(t *testing.T) {
+	raw := json.RawMessage(`[
+		{"id":1,"code":"SECRET-ADMIN-BAL-1234","type":"admin_balance","value":20,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":2,"code":"SECRET-AFF-BAL-5678","type":"affiliate_balance","value":12.5,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":3,"code":"SECRET-ADMIN-CON-9012","type":"admin_concurrency","value":5,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":4,"code":"SECRET-PAY-BAL-3456","type":"payment_balance","value":50.25,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":5,"code":"SECRET-PAY-SUB-7890","type":"payment_subscription","value":30,"validity_days":30,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"},
+		{"id":6,"code":"SECRET-INV-0001","type":"invitation","value":0,"status":"used","used_at":null,"created_at":"2026-12-20T00:00:00Z"}
+	]`)
+	out, err := projectRedeemHistory(raw)
+	if err != nil {
+		t.Fatalf("projectRedeemHistory: %v", err)
+	}
+	hist := out.(RedeemHistoryView)
+	if len(hist.Items) != 6 {
+		t.Fatalf("expected 6 items, got %d", len(hist.Items))
+	}
+	for _, item := range hist.Items {
+		if strings.Contains(item.CodeMasked, "SECRET-") {
+			t.Fatalf("plaintext code leaked in %+v", item)
+		}
+	}
+	if hist.Items[0].ValueMicros == nil || *hist.Items[0].ValueMicros != 20_000_000 || hist.Items[0].Quantity != nil {
+		t.Fatalf("admin_balance wrong: %+v", hist.Items[0])
+	}
+	if hist.Items[1].ValueMicros == nil || *hist.Items[1].ValueMicros != 12_500_000 || hist.Items[1].Quantity != nil {
+		t.Fatalf("affiliate_balance wrong: %+v", hist.Items[1])
+	}
+	if hist.Items[2].Quantity == nil || *hist.Items[2].Quantity != 5 || hist.Items[2].ValueMicros != nil {
+		t.Fatalf("admin_concurrency wrong: %+v", hist.Items[2])
+	}
+	if hist.Items[3].ValueMicros == nil || *hist.Items[3].ValueMicros != 50_250_000 || hist.Items[3].Quantity != nil {
+		t.Fatalf("payment_balance wrong: %+v", hist.Items[3])
+	}
+	if hist.Items[4].Quantity == nil || *hist.Items[4].Quantity != 30 || hist.Items[4].ValueMicros != nil {
+		t.Fatalf("payment_subscription wrong: %+v", hist.Items[4])
+	}
+	if hist.Items[5].Quantity == nil || *hist.Items[5].Quantity != 0 || hist.Items[5].ValueMicros != nil {
+		t.Fatalf("invitation wrong: %+v", hist.Items[5])
+	}
+}
+
 func int64Ptr(v int64) *int64 { return &v }

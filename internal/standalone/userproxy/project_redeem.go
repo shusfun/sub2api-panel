@@ -25,18 +25,18 @@ type wireRedeem struct {
 
 func mapRedeem(w wireRedeem) (RedeemCodeView, error) {
 	var valMicros, qty *int64
-	if w.Type == "balance" {
-		m, err := moneyToMicros(w.Value)
-		if err != nil {
-			return RedeemCodeView{}, err
-		}
-		valMicros = &m
-	} else {
+	if sitecall.IsNonMonetaryRedeemType(w.Type) {
 		q, err := sitecall.FloatToInt64Quantity(w.Value)
 		if err != nil {
 			return RedeemCodeView{}, platform.Fail(http.StatusBadGateway, "invalid_upstream")
 		}
 		qty = &q
+	} else {
+		m, err := moneyToMicros(w.Value)
+		if err != nil {
+			return RedeemCodeView{}, err
+		}
+		valMicros = &m
 	}
 	return RedeemCodeView{
 		ID:           w.ID.String(),

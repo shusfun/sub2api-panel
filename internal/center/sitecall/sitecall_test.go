@@ -287,3 +287,39 @@ func TestMapPoolBatchCreateProxyDataAndOAuthStripSecrets(t *testing.T) {
 		}
 	}
 }
+
+func TestSplitRedeemValueAndMaskedTypes(t *testing.T) {
+	raw := json.RawMessage(`{"code":0,"data":{"items":[
+		{"id":1,"code":"CODE-ADMIN-BAL-1234","type":"admin_balance","value":20.5,"status":"used","created_at":"2026-12-20T00:00:00Z"},
+		{"id":2,"code":"CODE-AFF-BAL-5678","type":"affiliate_balance","value":12.34,"status":"used","created_at":"2026-12-20T00:00:00Z"},
+		{"id":3,"code":"CODE-PAY-BAL-9999","type":"payment_balance","value":100,"status":"used","created_at":"2026-12-20T00:00:00Z"},
+		{"id":4,"code":"CODE-ADMIN-CON-1111","type":"admin_concurrency","value":5,"status":"used","created_at":"2026-12-20T00:00:00Z"},
+		{"id":5,"code":"CODE-PAY-SUB-2222","type":"payment_subscription","value":30,"validity_days":30,"status":"used","created_at":"2026-12-20T00:00:00Z"},
+		{"id":6,"code":"CODE-INV-3333","type":"invitation","value":0,"status":"used","created_at":"2026-12-20T00:00:00Z"}
+	],"pages":1,"total":6}}`)
+	page, err := MapAs[PageView[MaskedRedeemCodeView]](DefaultRegistry(), "redeem.list", raw)
+	if err != nil || len(page.Items) != 6 {
+		t.Fatalf("redeem.list map failed: %+v err=%v", page, err)
+	}
+	wantMicros := map[int]int64{0: 20_500_000, 1: 12_340_000, 2: 100_000_000}
+	for idx, want := range wantMicros {
+		it := page.Items[idx]
+		if it.ValueMicros == nil || *it.ValueMicros != want || it.Quantity != nil {
+			t.Fatalf("item %d (%s) expected value_micros=%d nil qty, got %+v", idx, it.Type, want, it)
+		}
+	}
+	wantQty := map[int]int64{3: 5, 4: 30, 5: 0}
+	for idx, want := range wantQty {
+		it := page.Items[idx]
+		if it.Quantity == nil || *it.Quantity != want || it.ValueMicros != nil {
+			t.Fatalf("item %d (%s) expected qty=%d nil value_micros, got %+v", idx, it.Type, want, it)
+		}
+	}
+	// Non-finite concurrency value must be rejected.
+	if _, _, err := splitRedeemValue("admin_concurrency", math.NaN()); err == nil {
+		t.Fatal("expected NaN admin_concurrency to fail")
+	}
+	if _, _, err := splitRedeemValue("admin_concurrency", math.Inf(1)); err == nil {
+		t.Fatal("expected +Inf admin_concurrency to fail")
+	}
+}

@@ -31,9 +31,9 @@ function exportUsageCSV(rows: UsageRow[]) {
       r.created_at,
       r.model,
       r.stream === true ? "流式" : r.stream === false ? "非流式" : "",
-      r.user_email || (r.user_id ? `用户 ${r.user_id}` : ""),
-      r.group_name || (r.group_id ? `渠道分组 ${r.group_id}` : ""),
-      r.account_name || (r.account_id ? `上游账号 ${r.account_id}` : ""),
+      r.user_email || (r.user_id ? "未知" : ""),
+      r.group_name || (r.group_id ? "未知" : ""),
+      r.account_name || (r.account_id ? "未知" : ""),
       r.key_name,
       String(r.input_tokens),
       String(r.output_tokens),
@@ -163,13 +163,13 @@ export function UsageResults({
       render: row => (
         <InlineStack density="compact" wrap>
           {row.user_id && (
-            <EntityLink kind="user" id={row.user_id} label={row.user_email || `用户 ${row.user_id}`} onClick={() => onFilterUser(row.user_id!)} />
+            <EntityLink kind="user" id={row.user_id} label={row.user_email || "未知"} onClick={() => onFilterUser(row.user_id!)} />
           )}
           {row.group_id && (
-            <EntityLink kind="group" id={row.group_id} label={row.group_name || `渠道分组 ${row.group_id}`} onClick={() => onFilterGroup(row.group_id!)} />
+            <EntityLink kind="group" id={row.group_id} label={row.group_name || "未知"} onClick={() => onFilterGroup(row.group_id!)} />
           )}
           {row.account_id && (
-            <EntityLink kind="account" id={row.account_id} label={row.account_name || `上游账号 ${row.account_id}`} onClick={() => onFilterAccount(row.account_id!)} />
+            <EntityLink kind="account" id={row.account_id} label={row.account_name || "未知"} onClick={() => onFilterAccount(row.account_id!)} />
           )}
         </InlineStack>
       ),
@@ -216,7 +216,7 @@ export function UsageResults({
                 onPoint={onPoint}
               />
               {allUsers && value.user_ranking !== undefined && (
-                <UsageUsers ranking={value.user_ranking} scoped={scoped} onUser={onFilterUser} />
+                <UsageUsers ranking={value.user_ranking} rankingTotal={value.user_ranking_total} scoped={scoped} onUser={onFilterUser} />
               )}
               <Panel
                 title="逐笔计费明细"

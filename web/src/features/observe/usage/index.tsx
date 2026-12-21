@@ -145,12 +145,15 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
   };
 
   const chips: FilterChip[] = [];
-  if (user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : `用户 ${user}`, onRemove: () => { setUser("all"); setKey(""); }});
-  if (groupID) chips.push({id: "group", label: "分组", value: `分组 ${groupID}`, onRemove: () => setGroupID("")});
-  if (accountID) chips.push({id: "account", label: "上游账号", value: `上游账号 ${accountID}`, onRemove: () => setAccountID("")});
+  const matchedUserRow = user !== "all" && user !== "self" ? pageRows.find(r => r.user_id !== undefined && String(r.user_id) === user) : undefined;
+  const matchedGroupRow = groupID ? pageRows.find(r => r.group_id != null && String(r.group_id) === groupID) : undefined;
+  const matchedAccountRow = accountID ? pageRows.find(r => r.account_id != null && String(r.account_id) === accountID) : undefined;
+  if (user !== "all") chips.push({id: "user", label: "用户范围", value: user === "self" ? "个人用量" : matchedUserRow?.user_email || "指定用户", onRemove: () => { setUser("all"); setKey(""); }});
+  if (groupID) chips.push({id: "group", label: "分组", value: matchedGroupRow?.group_name || "指定分组", onRemove: () => setGroupID("")});
+  if (accountID) chips.push({id: "account", label: "上游账号", value: matchedAccountRow?.account_name || "指定账号", onRemove: () => setAccountID("")});
   const matchedKeyRow = key ? pageRows.find(r => r.api_key_id !== undefined && String(r.api_key_id) === key) : undefined;
   const filteredKeyLabel = key && filteredKeyMeta?.key === key ? filteredKeyMeta.name : "";
-  if (key) chips.push({id: "key", label: "API Key", value: filteredKeyLabel || matchedKeyRow?.key_name || `Key ${key}`, onRemove: () => { setKey(""); setFilteredKeyMeta(undefined); }});
+  if (key) chips.push({id: "key", label: "API Key", value: filteredKeyLabel || matchedKeyRow?.key_name || "指定 Key", onRemove: () => { setKey(""); setFilteredKeyMeta(undefined); }});
   if (model) chips.push({id: "model", label: "模型", value: model, onRemove: () => setModel("")});
   if (stream) chips.push({id: "stream", label: "调用方式", value: stream === "true" ? "流式" : "非流式", onRemove: () => setStream("")});
   if (time) chips.push({id: "time", label: "时间下钻", value: time.slice(5, 16).replace("T", " "), onRemove: () => setTime("")});
@@ -198,9 +201,9 @@ export function UsageDashboard({keyID, queryString = "", canCleanup = false}: {k
               <InsetGroup title="链路耗时与关联实体">
                 <InsetRow label="首字响应 (TTFT)"><span className="weir-digits">{durationText(inspected.first_token_ms)}</span></InsetRow>
                 <InsetRow label="总响应耗时"><span className="weir-digits">{durationText(inspected.duration_ms)}</span></InsetRow>
-                {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || `用户 ${inspected.user_id}`} /></InsetRow>}
-                {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || `渠道分组 ${inspected.group_id}`} /></InsetRow>}
-                {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || `上游账号 ${inspected.account_id}`} /></InsetRow>}
+                {inspected.user_id && <InsetRow label="调用用户"><EntityLink kind="user" id={inspected.user_id} label={inspected.user_email || "未知"} /></InsetRow>}
+                {inspected.group_id && <InsetRow label="调度分组"><EntityLink kind="group" id={inspected.group_id} label={inspected.group_name || "未知"} /></InsetRow>}
+                {inspected.account_id && <InsetRow label="上游账号"><EntityLink kind="account" id={inspected.account_id} label={inspected.account_name || "未知"} /></InsetRow>}
                 <InsetRow label="API Key">
                   <EntityLink kind="key" id={inspected.api_key_id ?? inspected.key_name} label={inspected.key_name} extra={inspected.user_id ? {user_id: inspected.user_id} : undefined} />
                 </InsetRow>

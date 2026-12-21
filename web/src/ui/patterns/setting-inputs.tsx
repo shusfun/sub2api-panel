@@ -82,12 +82,12 @@ function UsersCellEditor({value, onChange}: {value: number[]; onChange: (next: n
         <div className="row-actions">
           {value.map(id => (
             <Badge key={id} variant="tag" tone="neutral">
-              <span>{labels[id] ? `${labels[id]} (#${id})` : `#${id}`}</span>
+              <span>{labels[id] || "未知"}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`移除用户 #${id}`}
+                aria-label={`移除用户 ${labels[id] || "未知"}`}
                 onClick={() => onChange(value.filter(item => item !== id))}
               >
                 <X />

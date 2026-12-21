@@ -74,7 +74,7 @@ export const fleetGroupSchema = z.object({
   rate_micros: z.number().int(),
   account_count: z.number().int().nonnegative(),
   health: fleetHealthSchema,
-  today_revenue_micros: z.number().int(),
+  today_revenue_micros: z.number().int().nullable(),
   concurrency: z.number().int().nonnegative(),
   concurrency_cap: z.number().int().nonnegative(),
   hourly_concurrency: z.array(z.number().int().nonnegative()),

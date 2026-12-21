@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"sub2api-panel/internal/center/fleetstore"
+	"sub2api-panel/internal/fleetproto"
 	"sub2api-panel/internal/gate/collect/compat"
 	"sub2api-panel/internal/platform"
 	"sub2api-panel/internal/server/core"
@@ -439,6 +440,21 @@ func normalizeSiteHealth(s SiteRow, gateOnline bool) (health string, issue *stri
 		return "warn", &msg
 	}
 	return "ok", nil
+}
+
+// resolveTodayRevenue enforces one unified rule for /sites and /supply/groups:
+// return the summed amount when today's rows exist; when today has no traffic,
+// return 0 only if Gate is online and collector is active, otherwise nil ("未知").
+func resolveTodayRevenue(s SiteRow, gateOnline, hasToday bool, sum int64) *int64 {
+	if hasToday {
+		v := sum
+		return &v
+	}
+	if gateOnline && s.CollectorState == fleetproto.CollectorStateActive {
+		zero := int64(0)
+		return &zero
+	}
+	return nil
 }
 
 func roundPct(num, den int64) *float64 {

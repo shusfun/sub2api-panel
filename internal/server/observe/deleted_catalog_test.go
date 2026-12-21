@@ -107,7 +107,7 @@ func TestUsageDashboardDeletedKeySemantics(t *testing.T) {
 		101: "Live Key",
 		102: "Old Key（已删除）",
 		103: "sk-m...3（已删除）",
-		104: "Key #104（已删除）",
+		104: "未知（已删除）",
 	}
 	for kid, want := range wantNames {
 		if gotNames[kid] != want {

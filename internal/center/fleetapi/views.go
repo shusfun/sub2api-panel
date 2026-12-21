@@ -310,7 +310,7 @@ type GroupView struct {
 	RateMicros         int64   `json:"rate_micros"`
 	AccountCount       int     `json:"account_count"`
 	Health             string  `json:"health"`
-	TodayRevenueMicros int64   `json:"today_revenue_micros"`
+	TodayRevenueMicros *int64  `json:"today_revenue_micros"`
 	Concurrency        int     `json:"concurrency"`
 	ConcurrencyCap     int     `json:"concurrency_cap"`
 	HourlyConcurrency  []int64 `json:"hourly_concurrency"`

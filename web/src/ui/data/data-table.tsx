@@ -56,6 +56,8 @@ export type TableSelection<ID extends string | number = number, Row = never> = {
   onChange: (next: ID[]) => void;
   /** 可选：逐行判断是否允许勾选；返回 false 的行不可勾选，全部不可勾选时隐藏勾选列。 */
   canSelectRow?: (row: Row) => boolean;
+  /** 可选：逐行提供勾选框的可访问名称，避免暴露内部数字 ID。 */
+  rowLabel?: (row: Row, index: number) => string;
 };
 
 export function computeTableSelection<Row, ID extends string | number>(
@@ -189,11 +191,12 @@ export function DataTable<Row, ID extends string | number = string | number>({
           </TableRow>
         </TableHeader>
         <TableBody>
-          {rows.map(row => {
+          {rows.map((row, rowIndex) => {
             const id = rowID(row);
             const selected = activeRowID !== undefined && activeRowID === id;
             const selectable = selectableSet.has(id);
             const checked = selection && selectable ? selection.selected.includes(id) : false;
+            const checkLabel = selection?.rowLabel ? selection.rowLabel(row, rowIndex) : `选择第 ${rowIndex + 1} 行`;
             return (
               <TableRow
                 key={id}
@@ -210,7 +213,7 @@ export function DataTable<Row, ID extends string | number = string | number>({
               >
                 {showSelection && (
                   <TableCell className="swift-select-col" onClick={e => e.stopPropagation()}>
-                    <Checkbox checked={checked} disabled={!selectable} onChange={next => toggleOne(id, next)} label={`选择 ${String(id)}`} />
+                    <Checkbox checked={checked} disabled={!selectable} onChange={next => toggleOne(id, next)} label={checkLabel} />
                   </TableCell>
                 )}
                 {columns.map((column, index) => {

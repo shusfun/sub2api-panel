@@ -203,6 +203,7 @@ server {
 
 | 环境变量 | 角色 | 示例或说明 |
 |---|---|---|
+| `PANEL_ROLE` | `center` / `standalone` | systemd 单元必填。`sub2api-panel-serve.service` 启动时传入的子命令，取值为 `standalone` 或 `center` |
 | `PANEL_DATABASE_URL` | `center` / `standalone` / `migrate` | PostgreSQL 连接串；`migrate` 使用管理角色，运行进程使用受限角色 |
 | `PANEL_ADDR` | `center` / `standalone` | 回环监听地址，如 `127.0.0.1:8741` |
 | `PANEL_ORIGIN` | `center` / `standalone` | 浏览器访问源：`standalone` 为站点域名（如 `https://site.example.com`），`center` 为中控台域名 |

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"testing"
 
+	"sub2api-panel/ent/migrate"
 	"sub2api-panel/internal/server/router"
 	"sub2api-panel/internal/standalone/userproxy"
 	"sub2api-panel/internal/testkit"
@@ -677,7 +678,9 @@ func TestArchGuard(t *testing.T) {
 		filepath.Join("deploy", "official-grants-ro.sql"),
 		filepath.Join("deploy", "dev-snapshot", "grants-ro.sql"),
 	})
-	// 8. 校验仓库内全部 .go 文件（含 ent/、official/）已通过 go/format.Source 格式化（不依赖外部 gofmt）
+	// 8. 校验中心库授权脚本完整覆盖 ent/migrate.Tables（含表权限与序列清单）
+	checkPanelGrants(t, filepath.Join("deploy", "postgres-grants.sql"))
+	// 9. 校验仓库内全部 .go 文件（含 ent/、official/）已通过 go/format.Source 格式化（不依赖外部 gofmt）
 	checkGoFormat(t)
 }
 
@@ -957,6 +960,258 @@ func TestOfficialReadOnlyGrantsCoverAllSchemaTables(t *testing.T) {
 		filepath.Join("deploy", "official-grants-ro.sql"),
 		filepath.Join("deploy", "dev-snapshot", "grants-ro.sql"),
 	})
+}
+
+var (
+	panelTableGrantStmtRe = regexp.MustCompile(`(?is)\bGRANT\s+SELECT,\s*INSERT,\s*UPDATE,\s*DELETE\s+ON\s+TABLE\s+([^;]+?)\s+TO\s+panel_serve\b`)
+	panelOwnedArrayRe     = regexp.MustCompile(`(?is)\bWITH\s+owned\s*\(\s*table_name\s*,\s*runtime_role\s*\)\s+AS\s*\(\s*SELECT\s+unnest\s*\(\s*ARRAY\s*\[(.*?)\]\s*\)\s*,\s*'panel_serve'\s*\)`)
+	panelQuotedNameRe     = regexp.MustCompile(`'([a-z_][a-z0-9_]*)'`)
+	panelUsageSchemaRe    = regexp.MustCompile(`(?is)\bGRANT\s+USAGE\s+ON\s+SCHEMA\s+public\s+TO\s+panel_serve\s*;`)
+	panelSequenceGrantRe  = regexp.MustCompile(`(?is)GRANT\s+USAGE,\s*SELECT\s+ON\s+SEQUENCE\s+%s\s+TO\s+%I;`)
+)
+
+func checkPanelTableSet(t *testing.T, label, file string, got []string, wantSet map[string]bool, wantSorted []string) {
+	t.Helper()
+	seen := make(map[string]bool, len(got))
+	for _, tbl := range got {
+		if seen[tbl] {
+			t.Errorf("%s %s lists duplicate table %q", file, label, tbl)
+		}
+		seen[tbl] = true
+		if !wantSet[tbl] {
+			t.Errorf("%s %s references unknown table %q not in ent/migrate.Tables", file, label, tbl)
+		}
+	}
+	for _, tbl := range wantSorted {
+		if !seen[tbl] {
+			t.Errorf("%s %s is missing ent/migrate.Tables table %q", file, label, tbl)
+		}
+	}
+}
+
+func checkPanelGrants(t *testing.T, relPath string) {
+	t.Helper()
+	raw, err := os.ReadFile(relPath)
+	if err != nil {
+		t.Fatalf("read %s: %v", relPath, err)
+	}
+	stripped := roBlockCommRe.ReplaceAllString(roLineCommentRe.ReplaceAllString(string(raw), ""), "")
+	if !panelUsageSchemaRe.MatchString(stripped) {
+		t.Errorf("%s is missing GRANT USAGE ON SCHEMA public TO panel_serve;", filepath.ToSlash(relPath))
+	}
+	if !panelSequenceGrantRe.MatchString(stripped) {
+		t.Errorf("%s is missing sequence GRANT format statement for panel_serve", filepath.ToSlash(relPath))
+	}
+
+	wantSet := make(map[string]bool, len(migrate.Tables))
+	wantSorted := make([]string, 0, len(migrate.Tables))
+	for _, tbl := range migrate.Tables {
+		name := strings.ToLower(tbl.Name)
+		if name == "" {
+			continue
+		}
+		if !wantSet[name] {
+			wantSet[name] = true
+			wantSorted = append(wantSorted, name)
+		}
+	}
+	sort.Strings(wantSorted)
+	if len(wantSorted) == 0 {
+		t.Fatal("ent/migrate.Tables is empty")
+	}
+
+	tableMatches := panelTableGrantStmtRe.FindAllStringSubmatch(stripped, -1)
+	if len(tableMatches) == 0 {
+		t.Fatalf("%s contains no GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ... TO panel_serve statement", relPath)
+	}
+	var grantedTables []string
+	for _, m := range tableMatches {
+		for _, tm := range roTableNameRe.FindAllStringSubmatch(m[1], -1) {
+			grantedTables = append(grantedTables, strings.ToLower(tm[1]))
+		}
+	}
+	checkPanelTableSet(t, "table GRANT list", filepath.ToSlash(relPath), grantedTables, wantSet, wantSorted)
+
+	ownedMatches := panelOwnedArrayRe.FindAllStringSubmatch(stripped, -1)
+	if len(ownedMatches) == 0 {
+		t.Fatalf("%s contains no WITH owned(table_name, runtime_role) AS (SELECT unnest(ARRAY[...]), 'panel_serve') block", relPath)
+	}
+	var ownedTables []string
+	for _, m := range ownedMatches {
+		for _, qm := range panelQuotedNameRe.FindAllStringSubmatch(m[1], -1) {
+			ownedTables = append(ownedTables, strings.ToLower(qm[1]))
+		}
+	}
+	checkPanelTableSet(t, "owned sequence list", filepath.ToSlash(relPath), ownedTables, wantSet, wantSorted)
+}
+
+func cliAcceptedSubcommands(t *testing.T) (topLevel map[string]bool, updateCmds map[string]bool) {
+	t.Helper()
+	topLevel = make(map[string]bool)
+	updateCmds = make(map[string]bool)
+	fset := token.NewFileSet()
+
+	cliFile, err := parser.ParseFile(fset, filepath.Join("internal", "cli", "cli.go"), nil, 0)
+	if err != nil {
+		t.Fatalf("parse internal/cli/cli.go: %v", err)
+	}
+	ast.Inspect(cliFile, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "handleSubcommand" || fn.Body == nil {
+			return true
+		}
+		ast.Inspect(fn.Body, func(sn ast.Node) bool {
+			sw, ok := sn.(*ast.SwitchStmt)
+			if !ok {
+				return true
+			}
+			for _, stmt := range sw.Body.List {
+				cc, ok := stmt.(*ast.CaseClause)
+				if !ok {
+					continue
+				}
+				for _, expr := range cc.List {
+					if lit, ok := expr.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						val, err := strconv.Unquote(lit.Value)
+						if err == nil && val != "" {
+							topLevel[val] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+		return false
+	})
+	if len(topLevel) == 0 {
+		t.Fatal("failed to extract accepted subcommands from internal/cli/cli.go")
+	}
+
+	updFile, err := parser.ParseFile(fset, filepath.Join("internal", "cli", "update.go"), nil, 0)
+	if err != nil {
+		t.Fatalf("parse internal/cli/update.go: %v", err)
+	}
+	ast.Inspect(updFile, func(n ast.Node) bool {
+		fn, ok := n.(*ast.FuncDecl)
+		if !ok || fn.Name.Name != "UpdateCLI" || fn.Body == nil {
+			return true
+		}
+		ast.Inspect(fn.Body, func(sn ast.Node) bool {
+			sw, ok := sn.(*ast.SwitchStmt)
+			if !ok {
+				return true
+			}
+			for _, stmt := range sw.Body.List {
+				cc, ok := stmt.(*ast.CaseClause)
+				if !ok {
+					continue
+				}
+				for _, expr := range cc.List {
+					if lit, ok := expr.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+						val, err := strconv.Unquote(lit.Value)
+						if err == nil && val != "" {
+							updateCmds[val] = true
+						}
+					}
+				}
+			}
+			return true
+		})
+		return false
+	})
+	if len(updateCmds) == 0 {
+		t.Fatal("failed to extract accepted update subcommands from internal/cli/update.go")
+	}
+	return topLevel, updateCmds
+}
+
+func TestSystemdUnitsMatchCLIAndDocs(t *testing.T) {
+	topLevel, updateCmds := cliAcceptedSubcommands(t)
+	units, err := filepath.Glob(filepath.Join("deploy", "systemd", "*.service"))
+	if err != nil {
+		t.Fatalf("glob systemd units: %v", err)
+	}
+	if len(units) == 0 {
+		t.Fatal("no systemd unit files found in deploy/systemd/*.service")
+	}
+	sort.Strings(units)
+
+	matched := 0
+	usesPanelRole := false
+	for _, unitPath := range units {
+		raw, err := os.ReadFile(unitPath)
+		if err != nil {
+			t.Fatalf("read %s: %v", unitPath, err)
+		}
+		for i, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+			trimmed := strings.TrimSpace(line)
+			if !strings.HasPrefix(trimmed, "ExecStart=") {
+				continue
+			}
+			cmdLine := strings.TrimSpace(strings.TrimPrefix(trimmed, "ExecStart="))
+			cmdLine = strings.TrimLeft(cmdLine, "-@!+:")
+			fields := strings.Fields(cmdLine)
+			if len(fields) == 0 {
+				continue
+			}
+			bin := strings.Trim(fields[0], `"`)
+			if filepath.Base(bin) != "sub2api-panel" {
+				continue
+			}
+			matched++
+			rel := filepath.ToSlash(unitPath)
+			if len(fields) < 2 {
+				t.Errorf("%s:%d ExecStart invokes sub2api-panel without a subcommand", rel, i+1)
+				continue
+			}
+			sub := fields[1]
+			if sub == "${PANEL_ROLE}" {
+				usesPanelRole = true
+				continue
+			}
+			if sub == "update" {
+				if len(fields) < 3 || !updateCmds[fields[2]] {
+					t.Errorf("%s:%d ExecStart invokes unsupported update subcommand %q", rel, i+1, strings.Join(fields[1:], " "))
+				}
+				continue
+			}
+			if !topLevel[sub] {
+				t.Errorf("%s:%d ExecStart invokes unsupported subcommand %q (accepted by CLI: %v)", rel, i+1, sub, sortedKeys(topLevel))
+			}
+		}
+	}
+	if matched == 0 {
+		t.Fatal("no systemd ExecStart entries invoke sub2api-panel")
+	}
+	if usesPanelRole {
+		for _, docPath := range []string{"README.md", filepath.Join("docs", "panel-release.md")} {
+			raw, err := os.ReadFile(docPath)
+			if err != nil {
+				t.Fatalf("read %s: %v", docPath, err)
+			}
+			documented := false
+			for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+				if strings.Contains(line, "PANEL_ROLE") &&
+					strings.Contains(line, "standalone") &&
+					strings.Contains(line, "center") {
+					documented = true
+					break
+				}
+			}
+			if !documented {
+				t.Errorf("%s must document PANEL_ROLE with allowed values (standalone / center) on the same line", filepath.ToSlash(docPath))
+			}
+		}
+	}
+}
+
+func sortedKeys(m map[string]bool) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 var catalogEntityFilters = map[string]struct {

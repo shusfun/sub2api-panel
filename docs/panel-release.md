@@ -32,7 +32,7 @@
 
 | 文件 | 内容 |
 | --- | --- |
-| `serve.env` | README 的 `center` / `standalone` 变量（含 `PANEL_SECRET_KEY`）。使用 `panel_serve` 连接，`PANEL_DATA_DIR=/var/lib/sub2api-panel` |
+| `serve.env` | README 的 `center` / `standalone` 变量（含 `PANEL_ROLE=standalone` 或 `PANEL_ROLE=center`、`PANEL_SECRET_KEY`）。使用 `panel_serve` 连接，`PANEL_DATA_DIR=/var/lib/sub2api-panel` |
 | `updater.env` | 与面板服务相同的 `PANEL_ADDR` 与 `PANEL_UPDATE_SOCKET`。生产默认 `PANEL_UPDATE_CHANNEL=stable`，预发布可设 `rc`（校验发布产物不依赖 `GH_TOKEN`） |
 | `migrate.env` | 同一个迁移角色的 `PANEL_DATABASE_URL` 和供 psql 使用的 `PGHOST`、`PGPORT`、`PGDATABASE`、`PGUSER`、`PGPASSFILE`，按数据库要求配置 TLS |
 | `backup.env` | 面板库备份角色的 libpq 连接参数。该账号可读整座面板数据库，并能完整导出 schema、数据和对象权限 |

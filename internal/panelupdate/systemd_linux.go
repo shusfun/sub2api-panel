@@ -270,18 +270,13 @@ func (h systemdHost) start(ctx context.Context, version string) error {
 	return h.ready(ctx, version)
 }
 
-type readyReply struct {
-	Version string `json:"version"`
-	Service string `json:"service"`
-}
-
 func (h systemdHost) ready(ctx context.Context, version string) error {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
 	client := &http.Client{Timeout: 2 * time.Second, Transport: &http.Transport{}}
 	defer client.CloseIdleConnections()
 	for {
-		if checkReady(ctx, client, h.serveAddress, "serve", version) {
+		if checkReady(ctx, client, h.serveAddress, version) {
 			return nil
 		}
 		if version == "0.1.0-rc.3" &&
@@ -319,19 +314,4 @@ func checkRC3(ctx context.Context, client *http.Client, unit, address, path stri
 	}
 	res.Body.Close()
 	return res.StatusCode == status
-}
-
-func checkReady(ctx context.Context, client *http.Client, address, service, version string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/internal/panel-ready", nil)
-	if err != nil {
-		return false
-	}
-	res, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer res.Body.Close()
-	var result readyReply
-	return res.StatusCode == http.StatusOK && readStrict(res.Body, 1024, &result) == nil &&
-		result.Version == version && result.Service == service
 }

@@ -10,7 +10,7 @@
 
 ## 构建
 
-需要 Go 1.26、Node.js 22 和 pnpm 10。从仓库根目录运行下列命令。Windows 下将 Go 输出文件命名为 `sub2api-panel.exe`。
+需要 Go 1.27、Node.js 26 和 pnpm 10。从仓库根目录运行下列命令。Windows 下将 Go 输出文件命名为 `sub2api-panel.exe`。
 
 ```sh
 pnpm --dir web install --frozen-lockfile
@@ -26,20 +26,20 @@ Linux systemd 的正式版本规则、面板在线更新、首次部署与故障
 
 ## 开发
 
-修改 `ent/schema/*.go` 或 `official/schema/*.go` 后，使用共享入口 `internal/entgen/cmd/entc.go` 重新生成对应代码（依赖 `go.mod` 中锁定的 `entgo.io/ent v0.14.6` 与 `toolchain go1.26.11`）：
+修改 `ent/schema/*.go` 或 `official/schema/*.go` 后，使用共享入口 `internal/entgen/cmd/entc.go` 重新生成对应代码（依赖 `go.mod` 中锁定的 `entgo.io/ent v0.14.6` 与 `toolchain go1.27.5`）：
 
 ```sh
-GOTOOLCHAIN=go1.26.11 go generate ./ent
-GOTOOLCHAIN=go1.26.11 go generate ./official
+GOTOOLCHAIN=go1.27.5 go generate ./ent
+GOTOOLCHAIN=go1.27.5 go generate ./official
 ```
 
 Windows PowerShell：
 
 ```powershell
-$env:GOTOOLCHAIN='go1.26.11'; go generate ./ent; go generate ./official
+$env:GOTOOLCHAIN='go1.27.5'; go generate ./ent; go generate ./official
 ```
 
-Go 默认 `GOTOOLCHAIN=auto` 不会把高版本宿主（如 Go 1.27）降级到 `go.mod` 声明的 `toolchain go1.26.11`。`internal/entgen/cmd/entc.go` 会校验宿主 Go 主次版本：版本不符且未设置 `GOTOOLCHAIN=local` 时自动以 `GOTOOLCHAIN=go1.26.11` 重新执行；设置了 `GOTOOLCHAIN=local` 时直接失败。
+`internal/entgen/cmd/entc.go` 会校验宿主 Go 主次版本是否与 `go.mod` 声明的 `toolchain go1.27.5` 一致：版本不符且未设置 `GOTOOLCHAIN=local` 时自动以 `GOTOOLCHAIN=go1.27.5` 重新执行；设置了 `GOTOOLCHAIN=local` 时直接失败。
 
 ## 同机 HTTPS 与反向代理部署
 

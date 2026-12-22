@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/batchjobitem"
@@ -87,7 +87,7 @@ func (_c *BatchJobItemCreate) SetNillableCommandID(v *string) *BatchJobItemCreat
 }
 
 // SetChanges sets the "changes" field.
-func (_c *BatchJobItemCreate) SetChanges(v json.RawMessage) *BatchJobItemCreate {
+func (_c *BatchJobItemCreate) SetChanges(v jsontext.Value) *BatchJobItemCreate {
 	_c.mutation.SetChanges(v)
 	return _c
 }

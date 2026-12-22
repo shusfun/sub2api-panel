@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/batchjob"
@@ -33,7 +33,7 @@ func (_c *BatchJobCreate) SetOperation(v string) *BatchJobCreate {
 }
 
 // SetParams sets the "params" field.
-func (_c *BatchJobCreate) SetParams(v json.RawMessage) *BatchJobCreate {
+func (_c *BatchJobCreate) SetParams(v jsontext.Value) *BatchJobCreate {
 	_c.mutation.SetParams(v)
 	return _c
 }

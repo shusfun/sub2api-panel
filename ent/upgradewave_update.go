@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/predicate"
@@ -121,13 +121,13 @@ func (_u *UpgradeWaveUpdate) SetNillableHealthDetail(v *string) *UpgradeWaveUpda
 }
 
 // SetSites sets the "sites" field.
-func (_u *UpgradeWaveUpdate) SetSites(v json.RawMessage) *UpgradeWaveUpdate {
+func (_u *UpgradeWaveUpdate) SetSites(v jsontext.Value) *UpgradeWaveUpdate {
 	_u.mutation.SetSites(v)
 	return _u
 }
 
 // AppendSites appends value to the "sites" field.
-func (_u *UpgradeWaveUpdate) AppendSites(v json.RawMessage) *UpgradeWaveUpdate {
+func (_u *UpgradeWaveUpdate) AppendSites(v jsontext.Value) *UpgradeWaveUpdate {
 	_u.mutation.AppendSites(v)
 	return _u
 }
@@ -523,13 +523,13 @@ func (_u *UpgradeWaveUpdateOne) SetNillableHealthDetail(v *string) *UpgradeWaveU
 }
 
 // SetSites sets the "sites" field.
-func (_u *UpgradeWaveUpdateOne) SetSites(v json.RawMessage) *UpgradeWaveUpdateOne {
+func (_u *UpgradeWaveUpdateOne) SetSites(v jsontext.Value) *UpgradeWaveUpdateOne {
 	_u.mutation.SetSites(v)
 	return _u
 }
 
 // AppendSites appends value to the "sites" field.
-func (_u *UpgradeWaveUpdateOne) AppendSites(v json.RawMessage) *UpgradeWaveUpdateOne {
+func (_u *UpgradeWaveUpdateOne) AppendSites(v jsontext.Value) *UpgradeWaveUpdateOne {
 	_u.mutation.AppendSites(v)
 	return _u
 }

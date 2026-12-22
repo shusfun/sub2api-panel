@@ -4,6 +4,7 @@ package ent
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"sub2api-panel/ent/upgradewave"
@@ -30,7 +31,7 @@ type UpgradeWave struct {
 	// HealthDetail holds the value of the "health_detail" field.
 	HealthDetail string `json:"health_detail,omitempty"`
 	// Sites holds the value of the "sites" field.
-	Sites json.RawMessage `json:"sites,omitempty"`
+	Sites jsontext.Value `json:"sites,omitempty"`
 	// GateStartedAt holds the value of the "gate_started_at" field.
 	GateStartedAt int64 `json:"gate_started_at,omitempty"`
 	// GateDeadlineAt holds the value of the "gate_deadline_at" field.

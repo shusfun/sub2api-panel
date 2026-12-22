@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/batchjobitem"
@@ -135,13 +135,13 @@ func (_u *BatchJobItemUpdate) SetNillableCommandID(v *string) *BatchJobItemUpdat
 }
 
 // SetChanges sets the "changes" field.
-func (_u *BatchJobItemUpdate) SetChanges(v json.RawMessage) *BatchJobItemUpdate {
+func (_u *BatchJobItemUpdate) SetChanges(v jsontext.Value) *BatchJobItemUpdate {
 	_u.mutation.SetChanges(v)
 	return _u
 }
 
 // AppendChanges appends value to the "changes" field.
-func (_u *BatchJobItemUpdate) AppendChanges(v json.RawMessage) *BatchJobItemUpdate {
+func (_u *BatchJobItemUpdate) AppendChanges(v jsontext.Value) *BatchJobItemUpdate {
 	_u.mutation.AppendChanges(v)
 	return _u
 }
@@ -624,13 +624,13 @@ func (_u *BatchJobItemUpdateOne) SetNillableCommandID(v *string) *BatchJobItemUp
 }
 
 // SetChanges sets the "changes" field.
-func (_u *BatchJobItemUpdateOne) SetChanges(v json.RawMessage) *BatchJobItemUpdateOne {
+func (_u *BatchJobItemUpdateOne) SetChanges(v jsontext.Value) *BatchJobItemUpdateOne {
 	_u.mutation.SetChanges(v)
 	return _u
 }
 
 // AppendChanges appends value to the "changes" field.
-func (_u *BatchJobItemUpdateOne) AppendChanges(v json.RawMessage) *BatchJobItemUpdateOne {
+func (_u *BatchJobItemUpdateOne) AppendChanges(v jsontext.Value) *BatchJobItemUpdateOne {
 	_u.mutation.AppendChanges(v)
 	return _u
 }

@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/auditevent"
@@ -2845,8 +2845,8 @@ type BatchJobMutation struct {
 	id               *int
 	job_id           *string
 	operation        *string
-	params           *json.RawMessage
-	appendparams     json.RawMessage
+	params           *jsontext.Value
+	appendparams     jsontext.Value
 	concurrency      *int
 	addconcurrency   *int
 	status           *batchjob.Status
@@ -3038,13 +3038,13 @@ func (m *BatchJobMutation) ResetOperation() {
 }
 
 // SetParams sets the "params" field.
-func (m *BatchJobMutation) SetParams(jm json.RawMessage) {
-	m.params = &jm
+func (m *BatchJobMutation) SetParams(j jsontext.Value) {
+	m.params = &j
 	m.appendparams = nil
 }
 
 // Params returns the value of the "params" field in the mutation.
-func (m *BatchJobMutation) Params() (r json.RawMessage, exists bool) {
+func (m *BatchJobMutation) Params() (r jsontext.Value, exists bool) {
 	v := m.params
 	if v == nil {
 		return
@@ -3055,7 +3055,7 @@ func (m *BatchJobMutation) Params() (r json.RawMessage, exists bool) {
 // OldParams returns the old "params" field's value of the BatchJob entity.
 // If the BatchJob object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *BatchJobMutation) OldParams(ctx context.Context) (v json.RawMessage, err error) {
+func (m *BatchJobMutation) OldParams(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldParams is only allowed on UpdateOne operations")
 	}
@@ -3069,13 +3069,13 @@ func (m *BatchJobMutation) OldParams(ctx context.Context) (v json.RawMessage, er
 	return oldValue.Params, nil
 }
 
-// AppendParams adds jm to the "params" field.
-func (m *BatchJobMutation) AppendParams(jm json.RawMessage) {
-	m.appendparams = append(m.appendparams, jm...)
+// AppendParams adds j to the "params" field.
+func (m *BatchJobMutation) AppendParams(j jsontext.Value) {
+	m.appendparams = append(m.appendparams, j...)
 }
 
 // AppendedParams returns the list of values that were appended to the "params" field in this mutation.
-func (m *BatchJobMutation) AppendedParams() (json.RawMessage, bool) {
+func (m *BatchJobMutation) AppendedParams() (jsontext.Value, bool) {
 	if len(m.appendparams) == 0 {
 		return nil, false
 	}
@@ -3663,7 +3663,7 @@ func (m *BatchJobMutation) SetField(name string, value ent.Value) error {
 		m.SetOperation(v)
 		return nil
 	case batchjob.FieldParams:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -3957,8 +3957,8 @@ type BatchJobItemMutation struct {
 	site_name      *string
 	device_id      *string
 	command_id     *string
-	changes        *json.RawMessage
-	appendchanges  json.RawMessage
+	changes        *jsontext.Value
+	appendchanges  jsontext.Value
 	skip_reason    *string
 	status         *batchjobitem.Status
 	error          *string
@@ -4351,13 +4351,13 @@ func (m *BatchJobItemMutation) ResetCommandID() {
 }
 
 // SetChanges sets the "changes" field.
-func (m *BatchJobItemMutation) SetChanges(jm json.RawMessage) {
-	m.changes = &jm
+func (m *BatchJobItemMutation) SetChanges(j jsontext.Value) {
+	m.changes = &j
 	m.appendchanges = nil
 }
 
 // Changes returns the value of the "changes" field in the mutation.
-func (m *BatchJobItemMutation) Changes() (r json.RawMessage, exists bool) {
+func (m *BatchJobItemMutation) Changes() (r jsontext.Value, exists bool) {
 	v := m.changes
 	if v == nil {
 		return
@@ -4368,7 +4368,7 @@ func (m *BatchJobItemMutation) Changes() (r json.RawMessage, exists bool) {
 // OldChanges returns the old "changes" field's value of the BatchJobItem entity.
 // If the BatchJobItem object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *BatchJobItemMutation) OldChanges(ctx context.Context) (v json.RawMessage, err error) {
+func (m *BatchJobItemMutation) OldChanges(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldChanges is only allowed on UpdateOne operations")
 	}
@@ -4382,13 +4382,13 @@ func (m *BatchJobItemMutation) OldChanges(ctx context.Context) (v json.RawMessag
 	return oldValue.Changes, nil
 }
 
-// AppendChanges adds jm to the "changes" field.
-func (m *BatchJobItemMutation) AppendChanges(jm json.RawMessage) {
-	m.appendchanges = append(m.appendchanges, jm...)
+// AppendChanges adds j to the "changes" field.
+func (m *BatchJobItemMutation) AppendChanges(j jsontext.Value) {
+	m.appendchanges = append(m.appendchanges, j...)
 }
 
 // AppendedChanges returns the list of values that were appended to the "changes" field in this mutation.
-func (m *BatchJobItemMutation) AppendedChanges() (json.RawMessage, bool) {
+func (m *BatchJobItemMutation) AppendedChanges() (jsontext.Value, bool) {
 	if len(m.appendchanges) == 0 {
 		return nil, false
 	}
@@ -5103,7 +5103,7 @@ func (m *BatchJobItemMutation) SetField(name string, value ent.Value) error {
 		m.SetCommandID(v)
 		return nil
 	case batchjobitem.FieldChanges:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -6158,10 +6158,10 @@ type DriftReportMutation struct {
 	template_id          *int64
 	addtemplate_id       *int64
 	field                *string
-	template_value       *json.RawMessage
-	appendtemplate_value json.RawMessage
-	actual_value         *json.RawMessage
-	appendactual_value   json.RawMessage
+	template_value       *jsontext.Value
+	appendtemplate_value jsontext.Value
+	actual_value         *jsontext.Value
+	appendactual_value   jsontext.Value
 	status               *driftreport.Status
 	detected_at          *int64
 	adddetected_at       *int64
@@ -6456,13 +6456,13 @@ func (m *DriftReportMutation) ResetFieldField() {
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (m *DriftReportMutation) SetTemplateValue(jm json.RawMessage) {
-	m.template_value = &jm
+func (m *DriftReportMutation) SetTemplateValue(j jsontext.Value) {
+	m.template_value = &j
 	m.appendtemplate_value = nil
 }
 
 // TemplateValue returns the value of the "template_value" field in the mutation.
-func (m *DriftReportMutation) TemplateValue() (r json.RawMessage, exists bool) {
+func (m *DriftReportMutation) TemplateValue() (r jsontext.Value, exists bool) {
 	v := m.template_value
 	if v == nil {
 		return
@@ -6473,7 +6473,7 @@ func (m *DriftReportMutation) TemplateValue() (r json.RawMessage, exists bool) {
 // OldTemplateValue returns the old "template_value" field's value of the DriftReport entity.
 // If the DriftReport object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *DriftReportMutation) OldTemplateValue(ctx context.Context) (v json.RawMessage, err error) {
+func (m *DriftReportMutation) OldTemplateValue(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldTemplateValue is only allowed on UpdateOne operations")
 	}
@@ -6487,13 +6487,13 @@ func (m *DriftReportMutation) OldTemplateValue(ctx context.Context) (v json.RawM
 	return oldValue.TemplateValue, nil
 }
 
-// AppendTemplateValue adds jm to the "template_value" field.
-func (m *DriftReportMutation) AppendTemplateValue(jm json.RawMessage) {
-	m.appendtemplate_value = append(m.appendtemplate_value, jm...)
+// AppendTemplateValue adds j to the "template_value" field.
+func (m *DriftReportMutation) AppendTemplateValue(j jsontext.Value) {
+	m.appendtemplate_value = append(m.appendtemplate_value, j...)
 }
 
 // AppendedTemplateValue returns the list of values that were appended to the "template_value" field in this mutation.
-func (m *DriftReportMutation) AppendedTemplateValue() (json.RawMessage, bool) {
+func (m *DriftReportMutation) AppendedTemplateValue() (jsontext.Value, bool) {
 	if len(m.appendtemplate_value) == 0 {
 		return nil, false
 	}
@@ -6521,13 +6521,13 @@ func (m *DriftReportMutation) ResetTemplateValue() {
 }
 
 // SetActualValue sets the "actual_value" field.
-func (m *DriftReportMutation) SetActualValue(jm json.RawMessage) {
-	m.actual_value = &jm
+func (m *DriftReportMutation) SetActualValue(j jsontext.Value) {
+	m.actual_value = &j
 	m.appendactual_value = nil
 }
 
 // ActualValue returns the value of the "actual_value" field in the mutation.
-func (m *DriftReportMutation) ActualValue() (r json.RawMessage, exists bool) {
+func (m *DriftReportMutation) ActualValue() (r jsontext.Value, exists bool) {
 	v := m.actual_value
 	if v == nil {
 		return
@@ -6538,7 +6538,7 @@ func (m *DriftReportMutation) ActualValue() (r json.RawMessage, exists bool) {
 // OldActualValue returns the old "actual_value" field's value of the DriftReport entity.
 // If the DriftReport object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *DriftReportMutation) OldActualValue(ctx context.Context) (v json.RawMessage, err error) {
+func (m *DriftReportMutation) OldActualValue(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldActualValue is only allowed on UpdateOne operations")
 	}
@@ -6552,13 +6552,13 @@ func (m *DriftReportMutation) OldActualValue(ctx context.Context) (v json.RawMes
 	return oldValue.ActualValue, nil
 }
 
-// AppendActualValue adds jm to the "actual_value" field.
-func (m *DriftReportMutation) AppendActualValue(jm json.RawMessage) {
-	m.appendactual_value = append(m.appendactual_value, jm...)
+// AppendActualValue adds j to the "actual_value" field.
+func (m *DriftReportMutation) AppendActualValue(j jsontext.Value) {
+	m.appendactual_value = append(m.appendactual_value, j...)
 }
 
 // AppendedActualValue returns the list of values that were appended to the "actual_value" field in this mutation.
-func (m *DriftReportMutation) AppendedActualValue() (json.RawMessage, bool) {
+func (m *DriftReportMutation) AppendedActualValue() (jsontext.Value, bool) {
 	if len(m.appendactual_value) == 0 {
 		return nil, false
 	}
@@ -6886,14 +6886,14 @@ func (m *DriftReportMutation) SetField(name string, value ent.Value) error {
 		m.SetFieldField(v)
 		return nil
 	case driftreport.FieldTemplateValue:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
 		m.SetTemplateValue(v)
 		return nil
 	case driftreport.FieldActualValue:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -7141,8 +7141,8 @@ type GateCommandMutation struct {
 	lease_token_hash *string
 	lease_until      *int64
 	addlease_until   *int64
-	result           *json.RawMessage
-	appendresult     json.RawMessage
+	result           *jsontext.Value
+	appendresult     jsontext.Value
 	error_code       *string
 	error_message    *string
 	created_at       *int64
@@ -7932,13 +7932,13 @@ func (m *GateCommandMutation) ResetLeaseUntil() {
 }
 
 // SetResult sets the "result" field.
-func (m *GateCommandMutation) SetResult(jm json.RawMessage) {
-	m.result = &jm
+func (m *GateCommandMutation) SetResult(j jsontext.Value) {
+	m.result = &j
 	m.appendresult = nil
 }
 
 // Result returns the value of the "result" field in the mutation.
-func (m *GateCommandMutation) Result() (r json.RawMessage, exists bool) {
+func (m *GateCommandMutation) Result() (r jsontext.Value, exists bool) {
 	v := m.result
 	if v == nil {
 		return
@@ -7949,7 +7949,7 @@ func (m *GateCommandMutation) Result() (r json.RawMessage, exists bool) {
 // OldResult returns the old "result" field's value of the GateCommand entity.
 // If the GateCommand object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *GateCommandMutation) OldResult(ctx context.Context) (v json.RawMessage, err error) {
+func (m *GateCommandMutation) OldResult(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldResult is only allowed on UpdateOne operations")
 	}
@@ -7963,13 +7963,13 @@ func (m *GateCommandMutation) OldResult(ctx context.Context) (v json.RawMessage,
 	return oldValue.Result, nil
 }
 
-// AppendResult adds jm to the "result" field.
-func (m *GateCommandMutation) AppendResult(jm json.RawMessage) {
-	m.appendresult = append(m.appendresult, jm...)
+// AppendResult adds j to the "result" field.
+func (m *GateCommandMutation) AppendResult(j jsontext.Value) {
+	m.appendresult = append(m.appendresult, j...)
 }
 
 // AppendedResult returns the list of values that were appended to the "result" field in this mutation.
-func (m *GateCommandMutation) AppendedResult() (json.RawMessage, bool) {
+func (m *GateCommandMutation) AppendedResult() (jsontext.Value, bool) {
 	if len(m.appendresult) == 0 {
 		return nil, false
 	}
@@ -8564,7 +8564,7 @@ func (m *GateCommandMutation) SetField(name string, value ent.Value) error {
 		m.SetLeaseUntil(v)
 		return nil
 	case gatecommand.FieldResult:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}
@@ -45130,8 +45130,8 @@ type UpgradeWaveMutation struct {
 	status              *upgradewave.Status
 	health              *upgradewave.Health
 	health_detail       *string
-	sites               *json.RawMessage
-	appendsites         json.RawMessage
+	sites               *jsontext.Value
+	appendsites         jsontext.Value
 	gate_started_at     *int64
 	addgate_started_at  *int64
 	gate_deadline_at    *int64
@@ -45485,13 +45485,13 @@ func (m *UpgradeWaveMutation) ResetHealthDetail() {
 }
 
 // SetSites sets the "sites" field.
-func (m *UpgradeWaveMutation) SetSites(jm json.RawMessage) {
-	m.sites = &jm
+func (m *UpgradeWaveMutation) SetSites(j jsontext.Value) {
+	m.sites = &j
 	m.appendsites = nil
 }
 
 // Sites returns the value of the "sites" field in the mutation.
-func (m *UpgradeWaveMutation) Sites() (r json.RawMessage, exists bool) {
+func (m *UpgradeWaveMutation) Sites() (r jsontext.Value, exists bool) {
 	v := m.sites
 	if v == nil {
 		return
@@ -45502,7 +45502,7 @@ func (m *UpgradeWaveMutation) Sites() (r json.RawMessage, exists bool) {
 // OldSites returns the old "sites" field's value of the UpgradeWave entity.
 // If the UpgradeWave object wasn't provided to the builder, the object is fetched from the database.
 // An error is returned if the mutation operation is not UpdateOne, or the database query fails.
-func (m *UpgradeWaveMutation) OldSites(ctx context.Context) (v json.RawMessage, err error) {
+func (m *UpgradeWaveMutation) OldSites(ctx context.Context) (v jsontext.Value, err error) {
 	if !m.op.Is(OpUpdateOne) {
 		return v, errors.New("OldSites is only allowed on UpdateOne operations")
 	}
@@ -45516,13 +45516,13 @@ func (m *UpgradeWaveMutation) OldSites(ctx context.Context) (v json.RawMessage, 
 	return oldValue.Sites, nil
 }
 
-// AppendSites adds jm to the "sites" field.
-func (m *UpgradeWaveMutation) AppendSites(jm json.RawMessage) {
-	m.appendsites = append(m.appendsites, jm...)
+// AppendSites adds j to the "sites" field.
+func (m *UpgradeWaveMutation) AppendSites(j jsontext.Value) {
+	m.appendsites = append(m.appendsites, j...)
 }
 
 // AppendedSites returns the list of values that were appended to the "sites" field in this mutation.
-func (m *UpgradeWaveMutation) AppendedSites() (json.RawMessage, bool) {
+func (m *UpgradeWaveMutation) AppendedSites() (jsontext.Value, bool) {
 	if len(m.appendsites) == 0 {
 		return nil, false
 	}
@@ -46080,7 +46080,7 @@ func (m *UpgradeWaveMutation) SetField(name string, value ent.Value) error {
 		m.SetHealthDetail(v)
 		return nil
 	case upgradewave.FieldSites:
-		v, ok := value.(json.RawMessage)
+		v, ok := value.(jsontext.Value)
 		if !ok {
 			return fmt.Errorf("unexpected type %T for field %s", value, name)
 		}

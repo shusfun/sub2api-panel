@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/batchjob"
@@ -58,13 +58,13 @@ func (_u *BatchJobUpdate) SetNillableOperation(v *string) *BatchJobUpdate {
 }
 
 // SetParams sets the "params" field.
-func (_u *BatchJobUpdate) SetParams(v json.RawMessage) *BatchJobUpdate {
+func (_u *BatchJobUpdate) SetParams(v jsontext.Value) *BatchJobUpdate {
 	_u.mutation.SetParams(v)
 	return _u
 }
 
 // AppendParams appends value to the "params" field.
-func (_u *BatchJobUpdate) AppendParams(v json.RawMessage) *BatchJobUpdate {
+func (_u *BatchJobUpdate) AppendParams(v jsontext.Value) *BatchJobUpdate {
 	_u.mutation.AppendParams(v)
 	return _u
 }
@@ -421,13 +421,13 @@ func (_u *BatchJobUpdateOne) SetNillableOperation(v *string) *BatchJobUpdateOne 
 }
 
 // SetParams sets the "params" field.
-func (_u *BatchJobUpdateOne) SetParams(v json.RawMessage) *BatchJobUpdateOne {
+func (_u *BatchJobUpdateOne) SetParams(v jsontext.Value) *BatchJobUpdateOne {
 	_u.mutation.SetParams(v)
 	return _u
 }
 
 // AppendParams appends value to the "params" field.
-func (_u *BatchJobUpdateOne) AppendParams(v json.RawMessage) *BatchJobUpdateOne {
+func (_u *BatchJobUpdateOne) AppendParams(v jsontext.Value) *BatchJobUpdateOne {
 	_u.mutation.AppendParams(v)
 	return _u
 }

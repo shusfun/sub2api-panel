@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/gatecommand"
@@ -173,7 +173,7 @@ func (_c *GateCommandCreate) SetNillableLeaseUntil(v *int64) *GateCommandCreate 
 }
 
 // SetResult sets the "result" field.
-func (_c *GateCommandCreate) SetResult(v json.RawMessage) *GateCommandCreate {
+func (_c *GateCommandCreate) SetResult(v jsontext.Value) *GateCommandCreate {
 	_c.mutation.SetResult(v)
 	return _c
 }

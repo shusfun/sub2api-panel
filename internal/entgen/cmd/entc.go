@@ -112,11 +112,26 @@ func main() {
 		targetDir = absTarget
 	}
 
+	// Snapshot runtime.go before calling entc.Generate. ent v0.14.6 entc.Generate
+	// has an unnamed error return, so its deferred undo() never runs when
+	// generate() fails, leaving PrepareEnv's "// +build tools\n" header behind.
+	runtimePath := filepath.Join(targetDir, "runtime.go")
+	origRuntime, readErr := os.ReadFile(runtimePath)
+	hadRuntime := readErr == nil
+	if readErr != nil && !os.IsNotExist(readErr) {
+		fatalf("read %s: %v", runtimePath, readErr)
+	}
+
 	cfg := &gen.Config{
 		Target:  targetDir,
 		Package: pkgFlag,
 	}
 	if err := entc.Generate(schemaDir, cfg); err != nil {
+		if hadRuntime {
+			if restoreErr := os.WriteFile(runtimePath, origRuntime, 0o644); restoreErr != nil {
+				fatalf("entc generate failed: %v (also failed to restore %s: %v)", err, runtimePath, restoreErr)
+			}
+		}
 		fatalf("entc generate failed: %v", err)
 	}
 }

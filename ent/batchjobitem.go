@@ -4,6 +4,7 @@ package ent
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"sub2api-panel/ent/batchjobitem"
@@ -32,7 +33,7 @@ type BatchJobItem struct {
 	// CommandID holds the value of the "command_id" field.
 	CommandID string `json:"command_id,omitempty"`
 	// Changes holds the value of the "changes" field.
-	Changes json.RawMessage `json:"changes,omitempty"`
+	Changes jsontext.Value `json:"changes,omitempty"`
 	// SkipReason holds the value of the "skip_reason" field.
 	SkipReason string `json:"skip_reason,omitempty"`
 	// Status holds the value of the "status" field.

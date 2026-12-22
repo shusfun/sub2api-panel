@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/driftreport"
@@ -53,13 +53,13 @@ func (_c *DriftReportCreate) SetField(v string) *DriftReportCreate {
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (_c *DriftReportCreate) SetTemplateValue(v json.RawMessage) *DriftReportCreate {
+func (_c *DriftReportCreate) SetTemplateValue(v jsontext.Value) *DriftReportCreate {
 	_c.mutation.SetTemplateValue(v)
 	return _c
 }
 
 // SetActualValue sets the "actual_value" field.
-func (_c *DriftReportCreate) SetActualValue(v json.RawMessage) *DriftReportCreate {
+func (_c *DriftReportCreate) SetActualValue(v jsontext.Value) *DriftReportCreate {
 	_c.mutation.SetActualValue(v)
 	return _c
 }

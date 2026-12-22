@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/upgradewave"
@@ -89,7 +89,7 @@ func (_c *UpgradeWaveCreate) SetNillableHealthDetail(v *string) *UpgradeWaveCrea
 }
 
 // SetSites sets the "sites" field.
-func (_c *UpgradeWaveCreate) SetSites(v json.RawMessage) *UpgradeWaveCreate {
+func (_c *UpgradeWaveCreate) SetSites(v jsontext.Value) *UpgradeWaveCreate {
 	_c.mutation.SetSites(v)
 	return _c
 }

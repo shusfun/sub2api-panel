@@ -4,7 +4,7 @@ package ent
 
 import (
 	"context"
-	"encoding/json"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"sub2api-panel/ent/driftreport"
@@ -100,13 +100,13 @@ func (_u *DriftReportUpdate) SetNillableField(v *string) *DriftReportUpdate {
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (_u *DriftReportUpdate) SetTemplateValue(v json.RawMessage) *DriftReportUpdate {
+func (_u *DriftReportUpdate) SetTemplateValue(v jsontext.Value) *DriftReportUpdate {
 	_u.mutation.SetTemplateValue(v)
 	return _u
 }
 
 // AppendTemplateValue appends value to the "template_value" field.
-func (_u *DriftReportUpdate) AppendTemplateValue(v json.RawMessage) *DriftReportUpdate {
+func (_u *DriftReportUpdate) AppendTemplateValue(v jsontext.Value) *DriftReportUpdate {
 	_u.mutation.AppendTemplateValue(v)
 	return _u
 }
@@ -118,13 +118,13 @@ func (_u *DriftReportUpdate) ClearTemplateValue() *DriftReportUpdate {
 }
 
 // SetActualValue sets the "actual_value" field.
-func (_u *DriftReportUpdate) SetActualValue(v json.RawMessage) *DriftReportUpdate {
+func (_u *DriftReportUpdate) SetActualValue(v jsontext.Value) *DriftReportUpdate {
 	_u.mutation.SetActualValue(v)
 	return _u
 }
 
 // AppendActualValue appends value to the "actual_value" field.
-func (_u *DriftReportUpdate) AppendActualValue(v json.RawMessage) *DriftReportUpdate {
+func (_u *DriftReportUpdate) AppendActualValue(v jsontext.Value) *DriftReportUpdate {
 	_u.mutation.AppendActualValue(v)
 	return _u
 }
@@ -416,13 +416,13 @@ func (_u *DriftReportUpdateOne) SetNillableField(v *string) *DriftReportUpdateOn
 }
 
 // SetTemplateValue sets the "template_value" field.
-func (_u *DriftReportUpdateOne) SetTemplateValue(v json.RawMessage) *DriftReportUpdateOne {
+func (_u *DriftReportUpdateOne) SetTemplateValue(v jsontext.Value) *DriftReportUpdateOne {
 	_u.mutation.SetTemplateValue(v)
 	return _u
 }
 
 // AppendTemplateValue appends value to the "template_value" field.
-func (_u *DriftReportUpdateOne) AppendTemplateValue(v json.RawMessage) *DriftReportUpdateOne {
+func (_u *DriftReportUpdateOne) AppendTemplateValue(v jsontext.Value) *DriftReportUpdateOne {
 	_u.mutation.AppendTemplateValue(v)
 	return _u
 }
@@ -434,13 +434,13 @@ func (_u *DriftReportUpdateOne) ClearTemplateValue() *DriftReportUpdateOne {
 }
 
 // SetActualValue sets the "actual_value" field.
-func (_u *DriftReportUpdateOne) SetActualValue(v json.RawMessage) *DriftReportUpdateOne {
+func (_u *DriftReportUpdateOne) SetActualValue(v jsontext.Value) *DriftReportUpdateOne {
 	_u.mutation.SetActualValue(v)
 	return _u
 }
 
 // AppendActualValue appends value to the "actual_value" field.
-func (_u *DriftReportUpdateOne) AppendActualValue(v json.RawMessage) *DriftReportUpdateOne {
+func (_u *DriftReportUpdateOne) AppendActualValue(v jsontext.Value) *DriftReportUpdateOne {
 	_u.mutation.AppendActualValue(v)
 	return _u
 }

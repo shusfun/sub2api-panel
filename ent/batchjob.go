@@ -4,6 +4,7 @@ package ent
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"sub2api-panel/ent/batchjob"
@@ -22,7 +23,7 @@ type BatchJob struct {
 	// Operation holds the value of the "operation" field.
 	Operation string `json:"operation,omitempty"`
 	// Params holds the value of the "params" field.
-	Params json.RawMessage `json:"params,omitempty"`
+	Params jsontext.Value `json:"params,omitempty"`
 	// Concurrency holds the value of the "concurrency" field.
 	Concurrency int `json:"concurrency,omitempty"`
 	// Status holds the value of the "status" field.

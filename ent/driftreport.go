@@ -4,6 +4,7 @@ package ent
 
 import (
 	"encoding/json"
+	"encoding/json/jsontext"
 	"fmt"
 	"strings"
 	"sub2api-panel/ent/driftreport"
@@ -26,9 +27,9 @@ type DriftReport struct {
 	// Field holds the value of the "field" field.
 	Field string `json:"field,omitempty"`
 	// TemplateValue holds the value of the "template_value" field.
-	TemplateValue json.RawMessage `json:"template_value,omitempty"`
+	TemplateValue jsontext.Value `json:"template_value,omitempty"`
 	// ActualValue holds the value of the "actual_value" field.
-	ActualValue json.RawMessage `json:"actual_value,omitempty"`
+	ActualValue jsontext.Value `json:"actual_value,omitempty"`
 	// Status holds the value of the "status" field.
 	Status driftreport.Status `json:"status,omitempty"`
 	// DetectedAt holds the value of the "detected_at" field.
